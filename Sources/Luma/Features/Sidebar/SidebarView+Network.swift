@@ -607,6 +607,14 @@ extension SidebarView {
                 Button("打开文件夹") {
                     store.navigate(to: .systemFolder(folder.id))
                 }
+                Button("AI 识别事件…") {
+                    store.presentSystemEventTripleScan(folderID: folder.id)
+                }
+                .help("只读图库：识别结果存进拾光本机数据库，不改「照片」原库")
+                Button("场景匹配…") {
+                    store.analyzeSystemSceneMatches(folderID: folder.id)
+                }
+                .help("只对这个文件夹做端侧场景与图内文字匹配，标签写进拾光本机数据库")
                 Button(store.isPinned(.systemFolder(folder.id)) ? "取消固定" : "固定到侧边栏") {
                     store.togglePin(.systemFolder(folder.id))
                 }
@@ -718,6 +726,14 @@ extension SidebarView {
             })
             .contextMenu {
             Button("打开相簿") { store.navigate(to: .systemAlbum(album.id)) }
+            Button("AI 识别事件…") {
+                store.presentSystemEventTripleScan(albumID: album.id)
+            }
+            .help("只读图库：识别结果存进拾光本机数据库，不改「照片」原库")
+            Button("场景匹配…") {
+                store.analyzeSystemSceneMatches(albumID: album.id)
+            }
+            .help("只对这个相簿做端侧场景与图内文字匹配，标签写进拾光本机数据库")
             Button(store.isPinned(.systemAlbum(album.id)) ? "取消固定" : "固定到侧边栏") {
                 store.togglePin(.systemAlbum(album.id))
             }

@@ -192,15 +192,56 @@ extension LibraryStore {
             showToast("请先打开一个网络存储")
             return
         }
-        guard !cloudModel.isAnalyzing else { return }
-        let targets = cloudPhotos
-            .filter { !$0.isVideo && self.cloudModel.analysis[$0.id] == nil }
-            .prefix(120)
-        guard !targets.isEmpty else {
+        guard !cloudModel.isAnalyzing else {
+            showToast("正在进行识别，完成后再试")
+            return
+        }
+        let pending = cloudPhotos.filter { !$0.isVideo && self.cloudModel.analysis[$0.id] == nil }
+        guard !pending.isEmpty else {
             showToast(cloudPhotos.isEmpty ? "当前文件夹没有可识别的照片" : "当前列表已完成内容识别")
             return
         }
+        startCloudAnalysis(targets: Array(pending.prefix(120)), scopeTitle: nil)
+    }
 
+    /// 右键网盘相簿（文件夹）：只识别这个目录子树里的照片，结果写进本地识别缓存与关键词。
+    func analyzeCloudSceneMatches(folderPath: String, mountID: UUID) {
+        guard !cloudModel.isAnalyzing else {
+            showToast("正在进行识别，完成后再试")
+            return
+        }
+        guard let mount = cloudMount(for: mountID) else { return }
+        let records = metadataStore?.loadCloudIndexAssets(mountID: mountID) ?? []
+        let base = folderPath.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
+        let component = (folderPath as NSString).lastPathComponent
+        let title = component.isEmpty ? mount.name : component
+        // 目录路径在索引里可能带 / 不带前导斜杠：按去掉首尾斜杠后的完整路径比较，
+        // 同时用 folder_path 与文件 path 两种字段兜底，避免同一相簿因写法不同匹配不到。
+        func normalized(_ value: String) -> String {
+            value.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
+        }
+        let items = records
+            .filter { record in
+                guard !record.isVideo else { return false }
+                guard !base.isEmpty else { return true }
+                if let folder = record.folderPath {
+                    let path = normalized(folder)
+                    if path == base || path.hasPrefix(base + "/") { return true }
+                }
+                return normalized(record.path).hasPrefix(base + "/")
+            }
+            .prefix(120)
+            .map { albumPhoto(record: $0, mount: mount) }
+        guard !items.isEmpty else {
+            showToast(records.isEmpty
+                      ? "请先扫描网盘相簿，再识别内容"
+                      : "「\(title)」里没有可识别的照片")
+            return
+        }
+        startCloudAnalysis(targets: Array(items), scopeTitle: title)
+    }
+
+    private func startCloudAnalysis(targets: [PhotoItem], scopeTitle: String?) {
         cloudModel.insightMountID = currentCloudMountID
         cloudModel.isAnalyzing = true
         cloudModel.analysisProgress = 0
@@ -209,7 +250,8 @@ extension LibraryStore {
         let mountID = cloudModel.insightMountID
         let jobID = mountID.map { id in
             beginSourceJob(
-                SourceJob(sourceID: .cloud(id), kind: .analyze, title: "识别网盘内容"),
+                SourceJob(sourceID: .cloud(id), kind: .analyze,
+                          title: scopeTitle.map { "场景匹配：\($0)" } ?? "识别网盘内容"),
                 cancel: { [weak self] in
                     Task { @MainActor in self?.cancelCloudContentAnalysis() }
                 }
@@ -225,6 +267,7 @@ extension LibraryStore {
         cloudModel.tasks.adopt(.cloudAnalysis, Task { [weak self] in
             guard let self else { return }
             var done = 0
+            var keywordAdds: [String: [String]] = [:]
             let startedAt = Date()
             for photo in targets {
                 if Task.isCancelled { break }
@@ -256,6 +299,13 @@ extension LibraryStore {
                             self.cloudVisibleCacheKey = nil
                         }
                         self.cloudScopeCountsCacheKey = nil
+                        // 与本地图库一致：颜色 / 服饰这类标签直接写进本地关键词，不写回网盘。
+                        let auto = self.autoKeywordTitles(in: result.labels, ocrText: result.text)
+                        if !auto.isEmpty,
+                           let mountID = photo.cloudMountID,
+                           let path = photo.cloudPath {
+                            keywordAdds[Self.cloudFavoriteKey(mountID: mountID, path: path)] = auto
+                        }
                     }
                 }
                 done += 1
@@ -270,6 +320,7 @@ extension LibraryStore {
                                                                           startedAt: startedAt))
                 }
             }
+            self.applyCloudAutoKeywords(keywordAdds)
             let analysed = self.cloudModel.analysis.count
             self.cloudModel.isAnalyzing = false
             self.cloudModel.analysisProgress = 0
@@ -281,13 +332,45 @@ extension LibraryStore {
                 self.showToast("已停止识别，当前已识别 \(analysed) 张")
             } else {
                 if let jobID { self.finishSourceJob(jobID, message: "已识别 \(analysed) 张") }
-                self.showToast("内容识别完成，共识别 \(analysed) 张")
+                if let scopeTitle {
+                    self.showToast("「\(scopeTitle)」场景匹配完成，共 \(analysed) 张")
+                } else {
+                    self.showToast("内容识别完成，共识别 \(analysed) 张")
+                }
             }
         })
     }
 
     func cancelCloudContentAnalysis() {
         cloudModel.tasks.cancel(.cloudAnalysis)
+    }
+
+    /// 把自动标签写进网盘照片的本地关键词（不写回网盘），并同步当前列表。
+    private func applyCloudAutoKeywords(_ additions: [String: [String]]) {
+        guard !additions.isEmpty else { return }
+        var changed = false
+        for (key, titles) in additions {
+            var tags = cloudKeywords[key] ?? []
+            let original = tags
+            for title in titles where !tags.contains(title) { tags.append(title) }
+            guard tags != original else { continue }
+            cloudKeywords[key] = tags
+            changed = true
+        }
+        guard changed else { return }
+        persistCloudKeywords()
+        var list = cloudPhotos
+        for index in list.indices {
+            guard let mountID = list[index].cloudMountID,
+                  let path = list[index].cloudPath,
+                  let tags = cloudKeywords[Self.cloudFavoriteKey(mountID: mountID, path: path)]
+            else { continue }
+            list[index].keywords = tags
+        }
+        cloudPhotos = list
+        cloudScopeCountsCacheKey = nil
+        cloudVisibleCacheKey = nil
+        cloudModel.metadataRevision += 1
     }
 
     /// 切换网盘或换库时清空识别结果与范围（识别结果只在内存，属于当前挂载）。

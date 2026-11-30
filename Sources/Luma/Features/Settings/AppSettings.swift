@@ -45,6 +45,11 @@ final class AppSettings {
         didSet { UserDefaults.standard.set(viewerBackdrop, forKey: SettingsKeys.viewerBackdrop) }
     }
 
+    /// 查看器手势：捏合缩放、拖动平移。
+    var viewerGestures: Bool {
+        didSet { UserDefaults.standard.set(viewerGestures, forKey: SettingsKeys.viewerGestures) }
+    }
+
     var motion: MotionPreset {
         didSet { UserDefaults.standard.set(motion.rawValue, forKey: SettingsKeys.motion) }
     }
@@ -168,9 +173,139 @@ final class AppSettings {
         didSet { UserDefaults.standard.set(scrubPreviewEnabled, forKey: SettingsKeys.videoScrubPreview) }
     }
 
+    // MARK: 启动与提醒
+
+    /// 启动时恢复上次停留的页面。
+    var startupRestoreLastPage: Bool {
+        didSet { UserDefaults.standard.set(startupRestoreLastPage, forKey: SettingsKeys.startupRestoreLastPage) }
+    }
+
+    /// 启动时打开最近使用的图库。
+    var openRecentLibrary: Bool {
+        didSet { UserDefaults.standard.set(openRecentLibrary, forKey: SettingsKeys.openRecentLibrary) }
+    }
+
+    /// 长任务完成后发系统通知。
+    var taskCompletionNotifications: Bool {
+        didSet {
+            UserDefaults.standard.set(taskCompletionNotifications,
+                                      forKey: SettingsKeys.taskCompletionNotifications)
+        }
+    }
+
+    /// 启动后自动检查更新。
+    var autoCheckUpdates: Bool {
+        didSet { UserDefaults.standard.set(autoCheckUpdates, forKey: SettingsKeys.autoCheckUpdates) }
+    }
+
+    // MARK: 图像理解
+
+    var visionScene: Bool { didSet { UserDefaults.standard.set(visionScene, forKey: SettingsKeys.visionScene) } }
+    var visionOCR: Bool { didSet { UserDefaults.standard.set(visionOCR, forKey: SettingsKeys.visionOCR) } }
+    var visionBarcode: Bool { didSet { UserDefaults.standard.set(visionBarcode, forKey: SettingsKeys.visionBarcode) } }
+    var visionPeople: Bool { didSet { UserDefaults.standard.set(visionPeople, forKey: SettingsKeys.visionPeople) } }
+    var visionObjects: Bool { didSet { UserDefaults.standard.set(visionObjects, forKey: SettingsKeys.visionObjects) } }
+    var visionDocuments: Bool { didSet { UserDefaults.standard.set(visionDocuments, forKey: SettingsKeys.visionDocuments) } }
+    var visionColors: Bool { didSet { UserDefaults.standard.set(visionColors, forKey: SettingsKeys.visionColors) } }
+    var visionEmbedding: Bool { didSet { UserDefaults.standard.set(visionEmbedding, forKey: SettingsKeys.visionEmbedding) } }
+
+    var visionOCRLanguages: String {
+        didSet { UserDefaults.standard.set(visionOCRLanguages, forKey: SettingsKeys.visionOCRLanguages) }
+    }
+    var visionAnalysisPixel: Int {
+        didSet { UserDefaults.standard.set(visionAnalysisPixel, forKey: SettingsKeys.visionAnalysisPixel) }
+    }
+    var visionConfidence: Double {
+        didSet { UserDefaults.standard.set(visionConfidence, forKey: SettingsKeys.visionConfidence) }
+    }
+    var visionMaxTags: Int {
+        didSet { UserDefaults.standard.set(visionMaxTags, forKey: SettingsKeys.visionMaxTags) }
+    }
+    var visionDocumentMinRatio: Double {
+        didSet {
+            UserDefaults.standard.set(visionDocumentMinRatio,
+                                      forKey: SettingsKeys.visionDocumentMinRatio)
+        }
+    }
+    var visionAutoKeywords: Bool {
+        didSet { UserDefaults.standard.set(visionAutoKeywords, forKey: SettingsKeys.visionAutoKeywords) }
+    }
+    var visionAutoKeywordLimit: Int {
+        didSet {
+            UserDefaults.standard.set(visionAutoKeywordLimit,
+                                      forKey: SettingsKeys.visionAutoKeywordLimit)
+        }
+    }
+    var visionSemanticSearch: Bool {
+        didSet {
+            UserDefaults.standard.set(visionSemanticSearch,
+                                      forKey: SettingsKeys.visionSemanticSearch)
+        }
+    }
+    /// 相似照片阈值：越高越严格。
+    var visionSimilarThreshold: Double {
+        didSet {
+            UserDefaults.standard.set(visionSimilarThreshold,
+                                      forKey: SettingsKeys.visionSimilarThreshold)
+        }
+    }
+    /// 相似照片一次最多返回几张。
+    var visionSimilarCount: Int {
+        didSet {
+            UserDefaults.standard.set(visionSimilarCount,
+                                      forKey: SettingsKeys.visionSimilarCount)
+        }
+    }
+    /// 把 OCR 文本也写进关键词。
+    var visionOCRToKeywords: Bool {
+        didSet {
+            UserDefaults.standard.set(visionOCRToKeywords,
+                                      forKey: SettingsKeys.visionOCRToKeywords)
+        }
+    }
+    /// 只给还没有标签的照片补标签。
+    var visionOnlyUnlabeled: Bool {
+        didSet {
+            UserDefaults.standard.set(visionOnlyUnlabeled,
+                                      forKey: SettingsKeys.visionOnlyUnlabeled)
+        }
+    }
+
+    // MARK: 本机语言模型
+
+    /// num_ctx：整库上下文 + 工具定义需要的窗口大小。
+    var llmNumCtx: Int {
+        didSet { UserDefaults.standard.set(llmNumCtx, forKey: SettingsKeys.llmNumCtx) }
+    }
+    /// num_predict：单次回答的最大 token。
+    var llmNumPredict: Int {
+        didSet { UserDefaults.standard.set(llmNumPredict, forKey: SettingsKeys.llmNumPredict) }
+    }
+    /// 采样温度。
+    var llmTemperature: Double {
+        didSet { UserDefaults.standard.set(llmTemperature, forKey: SettingsKeys.llmTemperature) }
+    }
+
     /// 视频快进 / 快退的步长（秒）：图库视频用 ↑ / ↓，网络资源用 ← / →。
     var videoSeekStep: Double {
         didSet { UserDefaults.standard.set(videoSeekStep, forKey: SettingsKeys.videoSeekStep) }
+    }
+
+    /// 电视直播：数字键拼频道号时的等待时间（秒）。
+    var tvDigitBufferSeconds: Double {
+        didSet {
+            UserDefaults.standard.set(tvDigitBufferSeconds,
+                                      forKey: SettingsKeys.tvDigitBufferSeconds)
+        }
+    }
+
+    /// 电视直播：默认最优源。开启后同名频道在多个源里都有时，
+    /// 按画质挑最优线路起播；关闭则先用频道所属源的线路。
+    var tvPreferBestSource: Bool {
+        didSet {
+            UserDefaults.standard.set(tvPreferBestSource,
+                                      forKey: SettingsKeys.tvPreferBestSource)
+        }
     }
 
     /// 视频控制条的位置：底部悬浮，或融合进画面上方的顶栏。
@@ -525,6 +660,7 @@ final class AppSettings {
         showInfoOnOpen = defaults.bool(forKey: SettingsKeys.showInfoOnOpen)
         viewerFilmstrip = defaults.object(forKey: SettingsKeys.viewerFilmstrip) as? Bool ?? false
         viewerBackdrop = defaults.object(forKey: SettingsKeys.viewerBackdrop) as? Bool ?? true
+        viewerGestures = defaults.object(forKey: SettingsKeys.viewerGestures) as? Bool ?? true
         motion = MotionPreset(rawValue: defaults.string(forKey: SettingsKeys.motion) ?? "") ?? .silky
         cardCornerRadius = defaults.object(forKey: SettingsKeys.cardCornerRadius) as? Double ?? 14
         hoverLift = defaults.object(forKey: SettingsKeys.hoverLift) as? Bool ?? true
@@ -555,7 +691,36 @@ final class AppSettings {
         systemMediaIntegration = defaults.object(forKey: SettingsKeys.videoSystemMediaIntegration) as? Bool ?? true
         // 悬停预览默认开启：鼠标停在进度条上就能认场景；不想解码的人可在设置里关掉。
         scrubPreviewEnabled = defaults.object(forKey: SettingsKeys.videoScrubPreview) as? Bool ?? true
+        startupRestoreLastPage = defaults.object(forKey: SettingsKeys.startupRestoreLastPage) as? Bool ?? true
+        openRecentLibrary = defaults.object(forKey: SettingsKeys.openRecentLibrary) as? Bool ?? true
+        taskCompletionNotifications = defaults.object(forKey: SettingsKeys.taskCompletionNotifications) as? Bool ?? true
+        autoCheckUpdates = defaults.object(forKey: SettingsKeys.autoCheckUpdates) as? Bool ?? true
+        visionScene = defaults.object(forKey: SettingsKeys.visionScene) as? Bool ?? true
+        visionOCR = defaults.object(forKey: SettingsKeys.visionOCR) as? Bool ?? true
+        visionBarcode = defaults.object(forKey: SettingsKeys.visionBarcode) as? Bool ?? true
+        visionPeople = defaults.object(forKey: SettingsKeys.visionPeople) as? Bool ?? true
+        visionObjects = defaults.object(forKey: SettingsKeys.visionObjects) as? Bool ?? false
+        visionDocuments = defaults.object(forKey: SettingsKeys.visionDocuments) as? Bool ?? true
+        visionColors = defaults.object(forKey: SettingsKeys.visionColors) as? Bool ?? true
+        visionEmbedding = defaults.object(forKey: SettingsKeys.visionEmbedding) as? Bool ?? true
+        visionOCRLanguages = defaults.string(forKey: SettingsKeys.visionOCRLanguages) ?? "zh-Hans,en-US"
+        visionAnalysisPixel = defaults.object(forKey: SettingsKeys.visionAnalysisPixel) as? Int ?? 1200
+        visionConfidence = defaults.object(forKey: SettingsKeys.visionConfidence) as? Double ?? 0.12
+        visionMaxTags = defaults.object(forKey: SettingsKeys.visionMaxTags) as? Int ?? 20
+        visionDocumentMinRatio = defaults.object(forKey: SettingsKeys.visionDocumentMinRatio) as? Double ?? 0.15
+        visionAutoKeywords = defaults.object(forKey: SettingsKeys.visionAutoKeywords) as? Bool ?? true
+        visionAutoKeywordLimit = defaults.object(forKey: SettingsKeys.visionAutoKeywordLimit) as? Int ?? 3
+        visionSemanticSearch = defaults.object(forKey: SettingsKeys.visionSemanticSearch) as? Bool ?? true
+        visionSimilarThreshold = defaults.object(forKey: SettingsKeys.visionSimilarThreshold) as? Double ?? 0.92
+        visionSimilarCount = defaults.object(forKey: SettingsKeys.visionSimilarCount) as? Int ?? 24
+        visionOCRToKeywords = defaults.object(forKey: SettingsKeys.visionOCRToKeywords) as? Bool ?? false
+        visionOnlyUnlabeled = defaults.object(forKey: SettingsKeys.visionOnlyUnlabeled) as? Bool ?? true
+        llmNumCtx = defaults.object(forKey: SettingsKeys.llmNumCtx) as? Int ?? 32768
+        llmNumPredict = defaults.object(forKey: SettingsKeys.llmNumPredict) as? Int ?? 2048
+        llmTemperature = defaults.object(forKey: SettingsKeys.llmTemperature) as? Double ?? 0.7
         videoSeekStep = defaults.object(forKey: SettingsKeys.videoSeekStep) as? Double ?? 5
+        tvDigitBufferSeconds = defaults.object(forKey: SettingsKeys.tvDigitBufferSeconds) as? Double ?? 1.5
+        tvPreferBestSource = defaults.object(forKey: SettingsKeys.tvPreferBestSource) as? Bool ?? true
         videoControlPlacement = VideoControlPlacement(
             rawValue: defaults.string(forKey: SettingsKeys.videoControlPlacement) ?? "") ?? .topIntegrated
         videoHDRMode = VideoHDRMode(

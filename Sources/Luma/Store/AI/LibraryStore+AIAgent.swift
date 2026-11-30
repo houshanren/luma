@@ -129,8 +129,29 @@ extension LibraryStore {
         aiFocusRequest &+= 1
     }
 
-    /// 「始终允许」记住的工具名：只存可逆写，可在控制台清除。
+    /// 「始终允许」记住的工具名：只存可逆写，可在助手设置 › 安全清除。
     private static let aiAlwaysAllowedKey = "ai.approval.alwaysAllowed"
+
+    /// 推荐点击偏好：只记每条「接着可以」被点了几次，用来把常用的排前面，不做画像。
+    private static let aiFollowUpAffinityKey = "ai.followup.affinity"
+
+    var aiFollowUpAffinity: [String: Int] {
+        let raw = UserDefaults.standard.dictionary(forKey: Self.aiFollowUpAffinityKey) ?? [:]
+        return raw.compactMapValues { ($0 as? NSNumber)?.intValue }
+    }
+
+    func noteAIFollowUpUsed(_ id: String) {
+        var counts = aiFollowUpAffinity
+        counts[id] = min(9, (counts[id] ?? 0) + 1)
+        UserDefaults.standard.set(counts, forKey: Self.aiFollowUpAffinityKey)
+    }
+
+    func forgetAIFollowUpAffinity() {
+        UserDefaults.standard.removeObject(forKey: Self.aiFollowUpAffinityKey)
+    }
+
+    /// 用户点过的推荐：≥2 次才值得标出来，避免第一次就贴「常用」。
+    static func aiFollowUpIsFrequent(_ count: Int) -> Bool { count >= 2 }
 
     func toggleAIPlanMode() {
         aiForcePlan.toggle()
@@ -151,8 +172,11 @@ extension LibraryStore {
     }
 
     /// 是否可被「始终允许」记住：可逆写可以，外部连接器与高风险操作不可。
+    /// `operate` 是动作入口，记住它等于放行所有动作，因此永不记住。
     nonisolated static func aiToolIsRememberable(_ name: String) -> Bool {
-        !name.hasPrefix("mcp__") && AILibraryTools.risk(for: name, arguments: [:]) != .destructive
+        name != "operate"
+            && !name.hasPrefix("mcp__")
+            && AILibraryTools.risk(for: name, arguments: [:]) != .destructive
     }
 
     func rememberAlwaysAllowed(_ names: [String]) {
@@ -326,7 +350,16 @@ extension LibraryStore {
                 }
             }
 
-            var systemText = AILibraryContext.systemPrompt + "\n\n"
+            let basePrompt = AILibraryContext.capabilitySystemPrompt(
+                webEnabled: config.webAccessEnabled,
+                catalogEnabled: AppModules.isEnabled(AppModule.catalog),
+                televisionEnabled: AppModules.isEnabled(AppModule.television),
+                networkCinemaEnabled: AppModules.isEnabled(AppModule.cinema)
+            )
+            var systemText = AILibraryContext.composeSystemPrompt(
+                persona: AILibraryContext.resolvedPersonaPrompt(custom: config.personaPrompt),
+                rules: basePrompt
+            ) + "\n\n"
                 + AILibraryContext.modeInstruction(mode)
             // 外部能力（MCP / 技能 / 快捷指令）可以补充提示词，但默认没有内容。
             let integrationPrompt = aiIntegrations.flatMap {
@@ -473,10 +506,39 @@ extension LibraryStore {
     }
 
     func stopAIResponse() {
+        // 停止生成时保留已经流出的正文与思考摘要：不把用户看到的半截回答直接丢掉。
+        let partial = aiStreamingText.trimmingCharacters(in: .whitespacesAndNewlines)
+        let partialReasoning = aiStreamingReasoning.trimmingCharacters(in: .whitespacesAndNewlines)
+        let taskID = aiCurrentTaskID
+        let steps = aiToolSteps.count
+        let wasResponding = aiIsResponding
+        let restorePrompt = aiLastSentPrompt.trimmingCharacters(in: .whitespacesAndNewlines)
+        let alreadyFinished = aiMessages.last.map {
+            $0.role == .assistant && $0.taskID == taskID
+        } ?? false
+
         tasks.cancel(.ai)
         cancelAIPendingInteractions()
         aiIsResponding = false
         aiActivity = nil
+
+        if !partial.isEmpty, !alreadyFinished {
+            aiMessages.append(
+                AIChatMessage(role: .assistant,
+                              text: partial,
+                              toolSteps: steps > 0 ? steps : nil,
+                              taskID: taskID,
+                              reasoning: partialReasoning.isEmpty ? nil : partialReasoning)
+            )
+            saveAIConversation()
+        }
+        // 取消这次提问时，把原问题放回输入框，用户可以改一句再发。
+        if let restore = AIStopPromptRestore.prompt(lastPrompt: restorePrompt,
+                                                    currentInput: aiInput,
+                                                    wasResponding: wasResponding) {
+            aiInput = restore
+        }
+        aiLastSentPrompt = ""
         aiStreamingText = ""
         aiBackgroundRun = false
     }

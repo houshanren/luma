@@ -1,28 +1,6 @@
 import SwiftUI
 import AppKit
 
-private enum CinemaSettingsTab: String, CaseIterable, Identifiable {
-    case scrape
-    case subtitle
-    case display
-    case playback
-    case parental
-    case advanced
-
-    var id: String { rawValue }
-
-    var title: String {
-        switch self {
-        case .scrape: return "刮削"
-        case .subtitle: return "字幕"
-        case .display: return "显示"
-        case .playback: return "播放"
-        case .parental: return "家长"
-        case .advanced: return "高级"
-        }
-    }
-}
-
 private enum CinemaClearAction: String, Identifiable {
     case index
     case progress
@@ -47,6 +25,11 @@ private enum CinemaClearAction: String, Identifiable {
     }
 }
 
+private enum SkipEdge {
+    case leading
+    case trailing
+}
+
 /// 设置 › 影院：刮削、显示、播放与高级维护。
 struct CinemaSettingsSection: View {
     @Environment(LibraryStore.self) private var store
@@ -55,12 +38,13 @@ struct CinemaSettingsSection: View {
     @State private var revealKey = false
     @State private var revealCookie = false
     @State private var revealAssrt = false
-    /// 显示页：每行数量 / 背景同人画 / 减弱动效 / 界面语言。
-    @AppStorage("cinema_wall_columns") private var wallColumnsTarget = 8
+    /// 字幕源的密钥与账号默认收起，和设计稿一样只留一行「配置」。
+    @State private var showOpenSubtitlesConfig = false
+    @State private var showAssrtConfig = false
+    /// 显示页：网络影院列数 / 背景同人画 / 减弱动效（海报墙密度见下方影院外观组）。
+    @AppStorage(SettingsKeys.cinemaGridColumns) private var cinemaGridColumns = 8
     @AppStorage("cinema_ambient_backdrop") private var ambientBackdrop = true
     @AppStorage("cinema_reduce_motion") private var reduceMotion = false
-    @AppStorage("cinema_ui_language") private var uiLanguage = "system"
-    @State private var tab: CinemaSettingsTab = .scrape
     @State private var pendingClear: CinemaClearAction?
     @State private var pinInput = ""
     @State private var pinUnlockInput = ""
@@ -79,6 +63,8 @@ struct CinemaSettingsSection: View {
     @AppStorage("cinema_show_format_badge") private var showFormatBadge = true
     @AppStorage("cinema_resume_playback") private var resumePlayback = true
     @AppStorage("cinema_wall_density") private var wallDensity: CinemaWallDensity = .normal
+    /// 跳到「播放」页：画面 / 音频 / 缓存只在那里定义一次。
+    @AppStorage(SettingsKeys.selectedTab) private var selectedTab: SettingsTab = .general
 
     private let languages: [(id: String, title: String)] = [
         ("zh-CN", "简体中文"),
@@ -97,43 +83,26 @@ struct CinemaSettingsSection: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            tabBar
-            Divider()
-            ScrollView {
-                VStack(alignment: .leading, spacing: 14) {
-                    switch tab {
-                    case .scrape:
-                        scrapeContent
-                    case .subtitle:
-                        subtitleContent
-                    case .display:
-                        displayContent
-                    case .playback:
-                        playbackContent
-                    case .parental:
-                        parentalContent
-                    case .advanced:
-                        advancedContent
-                    }
-                }
-                .padding(18)
+        ScrollView {
+            VStack(alignment: .leading, spacing: 14) {
+                sourceListCard
+                subtitleContent
+                displayContent
+                playbackContent
+                parentalContent
+                advancedContent
+                footer
             }
-            .scrollIndicators(.never)
+            .padding(18)
         }
+        .scrollIndicators(.never)
         // 敏感项在 AppSettings 初始化时已从统一保险库取过一次；这里只读内存。
-        .task(id: tab) {
-            switch tab {
-            case .scrape:
-                // 没填 Key 的源直接展开配置，省得用户自己找。
-                if expandedProvider == nil {
-                    expandedProvider = settings.cinemaSourceOrder.first { !isProviderConfigured($0) }
-                }
-            case .parental:
-                pinConfigured = CinemaKeychain.has(.parentalPIN)
-            default:
-                break
+        .task {
+            // 没填 Key 的源直接展开配置，省得用户自己找。
+            if expandedProvider == nil {
+                expandedProvider = settings.cinemaSourceOrder.first { !isProviderConfigured($0) }
             }
+            pinConfigured = CinemaKeychain.has(.parentalPIN)
         }
         .confirmationDialog(pendingClear?.title ?? "确认清除",
                             isPresented: Binding(
@@ -153,77 +122,28 @@ struct CinemaSettingsSection: View {
         }
     }
 
-    /// 二级 tab：等宽铺满，视觉上像一级图标 tab 的下一层。
-    private var tabBar: some View {
-        HStack(spacing: 2) {
-            ForEach(CinemaSettingsTab.allCases) { item in
-                let selected = tab == item
-                Button {
-                    withAnimation(.easeOut(duration: 0.14)) { tab = item }
-                } label: {
-                    Text(item.title)
-                        .font(.system(size: 11.5, weight: selected ? .semibold : .regular))
-                        .foregroundStyle(selected ? Color.primary : Color.secondary)
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 6)
-                        .contentShape(Rectangle())
-                        .background {
-                            if selected {
-                                RoundedRectangle(cornerRadius: 6, style: .continuous)
-                                    .fill(Color.primary.opacity(0.10))
-                            }
-                        }
-                        .overlay(alignment: .bottom) {
-                            if selected {
-                                Capsule()
-                                    .fill(LumaBrand.violet)
-                                    .frame(height: 2)
-                                    .padding(.horizontal, 9)
-                            }
-                        }
-                }
-                .buttonStyle(.plain)
-            }
-        }
-        .padding(3)
-        .background {
-            RoundedRectangle(cornerRadius: 8, style: .continuous)
-                .fill(Color.primary.opacity(0.045))
-        }
-        .overlay {
-            RoundedRectangle(cornerRadius: 8, style: .continuous)
-                .strokeBorder(Color.primary.opacity(0.06), lineWidth: 0.6)
-        }
-        .padding(.horizontal, 18)
-        .padding(.top, 12)
-        .padding(.bottom, 8)
-    }
-
     // MARK: 刮削
-
-    private var scrapeContent: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            header
-            sourceListCard
-            behaviorCard
-            footer
-        }
-    }
 
     /// 三个源独立成行：左边名称，右边配置状态与连通性；顺序就是刮削顺序。
     private var sourceListCard: some View {
         card {
             HStack(spacing: 8) {
-                Text("数据源")
+                Text("刮削源")
                     .font(.system(size: 12.5, weight: .semibold))
                 Text("从上到下依次尝试，第一位是首选")
                     .font(.system(size: 10.5))
                     .foregroundStyle(.tertiary)
                 Spacer(minLength: 0)
+                Text("\(configuredProviderCount) / 3 已配置")
+                    .font(.system(size: 9, weight: .semibold))
+                    .foregroundStyle(configuredProviderCount == 3 ? Color.green : Color.secondary)
+                    .padding(.horizontal, 6)
+                    .padding(.vertical, 1.5)
+                    .background(Capsule().fill(Color.primary.opacity(0.05)))
                 Image(systemName: "line.3.horizontal")
                     .font(.system(size: 9, weight: .semibold))
                     .foregroundStyle(.tertiary)
-                Text("拖动调整顺序")
+                Text("拖动排序")
                     .font(.system(size: 10))
                     .foregroundStyle(.quaternary)
             }
@@ -239,7 +159,27 @@ struct CinemaSettingsSection: View {
                     }
                 }
             }
+
+            Divider().opacity(0.45)
+
+            settingToggle("扫描完自动刮削",
+                          detail: "网盘扫描结束后自动处理这个网盘的新视频",
+                          isOn: Bindable(settings).cinemaAutoScrape)
+            settingRow("刮削并发",
+                       detail: "同时请求多个视频；网络较差时调低更稳") {
+                Picker("", selection: Bindable(settings).cinemaScrapeConcurrency) {
+                    ForEach(1...6, id: \.self) { value in
+                        Text("\(value)").tag(value)
+                    }
+                }
+                .labelsHidden()
+                .frame(width: 90)
+            }
         }
+    }
+
+    private var configuredProviderCount: Int {
+        settings.cinemaSourceOrder.filter(isProviderConfigured).count
     }
 
     private func providerRow(_ provider: CinemaProvider, index: Int) -> some View {
@@ -248,15 +188,19 @@ struct CinemaSettingsSection: View {
         return VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 10) {
                 // 拖动把手 + 序号：序号就是刮削尝试顺序。
-                VStack(spacing: 1) {
+                VStack(spacing: 2) {
                     Text("\(index + 1)")
-                        .font(.system(size: 9, weight: .bold, design: .rounded))
-                        .foregroundStyle(index == 0 ? LumaBrand.violet : Color.secondary)
+                        .font(.system(size: 11.5, weight: .bold, design: .rounded))
+                        .foregroundStyle(index == 0 ? Color.white : Color.secondary)
+                        .frame(width: 17, height: 17)
+                        .background {
+                            Circle().fill(index == 0 ? LumaBrand.violet : Color.primary.opacity(0.06))
+                        }
                     Image(systemName: "line.3.horizontal")
                         .font(.system(size: 9, weight: .semibold))
                         .foregroundStyle(.tertiary)
                 }
-                .frame(width: 24)
+                .frame(width: 26)
                 .contentShape(Rectangle())
                 .draggable(provider.rawValue) {
                     Label(provider.title, systemImage: providerIcon(provider))
@@ -271,14 +215,16 @@ struct CinemaSettingsSection: View {
                     toggleProvider(provider)
                 } label: {
                     HStack(spacing: 9) {
-                        ZStack {
-                            RoundedRectangle(cornerRadius: 8, style: .continuous)
-                                .fill(providerAccent(provider).opacity(0.14))
-                            Image(systemName: providerIcon(provider))
-                                .font(.system(size: 13, weight: .semibold))
-                                .foregroundStyle(providerAccent(provider))
-                        }
-                        .frame(width: 28, height: 28)
+                        Text(providerBadgeText(provider))
+                            .font(.system(size: provider == .douban ? 12 : 7.5,
+                                          weight: .heavy,
+                                          design: .rounded))
+                            .foregroundStyle(providerAccent(provider))
+                            .frame(width: 28, height: 28)
+                            .background {
+                                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                                    .fill(providerAccent(provider).opacity(0.14))
+                            }
 
                         VStack(alignment: .leading, spacing: 2) {
                             HStack(spacing: 5) {
@@ -344,10 +290,35 @@ struct CinemaSettingsSection: View {
             }
 
             if expanded {
-                providerFields(provider)
-                    .padding(.leading, 34)
-                    .padding(.bottom, 12)
-                    .transition(.opacity)
+                VStack(alignment: .leading, spacing: 9) {
+                    HStack(spacing: 5) {
+                        Circle()
+                            .fill(providerAccent(provider))
+                            .frame(width: 5, height: 5)
+                        Text("连接 \(provider.title)")
+                            .font(.system(size: 10, weight: .semibold))
+                            .foregroundStyle(providerAccent(provider))
+                        Spacer(minLength: 0)
+                        if let check = providerChecks[provider] {
+                            Text(check.ok ? "上次测试通过" : "上次测试失败")
+                                .font(.system(size: 9.5))
+                                .foregroundStyle(check.ok ? Color.green : Color.orange)
+                        }
+                    }
+                    providerFields(provider)
+                }
+                .padding(10)
+                .background {
+                    RoundedRectangle(cornerRadius: 10, style: .continuous)
+                        .fill(providerAccent(provider).opacity(0.05))
+                }
+                .overlay {
+                    RoundedRectangle(cornerRadius: 10, style: .continuous)
+                        .strokeBorder(providerAccent(provider).opacity(0.20), lineWidth: 0.8)
+                }
+                .padding(.leading, 34)
+                .padding(.bottom, 12)
+                .transition(.opacity)
             }
         }
         .animation(.easeOut(duration: 0.14), value: expanded)
@@ -618,15 +589,26 @@ struct CinemaSettingsSection: View {
         @Bindable var store = store
         return VStack(alignment: .leading, spacing: 14) {
             settingsGroup("浏览", icon: "rectangle.grid.2x2.fill", note: "改动即时生效") {
-                settingRow("默认视图", detail: "进入影院时先看到的布局") {
-                    Picker("", selection: $store.cinemaViewMode) {
+                VStack(alignment: .leading, spacing: 8) {
+                    HStack(alignment: .firstTextBaseline, spacing: 8) {
+                        Text("默认视图")
+                            .font(.system(size: 11.5, weight: .medium))
+                        Text("进入影院时先看到的布局")
+                            .font(.system(size: 10.5))
+                            .foregroundStyle(.tertiary)
+                        Spacer(minLength: 0)
+                    }
+                    HStack(spacing: 8) {
                         ForEach(CinemaViewMode.allCases) { mode in
-                            Text(mode.title).tag(mode)
+                            CinemaLayoutTile(mode: mode,
+                                             selected: store.cinemaViewMode == mode) {
+                                store.cinemaViewMode = mode
+                            }
                         }
                     }
-                    .labelsHidden()
-                    .frame(width: 150)
+                    rowDivider
                 }
+                .padding(.top, 7)
                 settingRow("默认排序") {
                     Picker("", selection: $store.cinemaSort) {
                         ForEach(CinemaSort.allCases) { sort in
@@ -652,9 +634,9 @@ struct CinemaSettingsSection: View {
                 settingToggle("显示规格角标",
                               detail: "只保留最重要的 1–2 个音画标记",
                               isOn: $showFormatBadge)
-                settingRow("每行数量", detail: "海报墙每行显示几张；窗口变窄时自动缩小海报") {
-                    Picker("", selection: $wallColumnsTarget) {
-                        ForEach([6, 8, 10], id: \.self) { value in
+                settingRow("网络影院列数", detail: "「网络影院」站点海报每行放几张") {
+                    Picker("", selection: $cinemaGridColumns) {
+                        ForEach([4, 6, 8, 10, 12], id: \.self) { value in
                             Text("\(value) 张").tag(value)
                         }
                     }
@@ -667,19 +649,11 @@ struct CinemaSettingsSection: View {
                         .foregroundStyle(.secondary)
                 }
                 settingToggle("背景同人画",
-                              detail: "海报墙用当前影片背景图压暗铺底，切分类时交叉淡入",
+                              detail: "海报墙背后铺当前片库的模糊背景图，压暗后不抢内容",
                               isOn: $ambientBackdrop)
                 settingToggle("减弱动效",
-                              detail: "关闭背景淡入、Hero 交叉淡入与卡片上浮，减少视觉干扰",
+                              detail: "关闭详情切换与背景淡入动画，减少视觉干扰",
                               isOn: $reduceMotion)
-                settingRow("界面语言", detail: "目前仅提供简体中文，跟随系统时同样显示中文") {
-                    Picker("", selection: $uiLanguage) {
-                        Text("跟随系统").tag("system")
-                        Text("简体中文").tag("zh-Hans")
-                    }
-                    .labelsHidden()
-                    .frame(width: 130)
-                }
                 settingNote("海报墙固定 2:3，书架固定 16:9；卡片只放关键规格，完整资料在详情页。")
             }
 
@@ -712,22 +686,36 @@ struct CinemaSettingsSection: View {
                 settingToggle("启用",
                               detail: "国际字幕库；未填 API Key 时不参与搜索",
                               isOn: Bindable(settings).subtitleProviderOpenSubtitlesEnabled)
-                settingField("API Key",
-                             detail: "用于搜索字幕",
-                             placeholder: "OpenSubtitles API Key",
-                             text: Bindable(settings).cinemaSubtitleAPIKey,
-                             secure: true,
-                             reveal: $revealKey)
-                settingField("账号",
-                             detail: "下载字幕时登录",
-                             placeholder: "OpenSubtitles 用户名",
-                             text: Bindable(settings).cinemaSubtitleUsername)
-                settingField("密码",
-                             detail: "只存 macOS 钥匙串",
-                             placeholder: "OpenSubtitles 密码",
-                             text: Bindable(settings).cinemaSubtitlePassword,
-                             secure: true,
-                             divider: false)
+                settingRow("密钥与账号",
+                           detail: settings.cinemaSubtitleAPIKey
+                               .trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                               ? "未配置 · 粘贴 API Key 后可用"
+                               : "已保存到本机钥匙串") {
+                    Button(showOpenSubtitlesConfig ? "收起" : "配置…") {
+                        withAnimation(.easeOut(duration: 0.16)) {
+                            showOpenSubtitlesConfig.toggle()
+                        }
+                    }
+                    .controlSize(.small)
+                }
+                if showOpenSubtitlesConfig {
+                    settingField("API Key",
+                                 detail: "用于搜索字幕",
+                                 placeholder: "OpenSubtitles API Key",
+                                 text: Bindable(settings).cinemaSubtitleAPIKey,
+                                 secure: true,
+                                 reveal: $revealKey)
+                    settingField("账号",
+                                 detail: "下载字幕时登录",
+                                 placeholder: "OpenSubtitles 用户名",
+                                 text: Bindable(settings).cinemaSubtitleUsername)
+                    settingField("密码",
+                                 detail: "只存 macOS 钥匙串",
+                                 placeholder: "OpenSubtitles 密码",
+                                 text: Bindable(settings).cinemaSubtitlePassword,
+                                 secure: true,
+                                 divider: false)
+                }
                 settingActions {
                     Button("测试连接") {
                         testSubtitleProvider(.openSubtitles)
@@ -744,7 +732,6 @@ struct CinemaSettingsSection: View {
                 }
                 .controlSize(.small)
                 subtitleCheckLine(.openSubtitles)
-                settingNote("下载需要填账号与密码；搜索与下载结果都会缓存到本机。")
             }
 
             settingsGroup("字幕来源 · 伪射手（Assrt）",
@@ -755,13 +742,27 @@ struct CinemaSettingsSection: View {
                 settingToggle("启用",
                               detail: "国内中文字幕为主；搜索免费，下载需要访问令牌",
                               isOn: Bindable(settings).subtitleProviderAssrtEnabled)
-                settingField("访问令牌",
-                             detail: "assrt.net 用户中心获取",
-                             placeholder: "32 位 Token",
-                             text: Bindable(settings).assrtSubtitleToken,
-                             secure: true,
-                             reveal: $revealAssrt,
-                             divider: false)
+                settingRow("访问令牌",
+                           detail: settings.assrtSubtitleToken
+                               .trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                               ? "未配置 · 32 位 Token"
+                               : "已保存到本机钥匙串") {
+                    Button(showAssrtConfig ? "收起" : "配置…") {
+                        withAnimation(.easeOut(duration: 0.16)) {
+                            showAssrtConfig.toggle()
+                        }
+                    }
+                    .controlSize(.small)
+                }
+                if showAssrtConfig {
+                    settingField("访问令牌",
+                                 detail: "assrt.net 用户中心获取",
+                                 placeholder: "32 位 Token",
+                                 text: Bindable(settings).assrtSubtitleToken,
+                                 secure: true,
+                                 reveal: $revealAssrt,
+                                 divider: false)
+                }
                 settingActions {
                     Button("测试连接") {
                         testSubtitleProvider(.assrt)
@@ -778,7 +779,6 @@ struct CinemaSettingsSection: View {
                 }
                 .controlSize(.small)
                 subtitleCheckLine(.assrt)
-                settingNote("多个来源会并发搜索，结果按「中文优先、下载量」排序；压缩包只自动解压 zip。")
             }
 
             settingsGroup("字幕样式", icon: "textformat.size", note: "所有视频默认值") {
@@ -825,110 +825,21 @@ struct CinemaSettingsSection: View {
 
     private var playbackContent: some View {
         VStack(alignment: .leading, spacing: 14) {
-            settingsGroup("起播", icon: "play.circle.fill", note: "对影院内所有视频生效") {
+            settingsGroup("影院播放", icon: "play.rectangle.fill", note: "只放影院专属项") {
                 settingToggle("从上次位置继续",
                               detail: "点开有观看记录的影片时接着播",
                               isOn: $resumePlayback)
-                settingToggle("播完自动连播",
-                              detail: "按当前列表顺序播下一集",
-                              isOn: Bindable(settings).autoPlayNextVideo)
-                settingToggle("默认循环播放",
-                              detail: "单个视频结束后从头继续",
-                              isOn: Bindable(settings).loopVideoByDefault)
-                settingToggle("打开时静音",
-                              detail: "播放中仍可用 M 键取消静音",
-                              isOn: Bindable(settings).muteVideoByDefault,
-                              divider: false)
-                settingNote("进度每 10 秒保存一次，关闭播放器时强制保存。")
-            }
-
-            settingsGroup("画面与控制", icon: "rectangle.on.rectangle") {
-                settingToggle("按片源帧率切刷新率",
-                              detail: "24p 片源切到 24Hz，减少 3:2 抖动；退出播放自动恢复",
-                              isOn: Bindable(settings).matchDisplayFrameRate)
-                settingRow("HDR 视频",
-                           detail: settings.videoHDRMode.detail + " · 杜比视界 P5 "
-                               + (VideoSupport.supportsLibplacebo ? "已就绪" : "未安装 libplacebo")) {
-                    Picker("", selection: Bindable(settings).videoHDRMode) {
-                        ForEach(VideoHDRMode.allCases) { mode in
-                            Text(mode.title).tag(mode)
-                        }
+                settingRow("跳过片头", detail: "剧集没有单独设置时用它兜底；0 = 不跳过") {
+                    HStack(spacing: 8) {
+                        skipTimeline(edge: .leading)
+                        skipPicker(selection: Bindable(settings).cinemaSkipIntroSeconds)
                     }
-                    .pickerStyle(.segmented)
-                    .labelsHidden()
-                    .frame(width: 220)
                 }
-                settingRow("快进 / 快退步长", detail: "网络资源里 ← / → 与 J / L 的跳转距离，连按或按住会加速") {
-                    Picker("", selection: Bindable(settings).videoSeekStep) {
-                        ForEach([1.0, 2.0, 3.0, 5.0, 10.0, 15.0, 30.0], id: \.self) { value in
-                            Text("\(Int(value)) 秒").tag(value)
-                        }
+                settingRow("跳过片尾", detail: "片尾自动标记已看并跳到下一集") {
+                    HStack(spacing: 8) {
+                        skipTimeline(edge: .trailing)
+                        skipPicker(selection: Bindable(settings).cinemaSkipOutroSeconds)
                     }
-                    .labelsHidden()
-                    .frame(width: 100)
-                }
-                settingRow("播放控制条", detail: settings.videoControlPlacement.detail) {
-                    Picker("", selection: Bindable(settings).videoControlPlacement) {
-                        ForEach(VideoControlPlacement.allCases) { placement in
-                            Text(placement.title).tag(placement)
-                        }
-                    }
-                    .pickerStyle(.segmented)
-                    .labelsHidden()
-                    .frame(width: 220)
-                }
-                settingToggle("进度条悬停预览",
-                              detail: "鼠标移到进度条上显示该时间点画面；关掉后只看时间。图库视频不生成预览，避免拖动卡顿",
-                              isOn: Bindable(settings).scrubPreviewEnabled,
-                              divider: false)
-            }
-
-            settingsGroup("播放增强", icon: "slider.horizontal.3", note: "对播放器内所有视频生效") {
-                settingToggle("高倍速保持音调",
-                              detail: "变速播放时用频谱算法保持人声；关闭后 2 倍速以上会明显快放",
-                              isOn: Bindable(settings).preservePitchAtSpeed)
-                settingToggle("音轨切换优化",
-                              detail: "多条音轨装进同一会话，普通片源切换不重启转码；"
-                                  + "HDR / 杜比视界为兼容播放会重建一次（约 1 秒）",
-                              isOn: Bindable(settings).instantAudioSwitch)
-                settingRow("音质与声道", detail: settings.audioDownmix.detail) {
-                    Picker("", selection: Bindable(settings).audioDownmix) {
-                        ForEach(AudioDownmixMode.allCases) { mode in
-                            Text(mode.title).tag(mode)
-                        }
-                    }
-                    .pickerStyle(.segmented)
-                    .labelsHidden()
-                    .frame(width: 180)
-                }
-                settingRow("转码编码", detail: settings.videoTranscodeMode.detail) {
-                    Picker("", selection: Bindable(settings).videoTranscodeMode) {
-                        ForEach(VideoTranscodeMode.allCases) { mode in
-                            Text(mode.title).tag(mode)
-                        }
-                    }
-                    .pickerStyle(.segmented)
-                    .labelsHidden()
-                    .frame(width: 220)
-                }
-                settingRow("网络缓冲", detail: settings.videoBufferMode.detail) {
-                    Picker("", selection: Bindable(settings).videoBufferMode) {
-                        ForEach(VideoBufferMode.allCases) { mode in
-                            Text(mode.title).tag(mode)
-                        }
-                    }
-                    .pickerStyle(.segmented)
-                    .labelsHidden()
-                    .frame(width: 260)
-                }
-                settingRow("默认音轨", detail: "打开多音轨影片时先选哪条；原声 = 源文件默认轨") {
-                    Picker("", selection: Bindable(settings).videoPreferredAudio) {
-                        Text("原声优先").tag("original")
-                        Text("国语优先").tag("zh")
-                        Text("英语优先").tag("en")
-                    }
-                    .labelsHidden()
-                    .frame(width: 130)
                 }
                 settingRow("默认字幕", detail: "自动 = 按内嵌中文轨挂载；关闭 = 不自动挂任何字幕") {
                     Picker("", selection: Bindable(settings).videoPreferredSubtitle) {
@@ -938,56 +849,56 @@ struct CinemaSettingsSection: View {
                     .labelsHidden()
                     .frame(width: 130)
                 }
-                settingRow("跳过片头", detail: "剧集没有单独设置时用它兜底；0 = 不跳过") {
-                    HStack(spacing: 6) {
-                        Stepper("", value: Bindable(settings).cinemaSkipIntroSeconds, in: 0...300, step: 15)
-                            .labelsHidden()
-                        Text("\(settings.cinemaSkipIntroSeconds) 秒")
-                            .font(.system(size: 10.5, design: .monospaced))
-                            .foregroundStyle(.secondary)
-                            .frame(width: 50, alignment: .trailing)
+                settingNote("画面、音频、缓冲、控制条、画中画与缓存统一在「播放」页，这里不重复。")
+                settingActions {
+                    Button("去「播放」页调整") {
+                        withAnimation(settings.motion.overlay) { selectedTab = .playback }
                     }
                 }
-                settingRow("跳过片尾", detail: "片尾自动标记已看并跳到下一集") {
-                    HStack(spacing: 6) {
-                        Stepper("", value: Bindable(settings).cinemaSkipOutroSeconds, in: 0...300, step: 15)
-                            .labelsHidden()
-                        Text("\(settings.cinemaSkipOutroSeconds) 秒")
-                            .font(.system(size: 10.5, design: .monospaced))
-                            .foregroundStyle(.secondary)
-                            .frame(width: 50, alignment: .trailing)
-                    }
-                }
-                settingToggle("记忆倍速",
-                              detail: "退出播放器时记住当前倍速，下次打开沿用",
-                              isOn: Bindable(settings).videoRememberSpeed)
-                settingToggle("优先系统硬解",
-                              detail: "关闭后强制走转封装 / 软解，个别显卡花屏时使用",
-                              isOn: Bindable(settings).videoPreferHardwareDecoding)
-                settingToggle("允许画中画",
-                              detail: "关闭后播放器里隐藏画中画按钮",
-                              isOn: Bindable(settings).videoPiPEnabled)
-                settingToggle("系统媒体集成",
-                              detail: "控制中心与键盘 / 耳机媒体键控制当前视频",
-                              isOn: Bindable(settings).systemMediaIntegration,
-                              divider: false)
-                settingNote("音频延迟、内嵌字幕切换仍在播放器的「速度 / 字幕」菜单里临时调整。")
-                settingNote("网络缓冲只作用于云端 / WebDAV 等远端片源；本地盘与 SMB 不受影响。")
-            }
-
-            settingsGroup("转码缓存", icon: "internaldrive", note: "本机临时分片") {
-                settingRow("缓存上限", detail: "超过上限先清理最旧的分片") {
-                    Picker("", selection: Bindable(settings).videoCacheLimitGB) {
-                        ForEach([0, 5, 10, 20, 50, 100], id: \.self) { value in
-                            Text(value == 0 ? "不限制" : "\(value) GB").tag(value)
-                        }
-                    }
-                    .labelsHidden()
-                    .frame(width: 110)
-                }
-                settingNote("云盘边下边播与拖拽产生的临时分片，只影响本机磁盘占用。")
+                .controlSize(.small)
             }
         }
+    }
+
+    /// 跳过片头 / 片尾的小时间轴：高亮段落在左（片头）或右（片尾）。
+    private func skipTimeline(edge: SkipEdge) -> some View {
+        ZStack {
+            Capsule().fill(Color.primary.opacity(0.10))
+            if edge == .leading {
+                HStack(spacing: 0) {
+                    Capsule().fill(Color.accentColor.opacity(0.70))
+                        .frame(width: 20)
+                    Circle().fill(Color.accentColor)
+                        .frame(width: 7, height: 7)
+                    Spacer(minLength: 0)
+                }
+            } else {
+                HStack(spacing: 0) {
+                    Spacer(minLength: 0)
+                    Circle().fill(Color.orange.opacity(0.95))
+                        .frame(width: 7, height: 7)
+                    Capsule().fill(Color.orange.opacity(0.65))
+                        .frame(width: 16)
+                }
+            }
+        }
+        .frame(width: 74, height: 9)
+    }
+
+    /// 跳过秒数：以 15 秒为档走菜单；旧值不在档位里时也补进去，避免菜单显示空白。
+    private func skipPicker(selection: Binding<Int>) -> some View {
+        var values = Array(stride(from: 0, through: 300, by: 15))
+        if !values.contains(selection.wrappedValue) {
+            values.append(selection.wrappedValue)
+            values.sort()
+        }
+        return Picker("", selection: selection) {
+            ForEach(values, id: \.self) { seconds in
+                Text(seconds == 0 ? "关闭" : "\(seconds) 秒").tag(seconds)
+            }
+        }
+        .labelsHidden()
+        .frame(width: 86)
     }
 
     // MARK: 家长控制
@@ -1242,31 +1153,6 @@ struct CinemaSettingsSection: View {
         }
     }
 
-    // MARK: 头部
-
-    private var header: some View {
-        HStack(spacing: 12) {
-            ZStack {
-                RoundedRectangle(cornerRadius: 10, style: .continuous)
-                    .fill(LumaBrand.violet.opacity(0.16))
-                Image(systemName: "film.stack")
-                    .font(.system(size: 17, weight: .semibold))
-                    .foregroundStyle(LumaBrand.violet)
-            }
-            .frame(width: 38, height: 38)
-
-            VStack(alignment: .leading, spacing: 3) {
-                Text("影院刮削")
-                    .font(.system(size: 15, weight: .semibold))
-                Text("按文件名匹配电影与剧集，补全海报、评分和简介。所有网盘共用同一套结果。")
-                    .font(.system(size: 11))
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-            Spacer(minLength: 0)
-        }
-    }
-
     // MARK: 数据源
 
     private func providerIcon(_ provider: CinemaProvider) -> String {
@@ -1277,24 +1163,12 @@ struct CinemaSettingsSection: View {
         }
     }
 
-    // MARK: 行为
-
-    private var behaviorCard: some View {
-        settingsGroup("行为", icon: "bolt.fill") {
-            settingToggle("扫描完自动刮削",
-                          detail: "网盘扫描结束后自动处理这个网盘的新视频",
-                          isOn: Bindable(settings).cinemaAutoScrape)
-            settingRow("刮削并发",
-                       detail: "同时请求多个视频；网络较差时调低更稳") {
-                Picker("", selection: Bindable(settings).cinemaScrapeConcurrency) {
-                    ForEach(1...6, id: \.self) { value in
-                        Text("\(value)").tag(value)
-                    }
-                }
-                .labelsHidden()
-                .frame(width: 90)
-            }
-            settingNote("刮削与播放入口在每个网盘的侧边栏「影院」里；结果和海报只属于那个网盘，互不影响。")
+    /// 品牌角标：按官方缩写示意，避免用通用 SF Symbol 混淆三个源。
+    private func providerBadgeText(_ provider: CinemaProvider) -> String {
+        switch provider {
+        case .tmdb: return "TMDB"
+        case .douban: return "豆"
+        case .tvdb: return "TVDB"
         }
     }
 
@@ -1358,7 +1232,7 @@ struct CinemaSettingsSection: View {
                 Spacer(minLength: 0)
                 if let note {
                     Text(note)
-                        .font(.system(size: 10))
+                        .font(.system(size: 10.5))
                         .foregroundStyle(.tertiary)
                         .lineLimit(1)
                 }
@@ -1399,10 +1273,10 @@ struct CinemaSettingsSection: View {
             HStack(alignment: .center, spacing: 12) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(title)
-                        .font(.system(size: 11.5, weight: .medium))
+                        .font(.system(size: 12, weight: .medium))
                     if let detail, !detail.isEmpty {
                         Text(detail)
-                            .font(.system(size: 10.5))
+                            .font(.system(size: 11))
                             .foregroundStyle(.secondary)
                             .fixedSize(horizontal: false, vertical: true)
                     }
@@ -1471,7 +1345,7 @@ struct CinemaSettingsSection: View {
     /// 分组末尾的一行浅色说明。
     private func settingNote(_ text: String) -> some View {
         Text(text)
-            .font(.system(size: 10.5))
+            .font(.system(size: 11))
             .foregroundStyle(.tertiary)
             .fixedSize(horizontal: false, vertical: true)
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -1494,5 +1368,132 @@ struct CinemaSettingsSection: View {
     private func paste(into binding: Binding<String>) {
         guard let text = NSPasteboard.general.string(forType: .string) else { return }
         binding.wrappedValue = text.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+}
+
+/// 影院默认视图卡：一格迷你布局，海报墙 / 书架 / 卡片 / 列表一眼可分。
+private struct CinemaLayoutTile: View {
+    let mode: CinemaViewMode
+    let selected: Bool
+    let action: () -> Void
+
+    private var tint: Color {
+        selected ? Color.accentColor.opacity(0.60) : Color.primary.opacity(0.22)
+    }
+
+    private var hint: String {
+        switch mode {
+        case .wall: return "海报墙：竖版海报平铺，适合大图库快速浏览"
+        case .shelf: return "书架：16:9 横版分排，像流媒体首页"
+        case .card: return "卡片：大卡片带简介，适合精挑细选"
+        case .list: return "列表：一行一张，信息最全"
+        }
+    }
+
+    var body: some View {
+        Button(action: action) {
+            VStack(spacing: 6) {
+                preview
+                    .frame(height: 32)
+                Text(mode.title)
+                    .font(.system(size: 11, weight: selected ? .semibold : .regular))
+                    .foregroundStyle(selected ? Color.primary : Color.primary.opacity(0.8))
+                    .lineLimit(1)
+            }
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 7)
+            .background {
+                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    .fill(selected
+                          ? AnyShapeStyle(LinearGradient(colors: [Color.accentColor.opacity(0.16),
+                                                                  Color.accentColor.opacity(0.06)],
+                                                         startPoint: .topLeading, endPoint: .bottomTrailing))
+                          : AnyShapeStyle(Color.primary.opacity(0.04)))
+            }
+            .overlay {
+                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    .strokeBorder(selected ? Color.accentColor.opacity(0.55) : Color.primary.opacity(0.08),
+                                  lineWidth: selected ? 1.2 : 0.8)
+            }
+            .overlay(alignment: .topTrailing) {
+                if selected {
+                    Image(systemName: "checkmark.circle.fill")
+                        .font(.system(size: 9.5))
+                        .foregroundStyle(Color.accentColor)
+                        .background(Circle().fill(Color(nsColor: .windowBackgroundColor)).padding(1))
+                        .padding(5)
+                }
+            }
+            .contentShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+        }
+        .buttonStyle(.plain)
+        .help(hint)
+        .settingsHoverLift()
+    }
+
+    @ViewBuilder
+    private var preview: some View {
+        switch mode {
+        case .wall:
+            VStack(spacing: 2) {
+                ForEach(0..<2, id: \.self) { _ in
+                    HStack(spacing: 2) {
+                        ForEach(0..<4, id: \.self) { _ in
+                            RoundedRectangle(cornerRadius: 1.2, style: .continuous)
+                                .fill(tint)
+                                .frame(width: 7, height: 10)
+                        }
+                    }
+                }
+            }
+        case .shelf:
+            VStack(spacing: 4) {
+                ForEach(0..<2, id: \.self) { _ in
+                    HStack(spacing: 3) {
+                        ForEach(0..<3, id: \.self) { _ in
+                            RoundedRectangle(cornerRadius: 1.2, style: .continuous)
+                                .fill(tint)
+                                .frame(width: 15, height: 9)
+                        }
+                    }
+                }
+            }
+        case .card:
+            VStack(spacing: 3) {
+                ForEach(0..<2, id: \.self) { _ in
+                    HStack(spacing: 3) {
+                        RoundedRectangle(cornerRadius: 1.2, style: .continuous)
+                            .fill(tint)
+                            .frame(width: 15, height: 9)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Capsule().fill(tint).frame(width: 20, height: 2)
+                            Capsule().fill(tint.opacity(0.55)).frame(width: 13, height: 2)
+                        }
+                        Spacer(minLength: 0)
+                    }
+                    .padding(.horizontal, 4)
+                    .padding(.vertical, 2)
+                    .background {
+                        RoundedRectangle(cornerRadius: 2.5, style: .continuous)
+                            .fill(Color.primary.opacity(0.05))
+                    }
+                    .frame(width: 52)
+                }
+            }
+        case .list:
+            VStack(spacing: 4) {
+                ForEach(0..<3, id: \.self) { _ in
+                    HStack(spacing: 3) {
+                        RoundedRectangle(cornerRadius: 1, style: .continuous)
+                            .fill(tint)
+                            .frame(width: 8, height: 6)
+                        Capsule().fill(tint).frame(width: 18, height: 2)
+                        Capsule().fill(tint.opacity(0.55)).frame(width: 8, height: 2)
+                        Spacer(minLength: 0)
+                    }
+                    .frame(width: 52)
+                }
+            }
+        }
     }
 }

@@ -91,7 +91,7 @@ photos/
 
 ---
 
-## 3. 十三个 target
+## 3. 十四个 target
 
 `Package.swift` 只有 1 个 product（`Luma` 可执行文件），其余是库与可执行检查器。
 
@@ -110,6 +110,7 @@ photos/
 | `LumaCoreChecks` | executable | `Tests/LumaCoreChecks` | `TestSupport` `LumaCore` `PlaybackCore` | 命令行断言 |
 | `LumaContentChecks` | executable | `Tests/LumaContentChecks` | `TestSupport` `LumaContentCore` `PlaybackCore` | 命令行断言 |
 | `LumaDataChecks` | executable | `Tests/LumaDataChecks` | `TestSupport` `LumaDomain` `LumaPersistence` | 领域模型与 SQLite 边界断言 |
+| `LumaAIChecks` | executable | `Tests/LumaAIChecks` | `TestSupport` `LumaAI` `LumaDomain` | AI 能力契约断言 + L1 任务卡 / L2 轨迹 / L3 模型在环 |
 
 ---
 
@@ -198,10 +199,10 @@ AILibraryNetworkCinemaTools AILibraryTools             AILibraryTVTools
 AITool                      LocalRuntimeScanner        OpenAICompatibleProvider
 ```
 
-- 只依赖 `LumaDomain`；模型后端契约（`AIChatProvider` / `AIChatRequest` / `AICompletion`）、OpenAI 兼容实现、提示词上下文与工具定义都在这里。
-- `AITool`：`AIToolExecution` / `AIToolProvider` / `AIToolRegistry`；provider 是否处理某个工具由定义列表推导（`handles`），不再单独维护名字集合。
-- 每个业务域一个定义文件，自带工具定义、写操作白名单与确认文案：`AILibraryTools`（图库基础 + 参数解析 / 风险判定 / `describe` 兜底）、`AILibraryCatalogTools`、`AILibraryCinemaTools`、`AILibraryNetworkCinemaTools`、`AILibraryTVTools`。
-- 需要 `LibraryStore` 的执行侧留在 App：`Services/AI/Integrations/AIIntegration.swift`、`Services/AI/Tools/AIToolProviders.swift`（执行分派）、`Store/AI/LibraryStore+AITools*.swift`（各业务域执行）。
+- 只依赖 `LumaDomain`；模型后端契约（`AIChatProvider` / `AIChatRequest` / `AICompletion`）、OpenAI 兼容实现、提示词上下文、能力目录（`AICapabilityCatalog`）与动作注册表（`AICommandRegistry`）都在这里。
+- 能力面：`AICapabilityTools` 定义 11 个基础能力的 schema；`AIRef` / `AIEntityResolver` 负责统一引用；`AIUnderstandProjection` 负责证据化理解；`AICapabilityRouting` 把能力翻译成旧工具调用。
+- 旧工具 schema 已删除（PR 12）：`AILibraryTools` 只保留 get / understand / navigate / operate 四份能力位定义与参数解析 / 风险判定 / 旧工具名基线；`AILibraryCatalogTools`、`AILibraryCinemaTools`、`AILibraryNetworkCinemaTools`、`AILibraryTVTools` 的定义仍承担 provider 路由，不再进入模型上下文。
+- 需要 `LibraryStore` 的执行侧留在 App：`Services/AI/Integrations/AIIntegration.swift`、`Services/AI/Tools/AIToolProviders.swift`（执行分派）、`Store/AI/LibraryStore+AITools*.swift`（各业务域执行）、`Store/AI/LibraryStore+AICapabilities.swift` 与 `LibraryStore+AICommands.swift`（能力适配与 `operate` 执行）。
 
 ### 4.3.3 `Sources/LumaUI`（独立 target，10 个文件）
 
@@ -696,7 +697,7 @@ cinema_entries
 - 人物：`FaceClustering` 聚类，`LibraryStore+People` 编排；`PersonPalette` / `PersonAvatarLoader` 管头像与色调。
 - 编排层 `LibraryStore+Intelligence` 只做调度，不直接发 Vision 请求。
 - 助手：配置与对话是**图库级**数据；API Key 只进钥匙串（`AIKeychain` → `LumaKeychainVault`）；请求只经 `AIChatProvider`（默认 `OpenAICompatibleChatProvider`，由 `AIChatProviderFactory` 选择）；提示词只由 `AILibraryContext` / `AIContextBuilder` 组装。
-- 工具定义在 `LumaAI`：`AILibraryTools`（图库基础 + 参数解析 / 风险判定 / 确认文案兜底）与同目录的 `AILibraryCatalogTools` / `AILibraryCinemaTools` / `AILibraryNetworkCinemaTools` / `AILibraryTVTools`，每个域文件自带写操作白名单与确认文案；执行分派在 `AIToolProviders`（`handles` 由定义列表推导）。图库基础工具在 `LibraryStore+AITools`，网络资源与影院分别拆在 `+AIToolsCatalog` / `+AIToolsCinema`，影院个人状态在 `+AICinemaTools`，网络影院在 `+AINetworkCinemaTools`，电视在 `+AITVTools`。所有写操作先确认，失败结果必须回传模型；MCP / 技能 / 快捷指令等外部能力实现 `AIIntegration` 后只注册工具 provider。
+- 工具定义在 `LumaAI`：`AILibraryTools`（get / understand / navigate / operate 四份能力位 schema + 参数解析 / 风险判定 / 旧工具名基线）与同目录的 `AILibraryCatalogTools` / `AILibraryCinemaTools` / `AILibraryNetworkCinemaTools` / `AILibraryTVTools`（模块 provider 的定义同时承担路由），每个域文件自带写操作白名单与确认文案；执行分派在 `AIToolProviders`（`handles` 由定义列表推导）。图库基础工具在 `LibraryStore+AITools`，网络资源与影院分别拆在 `+AIToolsCatalog` / `+AIToolsCinema`，影院个人状态在 `+AICinemaTools`，网络影院在 `+AINetworkCinemaTools`，电视在 `+AITVTools`。所有写操作先确认，失败结果必须回传模型；MCP / 技能 / 快捷指令等外部能力实现 `AIIntegration` 后只注册工具 provider。
 
 ---
 
@@ -756,7 +757,7 @@ swift run LumaDataChecks
 
 ## 19. 测试
 
-命令行工具链没有 XCTest，测试是「可执行 target + 断言」：三个检查器把每条断言打印成 `PASS` / `FAIL`，只要有一项失败就以退出码 1 结束，可以直接串进脚本或 CI。用例按领域拆文件，避免单个 `main.swift` 持续膨胀。
+命令行工具链没有 XCTest，测试是「可执行 target + 断言」：四个检查器把每条断言打印成 `PASS` / `FAIL`，只要有一项失败就以退出码 1 结束，可以直接串进脚本或 CI。用例按领域拆文件，避免单个 `main.swift` 持续膨胀。
 
 ### 19.1 运行
 
@@ -764,11 +765,20 @@ swift run LumaDataChecks
 swift run LumaCoreChecks        # 纯算法：布局 / 转码 / 播放决策 / 字幕 / 导入规则
 swift run LumaContentChecks     # 内容契约：源语义 / 传输 / 播放协调 / 网络资源 / IPTV
 swift run LumaDataChecks        # 领域模型 + SQLite 读写
+swift run LumaAIChecks          # AI 能力契约：11 个能力 / 32 类 ref / 45 个动作 / URL 安全 / 预算
 echo $?                         # 0 = 全过；1 = 有断言失败
 ```
 
-- 三个 target 互不依赖，可以并行跑；单个 target 全量在秒级完成。
-- 检查器不读真实图库、不联网、不写用户目录，用例需要的输入都在文件内就地构造。
+AI 能力另有三层评测套件，共用 `Tests/LumaAIChecks/cards/l1.json` 的 20 张任务卡：
+
+```sh
+swift run LumaAIChecks -- --suite l1    # 任务卡结构校验（离线）
+swift run LumaAIChecks -- --suite l2    # 金牌轨迹回放：能力 → 旧工具 → 参数（离线）
+swift run LumaAIChecks -- --suite l3    # 模型在环：需要 LUMA_L3_BASE_URL / API_KEY / MODEL，未配置时 exit 2
+```
+
+- 四个 target 互不依赖，可以并行跑；单个 target 全量在秒级完成（L3 取决于模型速度）。
+- 检查器不读真实图库、不联网、不写用户目录，用例需要的输入都在文件内就地构造；L3 只在配置了模型凭据时才发请求。
 - `swift run` 与 `./build.sh` 共用 `.build`；同时跑会撞上 `input file '...' was modified during the build`，等一边结束再跑另一边。
 
 ### 19.2 断言 API（`Tests/TestSupport/CheckContext.swift`）
@@ -786,6 +796,11 @@ echo $?                         # 0 = 全过；1 = 有断言失败
 
 - `Tests/TestSupport/CheckContext.swift`：检查器共用的断言记录器（PASS / FAIL 汇总、非零退出）。
 - `Tests/LumaDataChecks/main.swift`：`LumaDomain` / `LumaPersistence` 的公开边界回归——视频 / RAW 格式判定、坐标校验、地点聚类、UUID 分片、SQLite 读写与 `MetadataStore` 的照片 / 设置往返。
+- `Tests/LumaAIChecks/`：
+  - `main.swift`：默认套件近 190 条断言——11 个能力 schema、32 类 ref 闭环、45 个动作与 9 个 domain、原生动作、设置白名单、推荐项解析、URL 安全、外部媒体分类、工具描述与预算（旧工具路由已下线）；同时按 `--suite` 分发 L1 / L2 / L3。
+  - `L1Cards.swift`：20 张任务卡的结构校验（能力名、动作 id、ref kind、禁止项、10/5/5 配额）。
+  - `L2Trajectory.swift`：金牌轨迹回放，把每张卡走一遍「能力 → 旧工具 → 参数」，不调模型。
+  - `L3Model.swift`：模型在环，多轮对话 + 合成工具结果；只换模型，判定能力 / 动作选择是否符合期望。
 - `Tests/LumaCoreChecks/`：
   - `ChecksLayout.swift`：缩略图档位、网格与瀑布流、行程分段。
   - `ChecksMediaInsight.swift`：美化建议、JPEG 元数据剥离、票据 / 证件文字、地标、感知哈希。
@@ -942,18 +957,20 @@ xcrun xctrace list templates      # 应能看到 Animation Hitches / Time Profil
 
 | 命令 | 作用 |
 | --- | --- |
-| `dataset` | 生成图片（65 张 EXIF / GPS 家庭照片，覆盖自拍 / 全景 / 动图 / RAW / 截屏 / 实况）、视频矩阵、WebDAV 目录树、影院 NFO、苹果CMS 海报、图集站素材、HLS / 台标 / EPG；`--photos 5000` 进入规模模式，按 2010–2026 分年相簿生成 5000+ 张 |
+| `dataset` | 生成图片（65 张 EXIF / GPS / IPTC 标签的家庭照片，覆盖自拍 / 全景 / 动图 / RAW / 截屏 / 实况）、视频矩阵、WebDAV 目录树、影院 NFO、苹果CMS 海报、图集站素材、HLS / 台标 / EPG；`--total 5000` 进入规模模式：图片 + 视频一共 5000 个（视频占 4%），照片铺进故事线主题相簿 |
 | `serve` | 启动 mock 源：WebDAV（PROPFIND / Range）、苹果CMS JSON、图集站 HTML、HLS、XMLTV、多线路 M3U |
 | `screens` | 构建并启动应用内 `TestKitHarness`，导入演示图库、接入 mock 源、逐页截真实界面 |
 | `perf` | 转封装 / 重编码实时倍率、拖动解码耗时、AVPlayer 可播性，输出 JSON + Markdown |
-| `validate` | 校验媒体可解析、EXIF / GPS、损坏样本、HLS、NFO、海报与 mock 源自检 |
+| `validate` | 校验媒体可解析、EXIF / GPS / IPTC 标签、拍摄设备矩阵、损坏样本、HLS、NFO、海报与 mock 源自检 |
 | `regression` | `validate` + 三组 Swift 断言（可选 `--with-ui` 再跑全部截图） |
 
-**测试集故事线**：一个中国家庭（爸爸、妈妈、姐姐、弟弟）2010–2026 年的生活记录——四个人物使用真实人像素材（见下一条），照片按主题相簿组织：第一次出发、家里日常（上学 / 上班 / 超市 / 生日）、亚洲邻居、周末与补课（钢琴 / 奥数 / 运动会 / 长隆 / 水世界 / 迪士尼 / 婚礼 / 写作业）、欧洲夏天、跨过海洋、国内山河（九寨沟 / 布达拉宫 / 张家界 / 黄山 / 迪士尼烟花 / 全家福），另有自拍、全景足迹、动图、RAW 与摄影练习。演示库导入后会自动建好 4 个文件夹（旅行 / 家里与成长 / 国内山河 / 精选）、14 个相簿，并把精选、每个相簿首张与自拍 / 全景标为收藏、写入星级，让「个人收藏」「图库整理」有真实分布。`--photos 5000` 会把这些场景铺到 2010–2026 的每一年，按年份分相簿，用于图库规模 / 性能回归。视频矩阵的每一帧都取自对应照片并叠加「年月 + 地点」角标，编码 / 容器 / HDR / 音轨 / 字幕能力保持不变；视频拍摄时间写进 `creation_time`，MKV / TS / AVI 由 `dataset/.meta/video_dates.json` 兜底，应用内自动应用。来源侧由 `StreamSource/` 的三份导出 JSON（网络资源 / 网络影院 / 网络电视）在启动时直接导入，覆盖「创建 → 导入」链路。
+**测试集故事线**：一个中国家庭（爸爸、妈妈、姐姐、弟弟）2010–2026 年的生活记录——照片按主题相簿组织：第一次出发、家里日常（上学 / 上班 / 超市 / 生日）、亚洲邻居、周末与补课（钢琴 / 奥数 / 运动会 / 长隆 / 水世界 / 迪士尼 / 婚礼 / 写作业）、欧洲夏天、跨过海洋、国内山河（九寨沟 / 布达拉宫 / 张家界 / 黄山 / 迪士尼烟花 / 全家福），另有自拍、全景足迹、动图、RAW 与摄影练习。演示库导入后会自动建好 4 个文件夹（旅行 / 家里与成长 / 国内山河 / 精选）、14 个相簿，并把精选、每个相簿首张与自拍 / 全景标为收藏、写入星级，让「个人收藏」「图库整理」有真实分布。`--total 5000` 会把场景铺满各自的主题相簿（约 4800 张照片 + 200 个视频），用于图库规模 / 性能回归。视频矩阵的每一帧都取自对应照片并叠加「年月 + 地点」角标，编码 / 容器 / HDR / 音轨 / 字幕能力保持不变；视频拍摄时间写进 `creation_time`，MKV / TS / AVI 由 `dataset/.meta/video_dates.json` 兜底，应用内自动应用。来源侧由 `StreamSource/` 的三份导出 JSON（网络资源 / 网络影院 / 网络电视）在启动时直接导入，覆盖「创建 → 导入」链路。
 
-**照片级真人**：`Tools/testkit/fixtures/faces/` 内置 `father / mother / elder / younger` 四张透明背景人像（Pexels License，可免费商用），`dataset` 会自动带 `--faces-dir`，按身高把真人照片贴进场景（脚底对齐地面，孩子随年份长高）。删掉这四张即退回 CoreGraphics 绘制的插画人物。换人时用 `Tools/testkit/fixtures/split_family.swift`（全家福按列拆人）或 `cutout_faces.swift`（单人照抠图）重新生成素材，两者都走 Vision 人像分割。素材只在本地使用，不联网。
+**真实照片与拍摄设备**：`dataset` 首次会从 picsum（Unsplash 授权的公开镜像）下载一批真实实拍照片，缓存到 `~/Movies/LumaTestKit/.cache/real`；照片按目标画幅裁剪、轻微调色后复用，家庭人物只稀疏出现在部分场景。每张照片写入真实设备矩阵（iPhone 4S→16 Pro Max、Canon EOS 600D→R5 II、Nikon D750 / Z 6_2、Sony NEX / A7M3 / A7M4、富士 X-T3 / X-T5、华为 P20 Pro / Mate 60 Pro、小米 12S Ultra、大疆无人机）与镜头 / 光圈 / 快门 / ISO / 焦距；同一组数据同时写进 IPTC 关键词：`主题/…`、`年份/…`、`国家/…`、`省份/…`、`地点/…`、`活动/…`、`人物/…`、`季节/…`、`设备/…`、`镜头/…`，以及曝光三要素 `曝光三要素/光圈`、`曝光三要素/快门`、`曝光三要素/ISO` 与 `拍摄参数/焦距`。关键词路径用 `/` 分层，所以 `ƒ/1.8`、`1/320 秒` 这类数值统一写成 `ƒ⁄1.8`、`1⁄320 秒`（U+2044），避免把参数值再切成一层。`ImportService.imageItem` 读取 IPTC，导入后直接成为标签树与地点字段。
 
-**应用内入口**：`Sources/Luma/Services/App/TestKitHarness.swift`。只由环境变量触发，正常启动不参与；支持 `LUMA_TESTKIT_DATASET` / `LUMA_TESTKIT_SEED` / `LUMA_TESTKIT_MODULES` / `LUMA_TESTKIT_SERVER` / `LUMA_TESTKIT_TV_PLAYLIST` / `LUMA_TESTKIT_SOURCE_BUNDLE` / `LUMA_TESTKIT_SIDEBAR_EXPAND` / `LUMA_TESTKIT_SCREEN` / `LUMA_TESTKIT_SCREENS` / `LUMA_TESTKIT_SHOTS` / `LUMA_TESTKIT_SETTLE` / `LUMA_TESTKIT_SIZE` / `LUMA_TESTKIT_QUIT`。
+**照片级真人**：`Tools/testkit/fixtures/faces/` 内置 `father / mother / elder / younger` 四张透明背景人像（Pexels License，可免费商用），`dataset` 会自动带 `--faces-dir`，按身高把真人照片叠到真实底片上（脚底对齐地面，孩子随年份长高）。删掉这四张即退回纯实拍照片 / 程序化人物。换人时用 `Tools/testkit/fixtures/split_family.swift`（全家福按列拆人）或 `cutout_faces.swift`（单人照抠图）重新生成素材，两者都走 Vision 人像分割。素材只在本地使用，不联网。
+
+**应用内入口**：`Sources/Luma/Services/App/TestKitHarness.swift`。只由环境变量触发，正常启动不参与；支持 `LUMA_TESTKIT_DATASET` / `LUMA_TESTKIT_SEED` / `LUMA_TESTKIT_MODULES` / `LUMA_TESTKIT_SERVER` / `LUMA_TESTKIT_TV_PLAYLIST` / `LUMA_TESTKIT_SOURCE_BUNDLE` / `LUMA_TESTKIT_SIDEBAR_EXPAND` / `LUMA_TESTKIT_IMPORT_LIMIT` / `LUMA_TESTKIT_SCREEN` / `LUMA_TESTKIT_SCREENS` / `LUMA_TESTKIT_SHOTS` / `LUMA_TESTKIT_SETTLE` / `LUMA_TESTKIT_SIZE` / `LUMA_TESTKIT_QUIT`。
 
 **截图页面清单**：`Tools/testkit/screens/screens.json`，字段为 `id / title / module / description / docSection / suggestedCaption / action`。给官网、手册或 AI 写文档时：
 
@@ -966,7 +983,7 @@ xcrun xctrace list templates      # 应能看到 Animation Hitches / Time Profil
 
 **侧边栏逐层展开**：`LUMA_TESTKIT_SIDEBAR_EXPAND=1` 会让 `SidebarView` 把所有分区 / 文件夹 / 网盘 / 电视源一次展开；`sidebar` 分组还会按目标分区（图库 / 相簿 / 网盘 / 资源 / 电视）自动收拢其它一级分区，让被拍摄的那一段落在可视区域（见 `SidebarView.expandLevels(focus:)`）。
 
-**已知边界**：mock 图集站只实现 Tuzac 一套 HTML 模板，其它网页源适配器仍依赖真实站点；本地影院刮削需要用户自备 TMDB / 豆瓣网络与凭据（自动截图不包含本地影院，产品图用网络影院）；电视录制 / 时移需要真实播放会话；SMB 网络存储需要本机共享与钥匙串里的账号密码，测试集默认用 WebDAV mock；设置（SwiftUI `Settings` scene）暂不纳入批量截图。详细清单见 [Tools/testkit/README.md](../Tools/testkit/README.md)。
+**已知边界**：真实照片底片需要一次联网（picsum.photos），缓存后离线可重跑；`screens` 默认抽样导入 1200 个媒体（视频全量），`--import-limit 0` 可全量导入 5000（约 15 分钟），`validate` 校验完整测试集；mock 图集站只实现 Tuzac 一套 HTML 模板，其它网页源适配器仍依赖真实站点；本地影院刮削需要用户自备 TMDB / 豆瓣网络与凭据（自动截图不包含本地影院，产品图用网络影院）；电视录制 / 时移需要真实播放会话；SMB 网络存储需要本机共享与钥匙串里的账号密码，测试集默认用 WebDAV mock；设置（SwiftUI `Settings` scene）暂不纳入批量截图。详细清单见 [Tools/testkit/README.md](../Tools/testkit/README.md)。
 
 ---
 

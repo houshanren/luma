@@ -187,6 +187,24 @@ enum ImportService {
             }
         }
 
+        // IPTC：关键词直接成为标签树，地点字段补全地图 / 地点视图。
+        if let iptc = props[kCGImagePropertyIPTCDictionary] as? [CFString: Any] {
+            if let raw = iptc[kCGImagePropertyIPTCKeywords] as? [String] {
+                let keywords = raw.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+                    .filter { !$0.isEmpty }
+                if !keywords.isEmpty { item.keywords = keywords }
+            }
+            func text(_ key: CFString) -> String? {
+                guard let value = iptc[key] as? String else { return nil }
+                let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
+                return trimmed.isEmpty ? nil : trimmed
+            }
+            item.placeCity = text(kCGImagePropertyIPTCCity)
+            item.placeProvince = text(kCGImagePropertyIPTCProvinceState)
+            item.placeCountry = text(kCGImagePropertyIPTCCountryPrimaryLocationName)
+            item.placePOI = text(kCGImagePropertyIPTCSubLocation) ?? item.placeCity
+        }
+
         item.kind = detectKind(name: url.lastPathComponent,
                                width: item.pixelWidth, height: item.pixelHeight)
         return item

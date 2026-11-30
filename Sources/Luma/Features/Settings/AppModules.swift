@@ -1,5 +1,6 @@
 import SwiftUI
 import Foundation
+import LumaAI
 
 /// 五个可以独立开关的产品模块。
 ///
@@ -126,6 +127,52 @@ enum AppModules {
     static var enabledSearchScopes: [SearchSourceKind] {
         SearchSourceKind.allCases.filter { isEnabled($0) }
     }
+
+    // MARK: - AI 能力门控
+
+    /// AI 技能 / 动作的领域 → 所属模块。
+    /// 图库（含本地影院、相簿、成果物、应用设置）是常开模块，
+    /// 「跨模块」类贯穿多个模块，两者都返回 nil，表示不按模块拦截。
+    static func module(forAIDomain domain: String) -> AppModule? {
+        switch domain.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() {
+        case "网络资源", "catalog": return .catalog
+        case "网络电视", "电视", "tv", "television": return .television
+        case "网络影院", "network_cinema", "networkcinema", "netcinema": return .cinema
+        default: return nil
+        }
+    }
+
+    /// 领域对应的模块关闭时，返回一句可直接展示的拒绝原因；可用时返回 nil。
+    static func aiDomainDenial(_ domain: String) -> String? {
+        guard let module = module(forAIDomain: domain), !isEnabled(module) else { return nil }
+        return aiModuleDenial(module)
+    }
+
+    /// 领域当前是否可用：关闭模块的动作 / 技能不再进入提示词与工具结果。
+    static func isAIDomainEnabled(_ domain: String) -> Bool {
+        aiDomainDenial(domain) == nil
+    }
+
+    /// AI 引用类型 → 所属模块：播放 / 打开目标时按这个归属判断模块是否开启。
+    static func module(for refKind: AIRefKind) -> AppModule? {
+        switch refKind {
+        case .catalog, .catalogSource, .catalogPerson: return .catalog
+        case .channel, .program, .tvSource: return .television
+        case .networkCinema, .networkCinemaSource: return .cinema
+        default: return nil
+        }
+    }
+
+    /// 引用所属模块关闭时，返回拒绝原因；可用或不属于可关闭模块时返回 nil。
+    static func aiRefDenial(_ kind: AIRefKind) -> String? {
+        guard let module = module(for: kind), !isEnabled(module) else { return nil }
+        return aiModuleDenial(module)
+    }
+
+    private static func aiModuleDenial(_ module: AppModule) -> String {
+        "「\(module.title)」模块已关闭，属于该模块的技能与动作都无法执行；"
+            + "请先在「设置 › 通用 › 功能模块」里开启「\(module.title)」。"
+    }
 }
 
 // MARK: - 五宫格开关
@@ -152,7 +199,9 @@ struct ModuleSwitchGrid: View {
     @Environment(AppSettings.self) private var settings
 
     private var columns: [GridItem] {
-        [GridItem(.adaptive(minimum: density == .settings ? 150 : 132), spacing: 8)]
+        density == .settings
+            ? Array(repeating: GridItem(.flexible(), alignment: .leading), count: 3)
+            : [GridItem(.adaptive(minimum: 132), spacing: 8)]
     }
 
     var body: some View {

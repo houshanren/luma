@@ -142,15 +142,20 @@ final class LocalLLMRuntime: ObservableObject {
 
     /// Luma 的日常用法：整库上下文 + 80 多个工具定义，一次请求常常一两万 token。
     /// Ollama 默认 num_ctx 只有 4096，不改就会直接报 context size 不够。
-    private static let defaultParameters: [String: Double] = [
-        "num_ctx": 32768,
-        "num_predict": 2048,
-        "temperature": 0.7,
-        "top_p": 0.8,
-        "top_k": 20
-    ]
+    /// 采样参数可在「设置 › 本机语言模型 › 采样与服务参数」里改。
+    private static var defaultParameters: [String: Double] {
+        let settings = AppSettings.shared
+        return [
+            "num_ctx": Double(max(4096, settings.llmNumCtx)),
+            "num_predict": Double(max(256, settings.llmNumPredict)),
+            "temperature": min(1.5, max(0, settings.llmTemperature)),
+            "top_p": 0.8,
+            "top_k": 20
+        ]
+    }
 
-    static let options: [ModelOption] = modelOptions(sourceConfig)
+    /// 每次读取都按当前设置重算：改了 num_ctx 等参数后调用 `refresh()` 会按新参数重建模型。
+    static var options: [ModelOption] { modelOptions(sourceConfig) }
 
     private static func modelOptions(_ config: SourceConfig) -> [ModelOption] {
         let base = config.parameters ?? defaultParameters
@@ -161,7 +166,12 @@ final class LocalLLMRuntime: ObservableObject {
                 return ModelFile(file: file.file, bytes: file.bytes, urls: urls)
             }
             guard !files.isEmpty, !model.id.isEmpty else { return nil }
-            let parameters = base.merging(model.parameters ?? [:]) { _, override in override }
+            var parameters = base.merging(model.parameters ?? [:]) { _, override in override }
+            // 用户在设置里改的采样参数优先于清单里的单模型覆盖。
+            let settings = AppSettings.shared
+            parameters["num_ctx"] = Double(max(4096, settings.llmNumCtx))
+            parameters["num_predict"] = Double(max(256, settings.llmNumPredict))
+            parameters["temperature"] = min(1.5, max(0, settings.llmTemperature))
             return ModelOption(id: model.id,
                                title: model.title,
                                detail: model.detail,
@@ -496,8 +506,20 @@ final class LocalLLMRuntime: ObservableObject {
     }
 
     /// App 退出时调用：服务跟着 Luma 走，模型文件保留，下次启动会再拉起来。
+    ///
+    /// 这里不能等 ollama 真正退出：等待会把进程拖在「退出中」状态，
+    /// 紧接着重开 App 时单实例守卫仍能看到旧进程，新实例会自我退出，
+    /// 表现为「闪一下，再打开没反应，再打开才成功」。发完 SIGTERM 直接放行，
+    /// 残留的孤儿子进程交给下次启动时的 `refresh()` / `stopServer()` 清理。
     func shutdown() {
-        stopServer()
+        if let process = serverProcess, process.isRunning {
+            process.terminate()
+        }
+        serverProcess = nil
+        serverLogHandle = nil
+        isServerRunning = false
+        // 上次崩溃 / 被强杀留下的孤儿服务也一并收掉；这里只发信号，不等待退出。
+        Self.terminateListeners(under: Self.runtimeRoot.path)
     }
 
     // MARK: - 运行时

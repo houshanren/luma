@@ -70,18 +70,13 @@ extension LibraryStore {
             }
             return
         }
-        guard aiConfigurationReady else {
-            aiError = "请先在设置 › 助手中填写接口地址与模型"
-            showToast("请先在设置 › 助手中填写接口地址与模型")
-            return
-        }
-        guard aiHasAPIKey else {
-            aiError = AIError.missingKey.localizedDescription
-            showToast(AIError.missingKey.localizedDescription)
+        guard aiConfigurationReady, aiHasAPIKey else {
+            appendAIModelSetupNotice(question: question)
             return
         }
 
         pinMentionsFromText(question)
+        aiLastSentPrompt = question
         aiInput = ""
         aiError = nil
         aiMessages.append(AIChatMessage(role: .user, text: question))
@@ -179,10 +174,12 @@ extension LibraryStore {
                 }
                 let code = (error as? AIError)?.code ?? .unknown
                 let message = (error as? AIError)?.localizedDescription ?? error.localizedDescription
-                self.aiError = message
+                let friendly = Self.aiFriendlyError(code: code, raw: message)
+                // 错误卡本身就是提示位，不再额外压一条红条，避免同一句话出现两遍。
+                self.aiError = nil
                 self.aiMessages.append(AIChatMessage(
                     role: .assistant,
-                    text: message,
+                    text: friendly,
                     isError: true,
                     elapsed: Date().timeIntervalSince(startedAt),
                     errorCode: code,
@@ -195,6 +192,61 @@ extension LibraryStore {
     }
 
     // MARK: - 主循环
+
+    /// 未配置模型时的引导：在对话里追加一条可操作的消息，而不是只弹一句 toast。
+    /// 卡片底部会渲染「去配置模型」，直接打开设置并落在「AI 助手」页。
+    private func appendAIModelSetupNotice(question: String) {
+        aiError = nil
+        // 先把这句提问保留下来：配好模型后错误卡上的「重试」能直接把它重新发出去。
+        aiInput = ""
+        if aiMessages.last?.role != .user || aiMessages.last?.text != question {
+            aiMessages.append(AIChatMessage(role: .user, text: question))
+        }
+        let text: String
+        if !aiConfigurationReady {
+            text = "还没有配置模型。打开「设置 › AI 助手」，选一个在线提供商（或「本机语言模型」），"
+                + "填好模型名后就能开始；配好回来点「重试」即可继续这次提问。"
+        } else {
+            text = "还差 \(aiConfig.provider.title) 的 API Key。打开「设置 › AI 助手」粘贴并保存，"
+                + "回来点「重试」就能继续。"
+        }
+        if aiMessages.last?.text != text {
+            aiMessages.append(AIChatMessage(role: .assistant,
+                                            text: text,
+                                            isError: true,
+                                            errorCode: .missingKey))
+        }
+        trimAIMessages()
+        saveAIConversation()
+    }
+
+    /// 通用失败提示：一句话说清「发生了什么 + 下一步点哪里」。
+    private static func aiFriendlyError(code: AIErrorCode, raw: String) -> String {
+        switch code {
+        case .missingKey:
+            return "还没有配置模型，或 Key 已经失效。打开「设置 › AI 助手」补齐后点「重试」。"
+        case .invalidBaseURL:
+            return "接口地址需要是以 https:// 开头的完整地址，请到「设置 › AI 助手」检查后重试。"
+        case .unauthorized:
+            return "API Key 无效或已过期。重新粘贴一次就能恢复，配好后再点「重试」。"
+        case .rateLimited:
+            return "请求太频繁或额度不足，等一会儿再点「重试」。"
+        case .network:
+            return "网络没连上。检查网络后重试；用本机模型的话可以在「设置 › 本机语言模型」里启动服务。"
+        case .badResponse:
+            return "模型返回的内容读不出来，重试一次通常就好了。"
+        case .permission:
+            return "这次操作缺少权限。可以在「助手设置 › 安全」里查看后重试。"
+        case .toolFailed:
+            return raw.isEmpty ? "工具执行失败，可以重试或换个说法。" : raw
+        case .server:
+            return raw.isEmpty ? "服务端暂时不可用，稍后再试。" : "服务端返回：\(raw)"
+        case .cancelled:
+            return raw.isEmpty ? "已停止。" : raw
+        case .unknown:
+            return raw.isEmpty ? "刚才没成功，再试一次。" : raw
+        }
+    }
 
     private func runAITurn(question: String,
                            taskID: UUID,
@@ -299,19 +351,9 @@ extension LibraryStore {
                 + "\n请按计划执行；如需改变步骤，先说明并等待用户确认。"
         }
 
-        // 2. 工具路由：先按角色划边界，再按领域与意图收窄。
-        let role = config.agentRole
-        let allTools = aiToolDefinitions.filter { role.allows(toolName: $0.name) }
-        let selected = config.toolRoutingEnabled
-            ? AIToolRouter.select(question: question,
-                                  area: aiRoutingArea(for: role),
-                                  definitions: allTools)
-            : allTools
-        var tools = (selected.isEmpty || !config.toolRoutingEnabled) ? allTools : selected
-        if role == .auto, config.delegateToSubAgents,
-           !tools.contains(where: { $0.name == "delegate_agent" }) {
-            tools.append(Self.delegateAgentTool)
-        }
+        // 2. 工具面：只暴露能力目录里的固定入口，不再按领域收窄，也没有旧工具回退。
+        let allTools = aiToolDefinitions
+        var tools = allTools
         if !aiBackgroundRun, !tools.contains(where: { $0.name == "ask_user" }) {
             tools.append(Self.askUserTool)
         }
@@ -339,19 +381,21 @@ extension LibraryStore {
             }
         }
 
-        var systemText = AILibraryContext.systemPrompt + "\n\n"
+        let basePrompt = AILibraryContext.capabilitySystemPrompt(
+            webEnabled: config.webAccessEnabled,
+            catalogEnabled: AppModules.isEnabled(AppModule.catalog),
+            televisionEnabled: AppModules.isEnabled(AppModule.television),
+            networkCinemaEnabled: AppModules.isEnabled(AppModule.cinema)
+        )
+        var systemText = AILibraryContext.composeSystemPrompt(
+            persona: AILibraryContext.resolvedPersonaPrompt(custom: config.personaPrompt),
+            rules: basePrompt
+        ) + "\n\n"
             + AILibraryContext.modeInstruction(config.mode)
         systemText += "\n\n【本轮工具】只暴露以下 \(tools.count) 个工具："
             + tools.map(\.name).joined(separator: "、")
             + "。不要调用未列出的工具；需要的能力不在列表里时，如实说明。"
-        systemText += "\n\n【当前角色】\(role.title)：\(role.systemAddition)"
         systemText += "\n\n" + AIPromptInjectionGuard.systemRule
-        if tools.contains(where: { $0.name == "delegate_agent" }) {
-            systemText += "\n\n【多 Agent 协作】遇到跨模块任务，可以把只读子任务委派给 delegate_agent"
-                + "（role：librarian / curator / cinemaManager），再综合子助手的结论。"
-                + "委派只用于查询，写操作仍由你按审批执行。"
-                + "互不依赖的子任务用 tasks 数组一次并行委派，最多 3 个。"
-        }
         if tools.contains(where: { $0.name == "ask_user" }) {
             systemText += "\n\n【主动追问】信息不足、目标有歧义或需要在多个方案中取舍时，"
                 + "先调用 ask_user 问清楚；一次只问最关键的一个问题，能给出 2–4 个选项时一并给出。"
@@ -438,7 +482,8 @@ extension LibraryStore {
                                          toolCalls: completion.toolCalls))
 
             let writeCalls = completion.toolCalls.filter {
-                AILibraryTools.isWrite($0.name)
+                AILibraryTools.isWrite($0.name,
+                                       arguments: AILibraryTools.arguments($0.arguments))
             }
             let approved = writeCalls.isEmpty
                 ? Set<String>()
@@ -501,123 +546,8 @@ extension LibraryStore {
                     continue
                 }
 
-                // 多 Agent 协作：把只读子任务交给专门角色，写操作仍留在主循环。
-                if call.name == "delegate_agent" {
-                    let specs = aiDelegationSpecs(from: args)
-                    guard !specs.isEmpty else {
-                        wire.append(AIRequestMessage(
-                            role: "tool",
-                            text: "{\"ok\":false,\"error\":\"委派需要 role + task，或用 tasks 数组\"}",
-                            toolCallID: call.id
-                        ))
-                        appendToolStep(title: "委派未执行", detail: "缺少角色或任务", status: .failed)
-                        continue
-                    }
-                    let step = appendToolStep(
-                        title: specs.count > 1
-                            ? "并行委派 \(specs.count) 个子任务"
-                            : "委派给\(specs[0].role.title)",
-                        detail: specs.count > 1
-                            ? specs.map(\.task).joined(separator: "；")
-                            : specs[0].task,
-                        status: .running
-                    )
-                    do {
-                        let contextText = context.promptText(question: "")
-                        var outcomes: [AISubAgentOutcome] = []
-                        if specs.count == 1 {
-                            let summary = try await runSubAIAgent(role: specs[0].role,
-                                                                  task: specs[0].task,
-                                                                  config: config,
-                                                                  key: key,
-                                                                  contextText: contextText)
-                            outcomes = [AISubAgentOutcome(role: specs[0].role,
-                                                          task: specs[0].task,
-                                                          summary: summary,
-                                                          error: nil)]
-                        } else {
-                            // 只读子任务互不依赖：并行拉起，最多 3 个；任一失败不影响其余。
-                            outcomes = await withTaskGroup(of: AISubAgentOutcome.self) { group in
-                                for spec in specs {
-                                    group.addTask { @MainActor in
-                                        do {
-                                            let summary = try await self.runSubAIAgent(
-                                                role: spec.role,
-                                                task: spec.task,
-                                                config: config,
-                                                key: key,
-                                                contextText: contextText
-                                            )
-                                            return AISubAgentOutcome(role: spec.role,
-                                                                     task: spec.task,
-                                                                     summary: summary,
-                                                                     error: nil)
-                                        } catch {
-                                            return AISubAgentOutcome(role: spec.role,
-                                                                     task: spec.task,
-                                                                     summary: nil,
-                                                                     error: error.localizedDescription)
-                                        }
-                                    }
-                                }
-                                var collected: [AISubAgentOutcome] = []
-                                for await outcome in group { collected.append(outcome) }
-                                return collected
-                            }
-                        }
-                        let successes = outcomes.filter { $0.summary != nil }
-                        guard !successes.isEmpty else {
-                            let message = outcomes.compactMap(\.error).first ?? "子助手执行失败"
-                            finishToolStep(step, status: .failed, detail: message)
-                            wire.append(AIRequestMessage(
-                                role: "tool",
-                                text: "{\"ok\":false,\"error\":\"子助手执行失败\"}",
-                                toolCallID: call.id
-                            ))
-                            continue
-                        }
-                        finishToolStep(step,
-                                       status: .done,
-                                       detail: outcomes.count > 1
-                                           ? "\(successes.count)/\(outcomes.count) 个子助手已返回"
-                                           : "子助手已返回")
-                        let payload: [String: Any] = [
-                            "ok": true,
-                            "delegations": successes.map {
-                                ["role": $0.role.rawValue, "summary": $0.summary ?? ""]
-                            },
-                            "summary": successes.map {
-                                "\($0.role.title)：\($0.summary ?? "")"
-                            }.joined(separator: "；")
-                        ]
-                        let data = (try? JSONSerialization.data(withJSONObject: payload)) ?? Data()
-                        wire.append(AIRequestMessage(
-                            role: "tool",
-                            text: String(data: data, encoding: .utf8) ?? "{\"ok\":true}",
-                            toolCallID: call.id
-                        ))
-                        for outcome in successes {
-                            let summary = outcome.summary ?? ""
-                            if AIPromptInjectionGuard.isSuspicious(summary) {
-                                wire.append(AIRequestMessage(role: "system",
-                                                             text: AIPromptInjectionGuard.suspiciousReminder))
-                            }
-                            summaries.append("\(outcome.role.title)：\(summary)")
-                        }
-                        didExecuteTool = true
-                    } catch {
-                        finishToolStep(step, status: .failed, detail: error.localizedDescription)
-                        wire.append(AIRequestMessage(
-                            role: "tool",
-                            text: "{\"ok\":false,\"error\":\"子助手执行失败\"}",
-                            toolCallID: call.id
-                        ))
-                    }
-                    continue
-                }
-
                 let risk = AILibraryTools.risk(for: call.name, arguments: args)
-                let isWrite = AILibraryTools.isWrite(call.name)
+                let isWrite = AILibraryTools.isWrite(call.name, arguments: args)
                 if isWrite, !approved.contains(call.id) {
                     wire.append(AIRequestMessage(
                         role: "tool",
@@ -747,158 +677,11 @@ extension LibraryStore {
         aiQuestionContinuation = nil
     }
 
-    // MARK: - 多 Agent
+    // MARK: - 追问
 
     /// 主动追问：信息不足或存在多种合理解释时，先问清楚再动手。
-    static let askUserTool = AIRequestTool(
-        name: "ask_user",
-        description: "信息不足、存在多种合理解释或需要用户在几个选项里选择时，先问清楚再执行；无人值守的定时任务不可用。",
-        parameters: [
-            "type": "object",
-            "properties": [
-                "question": [
-                    "type": "string",
-                    "description": "要问用户的问题，一句话说清楚缺什么"
-                ] as [String: Any],
-                "options": [
-                    "type": "array",
-                    "description": "可选的候选答案，最多 4 个；用户也可以自己输入",
-                    "items": ["type": "string"] as [String: Any]
-                ] as [String: Any]
-            ] as [String: Any],
-            "required": ["question"]
-        ]
-    )
-
-    /// 主助手唯一的「同事」工具：只读委派，不授予写权限；互不依赖的子任务可并行。
-    static let delegateAgentTool = AIRequestTool(
-        name: "delegate_agent",
-        description: "把一个或多个只读子任务委派给专门角色，返回各自结论；互不依赖的子任务用 tasks 并行。",
-        parameters: [
-            "type": "object",
-            "properties": [
-                "role": [
-                    "type": "string",
-                    "enum": ["librarian", "curator", "cinemaManager"],
-                    "description": "单任务时的角色：librarian=图库馆员，curator=策展，cinemaManager=影院管理员"
-                ] as [String: Any],
-                "task": [
-                    "type": "string",
-                    "description": "单任务时的只读子任务，尽量具体"
-                ] as [String: Any],
-                "tasks": [
-                    "type": "array",
-                    "description": "并行子任务，最多 3 个；彼此不依赖时使用",
-                    "maxItems": 3,
-                    "items": [
-                        "type": "object",
-                        "properties": [
-                            "role": [
-                                "type": "string",
-                                "enum": ["librarian", "curator", "cinemaManager"]
-                            ] as [String: Any],
-                            "task": ["type": "string"] as [String: Any]
-                        ] as [String: Any],
-                        "required": ["role", "task"]
-                    ] as [String: Any]
-                ] as [String: Any]
-            ] as [String: Any],
-            "required": [] as [String]
-        ]
-    )
-
-    fileprivate struct AISubAgentOutcome: Sendable {
-        let role: AIAgentRole
-        let task: String
-        let summary: String?
-        let error: String?
-    }
-
-    /// 解析单任务与并行任务两种写法，最多 3 个。
-    private func aiDelegationSpecs(from args: [String: Any]) -> [(role: AIAgentRole, task: String)] {
-        var specs: [(AIAgentRole, String)] = []
-        if let raw = args["tasks"] as? [[String: Any]] {
-            for item in raw.prefix(3) {
-                let role = AIAgentRole(rawValue: (item["role"] as? String) ?? "librarian") ?? .librarian
-                let task = ((item["task"] as? String) ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-                if !task.isEmpty, role != .auto { specs.append((role, task)) }
-            }
-        }
-        if specs.isEmpty {
-            let role = AIAgentRole(rawValue: (args["role"] as? String) ?? "librarian") ?? .librarian
-            let task = ((args["task"] as? String) ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-            if !task.isEmpty, role != .auto { specs.append((role, task)) }
-        }
-        return specs
-    }
-
-    private func aiRoutingArea(for role: AIAgentRole) -> String {
-        switch role {
-        case .cinemaManager: return "cinema"
-        case .librarian, .curator: return "library"
-        case .auto: return aiAreaName
-        }
-    }
-
-    /// 子 Agent：固定的角色提示词 + 角色边界内的只读工具，最多 4 轮。
-    private func runSubAIAgent(role: AIAgentRole,
-                               task: String,
-                               config: AIConfig,
-                               key: String,
-                               contextText: String) async throws -> String {
-        let provider = AIChatProviderFactory.make(config: config)
-        let roleTools = aiToolDefinitions.filter {
-            role.allows(toolName: $0.name)
-                && !AILibraryTools.isWrite($0.name)
-                && $0.name != "delegate_agent"
-        }
-        let routed = AIToolRouter.select(question: task,
-                                         area: aiRoutingArea(for: role),
-                                         definitions: roleTools,
-                                         limit: 12)
-        let tools = routed.isEmpty ? Array(roleTools.prefix(12)) : routed
-
-        let system = AILibraryContext.systemPrompt + "\n\n" + role.systemAddition
-            + "\n\n你是被主助手委派的只读子 Agent：只完成这一个子任务，不做任何写操作；"
-            + "最后用一到两句话汇报结论与关键数量。"
-        var wire: [AIRequestMessage] = [
-            AIRequestMessage(role: "system", text: system),
-            AIRequestMessage(role: "user", text: "【当前上下文】\n\(contextText)\n\n【子任务】\(task)")
-        ]
-
-        var rounds = 0
-        while rounds < 4 {
-            if Task.isCancelled { throw AIError.cancelled }
-            let completion = try await provider.complete(AIChatRequest(config: config,
-                                                                       apiKey: key,
-                                                                       messages: wire,
-                                                                       tools: tools))
-            guard !completion.toolCalls.isEmpty else {
-                let text = completion.content.trimmingCharacters(in: .whitespacesAndNewlines)
-                return text.isEmpty ? "子助手没有给出结论。" : text
-            }
-            wire.append(AIRequestMessage(role: "assistant",
-                                         text: completion.content,
-                                         toolCalls: completion.toolCalls))
-            for call in completion.toolCalls {
-                guard tools.contains(where: { $0.name == call.name }),
-                      !AILibraryTools.isWrite(call.name) else {
-                    wire.append(AIRequestMessage(
-                        role: "tool",
-                        text: "{\"ok\":false,\"error\":\"子助手只允许使用列出的只读工具\"}",
-                        toolCallID: call.id
-                    ))
-                    continue
-                }
-                let result = await executeAITool(call)
-                wire.append(AIRequestMessage(role: "tool",
-                                             text: result.json,
-                                             toolCallID: call.id))
-            }
-            rounds += 1
-        }
-        return "子助手达到步数上限，未给出最终结论。"
-    }
+    /// schema 定义在 `AICapabilityTools.askUser`，与能力面 / 评测台共用。
+    static let askUserTool = AICapabilityTools.askUser
 
     // MARK: - 流式
 
@@ -910,6 +693,10 @@ extension LibraryStore {
         aiStreamingText = ""
         aiStreamingReasoning = ""
         let request = AIChatRequest(config: config, apiKey: key, messages: wire, tools: tools)
+        // 关闭流式时走一次性返回：整段回答生成完再上屏，减少长回答的频繁刷新。
+        if !config.streaming {
+            return try await provider.complete(request)
+        }
         var streamed = ""
         var thinking = ""
         var collected: [AIToolCall] = []
@@ -1028,8 +815,10 @@ extension LibraryStore {
             return allIDs
         }
         if aiAutoMatchCinema {
-            let cinemaWrites: Set<String> = ["scrape_cinema", "match_cinema", "apply_cinema_match"]
-            if calls.allSatisfy({ cinemaWrites.contains($0.name) }) { return allIDs }
+            let cinemaWrites: Set<String> = ["cinema.scrape", "cinema.match", "cinema.apply"]
+            if calls.allSatisfy({ call in
+                call.name == "operate" && cinemaWrites.contains(Self.aiActionID(for: call))
+            }) { return allIDs }
         }
 
         let needsApproval: [AIToolCall]
@@ -1058,10 +847,13 @@ extension LibraryStore {
         let items = needsApproval.map { call -> AIApprovalItem in
             let args = AILibraryTools.arguments(call.arguments)
             let risk = AILibraryTools.risk(for: call.name, arguments: args)
-            let preview = aiApprovalPreview(for: call, args: args)
+            let notes = [risk.title,
+                         aiApprovalPreview(for: call, args: args),
+                         Self.aiIrreversibleNote(for: call, args: args)]
+                .filter { !$0.isEmpty }
             return AIApprovalItem(id: call.id,
                                   title: AILibraryTools.describe(call),
-                                  detail: preview.isEmpty ? risk.title : "\(risk.title) · \(preview)",
+                                  detail: notes.joined(separator: " · "),
                                   risk: risk)
         }
         let memorable = needsApproval
@@ -1103,8 +895,57 @@ extension LibraryStore {
         aiApprovalContinuation = nil
     }
 
+    /// 把一次工具调用还原成动作 id：`operate` 取 domain.action，其余直接用工具名。
+    static func aiActionID(for call: AIToolCall) -> String {
+        guard call.name == "operate" else { return call.name }
+        let args = AILibraryTools.arguments(call.arguments)
+        let domain = (AILibraryTools.string(args["domain"]) ?? "").lowercased()
+        let action = (AILibraryTools.string(args["action"]) ?? "").lowercased()
+        return domain.isEmpty || action.isEmpty ? "" : "\(domain).\(action)"
+    }
+
+    /// 审批卡上的「不可撤销」提示：只有确定没有撤销策略的动作才标注。
+    static func aiIrreversibleNote(for call: AIToolCall, args: [String: Any]) -> String {
+        if call.name == "operate" {
+            let irreversible = AICommandRegistry.isIrreversible(
+                domain: AILibraryTools.string(args["domain"]) ?? "",
+                action: AILibraryTools.string(args["action"]) ?? ""
+            )
+            return irreversible ? "此步不可撤销" : ""
+        }
+        return AICommandRegistry.isIrreversible(toolName: call.name) ? "此步不可撤销" : ""
+    }
+
     /// 审批卡的轻量 diff：字段级前后值 + 受影响的前几项名称。
-    private func aiApprovalPreview(for call: AIToolCall, args: [String: Any]) -> String {
+    func aiApprovalPreview(for call: AIToolCall, args: [String: Any]) -> String {
+        // `operate` 先翻译成旧工具参数，复用同一份 diff 规则；原生动作直接读当前状态。
+        if call.name == "operate" {
+            guard let descriptor = AICommandRegistry.descriptor(
+                domain: AILibraryTools.string(args["domain"]) ?? "",
+                action: AILibraryTools.string(args["action"]) ?? ""
+            ) else { return "" }
+            if descriptor.isNative {
+                return nativeAIApprovalPreview(
+                    descriptor: descriptor,
+                    targets: AILibraryTools.stringArray(args["targets"]),
+                    args: (args["args"] as? [String: Any]) ?? [:]
+                )
+            }
+            guard let legacy = AICommandRegistry.legacyArguments(
+                descriptor,
+                targets: AILibraryTools.stringArray(args["targets"]),
+                args: (args["args"] as? [String: Any]) ?? [:]
+            ) else { return "" }
+            let legacyCall = AIToolCall(id: call.id, name: descriptor.toolName, arguments: "{}")
+            return aiApprovalPreview(for: legacyCall, args: legacy)
+        }
+        if call.name == "deliver" {
+            let type = AILibraryTools.string(args["type"]) ?? ""
+            guard type == "album" || type == "smart_album" else { return "" }
+            let title = AILibraryTools.string(args["title"]) ?? "未命名成果物"
+            let refs = AILibraryTools.stringArray(args["refs"]).count
+            return "成果物「\(title)」" + (refs > 0 ? " · \(refs) 项" : "")
+        }
         let rawIDs = AILibraryTools.stringArray(args["photo_ids"])
         let ids = Set(rawIDs.compactMap { UUID(uuidString: $0) })
         if !ids.isEmpty {

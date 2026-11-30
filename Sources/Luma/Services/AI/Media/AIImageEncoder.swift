@@ -14,6 +14,13 @@ enum AIImageEncoder {
               let cgImage = image.cgImage(forProposedRect: nil, context: nil, hints: nil) else {
             return nil
         }
+        return jpegDataURL(cgImage: cgImage, maxPixel: maxPixel, quality: quality)
+    }
+
+    /// 已经拿到图像时（例如网盘缩略图）直接编码。
+    static func jpegDataURL(cgImage: CGImage,
+                            maxPixel: CGFloat = 1024,
+                            quality: CGFloat = 0.72) -> String? {
         let width = CGFloat(cgImage.width)
         let height = CGFloat(cgImage.height)
         guard width > 0, height > 0 else { return nil }

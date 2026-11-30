@@ -671,6 +671,78 @@
         "kind": "ai",
         "target": "approval"
       }
+    },
+    {
+      "id": "ai.question",
+      "title": "AI 智能助手 · 人在回路追问",
+      "module": "智能助手",
+      "description": "信息不足时的追问卡：编号选项、自由输入与保守继续。",
+      "docSection": "智能助手 / 追问",
+      "suggestedCaption": "拿不准先问一句：给编号选项，也留自由输入与保守继续。",
+      "action": {
+        "kind": "ai",
+        "target": "panel-docked-question"
+      }
+    },
+    {
+      "id": "ai.results",
+      "title": "AI 智能助手 · 影院结果卡",
+      "module": "智能助手",
+      "description": "影院影片 / 剧集两种结果卡，点开直接进详情。",
+      "docSection": "智能助手 / 结果",
+      "suggestedCaption": "每种结果都有自己的卡：点开进详情。",
+      "action": {
+        "kind": "ai",
+        "target": "results"
+      }
+    },
+    {
+      "id": "ai.results.photos",
+      "title": "AI 智能助手 · 照片结果与网格落点",
+      "module": "智能助手",
+      "description": "照片结果卡与「在网格中查看」回到图库继续挑。",
+      "docSection": "智能助手 / 结果",
+      "suggestedCaption": "照片回答可以直接回网格继续挑。",
+      "action": {
+        "kind": "ai",
+        "target": "results-photos"
+      }
+    },
+    {
+      "id": "ai.settings",
+      "title": "AI 智能助手 · 助手设置 / 角色提示词",
+      "module": "智能助手",
+      "description": "助手设置窗口的对话页：角色提示词、会话模式、回复与上下文。",
+      "docSection": "智能助手 / 设置",
+      "suggestedCaption": "角色提示词与回答深度都在助手设置里，改完立即生效。",
+      "action": {
+        "kind": "aiSettings",
+        "target": "chat"
+      }
+    },
+    {
+      "id": "ai.settings.safety",
+      "title": "AI 智能助手 · 助手设置 / 安全与审计",
+      "module": "智能助手",
+      "description": "审批、记住的允许、推荐偏好、检查点与审计日志入口。",
+      "docSection": "智能助手 / 设置",
+      "suggestedCaption": "写操作审批与审计记录都在安全页，可打开面板逐条查看。",
+      "action": {
+        "kind": "aiSettings",
+        "target": "safety"
+      }
+    },
+    {
+      "id": "ai.settings.usage",
+      "title": "AI 智能助手 · 助手设置 / 用量与金额",
+      "module": "智能助手",
+      "description": "窗口形态、快捷键、任务用量与按模型单价换算的估算金额。",
+      "docSection": "智能助手 / 设置",
+      "suggestedCaption": "填上自己的模型单价，用量就会换算成本次运行的估算金额。",
+      "action": {
+        "kind": "aiSettings",
+        "target": "appearance"
+      }
     }
   ]
 }

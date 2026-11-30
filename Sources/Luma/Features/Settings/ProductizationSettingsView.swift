@@ -27,10 +27,6 @@ struct ProductizationSettingsView: View {
         VStack(alignment: .leading, spacing: 0) {
             header
             Divider().overlay(Color.primary.opacity(0.06))
-            aiAssistRow
-            Divider().overlay(Color.primary.opacity(0.06))
-            performanceRow
-            Divider().overlay(Color.primary.opacity(0.06))
             if let latest {
                 updatePanel(latest)
                     .padding(.horizontal, 16)
@@ -81,20 +77,6 @@ struct ProductizationSettingsView: View {
             VStack(alignment: .trailing, spacing: 8) {
                 HStack(spacing: 8) {
                     checkUpdateButton
-                    exportButton
-                }
-                HStack(spacing: 6) {
-                    if let exportMessage {
-                        HStack(spacing: 4) {
-                            Image(systemName: "checkmark.circle.fill")
-                                .font(.system(size: 9.5))
-                            Text(exportMessage)
-                                .font(.system(size: 10))
-                                .lineLimit(1)
-                        }
-                        .foregroundStyle(.secondary)
-                        .transition(.opacity)
-                    }
                     statusPill
                 }
             }

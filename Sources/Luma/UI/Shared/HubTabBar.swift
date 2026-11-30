@@ -4,13 +4,12 @@ import SwiftUI
 ///
 /// 之前每个 Hub 各写一份，字号（11.5）、图标（9.5）、高度（24）和未选中前景色（`.secondary`）
 /// 各差一点，五个页面的顶部栏看起来不齐、字也发灰。这里把尺寸与颜色收成唯一来源：
-/// 高度 28 与工具栏里的读数胶囊同高，标题 12.5 / 图标 11.5，未选中用主墨色 `LumaInk.primary`，
-/// 保证浅色底上依然清晰。
+/// 高度 28 与工具栏里的读数胶囊同高，标题 12.5，未选中用主墨色 `LumaInk.primary`，
+/// 保证浅色底上依然清晰。分页只留文字：图标在工具栏里既占地方又没有额外信息量。
 struct HubTabBar<Item: Identifiable & Hashable>: View {
     let items: [Item]
     let active: Item
     let title: (Item) -> String
-    let symbol: (Item) -> String
     var badge: (Item) -> Int? = { _ in nil }
     var help: ((Item) -> String)? = nil
     let action: (Item) -> Void
@@ -41,9 +40,6 @@ struct HubTabBar<Item: Identifiable & Hashable>: View {
             action(item)
         } label: {
             HStack(spacing: HubTabMetrics.contentSpacing) {
-                Image(systemName: symbol(item))
-                    .font(.system(size: HubTabMetrics.symbolSize, weight: .semibold))
-                    .fixedSize()
                 Text(label)
                     .font(.system(size: HubTabMetrics.titleSize, weight: .semibold))
                     .lineLimit(1)
@@ -89,6 +85,5 @@ private enum HubTabMetrics {
     static let horizontalPadding: CGFloat = 12
     static let contentSpacing: CGFloat = 6
     static let titleSize: CGFloat = 12.5
-    static let symbolSize: CGFloat = 11.5
     static let badgeSize: CGFloat = 9.5
 }

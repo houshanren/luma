@@ -373,87 +373,62 @@ package enum AIResultDomain: String, Codable, CaseIterable {
     package var isPortrait: Bool { self == .cinema || self == .networkCinema }
 }
 
-/// 助手角色：单一入口下的人格与工具边界。
-/// `.auto` 放开全部；其余角色只看自己领域的工具，避免跨模块误操作。
-package enum AIAgentRole: String, Codable, CaseIterable, Identifiable {
-    case auto
-    case librarian
-    case curator
-    case cinemaManager
-
-    package var id: String { rawValue }
-
-    package var title: String {
-        switch self {
-        case .auto: return "自动"
-        case .librarian: return "馆员"
-        case .curator: return "策展"
-        case .cinemaManager: return "影院管理员"
-        }
-    }
-
-    package var symbol: String {
-        switch self {
-        case .auto: return "sparkles"
-        case .librarian: return "books.vertical"
-        case .curator: return "paintpalette"
-        case .cinemaManager: return "popcorn"
-        }
-    }
-
-    package var summary: String {
-        switch self {
-        case .auto: return "自动判断领域，可把只读子任务委派给专门角色"
-        case .librarian: return "检索、归类、相簿与元数据"
-        case .curator: return "主题、故事线与回忆影片"
-        case .cinemaManager: return "影片识别、刮削、片单与进度"
-        }
-    }
-
-    package var systemAddition: String {
-        switch self {
-        case .auto:
-            return "你可以根据问题自动切换领域，也可以在跨模块任务里把只读子任务委派给专门角色。"
-        case .librarian:
-            return "你是图库馆员：擅长检索、归类、相簿、评分与元数据。只使用图库相关工具，"
-                + "不要越界操作影院、网络资源或电视。"
-        case .curator:
-            return "你是策展人：擅长从照片里发现主题、组织故事线与回忆影片。先给结构再动手，"
-                + "不要为了凑数而修改照片元数据。"
-        case .cinemaManager:
-            return "你是影院管理员：擅长识别影片、匹配元数据、整理片单与播放进度。"
-                + "批量刮削与写回前先说明影响范围。"
-        }
-    }
-
-    /// 当前角色是否允许调用某个工具。
-    package func allows(toolName name: String) -> Bool {
-        if name == "delegate_agent" { return true }
-        // 外部连接器只在「自动」角色下出现，避免专门角色被第三方工具带偏。
-        if name.hasPrefix("mcp__") { return self == .auto }
-        switch self {
-        case .auto:
-            return true
-        case .librarian, .curator:
-            return !Self.isMediaTool(name)
-        case .cinemaManager:
-            return Self.isMediaTool(name) || Self.coreToolNames.contains(name)
-        }
-    }
-
-    package static func isMediaTool(_ name: String) -> Bool {
-        name.contains("cinema") || name.contains("catalog")
-            || name.hasPrefix("tv_") || name.contains("_tv_")
-            || name.hasPrefix("favorite_tv")
-    }
-
-    package static let coreToolNames: Set<String> = [
-        "search_photos", "unified_search", "get_photo_info", "navigate",
-        "select_photos", "open_photo", "open_search_result"
-    ]
+/// 内容卡的版式：同一份工具结果按类型走不同排版，而不是全塞进一张通用卡。
+package enum AIResultPreviewKind: String, Codable {
+    /// 影片：海报 + 元数据行。
+    case movie
+    /// 剧集：集数与观看进度。
+    case series
+    /// 频道 / 资源：横版行。
+    case channel
+    /// 节目单条目：频道 · 时段。
+    case program
+    /// 统计：匹配 / 未匹配的占比条。
+    case stats
 }
 
-/// 工具结果里可展示的一条内容：标题、副标题、海报、点击目标。
+/// 卡片的轻重语气：只用于状态与进度，不做装饰色。
+package enum AIResultTone: String, Codable {
+    case normal
+    case ok
+    case warn
+    case danger
+}
+
+/// 影片卡里的「键 - 值」行，例如 匹配 / 片源 / 位置 / 状态。
+package struct AIResultMetaRow: Codable, Identifiable, Equatable {
+    package var id: String { key }
+    package var key: String
+    package var value: String
+    package var tone: AIResultTone
+
+    package init(key: String, value: String, tone: AIResultTone = .normal) {
+        self.key = key
+        self.value = value
+        self.tone = tone
+    }
+}
+
+/// 统计卡里的一条占比：标签、数值、占比与语气。
+package struct AIResultStat: Codable, Identifiable, Equatable {
+    package var id: String { label }
+    package var label: String
+    package var value: String
+    package var fraction: Double
+    package var tone: AIResultTone
+
+    package init(label: String,
+                 value: String,
+                 fraction: Double,
+                 tone: AIResultTone = .normal) {
+        self.label = label
+        self.value = value
+        self.fraction = fraction
+        self.tone = tone
+    }
+}
+
+/// 工具结果里可展示的一条内容：标题、副标题、海报、点击目标，以及卡片的版式数据。
 package struct AIResultPreview: Codable, Identifiable, Equatable {
     package var id = UUID()
     package var domain: AIResultDomain
@@ -462,18 +437,42 @@ package struct AIResultPreview: Codable, Identifiable, Equatable {
     package var imageURL: String?
     package var photoID: UUID?
     package var targetID: String?
+    /// 条目所属来源（网络资源 / 网络影院的源 UUID）：点击结果卡时据此直接进对应源的详情。
+    package var sourceID: String?
+    /// 版式；旧数据没有这个字段时按领域回退到海报卡。
+    package var kind: AIResultPreviewKind?
+    /// 右上角角标：直播 / 电影 / 未看等。
+    package var badge: String?
+    /// 影片 / 剧集的元数据行。
+    package var metaRows: [AIResultMetaRow]?
+    /// 统计卡的占比条。
+    package var stats: [AIResultStat]?
+    /// 观看进度 0…1，用于影片与剧集卡底部的细进度条。
+    package var progress: Double?
 
     package init(domain: AIResultDomain,
                  title: String,
                  subtitle: String = "",
                  imageURL: String? = nil,
                  photoID: UUID? = nil,
-                 targetID: String? = nil) {
+                 targetID: String? = nil,
+                 sourceID: String? = nil,
+                 kind: AIResultPreviewKind? = nil,
+                 badge: String? = nil,
+                 metaRows: [AIResultMetaRow]? = nil,
+                 stats: [AIResultStat]? = nil,
+                 progress: Double? = nil) {
         self.domain = domain
         self.title = title
         self.subtitle = subtitle
         self.imageURL = imageURL
         self.photoID = photoID
         self.targetID = targetID
+        self.sourceID = sourceID
+        self.kind = kind
+        self.badge = badge
+        self.metaRows = metaRows
+        self.stats = stats
+        self.progress = progress
     }
 }

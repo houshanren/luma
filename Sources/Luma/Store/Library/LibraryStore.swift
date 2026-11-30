@@ -77,6 +77,14 @@ final class LibraryStore {
     static let cloudPhotoIndexThreshold = 512
     /// 网盘照片查询索引：按 `cloudModel.revision` 失效（目录刷新、切换收藏都会推进它）。
     @ObservationIgnored var cloudPhotoIndexCache: (revision: Int, index: [UUID: PhotoItem])?
+    /// 事件三元组批量识别：后台任务与取消标记；`lastEventScanTargets` 供「重新识别」复用同一批。
+    @ObservationIgnored var eventScanTask: Task<Void, Never>?
+    @ObservationIgnored var eventScanCancelled = false
+    @ObservationIgnored var lastEventScanTargets: [PhotoItem] = []
+    @ObservationIgnored var lastEventScanTitle = ""
+    /// 边识别边攒的关键词：攒够一批再整库落盘，一次 flush 只记一步撤销。
+    @ObservationIgnored var pendingEventWrites: [UUID: [String]] = [:]
+    @ObservationIgnored var pendingEventWriteBefore: [UUID: PhotoItem] = [:]
     var albums: [Album] = [] {
         didSet { contentRevision &+= 1 }
     }
@@ -625,14 +633,14 @@ final class LibraryStore {
     var aiMemoryDraft = ""
     /// 技能与连接器面板。
     var showAISkillsSheet = false
-    /// 助手控制台：模型、角色、审批、记忆、技能、定时与连接器的统一入口。
-    var showAIControlCenter = false
     /// 定时任务：到点自动跑一轮只读任务。
     var aiSchedules: [AIScheduledTask] = []
     var showAIScheduleSheet = false
     /// 当前是否由定时任务发起：后台只读、写操作跳过。
     var aiBackgroundRun = false
     @ObservationIgnored var aiScheduleTicker: Task<Void, Never>?
+    /// 启动后的补跑：App 关闭 / 休眠期间错过的触发点只补一次。
+    @ObservationIgnored var aiScheduleCatchUpTask: Task<Void, Never>?
     /// 当前任务是否已授权「本次都允许」。
     var aiTaskAutoApproveWrites = false
     /// 当前任务 ID：撤销与审计按任务归组。
@@ -642,6 +650,8 @@ final class LibraryStore {
     var showAITaskCenter = false
     /// 本轮实际暴露给模型的工具数量（调试与界面提示）。
     var aiLastToolCount = 0
+    /// 最近一次发送的提问：停止生成时放回输入框，便于改写后重发。
+    @ObservationIgnored var aiLastSentPrompt = ""
     /// 最近一轮的 token 用量：端点返回 usage 时才有，控制台与页脚展示。
     var aiLastPromptTokens = 0
     var aiLastCompletionTokens = 0
@@ -649,6 +659,8 @@ final class LibraryStore {
     var aiMentionedPhotoIDs: [UUID] = []
     /// 用户指认的视频时间点（秒）。
     var aiMentionedTimecode: Double?
+    /// 用户用 @ 指认的人物 / 地点 / 影院条目 / 频道：只存稳定 ref 与展示文案。
+    var aiMentionedEntities: [AIMentionEntity] = []
     /// 用户请求接管：下一个安全点暂停 AI，把控制权交给人。
     var aiTakeoverRequested = false
     /// AI 已暂停、正在等人处理。
@@ -932,6 +944,8 @@ final class LibraryStore {
     /// 影院播放队列：从海报墙 / 剧集详情开播时带上当前上下文。
     /// 播完或按「下一集」时在这里前进，不再依赖查看器的照片列表。
     var cinemaQueue: [CinemaEntry] = []
+    /// AI 结果卡点开的影片 / 剧集：影院页消费一次，直接打开对应详情。
+    var pendingCinemaDetail: CinemaDetailTarget?
     /// 详情页返回记忆：每部剧记住上次看的季与选中集，不写 UserDefaults。
     var cinemaSeriesMemory: [String: CinemaSeriesMemory] = [:]
     /// 影院本地用户状态：收藏 / 想看 / 个人评分。
@@ -1085,8 +1099,10 @@ final class LibraryStore {
     ])
     /// 已接入的外部 AI 能力（MCP / 技能 / 快捷指令）。
     var aiIntegrations: [any AIIntegration] = []
-    /// 发给模型的完整工具定义：中央工具 + 各 provider。
-    var aiToolDefinitions: [AIRequestTool] { AILibraryTools.definitions + aiToolRegistry.definitions }
+    /// 发给模型的完整工具定义：只暴露 11 个基础能力，旧工具退到适配器内部。
+    var aiToolDefinitions: [AIRequestTool] {
+        aiCapabilityDefinitions
+    }
 
     /// 详情补全：影院等来源在仓库返回后追加元数据。
     @ObservationIgnored lazy var metadataEnrichers: MetadataEnricherCenter = {
@@ -1104,6 +1120,9 @@ final class LibraryStore {
     }
     /// 网络资源播放：每集一个虚拟视频，交给查看器翻页与播放。
     var catalogPlaybackPhotos: [PhotoItem] = []
+    /// 联网播放：`read_url` / `play(http…)` 打开的远端视频；不落库，只保留当前会话。
+    @ObservationIgnored var remotePlaybackPhotos: [PhotoItem] = []
+    @ObservationIgnored var remotePlaybackURLs: [UUID: URL] = [:]
     var catalogPlaybackContexts: [UUID: CatalogPlaybackContext] = [:]
     /// 图集看图：整套图片映射成虚拟照片，图库查看器与幻灯片共用。
     var catalogGalleryPhotos: [PhotoItem] = []
@@ -1899,7 +1918,8 @@ final class LibraryStore {
     /// 恢复上次停留的侧边栏页面；没有记录或页面已失效时返回 false（走默认页）。
     @discardableResult
     func restoreSidebarItemIfPossible() -> Bool {
-        guard let store = metadataStore,
+        guard AppSettings.shared.startupRestoreLastPage,
+              let store = metadataStore,
               let raw = store.setting(SettingsKeys.sidebarItem),
               let data = Data(base64Encoded: raw),
               let item = try? JSONDecoder().decode(SidebarItem.self, from: data),

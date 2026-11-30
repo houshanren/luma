@@ -219,6 +219,8 @@ struct PhotoEditorView: View {
 
             Spacer()
 
+            AskAIButton(help: "问 AI：查询这张照片的拍摄信息、相似照片或整理建议（不改原图）")
+
             Button("还原") {
                 resetAll()
             }

@@ -4,6 +4,14 @@ import AppKit
 enum SettingsKeys {
     /// 设置窗口当前停留的分页：其它入口可以先写入目标页再打开设置。
     static let selectedTab = "settings.selectedTab"
+    /// 启动时恢复上次停留的页面；关闭后固定在「图库」首页。
+    static let startupRestoreLastPage = "settings.startup.restoreLastPage"
+    /// 启动时打开最近使用的图库；关闭后先进入图库选择。
+    static let openRecentLibrary = "settings.startup.openRecentLibrary"
+    /// 导入 / 刮削 / 识别等长任务完成后发系统通知。
+    static let taskCompletionNotifications = "settings.notifications.taskCompletion"
+    /// 启动后自动检查更新。
+    static let autoCheckUpdates = "settings.update.autoCheck"
     /// 是否在侧边栏显示「网络电视」：关闭后整个入口隐藏，频道也不参与搜索。
     /// 这一项同时也是「网络电视」模块的总开关（`AppModule.television`）。
     static let showTelevision = "settings.modules.television"
@@ -20,6 +28,8 @@ enum SettingsKeys {
     static let viewerFilmstrip = "settings.viewerFilmstrip"
     /// 查看器是否用当前照片的模糊影像铺满舞台背景。
     static let viewerBackdrop = "settings.viewerBackdrop"
+    /// 查看器手势：捏合缩放、拖动平移。
+    static let viewerGestures = "settings.viewerGestures"
     static let grouping = "settings.grouping"
     /// 网格堆叠形态（关闭 / 仅连拍 / 连拍与同场景）。
     static let stackMode = "settings.stackMode"
@@ -63,6 +73,10 @@ enum SettingsKeys {
     static let videoLoop = "settings.video.loopByDefault"
     /// 视频快进 / 快退的步长（秒）：图库视频用 ↑ / ↓，网络资源用 ← / →。
     static let videoSeekStep = "settings.video.seekStep"
+    /// 电视直播：数字键拼频道号时的等待时间（秒）。
+    static let tvDigitBufferSeconds = "settings.tv.digitBufferSeconds"
+    /// 电视直播：默认按画质自动挑最优源（同名频道跨源时不再固定用本来源线路）。
+    static let tvPreferBestSource = "settings.tv.preferBestSource"
     /// 视频控制条的位置：底部悬浮 / 顶栏融合。
     static let videoControlPlacement = "settings.video.controlPlacement"
     /// HDR / 杜比视界片源的播放策略：自动 / 映射到 SDR / 保持原样。
@@ -150,6 +164,39 @@ enum SettingsKeys {
     /// 本地模型清单地址（可替换为私有镜像或测试源）。
     static let modelManifestURL = "settings.model.manifestURL"
 
+    // MARK: 图像理解（端侧识别）
+    static let visionScene = "settings.vision.scene"
+    static let visionOCR = "settings.vision.ocr"
+    static let visionBarcode = "settings.vision.barcode"
+    static let visionPeople = "settings.vision.people"
+    static let visionObjects = "settings.vision.objects"
+    static let visionDocuments = "settings.vision.documents"
+    static let visionColors = "settings.vision.colors"
+    static let visionEmbedding = "settings.vision.embedding"
+    /// OCR 语言，逗号分隔的 Vision 语言代码。
+    static let visionOCRLanguages = "settings.vision.ocrLanguages"
+    /// 分析图的长边像素：800 / 1200 / 1600。
+    static let visionAnalysisPixel = "settings.vision.analysisPixel"
+    /// Vision 分类置信度下限。
+    static let visionConfidence = "settings.vision.confidence"
+    /// 每张照片最多保留多少个标签。
+    static let visionMaxTags = "settings.vision.maxTags"
+    /// 文档区域最小占比（0–1），低于它就不裁剪。
+    static let visionDocumentMinRatio = "settings.vision.documentMinRatio"
+    /// 自动把白名单标签写进关键词。
+    static let visionAutoKeywords = "settings.vision.autoKeywords"
+    /// 每张照片自动写入的关键词上限。
+    static let visionAutoKeywordLimit = "settings.vision.autoKeywordLimit"
+    /// 语义搜索参与统一搜索。
+    static let visionSemanticSearch = "settings.vision.semanticSearch"
+    /// 相似照片阈值（0.80–0.98）与一次返回数量。
+    static let visionSimilarThreshold = "settings.vision.similarThreshold"
+    static let visionSimilarCount = "settings.vision.similarCount"
+    /// 把 OCR 文本也写进关键词。
+    static let visionOCRToKeywords = "settings.vision.ocrToKeywords"
+    /// 只给还没有标签的照片补标签。
+    static let visionOnlyUnlabeled = "settings.vision.onlyUnlabeled"
+
     // MARK: 影院刮削
     static let cinemaProvider = "settings.cinema.provider"
     /// 刮削源尝试顺序（rawValue 数组），第一位即首选源。
@@ -177,6 +224,14 @@ enum SettingsKeys {
     static func modelEnabled(_ id: String) -> String {
         "settings.model.\(id).enabled"
     }
+
+    // MARK: 本机语言模型（采样与服务参数）
+    /// 上下文窗口 num_ctx（token）。
+    static let llmNumCtx = "settings.llm.numCtx"
+    /// 最大输出 num_predict（token）。
+    static let llmNumPredict = "settings.llm.numPredict"
+    /// 采样温度。
+    static let llmTemperature = "settings.llm.temperature"
 }
 
 // MARK: - 缩略图元数据

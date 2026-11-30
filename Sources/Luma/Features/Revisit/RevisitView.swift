@@ -119,7 +119,6 @@ struct RevisitView: View {
                 .foregroundStyle(.secondary)
                 .lineLimit(1)
                 .minimumScaleFactor(0.85)
-            Spacer(minLength: 0)
         }
     }
 

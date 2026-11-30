@@ -22,7 +22,7 @@ struct MCPServerConfig: Codable, Identifiable {
     var id: String { name }
 }
 
-/// 从服务器发现的工具：名字加 `mcp__服务器__工具` 前缀，避免与内置 86 个工具撞名。
+/// 从服务器发现的工具：名字加 `mcp__服务器__工具` 前缀，避免与内置工具撞名。
 struct MCPRemoteTool: Identifiable {
     var name: String
     var originalName: String

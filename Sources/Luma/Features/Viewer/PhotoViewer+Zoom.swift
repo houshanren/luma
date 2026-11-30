@@ -50,6 +50,7 @@ extension PhotoViewerView {
     func magnifyGesture(stage: CGSize, fitted: CGSize) -> some Gesture {
         MagnifyGesture(minimumScaleDelta: 0.005)
             .onChanged { value in
+                guard AppSettings.shared.viewerGestures else { return }
                 if pinchStartZoom == nil {
                     pinchStartZoom = zoom
                     pinchStartOffset = offset
@@ -81,6 +82,7 @@ extension PhotoViewerView {
                             bottomGuard: CGFloat = 0) -> some Gesture {
         DragGesture()
             .onChanged { value in
+                guard AppSettings.shared.viewerGestures else { return }
                 guard zoom > 1 else { return }
                 // 视频底部是播放控件（进度条可拖动），从这一区域开始的拖动留给播放器。
                 if bottomGuard > 0, value.startLocation.y > stage.height - bottomGuard { return }

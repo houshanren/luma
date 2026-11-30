@@ -92,6 +92,10 @@ package struct TVPlaylist: Identifiable, Codable, Hashable {
     package var lastError: String?
     /// XMLTV 节目单地址：优先从 M3U 头部的 `url-tvg` / `x-tvg-url` 读取，也可手动填写。
     package var epgURLString: String?
+    /// 分享包里内嵌的播放列表文本：导入后不依赖本地路径，也不要求联网，别人导入即可直接用。
+    package var inlinePlaylist: String? = nil
+    /// 优选源：同名频道跨源时，优先用这个源里的线路起播。
+    package var isPreferred: Bool? = nil
 
     package init(
         id: UUID,
@@ -133,10 +137,16 @@ package struct TVPlaylist: Identifiable, Codable, Hashable {
 }
 
 package extension TVPlaylist {
-    /// 界面上显示的来源地址：本地导入的列表只说明「本地播放列表」，不铺一串文件路径。
+    /// 界面上显示的来源地址：内嵌 / 本地导入的列表只说明来源，不铺文件路径或整段播放列表。
     var displayAddress: String {
-        urlString.lowercased().hasPrefix("file://") ? "本地播放列表（已复制到图库）" : urlString
+        if let inline = inlinePlaylist, !inline.isEmpty {
+            return "内嵌播放列表（随分享包导入，无需联网）"
+        }
+        return urlString.lowercased().hasPrefix("file://") ? "本地播放列表（已复制到图库）" : urlString
     }
+
+    /// 是否被标记为优选源。
+    var prefersSource: Bool { isPreferred == true }
 
     /// 补充节目单：epg.pw 中国区，709 个频道，未来 5 天齐全，用来补齐主 EPG 缺的未来排期。
     /// 两份 XMLTV 合并后按频道扣掉重复节目，正好覆盖前 3 天 / 后 3 天。
@@ -206,7 +216,9 @@ package struct TVChannel: Identifiable, Hashable {
     /// 同名频道匹配用的归一化名称：去掉空白与画质后缀，便于跨源找备用线路。
     package static func normalizedName(_ name: String) -> String {
         var value = name.lowercased().replacingOccurrences(of: " ", with: "")
-        let suffixes = ["超高清", "高清", "超清", "蓝光", "4k", "ipv6", "hd", "sd"]
+        // 画质后缀按「长标记优先」排列：1080p 先于 720p，uhd 先于 hd。
+        let suffixes = ["超高清", "高清", "超清", "蓝光", "2160p", "1080p", "720p", "576p",
+                        "4k", "uhd", "fhd", "ipv6", "hd", "sd"]
         var changed = true
         while changed {
             changed = false

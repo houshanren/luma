@@ -447,6 +447,17 @@ struct CloudMountDetailView: View {
                 }
             }
             .help(node.path)
+            .contextMenu {
+                Button("打开相簿") {
+                    leaveCinemaIfNeeded()
+                    store.showCloudOverview(nil)
+                    store.selectCloudFolder(path: node.path)
+                }
+                Button("场景匹配…") {
+                    store.analyzeCloudSceneMatches(folderPath: node.path, mountID: mountID)
+                }
+                .help("只对这个相簿里的照片做端侧场景与图内文字匹配，标签只记在本机")
+            }
 
             if isExpanded {
                 ForEach(node.children) { child in

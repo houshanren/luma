@@ -1,77 +1,96 @@
 import SwiftUI
 import AppKit
+import CoreGraphics
+import LumaContentCore
 
+/// 设置窗口：左侧按场景分组的侧边栏 + 右侧内容区。
+/// 同一设置在整窗口只出现一次；播放相关的默认值统一在「播放」，影院与电视只保留各自专属项。
 struct SettingsView: View {
     @Environment(LibraryStore.self) private var store
     @Environment(CloudBrowserModel.self) private var cloud
     @Environment(AppSettings.self) private var settings
     /// 本地模型下载 / 切档位的进度：装好后无论用户停在哪一页都自动接上助手配置。
     @ObservedObject private var localLLM = LocalLLMRuntime.shared
+    @ObservedObject private var aiAssist = AIAssistCenter.shared
 
     @State private var videoCacheSize: Int64 = 0
-    @State private var aiKeyInput = ""
-    @State private var aiTesting = false
-    @State private var aiTestOK = false
-    @State private var aiTestMessage: String?
-    @State private var confirmClearAIConversation = false
-    @State private var mcpBusy = false
-    /// AI 工作台呈现偏好：与 RootView 共用同一组 key。
-    @AppStorage("ai.surface.default") private var aiDefaultSurface = "docked"
-    @AppStorage("ai.surface.autoHide") private var aiAutoHide = true
-    @AppStorage("ai.peek.enabled") private var aiPeekEnabled = true
-
-    private var mcp: MCPService { MCPService.shared }
+    @State private var showPerformance = false
+    @State private var diagnosticsMessage: String?
+    @State private var showPrivacy = false
+    @State private var showLicenses = false
 
     /// 与幻灯片窗口共用同一组偏好。
     @AppStorage("slideshowInterval") private var slideshowInterval: Double = 3
     @AppStorage("slideshowKenBurns") private var slideshowKenBurns = true
     /// 当前分页；其它入口可先写入目标页再打开设置窗口。
     @AppStorage(SettingsKeys.selectedTab) private var selectedTab: SettingsTab = .general
-    /// 侧边栏是否显示「网络电视」。关闭后整个入口隐藏，频道也不参与搜索。
-    /// 模块开关随当前图库保存，切换图库时一起变化。
+
+    // 电视直播
+    @AppStorage("tv.guideMode.v2") private var tvGuideModeRaw = TVGuideMode.timeline.rawValue
+    @State private var tvLogoLimit = TVStorageCenter.logoLimitMB
+    @State private var tvPreviewLimit = TVStorageCenter.previewLimitMB
+    @State private var tvEPGRetention = TVStorageCenter.epgRetentionDays
+    @State private var tvCacheStats: [TVCacheStat] = []
+    @State private var tvCacheBusy = false
+    @State private var thumbnailCacheSize: Int64 = 0
+    /// 本地模型体积需要扫目录；先占位，窗口出现后再算。
+    @State private var localModelSizeText = "统计中…"
+    /// 设置内的全局搜索：输入即筛选可跳转的设置项。
+    @State private var searchQuery = ""
+    /// 搜索结果里鼠标悬停的那一行：高亮并提示回车直达。
+    @State private var hoveredSearchEntry: String?
+    @FocusState private var searchFocused: Bool
+    /// 侧边栏悬停高亮，让鼠标位置也有反馈。
+    @State private var hoveredTab: SettingsTab?
+    /// 调试截图：当前页已截到第几屏（0 表示顶部）。
+    @State private var snapshotScroll = 0
+
     private var showTelevision: Bool { settings.moduleTelevision }
     private var cloudModule: Bool { settings.moduleCloud }
     private var catalogModule: Bool { settings.moduleCatalog }
     private var cinemaModule: Bool { settings.moduleCinema }
 
     var body: some View {
-        TabView(selection: $selectedTab) {
-            generalTab
-                .scrollIndicators(.never)
-                .tabItem { Label("通用", systemImage: "gearshape") }
-                .tag(SettingsTab.general)
-            appearanceTab
-                .scrollIndicators(.never)
-                .tabItem { Label("外观", systemImage: "paintpalette") }
-                .tag(SettingsTab.appearance)
-            browsingTab
-                .scrollIndicators(.never)
-                .tabItem { Label("浏览", systemImage: "photo.on.rectangle") }
-                .tag(SettingsTab.browsing)
-            cinemaTab
-                .tabItem { Label("影院", systemImage: "film.stack") }
-                .tag(SettingsTab.cinema)
-            modelTab
-                .scrollIndicators(.never)
-                .tabItem { Label("本地模型", systemImage: "cpu") }
-                .tag(SettingsTab.models)
-            assistantTab
-                .tabItem { Label("AI助手", systemImage: "sparkles") }
-                .tag(SettingsTab.assistant)
-            shortcutsTab
-                .tabItem { Label("快捷键", systemImage: "command") }
-                .tag(SettingsTab.shortcuts)
-            aboutTab
-                .tabItem { Label("关于", systemImage: "info.circle") }
-                .tag(SettingsTab.about)
+        HStack(spacing: 0) {
+            sidebar
+            Divider().overlay(Color.primary.opacity(0.07))
+            VStack(spacing: 0) {
+                pageHeader
+                Divider().overlay(Color.primary.opacity(0.055))
+                pageContent
+                    .transition(.opacity)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                    .background {
+                        LinearGradient(colors: [Color.accentColor.opacity(schemeIsDark ? 0.065 : 0.04),
+                                                Color.clear,
+                                                LumaBrand.cyan.opacity(schemeIsDark ? 0.04 : 0.025)],
+                                       startPoint: .topLeading,
+                                       endPoint: .bottomTrailing)
+                    }
+            }
+            .background(Color(nsColor: .windowBackgroundColor))
+            .overlay(alignment: .topTrailing) { searchResultsPanel }
         }
-        .frame(width: 580, height: 500)
+        .frame(width: 920, height: 700)
         .preferredColorScheme(settings.appearance.colorScheme)
         .tint(settings.accentColor)
         .accentColor(settings.accentColor)
-        .onAppear(perform: refreshCacheSize)
+        .background {
+            if snapshotEnabled {
+                Button("") { captureAndAdvance() }
+                    .keyboardShortcut("s", modifiers: [.command, .shift])
+                    .opacity(0)
+            }
+            Button("") { searchFocused = true }
+                .keyboardShortcut("k", modifiers: .command)
+                .opacity(0)
+        }
+        .onAppear(perform: scheduleCacheRefresh)
+        .task { await runSnapshotAutomationIfNeeded() }
+        .onChange(of: selectedTab) { _, tab in
+            if tab == .television { refreshTVCache() }
+        }
         .onChange(of: localLLM.stage) { _, _ in
-            // 下载完成 / 切换档位完成：把地址与模型名接到助手配置上，不需要用户手填。
             store.applyLocalModelConfigIfReady()
         }
         .onChange(of: localLLM.selectedOptionID) { _, _ in
@@ -81,11 +100,444 @@ struct SettingsView: View {
             VideoCache.luma.trimIfNeeded()
             videoCacheSize = VideoCache.luma.totalSize()
         }
+        .sheet(isPresented: $showPerformance) {
+            LibraryPerformanceSheet()
+                .environment(store)
+        }
+        .sheet(isPresented: $showPrivacy) {
+            legalSheet(title: "隐私说明",
+                       body: """
+                       照片、索引与标签都留在本机：图像理解与本地语言模型全程离线运行，不上传照片。
+                       在线 AI 助手只在你主动提问时发送文字、标签与（可选）缩小后的缩略图。
+                       网盘、影院与字幕服务的账号、Cookie 与 API Key 只写入本机钥匙串。
+                       诊断报告只包含版本、系统、图库路径与最近日志，不包含照片内容。
+                       """)
+        }
+        .sheet(isPresented: $showLicenses) {
+            legalSheet(title: "开源许可",
+                       body: """
+                       本项目使用以下开源组件，遵循各自的许可协议：
+
+                       · FFmpeg（GPL）— 视频解码、转封装与转码
+                       · libplacebo（LGPL）— HDR / 杜比视界色调映射
+                       · Ollama（MIT）— 本地语言模型运行时
+                       · Qwen / SigLIP2 模型权重 — 遵循各自模型许可
+                       · 其余 Swift Package 依赖见仓库 Package.resolved
+                       """)
+        }
     }
 
-    // MARK: 通用
+    // MARK: - 侧边栏
 
-    private var generalTab: some View {
+    private var sidebar: some View {
+        VStack(spacing: 0) {
+            HStack(spacing: 8) {
+                ZStack {
+                    RoundedRectangle(cornerRadius: 8, style: .continuous)
+                        .fill(LinearGradient(colors: [LumaBrand.violet, LumaBrand.cyan],
+                                             startPoint: .topLeading,
+                                             endPoint: .bottomTrailing))
+                        .shadow(color: LumaBrand.violet.opacity(0.30), radius: 6, y: 2)
+                    Image(systemName: "camera.aperture")
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundStyle(.white)
+                }
+                .frame(width: 26, height: 26)
+                VStack(alignment: .leading, spacing: 0) {
+                    Text("拾光")
+                        .font(.system(size: 12.5, weight: .semibold))
+                    Text("设置")
+                        .font(.system(size: 9.5))
+                        .foregroundStyle(.secondary)
+                }
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal, 11)
+            .padding(.top, 13)
+            .padding(.bottom, 9)
+
+            ScrollView {
+                VStack(alignment: .leading, spacing: 1) {
+                    ForEach(Array(SettingsGroup.allCases.enumerated()), id: \.offset) { index, group in
+                        if index > 0 {
+                            Rectangle()
+                                .fill(LinearGradient(colors: [.clear,
+                                                              Color.primary.opacity(0.08),
+                                                              .clear],
+                                                     startPoint: .leading,
+                                                     endPoint: .trailing))
+                                .frame(height: 0.6)
+                                .padding(.horizontal, 10)
+                                .padding(.top, 5)
+                        }
+                        Text(group.title)
+                            .font(.system(size: 9.5, weight: .semibold))
+                            .kerning(0.3)
+                            .foregroundStyle(.tertiary)
+                            .padding(.horizontal, 10)
+                            .padding(.top, 7)
+                            .padding(.bottom, 3)
+                        ForEach(SettingsTab.allCases.filter { $0.group == group }) { tab in
+                            sidebarItem(tab)
+                        }
+                    }
+                }
+                .padding(.horizontal, 5)
+                .padding(.bottom, 8)
+            }
+            .scrollIndicators(.never)
+
+            HStack(spacing: 4) {
+                Image(systemName: "lock.shield")
+                    .font(.system(size: 8.5))
+                Text("凭据只存钥匙串 · 照片不上传")
+                    .lineLimit(1)
+            }
+            .font(.system(size: 8.5))
+            .foregroundStyle(.tertiary)
+            .padding(.horizontal, 10)
+            .padding(.vertical, 8)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .overlay(alignment: .top) {
+                Rectangle().fill(Color.primary.opacity(0.06)).frame(height: 0.5)
+            }
+        }
+        .frame(width: 148)
+        .background {
+            ZStack {
+                Rectangle().fill(.regularMaterial)
+                LinearGradient(colors: [Color.accentColor.opacity(schemeIsDark ? 0.10 : 0.055),
+                                        Color.clear,
+                                        LumaBrand.cyan.opacity(schemeIsDark ? 0.05 : 0.03)],
+                               startPoint: .topLeading,
+                               endPoint: .bottomTrailing)
+            }
+        }
+    }
+
+    private var schemeIsDark: Bool {
+        settings.appearance.colorScheme == .dark
+    }
+
+    private func sidebarItem(_ tab: SettingsTab) -> some View {
+        let selected = selectedTab == tab
+        let hovered = hoveredTab == tab
+        return Button {
+            withAnimation(settings.motion.overlay) { selectedTab = tab }
+        } label: {
+            HStack(spacing: 7) {
+                Image(systemName: tab.symbol)
+                    .font(.system(size: 11, weight: selected ? .semibold : .medium))
+                    .foregroundStyle(selected ? Color.white : Color.secondary)
+                    .frame(width: 20, height: 20)
+                    .background {
+                        if selected {
+                            RoundedRectangle(cornerRadius: 5.5, style: .continuous)
+                                .fill(LinearGradient(colors: [Color.accentColor,
+                                                              Color.accentColor.opacity(0.82)],
+                                                     startPoint: .top, endPoint: .bottom))
+                                .shadow(color: Color.accentColor.opacity(0.30), radius: 3, y: 1)
+                        }
+                    }
+                Text(tab.title)
+                    .font(.system(size: 12, weight: selected ? .semibold : .regular))
+                    .foregroundStyle(selected ? Color.primary : Color.primary.opacity(0.74))
+                    .lineLimit(1)
+                Spacer(minLength: 2)
+            }
+            .padding(.horizontal, 6)
+            .frame(height: 27)
+            .background {
+                RoundedRectangle(cornerRadius: 7, style: .continuous)
+                    .fill(selected
+                          ? Color.accentColor.opacity(0.13)
+                          : (hovered ? Color.primary.opacity(0.045) : Color.clear))
+            }
+            .overlay(alignment: .leading) {
+                if selected {
+                    Capsule()
+                        .fill(Color.accentColor)
+                        .frame(width: 2.5, height: 14)
+                        .padding(.leading, 0.5)
+                }
+            }
+            .contentShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
+        }
+        .buttonStyle(.plain)
+        .onHover { inside in
+            if inside {
+                hoveredTab = tab
+            } else if hoveredTab == tab {
+                hoveredTab = nil
+            }
+        }
+        .help(tab.subtitle)
+    }
+
+    // MARK: - 页头
+
+    private var pageHeader: some View {
+        HStack(alignment: .center, spacing: 12) {
+            VStack(alignment: .leading, spacing: 3) {
+                Text(selectedTab.title)
+                    .font(.system(size: 21, weight: .bold, design: .rounded))
+                Text(selectedTab.subtitle)
+                    .font(.system(size: 11.5))
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+            }
+            Spacer(minLength: 8)
+            settingsSearchField
+            Image(systemName: selectedTab.symbol)
+                .font(.system(size: 14, weight: .semibold))
+                .foregroundStyle(Color.accentColor)
+                .frame(width: 30, height: 30)
+                .background(LinearGradient(colors: [Color.accentColor.opacity(0.18),
+                                                    LumaBrand.cyan.opacity(0.08)],
+                                           startPoint: .topLeading,
+                                           endPoint: .bottomTrailing),
+                            in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+                .overlay {
+                    RoundedRectangle(cornerRadius: 9, style: .continuous)
+                        .strokeBorder(Color.accentColor.opacity(0.16), lineWidth: 0.8)
+                }
+        }
+        .padding(.horizontal, 22)
+        .padding(.top, 14)
+        .padding(.bottom, 12)
+    }
+
+    private var settingsSearchField: some View {
+        HStack(spacing: 6) {
+            Image(systemName: "magnifyingglass")
+                .font(.system(size: 11, weight: .medium))
+                .foregroundStyle(searchFocused ? Color.accentColor : Color.secondary)
+            TextField("搜索设置", text: $searchQuery)
+                .textFieldStyle(.plain)
+                .font(.system(size: 11.5))
+                .focused($searchFocused)
+                .onSubmit { openFirstSearchResult() }
+            if searchQuery.isEmpty {
+                Text("⌘K")
+                    .font(.system(size: 9, weight: .medium, design: .rounded))
+                    .foregroundStyle(.tertiary)
+                    .padding(.horizontal, 4)
+                    .padding(.vertical, 1.5)
+                    .background(Color.primary.opacity(0.06),
+                                in: RoundedRectangle(cornerRadius: 4, style: .continuous))
+            } else {
+                Button {
+                    searchQuery = ""
+                    searchFocused = true
+                } label: {
+                    Image(systemName: "xmark.circle.fill")
+                        .font(.system(size: 10))
+                        .foregroundStyle(.tertiary)
+                }
+                .buttonStyle(.plain)
+            }
+        }
+        .padding(.horizontal, 8)
+        .frame(width: 178, height: 28)
+        .background(Color.primary.opacity(0.045),
+                    in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+        .overlay {
+            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                .strokeBorder(searchFocused ? Color.accentColor.opacity(0.50) : Color.primary.opacity(0.07),
+                              lineWidth: searchFocused ? 1.2 : 0.8)
+        }
+    }
+
+    // MARK: - 全局搜索
+
+    private var trimmedSearchQuery: String {
+        searchQuery.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    private var searchResults: [SettingsSearchEntry] {
+        let query = trimmedSearchQuery.lowercased()
+        guard !query.isEmpty else { return [] }
+        return Self.searchIndex
+            .filter { $0.title.lowercased().contains(query) || $0.keywords.lowercased().contains(query) }
+            .prefix(8)
+            .map { $0 }
+    }
+
+    @ViewBuilder
+    private var searchResultsPanel: some View {
+        if !trimmedSearchQuery.isEmpty {
+            VStack(alignment: .leading, spacing: 0) {
+                if searchResults.isEmpty {
+                    VStack(alignment: .leading, spacing: 7) {
+                        Text("没有匹配的设置")
+                            .font(.system(size: 11.5))
+                            .foregroundStyle(.secondary)
+                        Text("试试这些常用页")
+                            .font(.system(size: 9.5))
+                            .foregroundStyle(.tertiary)
+                        HStack(spacing: 6) {
+                            ForEach(Self.searchSuggestions) { entry in
+                                Button {
+                                    openSearchEntry(entry)
+                                } label: {
+                                    Text(entry.title)
+                                        .font(.system(size: 10.5, weight: .medium))
+                                        .foregroundStyle(Color.accentColor)
+                                        .padding(.horizontal, 8)
+                                        .padding(.vertical, 4)
+                                        .background(Color.accentColor.opacity(0.10), in: Capsule())
+                                }
+                                .buttonStyle(.plain)
+                            }
+                        }
+                    }
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 11)
+                } else {
+                    VStack(spacing: 1) {
+                        ForEach(searchResults) { entry in
+                            SearchResultRow(entry: entry,
+                                            highlighted: hoveredSearchEntry == entry.id) {
+                                openSearchEntry(entry)
+                            }
+                            .onHover { inside in
+                                if inside {
+                                    hoveredSearchEntry = entry.id
+                                } else if hoveredSearchEntry == entry.id {
+                                    hoveredSearchEntry = nil
+                                }
+                            }
+                        }
+                    }
+                    .padding(4)
+                }
+            }
+            .frame(width: 292)
+            .background {
+                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                    .fill(Color(nsColor: .windowBackgroundColor))
+                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                    .fill(Color.primary.opacity(0.03))
+            }
+            .overlay {
+                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                    .strokeBorder(Color.primary.opacity(0.10), lineWidth: 0.8)
+            }
+            .shadow(color: .black.opacity(0.18), radius: 18, y: 8)
+            .padding(.trailing, 72)
+            .padding(.top, 54)
+        }
+    }
+
+    /// 搜索没有命中时给的常用入口。
+    private static let searchSuggestions: [SettingsSearchEntry] = [
+        .init(title: "播放", keywords: "", tab: .playback),
+        .init(title: "影院", keywords: "", tab: .cinema),
+        .init(title: "数据与来源", keywords: "", tab: .storage),
+        .init(title: "AI 助手", keywords: "", tab: .assistant)
+    ]
+
+    /// 回车直达第一条结果。
+    private func openFirstSearchResult() {
+        guard let entry = searchResults.first else { return }
+        openSearchEntry(entry)
+    }
+
+    private func openSearchEntry(_ entry: SettingsSearchEntry) {
+        withAnimation(settings.motion.overlay) { selectedTab = entry.tab }
+        searchQuery = ""
+        searchFocused = false
+        hoveredSearchEntry = nil
+    }
+
+    private static let searchIndex: [SettingsSearchEntry] = [
+        .init(title: "打开方式", keywords: "双击 查看器 编辑 系统应用 默认打开", tab: .general),
+        .init(title: "功能模块", keywords: "模块 图库 网盘 资源 电视 影院 开关", tab: .general),
+        .init(title: "启动与提醒", keywords: "启动 最近图库 提醒 通知 更新", tab: .general),
+        .init(title: "权限与隐私", keywords: "照片 权限 本地网络 隐私", tab: .general),
+        .init(title: "主题", keywords: "浅色 深色 跟随系统 外观", tab: .appearance),
+        .init(title: "强调色", keywords: "颜色 主题色 高亮", tab: .appearance),
+        .init(title: "动效", keywords: "动画 过渡 丝滑 关闭动画", tab: .appearance),
+        .init(title: "卡片与侧边栏", keywords: "圆角 悬停 放大 卡片", tab: .appearance),
+        .init(title: "图片列表", keywords: "网格 张数 密度 每行", tab: .browsing),
+        .init(title: "显示形式", keywords: "完整 方形 瀑布流 列表 布局", tab: .browsing),
+        .init(title: "相簿与分类", keywords: "相簿 人物 头像 拼贴", tab: .browsing),
+        .init(title: "排序与角标", keywords: "排序 分组 升序 角标 标题 日期 评分", tab: .browsing),
+        .init(title: "查看器与幻灯片", keywords: "查看器 全屏 胶片条 信息面板 手势 幻灯片 停留", tab: .browsing),
+        .init(title: "起播", keywords: "自动播放 连播 循环 静音 继续播放", tab: .playback),
+        .init(title: "画面与解码", keywords: "HDR 硬解 帧率 画面 填充 适应 杜比", tab: .playback),
+        .init(title: "音频", keywords: "声道 音轨 音调 立体声 语言", tab: .playback),
+        .init(title: "网络与缓存", keywords: "缓冲 快进 步长 控制条 画中画 媒体键 缓存 GB", tab: .playback),
+        .init(title: "刮削源", keywords: "TMDB 豆瓣 TVDB 刮削 并发 顺序 代理", tab: .cinema),
+        .init(title: "字幕", keywords: "字幕 字号 颜色 位置 挂载 OpenSubtitles 伪射手 Assrt", tab: .cinema),
+        .init(title: "影院界面", keywords: "海报墙 列表 卡片 评分 背景", tab: .cinema),
+        .init(title: "影院播放", keywords: "跳过片头 跳过片尾 倍速 继续观看", tab: .cinema),
+        .init(title: "家长控制", keywords: "分级 PIN 锁定 儿童", tab: .cinema),
+        .init(title: "影院高级", keywords: "超时 日志 镜像 重建 清理", tab: .cinema),
+        .init(title: "节目单与回看", keywords: "节目单 时间轴 频道表 提醒 录制 追剧", tab: .television),
+        .init(title: "电视播放", keywords: "换台 数字键 时移 暂停 顺延 最优源 画质", tab: .television),
+        .init(title: "直播缓存", keywords: "台标 截帧 节目单 缓存 清理", tab: .television),
+        .init(title: "已连接", keywords: "网盘 NAS WebDAV 资源站 电视源 来源", tab: .storage),
+        .init(title: "添加来源", keywords: "添加 网盘 NAS 资源站 电视源", tab: .storage),
+        .init(title: "星图资料库", keywords: "星图 catalog sqlite 资料库", tab: .storage),
+        .init(title: "空间总览", keywords: "缓存 缩略图 转码 海报 模型 占用 清理", tab: .storage),
+        .init(title: "当前图库", keywords: "图库 切换 新建 访达 路径", tab: .storage),
+        .init(title: "导入与最近删除", keywords: "导入 相簿 校验 去重 最近删除 保留", tab: .storage),
+        .init(title: "索引与备份", keywords: "重建索引 备份 校验 恢复 保险库", tab: .storage),
+        .init(title: "诊断", keywords: "日志 诊断 报告 自查", tab: .storage),
+        .init(title: "图像理解", keywords: "SigLIP2 模型 索引 端侧", tab: .vision),
+        .init(title: "识别能力", keywords: "OCR 条码 二维码 人物 构图 物体 证件 颜色 特征向量", tab: .vision),
+        .init(title: "识别质量与关键词", keywords: "置信度 关键词 白名单 语言 文档", tab: .vision),
+        .init(title: "性能与相似", keywords: "相似阈值 返回数量 语义 搜索 并发", tab: .vision),
+        .init(title: "本地档位", keywords: "Qwen 模型 下载 档位 1.5B 3B 4B 8B", tab: .llm),
+        .init(title: "采样与服务参数", keywords: "num_ctx num_predict 温度 端口 Ollama 上下文", tab: .llm),
+        .init(title: "模型来源与下载", keywords: "Ollama LM Studio 运行时 下载源 镜像", tab: .llm),
+        .init(title: "接入", keywords: "提供商 API Key 模型 接口地址 OpenAI DeepSeek Kimi 通义 豆包 Claude Gemini", tab: .assistant),
+        .init(title: "助手设置 · 概览与用量", keywords: "助手设置 概览 用量 token 成功率 首字", tab: .assistant),
+        .init(title: "助手设置 · 对话", keywords: "助手设置 对话 回复长度 历史轮数 温度 超时 流式", tab: .assistant),
+        .init(title: "助手设置 · 能力与工具", keywords: "助手设置 能力 工具 联网 网页 动作 审批", tab: .assistant),
+        .init(title: "助手设置 · 技能 / 连接器 / MCP", keywords: "助手设置 技能 连接器 MCP 外部工具", tab: .assistant),
+        .init(title: "助手设置 · 安全与自动化", keywords: "助手设置 安全 审批 自动化 定时 记忆", tab: .assistant),
+        .init(title: "快捷键", keywords: "快捷键 录制 菜单 保留键", tab: .shortcuts),
+        .init(title: "关于", keywords: "版本 更新 许可 隐私 开源", tab: .about)
+    ]
+
+    /// 缓存体积要扫全盘；放到窗口出现后再算，避免打开设置时卡一下。
+    private func scheduleCacheRefresh() {
+        Task { @MainActor in
+            try? await Task.sleep(nanoseconds: 350_000_000)
+            refreshCacheSize()
+            try? await Task.sleep(nanoseconds: 150_000_000)
+            refreshTVCache()
+            try? await Task.sleep(nanoseconds: 150_000_000)
+            store.refreshVaultState()
+            let siglip = ModelRegistry.sizeOnDisk(.siglip2)
+            let llm = ModelRegistry.sizeOnDisk(.localLLM)
+            localModelSizeText = "SigLIP2 \(byteText(siglip)) · 语言模型 \(byteText(llm))"
+        }
+    }
+
+    @ViewBuilder
+    private var pageContent: some View {
+        switch selectedTab {
+        case .general: generalPage
+        case .appearance: appearancePage
+        case .browsing: browsingPage
+        case .playback: playbackPage
+        case .cinema: CinemaSettingsSection()
+        case .television: televisionPage
+        case .storage: storagePage
+        case .vision: visionPage
+        case .llm: LocalModelsSettingsSection(scope: .llm)
+        case .assistant: AssistantSettingsTab()
+        case .shortcuts: ShortcutSettingsView()
+        case .about: aboutPage
+        }
+    }
+
+    // MARK: - 常规
+
+    private var generalPage: some View {
         Form {
             Section("打开方式") {
                 VStack(alignment: .leading, spacing: 8) {
@@ -106,228 +558,11 @@ struct SettingsView: View {
                         }
                     }
                 }
-                Text(settings.photoOpenMode.detail)
-                    .font(.system(size: 11))
-                    .foregroundStyle(.secondary)
+                Text("按住 ⌥ 双击，始终用系统应用打开，不改这里的选择。")
+                    .font(.system(size: 10.5))
+                    .foregroundStyle(.tertiary)
             }
 
-            Section("查看器") {
-                Picker("浏览方式", selection: Bindable(settings).viewerLayout) {
-                    ForEach(ViewerLayout.allCases) { layout in
-                        Text(layout.title).tag(layout)
-                    }
-                }
-                .pickerStyle(.segmented)
-                Text(settings.viewerLayout.detail)
-                    .font(.system(size: 11))
-                    .foregroundStyle(.secondary)
-                Toggle("打开照片时显示信息面板", isOn: Bindable(settings).showInfoOnOpen)
-                Text("侧边信息面板会显示文件名、尺寸、相机参数与关键词。")
-                    .font(.system(size: 11))
-                    .foregroundStyle(.secondary)
-                Toggle("显示底部缩略图胶片条", isOn: Bindable(settings).viewerFilmstrip)
-                Text("关闭后查看器只保留照片与工具栏，画面更沉浸；查看器工具栏里也能随时开关。")
-                    .font(.system(size: 11))
-                    .foregroundStyle(.secondary)
-
-                Toggle("照片背景虚化", isOn: Bindable(settings).viewerBackdrop)
-                Text("用当前照片的模糊影像铺满舞台，竖图两侧不再出现大片空白。关闭后改为纯色背景，翻页更省资源。")
-                    .font(.system(size: 11))
-                    .foregroundStyle(.secondary)
-            }
-
-            Section("播放与画质") {
-                Toggle("自动播放视频", isOn: Bindable(settings).autoPlayVideo)
-                Text("打开视频时自动开始播放；关闭后需手动点击播放按钮。")
-                    .font(.system(size: 11))
-                    .foregroundStyle(.secondary)
-                Toggle("查看完整 HDR", isOn: Bindable(settings).viewFullHDR)
-                Text("自动调整屏幕以显示照片的完整动态范围（HDR）。关闭后按标准 sRGB 显示。")
-                    .font(.system(size: 11))
-                    .foregroundStyle(.secondary)
-                Picker("HDR 视频", selection: Bindable(settings).videoHDRMode) {
-                    ForEach(VideoHDRMode.allCases) { mode in
-                        Text(mode.title).tag(mode)
-                    }
-                }
-                .pickerStyle(.segmented)
-                Text(settings.videoHDRMode.detail)
-                    .font(.system(size: 11))
-                    .foregroundStyle(.secondary)
-                HStack(spacing: 6) {
-                    Image(systemName: VideoSupport.supportsLibplacebo
-                          ? "checkmark.seal.fill" : "exclamationmark.triangle.fill")
-                        .foregroundStyle(VideoSupport.supportsLibplacebo ? Color.green : Color.orange)
-                    Text("杜比视界 P5：\(VideoSupport.dolbyVisionSupportText)")
-                }
-                .font(.system(size: 11))
-                if !VideoSupport.supportsLibplacebo {
-                    Text(VideoSupport.dolbyVisionInstallHint)
-                        .font(.system(size: 10.5, design: .monospaced))
-                        .foregroundStyle(.secondary)
-                        .textSelection(.enabled)
-                }
-                Picker("多声道音频", selection: Bindable(settings).audioDownmix) {
-                    ForEach(AudioDownmixMode.allCases) { mode in
-                        Text(mode.title).tag(mode)
-                    }
-                }
-                .pickerStyle(.segmented)
-                Text(settings.audioDownmix.detail)
-                    .font(.system(size: 11))
-                    .foregroundStyle(.secondary)
-                Picker("转码编码", selection: Bindable(settings).videoTranscodeMode) {
-                    ForEach(VideoTranscodeMode.allCases) { mode in
-                        Text(mode.title).tag(mode)
-                    }
-                }
-                .pickerStyle(.segmented)
-                Text(settings.videoTranscodeMode.detail)
-                    .font(.system(size: 11))
-                    .foregroundStyle(.secondary)
-                Picker("网络缓冲", selection: Bindable(settings).videoBufferMode) {
-                    ForEach(VideoBufferMode.allCases) { mode in
-                        Text(mode.title).tag(mode)
-                    }
-                }
-                .pickerStyle(.segmented)
-                Text(settings.videoBufferMode.detail)
-                    .font(.system(size: 11))
-                    .foregroundStyle(.secondary)
-                Text("只作用于云端 / WebDAV 等远端片源；本地盘与 SMB 不受影响。")
-                    .font(.system(size: 11))
-                    .foregroundStyle(.secondary)
-                Toggle("默认静音播放", isOn: Bindable(settings).muteVideoByDefault)
-                Text("打开视频时先静音开始，播放后仍可用 M 键或音量按钮取消静音。")
-                    .font(.system(size: 11))
-                    .foregroundStyle(.secondary)
-                Toggle("默认循环播放", isOn: Bindable(settings).loopVideoByDefault)
-                Text("视频播放结束后自动从头继续；开启后不会自动连播下一个。")
-                    .font(.system(size: 11))
-                    .foregroundStyle(.secondary)
-                Toggle("播放结束后自动连播", isOn: Bindable(settings).autoPlayNextVideo)
-                Text("一个视频播完后按当前浏览顺序自动播放下一个视频（跳过照片），适合连续观看。")
-                    .font(.system(size: 11))
-                    .foregroundStyle(.secondary)
-                Picker("快进 / 快退步长", selection: Bindable(settings).videoSeekStep) {
-                    ForEach([1.0, 2.0, 3.0, 5.0, 10.0, 15.0, 30.0], id: \.self) { value in
-                        Text("\(Int(value)) 秒").tag(value)
-                    }
-                }
-                Text("图库视频按 ↑ / ↓、网络资源按 ← / → 快进 / 快退，与 J / L 共用这个步长；连按或按住会逐级加速。")
-                    .font(.system(size: 11))
-                    .foregroundStyle(.secondary)
-                Picker("视频控制条", selection: Bindable(settings).videoControlPlacement) {
-                    ForEach(VideoControlPlacement.allCases) { placement in
-                        Text(placement.title).tag(placement)
-                    }
-                }
-                .pickerStyle(.segmented)
-                Text(settings.videoControlPlacement.detail)
-                    .font(.system(size: 11))
-                    .foregroundStyle(.secondary)
-            }
-
-            Section("字幕") {
-                Picker("字幕字号", selection: Bindable(settings).subtitleFontSize) {
-                    ForEach([13.0, 15.0, 18.0, 21.0], id: \.self) { value in
-                        Text("\(Int(value)) pt").tag(value)
-                    }
-                }
-                Toggle("字幕背景", isOn: Bindable(settings).subtitleBackground)
-                Picker("字幕颜色", selection: Bindable(settings).subtitleColor) {
-                    Text("白色").tag("white")
-                    Text("黄色").tag("yellow")
-                    Text("青色").tag("cyan")
-                    Text("绿色").tag("green")
-                }
-                .pickerStyle(.segmented)
-                Picker("字幕位置", selection: Bindable(settings).subtitlePosition) {
-                    Text("底部").tag("bottom")
-                    Text("偏上").tag("lower")
-                    Text("中间").tag("middle")
-                }
-                .pickerStyle(.segmented)
-                Text("外挂字幕的字号、颜色、位置与半透明底色；时间轴偏移可在播放器的字幕菜单里临时调整。ASS / SSA 自带样式（颜色、字号、对齐）会覆盖这里的设置。")
-                    .font(.system(size: 11))
-                    .foregroundStyle(.secondary)
-            }
-
-            Section("视频缓存") {
-                Picker("缓存上限", selection: Bindable(settings).videoCacheLimitGB) {
-                    ForEach([0, 5, 10, 20, 50, 100], id: \.self) { value in
-                        Text(value == 0 ? "不限制" : "\(value) GB").tag(value)
-                    }
-                }
-                HStack {
-                    Text("当前占用 \(ByteCountFormatter.string(fromByteCount: videoCacheSize, countStyle: .file))")
-                        .font(.system(size: 11))
-                        .foregroundStyle(.secondary)
-                    Spacer()
-                    Button("清理") {
-                        VideoCache.luma.clear()
-                        videoCacheSize = 0
-                    }
-                    .controlSize(.small)
-                }
-                Text("边下边播与完整转码产生的临时文件上限，超出后按最久未使用淘汰；本地视频不落缓存。")
-                    .font(.system(size: 11))
-                    .foregroundStyle(.secondary)
-            }
-
-            Section("最近删除") {
-                Picker("保留时间", selection: Bindable(settings).trashRetentionDays) {
-                    Text("30 天").tag(30)
-                    Text("90 天").tag(90)
-                    Text("不自动清理").tag(0)
-                }
-                .pickerStyle(.segmented)
-                Text("超过保留期的项目会在打开 App 时自动清掉；手动删除仍然需要确认。")
-                    .font(.system(size: 11))
-                    .foregroundStyle(.secondary)
-            }
-
-            Section("幻灯片") {
-                HStack(spacing: 10) {
-                    Image(systemName: "timer")
-                        .foregroundStyle(.secondary)
-                    Slider(value: $slideshowInterval, in: 1...10, step: 1)
-                    Text("\(Int(slideshowInterval)) 秒")
-                        .font(.system(size: 11, design: .monospaced))
-                        .foregroundStyle(.secondary)
-                        .frame(width: 44, alignment: .trailing)
-                }
-                Toggle("Ken Burns 动态效果", isOn: $slideshowKenBurns)
-                Text("控制每张照片的停留时间，以及缓慢推进的推移动画。")
-                    .font(.system(size: 11))
-                    .foregroundStyle(.secondary)
-            }
-
-            Section("导入") {
-                Toggle("将最后一层文件夹创建为相簿", isOn: Bindable(settings).importCreateAlbumsFromFolders)
-                Text("每个文件夹的最末一级目录会成为相簿名称。")
-                    .font(.system(size: 11))
-                    .foregroundStyle(.secondary)
-                Toggle("保留上层文件夹结构", isOn: Bindable(settings).importPreserveFolderStructure)
-                    .disabled(!settings.importCreateAlbumsFromFolders)
-                Text("上层目录会创建为可展开的文件夹；关闭后只保留末级相簿。")
-                    .font(.system(size: 11))
-                    .foregroundStyle(.secondary)
-
-                HStack(alignment: .top, spacing: 9) {
-                    Image(systemName: "square.and.arrow.down.on.square")
-                        .font(.system(size: 13))
-                        .foregroundStyle(.secondary)
-                        .padding(.top, 1)
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("始终拷贝原文件")
-                            .font(.system(size: 12, weight: .medium))
-                        Text("导入会把原文件复制进图库，移动或删除原文件后照片仍然可用；不支持仅引用原位置。")
-                            .font(.system(size: 11))
-                            .foregroundStyle(.secondary)
-                    }
-                }
-            }
             Section {
                 ModuleSwitchGrid(density: .settings)
                     .padding(.vertical, 2)
@@ -335,12 +570,72 @@ struct SettingsView: View {
                 HStack(alignment: .firstTextBaseline) {
                     Text("功能模块")
                     Spacer()
-                    Text("按需开启")
+                    Text("关闭后入口与搜索结果一起隐藏")
                         .font(.system(size: 9.5, weight: .medium))
                         .foregroundStyle(.tertiary)
                 }
             }
+
+            Section("启动与提醒") {
+                infoRow(icon: "arrow.uturn.backward",
+                        title: "启动时",
+                        detail: "决定打开后停在哪个页面") {
+                    Picker("", selection: Binding(
+                        get: { settings.startupRestoreLastPage },
+                        set: { settings.startupRestoreLastPage = $0 }
+                    )) {
+                        Text("恢复上次页面").tag(true)
+                        Text("图库首页").tag(false)
+                    }
+                    .labelsHidden()
+                    .pickerStyle(.segmented)
+                    .frame(width: 190)
+                }
+                infoRow(icon: "externaldrive",
+                        title: "打开最近的图库",
+                        detail: "跳过启动页，直接进入") {
+                    Toggle("", isOn: Bindable(settings).openRecentLibrary)
+                        .labelsHidden()
+                        .toggleStyle(.switch)
+                        .controlSize(.mini)
+                }
+                infoRow(icon: "bell",
+                        title: "任务完成提醒",
+                        detail: "导入、刮削、识别结束各提醒一次") {
+                    Toggle("", isOn: Bindable(settings).taskCompletionNotifications)
+                        .labelsHidden()
+                        .toggleStyle(.switch)
+                        .controlSize(.mini)
+                }
+                infoRow(icon: "arrow.triangle.2.circlepath",
+                        title: "自动检查更新",
+                        detail: "只读取版本号，不上传任何内容") {
+                    Toggle("", isOn: Bindable(settings).autoCheckUpdates)
+                        .labelsHidden()
+                        .toggleStyle(.switch)
+                        .controlSize(.mini)
+                }
+            }
+
+            Section("权限与隐私") {
+                permissionRow(
+                    icon: "photo.on.rectangle",
+                    title: "系统「照片」访问",
+                    detail: "只读访问，不修改 Apple 原图",
+                    pane: "Privacy_Photos"
+                )
+                permissionRow(
+                    icon: "network",
+                    title: "本地网络",
+                    detail: "用于 NAS、WebDAV 与电视源",
+                    pane: "Privacy_LocalNetwork"
+                )
+                Text("权限由 macOS 管理；关闭后重新打开会再询问一次。")
+                    .font(.system(size: 10.5))
+                    .foregroundStyle(.tertiary)
+            }
         }
+        .scrollContentBackground(.hidden)
         .formStyle(.grouped)
         .onChange(of: settings.moduleTelevision) { _, visible in
             guard !visible else { return }
@@ -350,6 +645,83 @@ struct SettingsView: View {
         .onChange(of: settings.moduleCloud) { _, _ in leaveModuleIfNeeded() }
         .onChange(of: settings.moduleCatalog) { _, _ in leaveModuleIfNeeded() }
         .onChange(of: settings.moduleCinema) { _, _ in leaveModuleIfNeeded() }
+    }
+
+    private func infoRow<Trailing: View>(icon: String,
+                                         title: String,
+                                         detail: String,
+                                         @ViewBuilder trailing: () -> Trailing) -> some View {
+        HStack(spacing: 10) {
+            Image(systemName: icon)
+                .font(.system(size: 11.5, weight: .medium))
+                .foregroundStyle(.secondary)
+                .frame(width: 24, height: 24)
+                .background(Color.primary.opacity(0.06),
+                            in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title)
+                    .font(.system(size: 12.5, weight: .medium))
+                Text(detail)
+                    .font(.system(size: 11))
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+            }
+            Spacer(minLength: 8)
+            trailing()
+        }
+        .padding(.vertical, 1.5)
+    }
+
+    /// Form 分节标题：图标徽章 + 标题 + 一句说明，和 AI 页的编号段落保持同一套语法。
+    private func sectionHeader(_ title: String, icon: String, note: String) -> some View {
+        HStack(spacing: 7) {
+            ZStack {
+                RoundedRectangle(cornerRadius: 5, style: .continuous)
+                    .fill(Color.accentColor.opacity(0.13))
+                Image(systemName: icon)
+                    .font(.system(size: 9.5, weight: .semibold))
+                    .foregroundStyle(Color.accentColor)
+            }
+            .frame(width: 19, height: 19)
+            Text(title)
+                .font(.system(size: 12.5, weight: .semibold))
+            Text(note)
+                .font(.system(size: 10))
+                .foregroundStyle(.tertiary)
+                .lineLimit(1)
+            Spacer(minLength: 0)
+        }
+        .padding(.top, 2)
+    }
+
+    private func permissionRow(icon: String,
+                               title: String,
+                               detail: String,
+                               pane: String) -> some View {
+        HStack(spacing: 10) {
+            Image(systemName: icon)
+                .font(.system(size: 12, weight: .medium))
+                .foregroundStyle(.secondary)
+                .frame(width: 24, height: 24)
+                .background(Color.primary.opacity(0.06),
+                            in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+            VStack(alignment: .leading, spacing: 1.5) {
+                Text(title)
+                    .font(.system(size: 12, weight: .medium))
+                Text(detail)
+                    .font(.system(size: 10.5))
+                    .foregroundStyle(.secondary)
+            }
+            Spacer(minLength: 8)
+            Button("系统设置") { openPrivacyPane(pane) }
+                .controlSize(.small)
+        }
+    }
+
+    private func openPrivacyPane(_ anchor: String) {
+        let raw = "x-apple.systempreferences:com.apple.preference.security?\(anchor)"
+        guard let url = URL(string: raw) else { return }
+        NSWorkspace.shared.open(url)
     }
 
     /// 关掉某个模块时，如果正停在它的页面上就退回图库，避免留下一个进不去的页面。
@@ -368,25 +740,37 @@ struct SettingsView: View {
         }
     }
 
-    // MARK: 外观
+    // MARK: - 外观
 
-    private var appearanceTab: some View {
+    private var appearancePage: some View {
         Form {
             Section("主题") {
-                Picker("外观", selection: Bindable(settings).appearance) {
+                HStack(spacing: 8) {
                     ForEach(AppAppearance.allCases) { mode in
-                        Text(mode.title).tag(mode)
+                        IconChoiceTile(icon: mode.symbol,
+                                       title: mode.title,
+                                       detail: appearanceDetail(mode),
+                                       selected: settings.appearance == mode) {
+                            settings.appearance = mode
+                        }
                     }
                 }
-                .pickerStyle(.segmented)
-
                 Text("跟随系统时会自动切换浅色与深色；也可以固定为其中一种。")
-                    .font(.system(size: 11))
-                    .foregroundStyle(.secondary)
-            }
+                    .font(.system(size: 10.5))
+                    .foregroundStyle(.tertiary)
 
-            Section("强调色") {
-                HStack(spacing: 10) {
+                Divider()
+
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    Text("强调色")
+                        .font(.system(size: 12))
+                    Text("按钮、选中态与侧边栏高亮")
+                        .font(.system(size: 10.5))
+                        .foregroundStyle(.tertiary)
+                    Spacer(minLength: 0)
+                }
+
+                HStack(spacing: 9) {
                     ForEach(AppAccent.allCases) { item in
                         Button {
                             settings.accent = item
@@ -394,10 +778,10 @@ struct SettingsView: View {
                             ZStack {
                                 Circle()
                                     .fill(item.swatch)
-                                    .frame(width: 26, height: 26)
+                                    .frame(width: 24, height: 24)
                                 if settings.accent == item {
                                     Image(systemName: "checkmark")
-                                        .font(.system(size: 11, weight: .bold))
+                                        .font(.system(size: 10, weight: .bold))
                                         .foregroundStyle(.white)
                                 }
                             }
@@ -411,62 +795,78 @@ struct SettingsView: View {
                         .buttonStyle(.plain)
                         .help(item.title)
                     }
-                    Spacer()
+                    Spacer(minLength: 0)
                 }
-                Text("改变按钮、选中态与侧边栏高亮的颜色。")
-                    .font(.system(size: 11))
-                    .foregroundStyle(.secondary)
             }
 
-            Section("动画效果") {
-                Picker("动效", selection: Bindable(settings).motion) {
+            Section("动效") {
+                HStack(spacing: 8) {
                     ForEach(MotionPreset.allCases) { preset in
-                        Text(preset.title).tag(preset)
+                        OptionTile(title: preset.title,
+                                   detail: motionShortDetail(preset),
+                                   selected: settings.motion == preset) {
+                            settings.motion = preset
+                        }
                     }
                 }
-                .pickerStyle(.segmented)
-
                 Text(settings.motion.detail)
-                    .font(.system(size: 11))
-                    .foregroundStyle(.secondary)
+                    .font(.system(size: 10.5))
+                    .foregroundStyle(.tertiary)
             }
 
-            Section("卡片") {
+            Section("卡片与侧边栏") {
                 HStack(spacing: 12) {
                     RoundedRectangle(cornerRadius: settings.cardRadius)
                         .fill(
                             LinearGradient(colors: [Color.accentColor.opacity(0.55), Color.accentColor.opacity(0.18)],
                                            startPoint: .topLeading, endPoint: .bottomTrailing)
                         )
-                        .frame(width: 108, height: 70)
+                        .frame(width: 96, height: 62)
                         .overlay {
                             RoundedRectangle(cornerRadius: settings.cardRadius)
                                 .strokeBorder(Color.primary.opacity(0.12), lineWidth: 0.5)
                         }
                     VStack(alignment: .leading, spacing: 6) {
                         HStack {
-                            Text("圆角")
+                            Text("卡片圆角")
                                 .font(.system(size: 12))
+                            Text("相簿、精选集与网盘封面同步")
+                                .font(.system(size: 10.5))
+                                .foregroundStyle(.tertiary)
                             Spacer()
                             Text("\(Int(settings.cardCornerRadius)) pt")
-                                .font(.system(size: 11, design: .monospaced))
+                                .font(.system(size: 10.5, design: .monospaced))
                                 .foregroundStyle(.secondary)
                         }
                         Slider(value: Bindable(settings).cardCornerRadius, in: 0...28)
                     }
                 }
                 Toggle("卡片悬停时轻微放大", isOn: Bindable(settings).hoverLift)
-                Text("应用于相簿、精选集、网盘文件夹与侧边栏封面。")
-                    .font(.system(size: 11))
-                    .foregroundStyle(.secondary)
             }
         }
+        .scrollContentBackground(.hidden)
         .formStyle(.grouped)
     }
 
-    // MARK: 浏览
+    private func appearanceDetail(_ mode: AppAppearance) -> String {
+        switch mode {
+        case .system: return "自动浅色 / 深色"
+        case .light: return "始终使用浅色"
+        case .dark: return "始终使用深色"
+        }
+    }
 
-    /// 每行张数的预设；当前值不在预设里时（例如缩到极小）临时补一个。
+    private func motionShortDetail(_ preset: MotionPreset) -> String {
+        switch preset {
+        case .silky: return "弹性收尾"
+        case .standard: return "短而平滑"
+        case .quick: return "几乎瞬时"
+        case .off: return "不做过渡"
+        }
+    }
+
+    // MARK: - 浏览
+
     private static let gridDensityPresets = [4, 5, 6, 8, 10]
     private static let cardDensityPresets = [3, 4, 5, 6, 8]
 
@@ -500,15 +900,7 @@ struct SettingsView: View {
         }
     }
 
-    private var cinemaTab: some View {
-        CinemaSettingsSection()
-    }
-
-    private var shortcutsTab: some View {
-        ShortcutSettingsView()
-    }
-
-    private var browsingTab: some View {
+    private var browsingPage: some View {
         @Bindable var store = store
         return Form {
             Section("图片列表") {
@@ -518,7 +910,7 @@ struct SettingsView: View {
                         settings.defaultGridColumns = $0
                     }
                     HStack(alignment: .firstTextBaseline, spacing: 8) {
-                        Text("第一次打开某个类型、相簿或文件夹时使用这个张数；已单独调整过的页面保持各自记忆。当前页面可在图库里用 ⌘+ / ⌘- / 双指捏合调整。")
+                        Text("第一次打开某个类型、相簿或文件夹时使用这个张数；已单独调整过的页面保持各自记忆。")
                             .font(.system(size: 11))
                             .foregroundStyle(.secondary)
                         Spacer(minLength: 0)
@@ -529,26 +921,36 @@ struct SettingsView: View {
                     }
                 }
 
-                Picker("显示形式", selection: $store.thumbnailAspect) {
-                    ForEach(ThumbnailAspect.allCases) { aspect in
-                        Text(aspect.title).tag(aspect)
+                HStack(alignment: .center, spacing: 10) {
+                    VStack(alignment: .leading, spacing: 1.5) {
+                        Text("显示形式")
+                            .font(.system(size: 12, weight: .medium))
+                        Text("张数按窗口宽度换算")
+                            .font(.system(size: 10.5))
+                            .foregroundStyle(.tertiary)
+                    }
+                    Spacer(minLength: 8)
+                    HStack(spacing: 7) {
+                        ForEach(Self.aspectOrder) { aspect in
+                            ChoiceTile(title: aspectShortTitle(aspect),
+                                       selected: store.thumbnailAspect == aspect,
+                                       action: { store.thumbnailAspect = aspect }) {
+                                MiniLayoutPreview(kind: miniKind(for: aspect))
+                            }
+                            .frame(width: 92)
+                        }
                     }
                 }
-                .pickerStyle(.segmented)
-
-                Text("张数按当前窗口宽度换算；窗口拉宽或收窄时，同一页面每行的实际张数会跟着变化。完整宽高比与瀑布流保留原始比例；列表适合核对文件名与拍摄信息。")
-                    .font(.system(size: 11))
-                    .foregroundStyle(.secondary)
             }
 
-            Section("相簿与分类卡片") {
+            Section("相簿与分类") {
                 VStack(alignment: .leading, spacing: 8) {
                     densityHeader("新页面默认", columns: settings.defaultCardColumns)
                     densityPicker(current: settings.defaultCardColumns, presets: Self.cardDensityPresets) {
                         settings.defaultCardColumns = $0
                     }
                     HStack(alignment: .firstTextBaseline, spacing: 8) {
-                        Text("相簿、文件夹、媒体类型、场景、更多项目与关键词共用这组卡片大小；已单独调整过的页面保持各自记忆。")
+                        Text("相簿、文件夹、媒体类型、场景、更多项目与关键词共用这组卡片大小。")
                             .font(.system(size: 11))
                             .foregroundStyle(.secondary)
                         Spacer(minLength: 0)
@@ -558,55 +960,88 @@ struct SettingsView: View {
                         .controlSize(.small)
                     }
                 }
-            }
 
-            Section("相簿总览") {
-                Picker("显示方式", selection: $store.albumDisplayStyle) {
-                    ForEach(AlbumDisplayStyle.allCases) { style in
-                        Text(style.title).tag(style)
+                visionDivider
+
+                HStack(alignment: .center, spacing: 10) {
+                    VStack(alignment: .leading, spacing: 1.5) {
+                        Text("相簿总览")
+                            .font(.system(size: 12, weight: .medium))
+                        Text("网格 / 列表 / 拼贴墙")
+                            .font(.system(size: 10.5))
+                            .foregroundStyle(.tertiary)
+                    }
+                    Spacer(minLength: 8)
+                    HStack(spacing: 7) {
+                        ForEach(AlbumDisplayStyle.allCases) { style in
+                            ChoiceTile(title: style.title,
+                                       selected: store.albumDisplayStyle == style,
+                                       action: { store.albumDisplayStyle = style }) {
+                                MiniLayoutPreview(kind: miniKind(for: style))
+                            }
+                            .frame(width: 96)
+                        }
                     }
                 }
-                .pickerStyle(.segmented)
 
-                Text("网格为大卡片；列表是方形封面 + 名称与数量（与系统「照片」一致）；拼贴墙把 1～4 张封面拼成无边框方块，名称叠在底部。随当前图库保存，也可以在「显示 › 相簿显示方式」或相簿页头切换。")
-                    .font(.system(size: 11))
-                    .foregroundStyle(.secondary)
-            }
+                visionDivider
 
-            Section("人物总览") {
-                Picker("头像形状", selection: $store.peopleDisplayStyle) {
-                    ForEach(PeopleDisplayStyle.allCases) { style in
-                        Text(style.title).tag(style)
+                HStack(alignment: .center, spacing: 10) {
+                    VStack(alignment: .leading, spacing: 1.5) {
+                        Text("人物头像")
+                            .font(.system(size: 12, weight: .medium))
+                        Text("圆角大小跟随卡片圆角")
+                            .font(.system(size: 10.5))
+                            .foregroundStyle(.tertiary)
+                    }
+                    Spacer(minLength: 8)
+                    HStack(spacing: 7) {
+                        ForEach(PeopleDisplayStyle.allCases) { style in
+                            ChoiceTile(title: style.title,
+                                       selected: store.peopleDisplayStyle == style,
+                                       action: { store.peopleDisplayStyle = style }) {
+                                MiniLayoutPreview(kind: miniKind(for: style))
+                            }
+                            .frame(width: 96)
+                        }
                     }
                 }
-                .pickerStyle(.segmented)
-
-                Text("「人物」页的人物卡片按这里选择的形状展示；圆角方形与系统「照片」的人物平铺一致，圆角大小跟随上面的卡片圆角设置。随当前图库保存。")
-                    .font(.system(size: 11))
-                    .foregroundStyle(.secondary)
             }
 
-            Section("排序与分组") {
-                Picker("分组方式", selection: $store.grouping) {
-                    ForEach(GridGrouping.allCases) { grouping in
-                        Text(grouping.title).tag(grouping)
+            Section("排序与角标") {
+                infoRow(icon: "calendar", title: "分组方式", detail: "图片列表按什么分段") {
+                    Picker("", selection: $store.grouping) {
+                        ForEach(GridGrouping.allCases) { grouping in
+                            Text(grouping.title).tag(grouping)
+                        }
                     }
+                    .labelsHidden()
+                    .pickerStyle(.segmented)
+                    .frame(width: 190)
                 }
-                Picker("排序方式", selection: $store.sortKey) {
-                    ForEach(SortKey.allCases) { key in
-                        Text(key.title).tag(key)
+                infoRow(icon: "arrow.up.arrow.down", title: "排序方式", detail: store.sortKey.directionTitle) {
+                    Picker("", selection: $store.sortKey) {
+                        ForEach(SortKey.allCases) { key in
+                            Text(key.title).tag(key)
+                        }
                     }
+                    .labelsHidden()
+                    .frame(width: 140)
                 }
-                Toggle("升序排列", isOn: $store.sortAscending)
-                Text(store.sortKey.directionTitle)
-                    .font(.system(size: 11))
-                    .foregroundStyle(.secondary)
-            }
+                infoRow(icon: "arrow.up", title: "升序排列", detail: "关闭则从新到旧") {
+                    Toggle("", isOn: $store.sortAscending)
+                        .labelsHidden()
+                        .toggleStyle(.switch)
+                        .controlSize(.mini)
+                }
 
-            Section("缩略图角标与文字") {
+                visionDivider
+
                 HStack(spacing: 8) {
+                    Text("缩略图角标")
+                        .font(.system(size: 12, weight: .medium))
                     Text("已开启 \(metadataEnabledCount) / 12 项")
-                        .font(.system(size: 11))
+                        .font(.system(size: 10.5))
                         .foregroundStyle(.secondary)
                     Spacer()
                     Button("简洁") { settings.metadata = metadataOptions(for: .minimal) }
@@ -615,30 +1050,95 @@ struct SettingsView: View {
                 }
                 .controlSize(.small)
 
-                metadataGroup(title: "基础信息") {
-                    Toggle("标题", isOn: Bindable(settings).metadata.title)
-                    Toggle("拍摄日期", isOn: Bindable(settings).metadata.capturedDate)
-                    Toggle("文件类型", isOn: Bindable(settings).metadata.fileType)
+                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), alignment: .leading), count: 4),
+                          alignment: .leading,
+                          spacing: 7) {
+                    metadataChip("标题", isOn: Bindable(settings).metadata.title)
+                    metadataChip("拍摄日期", isOn: Bindable(settings).metadata.capturedDate)
+                    metadataChip("文件类型", isOn: Bindable(settings).metadata.fileType)
+                    metadataChip("个人收藏", isOn: Bindable(settings).metadata.favorite)
+                    metadataChip("已编辑", isOn: Bindable(settings).metadata.edited)
+                    metadataChip("视频时长", isOn: Bindable(settings).metadata.duration)
+                    metadataChip("相机", isOn: Bindable(settings).metadata.camera)
+                    metadataChip("分辨率", isOn: Bindable(settings).metadata.resolution)
+                    metadataChip("文件大小", isOn: Bindable(settings).metadata.fileSize)
+                    metadataChip("关键词", isOn: Bindable(settings).metadata.keywords)
+                    metadataChip("位置", isOn: Bindable(settings).metadata.location)
+                    metadataChip("来源", isOn: Bindable(settings).metadata.source)
                 }
-                metadataGroup(title: "状态角标") {
-                    Toggle("个人收藏", isOn: Bindable(settings).metadata.favorite)
-                    Toggle("已编辑", isOn: Bindable(settings).metadata.edited)
-                    Toggle("视频时长", isOn: Bindable(settings).metadata.duration)
-                }
-                metadataGroup(title: "参数与来源") {
-                    Toggle("相机", isOn: Bindable(settings).metadata.camera)
-                    Toggle("分辨率", isOn: Bindable(settings).metadata.resolution)
-                    Toggle("文件大小", isOn: Bindable(settings).metadata.fileSize)
-                    Toggle("关键词", isOn: Bindable(settings).metadata.keywords)
-                    Toggle("位置", isOn: Bindable(settings).metadata.location)
-                    Toggle("来源", isOn: Bindable(settings).metadata.source)
+                Text("也可以在「显示 › 元数据」或工具栏的排序菜单里快速切换。")
+                    .font(.system(size: 10.5))
+                    .foregroundStyle(.tertiary)
+            }
+
+            Section("查看器与幻灯片") {
+                VStack(alignment: .leading, spacing: 8) {
+                    HStack(alignment: .firstTextBaseline, spacing: 8) {
+                        Text("浏览方式")
+                            .font(.system(size: 12, weight: .medium))
+                        Text(settings.viewerLayout.detail)
+                            .font(.system(size: 10.5))
+                            .foregroundStyle(.tertiary)
+                            .lineLimit(1)
+                        Spacer(minLength: 0)
+                    }
+                    HStack(spacing: 8) {
+                        ForEach(ViewerLayout.allCases) { layout in
+                            ChoiceTile(title: layout.title,
+                                       selected: settings.viewerLayout == layout,
+                                       action: { settings.viewerLayout = layout }) {
+                                MiniLayoutPreview(kind: layout == .window ? .windowViewer : .fullscreenViewer)
+                            }
+                        }
+                    }
                 }
 
-                Text("也可以在「显示 › 元数据」或工具栏的排序菜单里快速切换。")
-                    .font(.system(size: 11))
-                    .foregroundStyle(.secondary)
+                visionDivider
+
+                LazyVGrid(columns: [GridItem(.flexible(), alignment: .leading),
+                                    GridItem(.flexible(), alignment: .leading)],
+                          alignment: .leading,
+                          spacing: 8) {
+                    FeatureToggleCard(symbol: "info.circle",
+                                      title: "信息面板",
+                                      detail: "文件名、尺寸、相机参数",
+                                      isOn: Bindable(settings).showInfoOnOpen)
+                    FeatureToggleCard(symbol: "rectangle.bottomthird.inset.filled",
+                                      title: "胶片条",
+                                      detail: "底部缩略图，随时开关",
+                                      isOn: Bindable(settings).viewerFilmstrip)
+                    FeatureToggleCard(symbol: "rectangle.inset.filled",
+                                      title: "背景虚化",
+                                      detail: "照片铺满舞台，竖图不留白",
+                                      isOn: Bindable(settings).viewerBackdrop)
+                    FeatureToggleCard(symbol: "hand.draw",
+                                      title: "手势",
+                                      detail: "捏合缩放、拖动平移",
+                                      isOn: Bindable(settings).viewerGestures)
+                }
+
+                visionDivider
+
+                HStack(spacing: 10) {
+                    VStack(alignment: .leading, spacing: 1.5) {
+                        Text("幻灯片停留")
+                            .font(.system(size: 12))
+                        Text("1–10 秒，Ken Burns 缓慢推进")
+                            .font(.system(size: 10.5))
+                            .foregroundStyle(.secondary)
+                    }
+                    Spacer()
+                    Slider(value: $slideshowInterval, in: 1...10, step: 1)
+                        .frame(width: 180)
+                    Text("\(Int(slideshowInterval)) 秒")
+                        .font(.system(size: 10.5, design: .monospaced))
+                        .foregroundStyle(.secondary)
+                        .frame(width: 40, alignment: .trailing)
+                }
+                Toggle("Ken Burns 动态效果", isOn: $slideshowKenBurns)
             }
         }
+        .scrollContentBackground(.hidden)
         .formStyle(.grouped)
     }
 
@@ -692,648 +1192,897 @@ struct SettingsView: View {
         return options
     }
 
-    // MARK: 模型（端侧能力）
-
-    private var modelTab: some View {
-        LocalModelsSettingsSection()
+    private func metadataChip(_ title: String, isOn: Binding<Bool>) -> some View {
+        Button {
+            isOn.wrappedValue.toggle()
+        } label: {
+            HStack(spacing: 5) {
+                Image(systemName: isOn.wrappedValue ? "checkmark.circle.fill" : "circle")
+                    .font(.system(size: 9.5, weight: .semibold))
+                    .foregroundStyle(isOn.wrappedValue ? Color.accentColor : Color.secondary.opacity(0.45))
+                Text(title)
+                    .font(.system(size: 10.5, weight: isOn.wrappedValue ? .medium : .regular))
+                    .foregroundStyle(isOn.wrappedValue ? Color.primary : Color.secondary)
+                    .lineLimit(1)
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal, 8)
+            .frame(height: 25)
+            .background {
+                RoundedRectangle(cornerRadius: 7, style: .continuous)
+                    .fill(isOn.wrappedValue ? Color.accentColor.opacity(0.12) : Color.primary.opacity(0.04))
+            }
+            .overlay {
+                RoundedRectangle(cornerRadius: 7, style: .continuous)
+                    .strokeBorder(isOn.wrappedValue ? Color.accentColor.opacity(0.45) : Color.primary.opacity(0.07),
+                                  lineWidth: 0.8)
+            }
+            .contentShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
+        }
+        .buttonStyle(.plain)
     }
 
-    // MARK: 助手（智能助手自身的配置）
+    /// HTML 稿里的顺序：完整 → 方形 → 瀑布流 → 列表。
+    private static let aspectOrder: [ThumbnailAspect] = [.actual, .square, .masonry, .list]
 
-    private func revealMCPConfig() {
-        let url = MCPService.shared.configURL
-        let fm = FileManager.default
-        try? fm.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
-        if fm.fileExists(atPath: url.path) {
-            NSWorkspace.shared.activateFileViewerSelecting([url])
-        } else {
-            NSWorkspace.shared.open(url.deletingLastPathComponent())
+    private func aspectShortTitle(_ aspect: ThumbnailAspect) -> String {
+        switch aspect {
+        case .actual: return "完整"
+        case .square: return "方形"
+        case .masonry: return "瀑布流"
+        case .list: return "列表"
         }
     }
 
-    /// 助手是否可用：模型接入完整，且当前提供商的 Key 已就绪（本地运行不需要 Key）。
-    private var assistantReady: Bool {
-        store.aiConfigurationReady && store.aiHasAPIKey
-    }
-
-    private var assistantHeaderHint: String {
-        if !store.aiConfig.provider.requiresAPIKey {
-            return "使用本地模型，无需 API Key。"
+    private func miniKind(for aspect: ThumbnailAspect) -> MiniLayoutPreview.Kind {
+        switch aspect {
+        case .actual: return .actualGrid
+        case .square: return .squareGrid
+        case .masonry: return .masonry
+        case .list: return .list
         }
-        return assistantReady
-            ? "已就绪，可在任意页面用 ✨ 提问或操作图库。"
-            : "填写模型与 API Key 后可用。"
     }
 
-    private var assistantTab: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 18) {
-                assistantHeaderCard
+    private func miniKind(for style: AlbumDisplayStyle) -> MiniLayoutPreview.Kind {
+        switch style {
+        case .grid: return .albumGrid
+        case .list: return .albumList
+        case .collage: return .collage
+        }
+    }
 
-                settingsGroup(icon: "macwindow.on.rectangle",
-                              title: "AI 工作台",
-                              subtitle: "一套对话，四种呈现") {
-                    settingsCard {
-                        settingsRow(icon: "rectangle.righthalf.inset.filled",
-                                    tint: .secondary,
-                                    title: "默认呈现",
-                                    subtitle: "⌘J 首次打开时的形态") {
-                            Picker("", selection: $aiDefaultSurface) {
-                                Text("并排").tag("docked")
-                                Text("叠放").tag("overlay")
-                                Text("浮窗").tag("floating")
-                            }
-                            .labelsHidden()
-                            .pickerStyle(.menu)
-                            .frame(width: 130)
-                        }
+    private func miniKind(for style: PeopleDisplayStyle) -> MiniLayoutPreview.Kind {
+        switch style {
+        case .circle: return .peopleCircle
+        case .roundedSquare: return .peopleRounded
+        }
+    }
 
-                        settingsDivider
+    // MARK: - 播放
 
-                        settingsRow(icon: "rectangle.trailinghalf.inset.filled",
-                                    tint: .secondary,
-                                    title: "沉浸内容时自动让位",
-                                    subtitle: "看图 / 播放时收起侧栏，避免遮挡画面") {
-                            Toggle("", isOn: $aiAutoHide)
-                                .labelsHidden()
-                                .toggleStyle(.switch)
-                                .controlSize(.mini)
-                        }
+    private var playbackPage: some View {
+        Form {
+            Section {
+                HStack(spacing: 8) {
+                    ToggleTile(title: "自动播放",
+                               detail: "打开即开始",
+                               isOn: Bindable(settings).autoPlayVideo)
+                    ToggleTile(title: "播完连播",
+                               detail: "自动跳下一个视频",
+                               isOn: Bindable(settings).autoPlayNextVideo)
+                    ToggleTile(title: "循环",
+                               detail: "单集循环播放",
+                               isOn: Bindable(settings).loopVideoByDefault)
+                    ToggleTile(title: "默认静音",
+                               detail: "按 M 恢复",
+                               isOn: Bindable(settings).muteVideoByDefault)
+                }
+                visionDivider
+                    .padding(.vertical, 1)
+                infoRow(icon: "speedometer",
+                        title: "记忆倍速",
+                        detail: "退出播放器时沿用当前倍速") {
+                    Toggle("", isOn: Bindable(settings).videoRememberSpeed)
+                        .labelsHidden()
+                        .toggleStyle(.switch)
+                        .controlSize(.small)
+                }
+                Text("对图库、影院与网络资源全部生效。")
+                    .font(.system(size: 10.5))
+                    .foregroundStyle(.tertiary)
+            } header: {
+                sectionHeader("起播", icon: "play.circle.fill", note: "打开、连播与倍速记忆")
+            }
 
-                        settingsDivider
-
-                        settingsRow(icon: "sidebar.right",
-                                    tint: .secondary,
-                                    title: "半隐藏入口",
-                                    subtitle: "查看器右边缘显示竖标签，点开浮窗") {
-                            Toggle("", isOn: $aiPeekEnabled)
-                                .labelsHidden()
-                                .toggleStyle(.switch)
-                                .controlSize(.mini)
-                                .disabled(!aiAutoHide)
-                        }
-
-                        settingsDivider
-
-                        settingsRow(icon: "sparkles",
-                                    tint: .secondary,
-                                    title: "现在打开",
-                                    subtitle: "同一段对话，随时换形态") {
-                            HStack(spacing: 8) {
-                                ForEach(AISurfaceMode.presentations) { mode in
-                                    Button(mode.title) {
-                                        store.selectAISurface(mode)
-                                    }
-                                    .controlSize(.small)
-                                }
-                            }
+            Section {
+                infoRow(icon: "eye",
+                        title: "查看完整 HDR",
+                        detail: "预览也按 HDR 显示，不先压成 SDR") {
+                    Toggle("", isOn: Bindable(settings).viewFullHDR)
+                        .labelsHidden()
+                        .toggleStyle(.switch)
+                        .controlSize(.small)
+                }
+                infoRow(icon: "sparkles.tv",
+                        title: "HDR 片源",
+                        detail: hdrDetail) {
+                    Picker("", selection: Bindable(settings).videoHDRMode) {
+                        ForEach(VideoHDRMode.allCases) { mode in
+                            Text(mode.title).tag(mode)
                         }
                     }
-                    Text("并排让内容让位；叠放盖在页面上、布局不动；浮窗适合看图 / 播放时不打断画面；工作台是左侧菜单里的独立一页。")
-                        .font(.system(size: 10.5))
-                        .foregroundStyle(.tertiary)
+                    .pickerStyle(.segmented)
+                    .labelsHidden()
+                    .frame(width: 250)
+                    .help(settings.videoHDRMode.detail)
+                }
+                HStack(spacing: 0) {
+                    HStack(spacing: 6) {
+                        Image(systemName: VideoSupport.supportsLibplacebo
+                              ? "checkmark.seal.fill" : "exclamationmark.triangle.fill")
+                        Text("杜比视界 P5：\(VideoSupport.dolbyVisionSupportText)")
+                    }
+                    .font(.system(size: 10.5, weight: .medium))
+                    .foregroundStyle(VideoSupport.supportsLibplacebo ? Color.green : Color.orange)
+                    .padding(.horizontal, 9)
+                    .padding(.vertical, 4)
+                    .background {
+                        Capsule().fill((VideoSupport.supportsLibplacebo ? Color.green : Color.orange)
+                            .opacity(0.12))
+                    }
+                    Spacer(minLength: 0)
                 }
 
-                settingsGroup(icon: "cpu", title: "对话模型", subtitle: "") {
-                    settingsCard {
-                        settingsRow(icon: "building.2",
-                                    tint: .secondary,
-                                    title: "提供商",
-                                    subtitle: nil) {
-                            Picker("", selection: aiProviderBinding) {
-                                ForEach(AIProvider.allCases) { provider in
-                                    Text(provider.title).tag(provider)
-                                }
+                VStack(alignment: .leading, spacing: 8) {
+                    HStack(alignment: .firstTextBaseline, spacing: 8) {
+                        Text("画面显示")
+                            .font(.system(size: 12.5, weight: .medium))
+                        Text("只改显示，不重编码")
+                            .font(.system(size: 10.5))
+                            .foregroundStyle(.tertiary)
+                        Spacer(minLength: 0)
+                    }
+                    HStack(spacing: 8) {
+                        ForEach(VideoFramingMode.allCases) { mode in
+                            FramingTile(mode: mode,
+                                        selected: settings.videoFramingMode == mode) {
+                                settings.videoFramingMode = mode
                             }
-                            .labelsHidden()
-                            .pickerStyle(.menu)
-                            .frame(width: 200)
-                        }
-
-                        settingsDivider
-
-                        settingsRow(icon: "link",
-                                    tint: .secondary,
-                                    title: "接口地址",
-                                    subtitle: nil) {
-                            TextField("https://…", text: aiBinding(\.baseURL))
-                                .textFieldStyle(.roundedBorder)
-                                .frame(width: 240)
-                        }
-
-                        settingsDivider
-
-                        settingsRow(icon: "cpu",
-                                    tint: .secondary,
-                                    title: "模型",
-                                    subtitle: nil) {
-                            TextField("模型名称", text: aiBinding(\.model))
-                                .textFieldStyle(.roundedBorder)
-                                .frame(width: 240)
-                        }
-
-                        if !store.aiConfig.provider.models.isEmpty {
-                            settingsDivider
-                            settingsRow(icon: "star",
-                                        tint: .secondary,
-                                        title: "常用模型",
-                                        subtitle: nil) {
-                                Picker("", selection: aiBinding(\.model)) {
-                                    ForEach(store.aiConfig.provider.models, id: \.self) { model in
-                                        Text(model).tag(model)
-                                    }
-                                }
-                                .labelsHidden()
-                                .pickerStyle(.menu)
-                                .frame(width: 170)
-                            }
-                        }
-
-                        settingsDivider
-
-                        settingsRow(icon: "bolt.horizontal",
-                                    tint: .secondary,
-                                    title: "连接测试",
-                                    subtitle: nil) {
-                            HStack(spacing: 8) {
-                                if let aiTestMessage {
-                                    Text(aiTestMessage)
-                                        .font(.system(size: 11))
-                                        .foregroundStyle(aiTestOK ? Color.green : Color.red)
-                                        .lineLimit(1)
-                                }
-                                Button(aiTesting ? "测试中…" : "测试") {
-                                    runAIConnectionTest()
-                                }
-                                .controlSize(.small)
-                                .disabled(aiTesting || !store.aiHasAPIKey)
-                            }
-                        }
-                    }
-
-                    if let hint = store.aiConfig.provider.supportsVisionHint {
-                        Text(hint)
-                            .font(.system(size: 10.5))
-                            .foregroundStyle(.tertiary)
-                    }
-                    if store.aiConfig.provider == .doubao {
-                        Text("豆包填控制台创建的推理接入点 ID（ep-…）。")
-                            .font(.system(size: 10.5))
-                            .foregroundStyle(.tertiary)
-                    }
-                    if store.aiConfig.provider == .openRouter {
-                        Text("模型名使用「提供方/模型」，如 anthropic/claude-sonnet-4、openai/o4-mini。")
-                            .font(.system(size: 10.5))
-                            .foregroundStyle(.tertiary)
-                    }
-                    if store.aiConfig.provider == .anthropic {
-                        Text("通过 Anthropic 的 OpenAI 兼容接口调用，模型名如 claude-sonnet-4-6。")
-                            .font(.system(size: 10.5))
-                            .foregroundStyle(.tertiary)
-                    }
-                    if store.aiConfig.provider == .custom {
-                        Text("任意 OpenAI 兼容服务：自建网关、LiteLLM、One API / New API 或其它云厂商。")
-                            .font(.system(size: 10.5))
-                            .foregroundStyle(.tertiary)
-                    }
-                    if store.aiConfig.provider == .local {
-                        Text("本地模型需要先在「本地模型」页检测运行时或填写模型名；数据不出本机。")
-                            .font(.system(size: 10.5))
-                            .foregroundStyle(.tertiary)
-                    } else {
-                        HStack(spacing: 8) {
-                            Text("也可以完全本地运行：在「本地模型」页配置 Ollama / LM Studio，再在这里选择提供商「本地模型」。")
-                                .font(.system(size: 10.5))
-                                .foregroundStyle(.tertiary)
-                                .fixedSize(horizontal: false, vertical: true)
-                            Spacer(minLength: 0)
-                            Button("去配置") { selectedTab = .models }
-                                .controlSize(.small)
                         }
                     }
                 }
 
-                if store.aiConfig.provider.requiresAPIKey {
-                    settingsGroup(icon: "key.fill", title: "API Key", subtitle: "") {
-                        settingsCard {
-                            VStack(alignment: .leading, spacing: 8) {
-                                HStack(spacing: 8) {
-                                    SecureField("粘贴 \(store.aiConfig.provider.title) 的 API Key", text: $aiKeyInput)
-                                        .textFieldStyle(.roundedBorder)
-                                    Button("保存") {
-                                        store.saveAIAPIKey(aiKeyInput)
-                                        store.showToast("已保存 \(store.aiConfig.provider.title) 的 API Key")
-                                    }
-                                    .disabled(aiKeyInput.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-                                    Button("清除") {
-                                        store.saveAIAPIKey("")
-                                        aiKeyInput = ""
-                                        store.showToast("已清除 API Key")
-                                    }
-                                    .disabled(!store.aiHasAPIKey)
-                                }
-                                HStack(spacing: 6) {
-                                    Image(systemName: store.aiHasAPIKey ? "checkmark.seal.fill" : "exclamationmark.triangle")
-                                        .foregroundStyle(store.aiHasAPIKey ? Color.green : Color.secondary)
-                                    Text(store.aiHasAPIKey ? "已保存到钥匙串" : "未配置")
-                                        .font(.system(size: 11))
-                                        .foregroundStyle(.secondary)
-                                    Spacer(minLength: 0)
-                                }
-                                Text("只存 macOS 钥匙串，不写入图库。")
-                                    .font(.system(size: 10.5))
-                                    .foregroundStyle(.tertiary)
-                            }
-                            .padding(.horizontal, 14)
-                            .padding(.vertical, 12)
+                infoRow(icon: "aspectratio",
+                        title: "比例预设",
+                        detail: "在显示层裁成固定比例，不改片源") {
+                    Picker("", selection: Bindable(settings).videoAspectPreset) {
+                        ForEach(VideoAspectPreset.allCases) { preset in
+                            Text(preset.title).tag(preset)
                         }
                     }
+                    .pickerStyle(.segmented)
+                    .labelsHidden()
+                    .frame(width: 300)
                 }
 
-                settingsGroup(icon: "photo.badge.checkmark", title: "图片理解", subtitle: "") {
-                    settingsCard {
-                        VStack(alignment: .leading, spacing: 9) {
-                            Toggle("发送压缩缩略图", isOn: aiBinding(\.includeImages))
-                            HStack(spacing: 8) {
-                                Text("单次上限")
-                                    .font(.system(size: 12))
-                                Spacer(minLength: 8)
-                                Picker("", selection: aiBinding(\.maxImages)) {
-                                    ForEach(1...6, id: \.self) { count in
-                                        Text("\(count) 张").tag(count)
-                                    }
-                                }
-                                .labelsHidden()
-                                .pickerStyle(.menu)
-                                .frame(width: 90)
-                                .disabled(!store.aiConfig.includeImages)
-                            }
-                            Text("关闭时只发送端侧标签、OCR 与元数据。")
-                                .font(.system(size: 10.5))
-                                .foregroundStyle(.tertiary)
+                infoRow(icon: "arrow.triangle.2.circlepath",
+                        title: "转码编码",
+                        detail: "影响兼容性、体积与发热") {
+                    Picker("", selection: Bindable(settings).videoTranscodeMode) {
+                        ForEach(VideoTranscodeMode.allCases) { mode in
+                            Text(mode.title).tag(mode)
                         }
-                        .padding(.horizontal, 14)
-                        .padding(.vertical, 12)
                     }
+                    .pickerStyle(.segmented)
+                    .labelsHidden()
+                    .frame(width: 220)
+                    .help(settings.videoTranscodeMode.detail)
                 }
-
-                settingsGroup(icon: "puzzlepiece.extension",
-                              title: "连接器（MCP）",
-                              subtitle: "可选 · 默认关闭") {
-                    settingsCard {
-                        settingsRow(icon: "point.3.connected.trianglepath.dotted",
-                                    tint: .secondary,
-                                    title: "MCP 服务器",
-                                    subtitle: "stdio 方式启动，工具接入智能助手") {
-                            HStack(spacing: 8) {
-                                Text(mcp.status)
-                                    .font(.system(size: 11))
-                                    .foregroundStyle(mcp.serverCount > 0 ? Color.green : Color.secondary)
-                                    .lineLimit(1)
-                                Button(mcpBusy ? "加载中…" : "重新加载") {
-                                    Task {
-                                        mcpBusy = true
-                                        await store.refreshMCPTools()
-                                        mcpBusy = false
-                                    }
-                                }
-                                .controlSize(.small)
-                                .disabled(mcpBusy)
-                            }
-                        }
-
-                        settingsDivider
-
-                        settingsRow(icon: "doc.badge.gearshape",
-                                    tint: .secondary,
-                                    title: "配置文件",
-                                    subtitle: "ai/mcp.json") {
-                            Button("打开") { revealMCPConfig() }
-                                .controlSize(.small)
-                        }
-                    }
-                    Text("连接器工具每次调用都会请求确认；返回内容只作为数据，不进入系统提示词的指令区。")
-                        .font(.system(size: 10.5))
-                        .foregroundStyle(.tertiary)
+                infoRow(icon: "cpu",
+                        title: "优先系统硬解",
+                        detail: "省电且快；个别显卡花屏时关闭") {
+                    Toggle("", isOn: Bindable(settings).videoPreferHardwareDecoding)
+                        .labelsHidden()
+                        .toggleStyle(.switch)
+                        .controlSize(.small)
                 }
-
-                settingsGroup(icon: "person.2",
-                              title: "多 Agent 与自动化",
-                              subtitle: "按领域收窄，写操作仍走审批") {
-                    settingsCard {
-                        settingsRow(icon: "person.crop.circle",
-                                    tint: .secondary,
-                                    title: "助手角色",
-                                    subtitle: "馆员 / 策展 / 影院管理员只会看到本领域工具") {
-                            Picker("", selection: aiBinding(\.agentRole)) {
-                                ForEach(AIAgentRole.allCases) { role in
-                                    Text(role.title).tag(role)
-                                }
-                            }
-                            .labelsHidden()
-                            .pickerStyle(.menu)
-                            .frame(width: 130)
-                        }
-
-                        settingsDivider
-
-                        settingsRow(icon: "arrow.triangle.branch",
-                                    tint: .secondary,
-                                    title: "委派子任务",
-                                    subtitle: "自动角色可把只读任务交给专门角色") {
-                            Toggle("", isOn: aiBinding(\.delegateToSubAgents))
-                                .labelsHidden()
-                                .toggleStyle(.switch)
-                                .controlSize(.mini)
-                        }
-
-                        settingsDivider
-
-                        settingsRow(icon: "wand.and.stars",
-                                    tint: .secondary,
-                                    title: "技能与连接器",
-                                    subtitle: "内置任务模板与 MCP 预设") {
-                            Button("打开") {
-                                store.expandAISurface()
-                                store.showAISkillsSheet = true
-                            }
-                            .controlSize(.small)
-                        }
-
-                        settingsDivider
-
-                        settingsRow(icon: "clock.arrow.circlepath",
-                                    tint: .secondary,
-                                    title: "定时任务",
-                                    subtitle: "到点自动跑只读任务") {
-                            HStack(spacing: 8) {
-                                Text("\(store.aiSchedules.count) 条")
-                                    .font(.system(size: 11))
-                                    .foregroundStyle(.secondary)
-                                Button("管理") {
-                                    store.expandAISurface()
-                                    store.showAIScheduleSheet = true
-                                }
-                                .controlSize(.small)
-                            }
-                        }
-                    }
-                    Text("定时任务与子 Agent 都不会自动执行写操作；写操作始终回到主循环按审批执行。")
-                        .font(.system(size: 10.5))
-                        .foregroundStyle(.tertiary)
+                infoRow(icon: "display",
+                        title: "按片源帧率切刷新率",
+                        detail: "24p → 24Hz 可减少抖动") {
+                    Toggle("", isOn: Bindable(settings).matchDisplayFrameRate)
+                        .labelsHidden()
+                        .toggleStyle(.switch)
+                        .controlSize(.small)
                 }
+                Text("个别显卡花屏时，同时关闭硬解与帧率匹配。")
+                    .font(.system(size: 10.5))
+                    .foregroundStyle(.tertiary)
+            } header: {
+                sectionHeader("画面与解码", icon: "rectangle.on.rectangle", note: "HDR、显示方式与硬解")
+            }
 
-                settingsGroup(icon: "bubble.left.and.bubble.right", title: "对话", subtitle: "") {
-                    settingsCard {
-                        settingsRow(icon: "speedometer",
-                                    tint: .secondary,
-                                    title: "默认模式",
-                                    subtitle: "快速 / 标准 / 深度，可在输入框随时切换") {
-                            Picker("", selection: aiBinding(\.mode)) {
-                                ForEach(AIMode.allCases) { mode in
-                                    Text(mode.title).tag(mode)
-                                }
-                            }
-                            .labelsHidden()
-                            .pickerStyle(.menu)
-                            .frame(width: 100)
+            Section {
+                infoRow(icon: "hifispeaker.2",
+                        title: "多声道输出",
+                        detail: settings.audioDownmix == .source
+                            ? "保留 5.1 / 7.1 源声道" : "统一混成 2.0，适合耳机") {
+                    Picker("", selection: Bindable(settings).audioDownmix) {
+                        ForEach(AudioDownmixMode.allCases) { mode in
+                            Text(mode.title).tag(mode)
                         }
+                    }
+                    .pickerStyle(.segmented)
+                    .labelsHidden()
+                    .frame(width: 190)
+                }
+                infoRow(icon: "waveform",
+                        title: "默认音轨",
+                        detail: "没有匹配语言时回落到第一条") {
+                    Picker("", selection: Bindable(settings).videoPreferredAudio) {
+                        Text("原声").tag("original")
+                        Text("国语").tag("zh")
+                        Text("英语").tag("en")
+                    }
+                    .pickerStyle(.segmented)
+                    .labelsHidden()
+                    .frame(width: 210)
+                }
+                infoRow(icon: "music.note",
+                        title: "高倍速保持音调",
+                        detail: "2× 以上不出现快放失真") {
+                    Toggle("", isOn: Bindable(settings).preservePitchAtSpeed)
+                        .labelsHidden()
+                        .toggleStyle(.switch)
+                        .controlSize(.small)
+                }
+                infoRow(icon: "arrow.left.arrow.right",
+                        title: "音轨即时切换",
+                        detail: "一次装好全部音轨，切换不重载画面") {
+                    Toggle("", isOn: Bindable(settings).instantAudioSwitch)
+                        .labelsHidden()
+                        .toggleStyle(.switch)
+                        .controlSize(.small)
+                }
+            } header: {
+                sectionHeader("音频", icon: "speaker.wave.2.fill", note: "声道、音轨与变速")
+            }
 
-                        settingsDivider
-
-                        settingsRow(icon: "checkmark.shield",
-                                    tint: .secondary,
-                                    title: "写操作审批",
-                                    subtitle: "AI 修改数据前是否弹窗确认") {
-                            Picker("", selection: aiBinding(\.approval)) {
-                                ForEach(AIApprovalMode.allCases) { mode in
-                                    Text(mode.title).tag(mode)
-                                }
-                            }
-                            .labelsHidden()
-                            .pickerStyle(.menu)
-                            .frame(width: 120)
-                        }
-
-                        settingsDivider
-
-                        settingsRow(icon: "clock.arrow.circlepath",
-                                    tint: .secondary,
-                                    title: "对话记录",
-                                    subtitle: store.aiMessages.isEmpty
-                                        ? "暂无对话"
-                                        : "\(store.aiMessages.count) 条消息") {
-                            Button("清空…") { confirmClearAIConversation = true }
-                                .controlSize(.small)
-                                .disabled(store.aiMessages.isEmpty)
-                        }
-
-                        settingsDivider
-
-                        settingsRow(icon: "brain.head.profile",
-                                    tint: .secondary,
-                                    title: "对话记忆",
-                                    subtitle: "每次发给模型的最近问答轮数") {
-                            HStack(spacing: 8) {
-                                Text("\(store.aiConfig.historyRounds) 轮")
-                                    .font(.system(size: 11.5, design: .monospaced))
-                                    .foregroundStyle(.secondary)
-                                    .frame(width: 42, alignment: .trailing)
-                                Stepper("", value: aiBinding(\.historyRounds), in: 1...40)
-                                    .labelsHidden()
-                            }
-                        }
-
-                        settingsDivider
-
-                        settingsRow(icon: "arrow.triangle.2.circlepath",
-                                    tint: .secondary,
-                                    title: "单次工具轮数",
-                                    subtitle: "批量整理影院时允许连续调用多少次工具") {
-                            HStack(spacing: 8) {
-                                Text("\(store.aiConfig.maxToolRounds) 轮")
-                                    .font(.system(size: 11.5, design: .monospaced))
-                                    .foregroundStyle(.secondary)
-                                    .frame(width: 42, alignment: .trailing)
-                                Stepper("", value: aiBinding(\.maxToolRounds),
-                                        in: 10...300, step: 10)
-                                    .labelsHidden()
+            Section {
+                VStack(alignment: .leading, spacing: 8) {
+                    HStack(alignment: .firstTextBaseline, spacing: 8) {
+                        Text("网络缓冲")
+                            .font(.system(size: 12, weight: .medium))
+                        Text("仅远端片源")
+                            .font(.system(size: 10.5))
+                            .foregroundStyle(.tertiary)
+                        Spacer(minLength: 0)
+                    }
+                    HStack(spacing: 8) {
+                        ForEach(VideoBufferMode.allCases) { mode in
+                            OptionTile(title: mode.title,
+                                       detail: bufferDetail(mode),
+                                       selected: settings.videoBufferMode == mode) {
+                                settings.videoBufferMode = mode
                             }
                         }
                     }
-                    Text("对话记录随当前图库保存。记忆轮数越大越连贯，也会消耗更多 token；工具轮数决定一次任务能连续跑多久。「自动应用」会跳过确认，只建议在信任当前模型时使用。")
+                    Text(settings.videoBufferMode.detail)
                         .font(.system(size: 10.5))
                         .foregroundStyle(.tertiary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
 
-                Text("写操作会先确认；不会永久删除或编辑原图。端侧标签与 OCR 由「模型」页提供。")
+                visionDivider
+
+                VStack(alignment: .leading, spacing: 8) {
+                    HStack(alignment: .firstTextBaseline, spacing: 8) {
+                        Text("快进 / 快退步长")
+                            .font(.system(size: 12, weight: .medium))
+                        Text("从走到冲，按习惯的节奏选")
+                            .font(.system(size: 10.5))
+                            .foregroundStyle(.tertiary)
+                        Spacer(minLength: 0)
+                    }
+                    HStack(spacing: 8) {
+                        speedSeekTile(seconds: 2, title: "慢走 · 2 秒", detail: "听清一句台词")
+                        speedSeekTile(seconds: 3, title: "快走 · 3 秒", detail: "细看一个动作")
+                        speedSeekTile(seconds: 5, title: "慢跑 · 5 秒", detail: "日常回看")
+                        speedSeekTile(seconds: 10, title: "冲刺 · 10 秒", detail: "快速跳过一段")
+                    }
+                    HStack(spacing: 6) {
+                        Text("其它步长")
+                            .font(.system(size: 10.5))
+                            .foregroundStyle(.secondary)
+                        Picker("", selection: Bindable(settings).videoSeekStep) {
+                            ForEach([1.0, 2.0, 3.0, 5.0, 10.0, 15.0, 30.0], id: \.self) { value in
+                                Text("\(Int(value)) 秒").tag(value)
+                            }
+                        }
+                        .labelsHidden()
+                        .frame(width: 92)
+                    }
+                }
+
+                visionDivider
+
+                VStack(alignment: .leading, spacing: 8) {
+                    HStack(alignment: .firstTextBaseline, spacing: 8) {
+                        Text("控制条")
+                            .font(.system(size: 12, weight: .medium))
+                        Text("播放控制出现在画面上的位置")
+                            .font(.system(size: 10.5))
+                            .foregroundStyle(.tertiary)
+                        Spacer(minLength: 0)
+                    }
+                    HStack(spacing: 8) {
+                        ForEach([VideoControlPlacement.topIntegrated, .floating]) { placement in
+                            ControlPlacementTile(placement: placement,
+                                                 selected: settings.videoControlPlacement == placement) {
+                                settings.videoControlPlacement = placement
+                            }
+                        }
+                    }
+                    Text(settings.videoControlPlacement.detail)
+                        .font(.system(size: 10.5))
+                        .foregroundStyle(.tertiary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+
+                visionDivider
+
+                HStack(spacing: 8) {
+                    VisualToggleCard(title: "进度条悬停预览",
+                                     detail: "指向进度条先看一帧",
+                                     isOn: Bindable(settings).scrubPreviewEnabled) {
+                        ScrubPreviewVisual()
+                    }
+                    FeatureToggleCard(symbol: "pip",
+                                      title: "允许画中画",
+                                      detail: "跳出窗口继续播放",
+                                      isOn: Bindable(settings).videoPiPEnabled)
+                    FeatureToggleCard(symbol: "play.square.stack",
+                                      title: "系统媒体集成",
+                                      detail: "控制中心与键盘媒体键",
+                                      isOn: Bindable(settings).systemMediaIntegration)
+                }
+
+                visionDivider
+
+                HStack(spacing: 10) {
+                    Image(systemName: "externaldrive")
+                        .font(.system(size: 12, weight: .medium))
+                        .foregroundStyle(.secondary)
+                        .frame(width: 24)
+                    VStack(alignment: .leading, spacing: 1.5) {
+                        Text("转码与边下边播缓存")
+                            .font(.system(size: 12, weight: .medium))
+                        Text("当前占用 \(ByteCountFormatter.string(fromByteCount: videoCacheSize, countStyle: .file)) · 超出按最久未用淘汰")
+                            .font(.system(size: 10.5))
+                            .foregroundStyle(.secondary)
+                    }
+                    Spacer()
+                    HStack(spacing: 4) {
+                        TextField("", value: Bindable(settings).videoCacheLimitGB, format: .number)
+                            .textFieldStyle(.roundedBorder)
+                            .frame(width: 56)
+                            .multilineTextAlignment(.trailing)
+                            .onChange(of: settings.videoCacheLimitGB) { _, value in
+                                if value < 1 { settings.videoCacheLimitGB = 1 }
+                                if value > 999 { settings.videoCacheLimitGB = 999 }
+                            }
+                        Text("GB")
+                            .font(.system(size: 10.5))
+                            .foregroundStyle(.secondary)
+                    }
+                    Button("清理") {
+                        VideoCache.luma.clear()
+                        videoCacheSize = 0
+                    }
+                    .controlSize(.small)
+                }
+                Text("字幕样式、自动挂载与字幕来源都在「影院 › 字幕」；起播、画面、音频与缓存只在这里定义一次。")
                     .font(.system(size: 10.5))
                     .foregroundStyle(.tertiary)
                     .fixedSize(horizontal: false, vertical: true)
+            } header: {
+                sectionHeader("网络与缓存", icon: "wifi", note: "缓冲、步长、控制条与画中画")
             }
-            .padding(.horizontal, 24)
-            .padding(.vertical, 22)
-            .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .scrollIndicators(.never)
-        .onAppear { syncAIKeyInput() }
-        .onChange(of: store.aiConfig.provider) { _, _ in syncAIKeyInput() }
-        .confirmationDialog("清空当前图库的对话记录？",
-                            isPresented: $confirmClearAIConversation,
-                            titleVisibility: .visible) {
-            Button("清空对话", role: .destructive) {
-                store.clearAIConversation()
-            }
-            Button("取消", role: .cancel) {}
-        } message: {
-            Text("只删除对话，不影响照片与设置。该操作不可撤销。")
+        .scrollContentBackground(.hidden)
+        .formStyle(.grouped)
+    }
+
+    private var hdrDetail: String {
+        switch settings.videoHDRMode {
+        case .automatic: return "HDR 屏保留，SDR 屏自动映射"
+        case .toneMapSDR: return "统一映射到 SDR，颜色最稳"
+        case .keepHDR: return "原样输出，适合 HDR 屏"
         }
     }
 
-    /// 助手身份卡：一句话说明当前状态与所用模型。
-    private var assistantHeaderCard: some View {
-        HStack(alignment: .center, spacing: 16) {
-            ZStack {
-                RoundedRectangle(cornerRadius: 16, style: .continuous)
-                    .fill(LinearGradient(colors: [LumaBrand.violet, LumaBrand.cyan.opacity(0.70)],
-                                         startPoint: .topLeading,
-                                         endPoint: .bottomTrailing))
-                Image(systemName: "sparkles")
-                    .font(.system(size: 25, weight: .light))
-                    .foregroundStyle(.white)
-            }
-            .frame(width: 60, height: 60)
-            .shadow(color: LumaBrand.violet.opacity(0.35), radius: 12, y: 5)
+    private func bufferDetail(_ mode: VideoBufferMode) -> String {
+        switch mode {
+        case .adaptive: return "弱网自动降档"
+        case .smooth: return "优先不卡（默认）"
+        case .balanced: return "画质与流畅兼顾"
+        case .thrifty: return "最低带宽"
+        }
+    }
 
-            VStack(alignment: .leading, spacing: 6) {
-                HStack(spacing: 8) {
-                    Text("智能助手")
-                        .font(.system(size: 18, weight: .bold))
-                    statusTag(icon: assistantReady ? "checkmark.circle.fill" : "exclamationmark.circle.fill",
-                              text: assistantReady ? "已就绪" : "待配置")
+    private func speedSeekTile(seconds: Double,
+                               title: String,
+                               detail: String) -> some View {
+        SpeedSeekTile(seconds: seconds,
+                      title: title,
+                      detail: detail,
+                      selected: abs(settings.videoSeekStep - seconds) < 0.01) {
+            settings.videoSeekStep = seconds
+        }
+    }
+
+    // MARK: - 电视直播
+
+    private var televisionPage: some View {
+        Form {
+            Section("节目单与回看") {
+                Picker("节目单视图", selection: Binding(
+                    get: { TVGuideMode(rawValue: tvGuideModeRaw) ?? .timeline },
+                    set: { tvGuideModeRaw = $0.rawValue }
+                )) {
+                    ForEach(TVGuideMode.allCases) { mode in
+                        Text(mode.title).tag(mode)
+                    }
                 }
-
-                HStack(spacing: 6) {
-                    Image(systemName: "cpu")
-                        .font(.system(size: 9.5, weight: .semibold))
-                        .foregroundStyle(.secondary)
-                    Text(store.aiConfig.provider.title)
-                        .font(.system(size: 11.5, weight: .medium))
-                    Text(store.aiConfig.model)
-                        .font(.system(size: 10.5, design: .monospaced))
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
-                }
-
-                Text(assistantHeaderHint)
+                .pickerStyle(.segmented)
+                Text("时间轴适合看今晚；频道表适合逐台翻。回看与追剧仍在节目单里操作。")
                     .font(.system(size: 11))
                     .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
             }
 
-            Spacer(minLength: 0)
+            Section("电视播放") {
+                Picker("默认线路", selection: Bindable(settings).tvPreferBestSource) {
+                    Text("最优源").tag(true)
+                    Text("本台线路").tag(false)
+                }
+                .pickerStyle(.segmented)
+                Text("最优源：同名频道在多个电视源里都有时，自动挑画质最高的一条；画面探测也按画质排序。"
+                     + "选「本台线路」则先用频道所属源的线路，播放失败再顺延。")
+                    .font(.system(size: 11))
+                    .foregroundStyle(.secondary)
+
+                Picker("数字键换台缓冲", selection: Bindable(settings).tvDigitBufferSeconds) {
+                    Text("1 秒").tag(1.0)
+                    Text("1.5 秒").tag(1.5)
+                    Text("2 秒").tag(2.0)
+                }
+                .pickerStyle(.segmented)
+                Text("连续输入多位频道号时等这么久再跳台；画面、音频与缓冲档位统一在「播放」页。")
+                    .font(.system(size: 11))
+                    .foregroundStyle(.secondary)
+            }
+
+            Section("打开时") {
+                Picker("进入网络电视先看到", selection: Binding(
+                    get: { store.tvModel.hubTab },
+                    set: { store.tvModel.setHubTab($0) }
+                )) {
+                    Text("夜航").tag(TVHubTab.tonight)
+                    Text("节目回看").tag(TVHubTab.guide)
+                    Text("直播").tag(TVHubTab.channels)
+                }
+                .pickerStyle(.segmented)
+            }
+
+            Section {
+                ForEach(tvCacheStats) { stat in
+                    HStack(spacing: 10) {
+                        Image(systemName: stat.symbol)
+                            .font(.system(size: 12, weight: .medium))
+                            .foregroundStyle(Color.secondary)
+                            .frame(width: 24)
+                        VStack(alignment: .leading, spacing: 1.5) {
+                            Text(stat.title)
+                                .font(.system(size: 12, weight: .medium))
+                            Text(stat.detail)
+                                .font(.system(size: 10.5))
+                                .foregroundStyle(.secondary)
+                            if let policy = stat.policy {
+                                Text(policy)
+                                    .font(.system(size: 9.5))
+                                    .foregroundStyle(.tertiary)
+                            }
+                        }
+                        Spacer(minLength: 8)
+                        Text(stat.sizeText)
+                            .font(.system(size: 10.5, design: .monospaced))
+                            .foregroundStyle(.secondary)
+                        if stat.canClear {
+                            Button("清理") { clearTVCache(stat.kind) }
+                                .controlSize(.small)
+                                .disabled(tvCacheBusy)
+                        }
+                    }
+                }
+
+                limitPicker(title: "台标上限",
+                            options: TVStorageCenter.logoLimitOptions,
+                            selection: $tvLogoLimit,
+                            unit: "MB") { value in
+                    TVStorageCenter.setLogoLimitMB(value)
+                    refreshTVCache()
+                }
+                limitPicker(title: "画面截帧上限",
+                            options: TVStorageCenter.previewLimitOptions,
+                            selection: $tvPreviewLimit,
+                            unit: "MB") { value in
+                    TVStorageCenter.setPreviewLimitMB(value)
+                    refreshTVCache()
+                }
+                limitPicker(title: "节目单保留",
+                            options: TVStorageCenter.epgRetentionOptions,
+                            selection: $tvEPGRetention,
+                            unit: "天") { value in
+                    TVStorageCenter.setEPGRetentionDays(value)
+                    refreshTVCache()
+                }
+
+                HStack {
+                    Spacer()
+                    Button("全部清理") { clearAllTVCaches() }
+                        .controlSize(.small)
+                        .disabled(tvCacheBusy)
+                }
+            } header: {
+                Text("直播缓存")
+            } footer: {
+                Text("清理不会删除电视源；台标 / 截帧达到上限后淘汰最久未用的，节目单超过保留天数自动清理。")
+            }
         }
-        .padding(18)
-        .background {
-            RoundedRectangle(cornerRadius: 20, style: .continuous)
-                .fill(Color(nsColor: .controlBackgroundColor))
-            RoundedRectangle(cornerRadius: 20, style: .continuous)
-                .fill(LinearGradient(colors: [LumaBrand.violet.opacity(0.16),
-                                              Color.accentColor.opacity(0.08),
-                                              Color.clear],
-                                     startPoint: .topLeading,
-                                     endPoint: .bottomTrailing))
-        }
-        .overlay {
-            RoundedRectangle(cornerRadius: 20, style: .continuous)
-                .strokeBorder(Color.primary.opacity(0.08), lineWidth: 0.5)
-        }
-        .shadow(color: .black.opacity(0.08), radius: 16, y: 6)
+        .scrollContentBackground(.hidden)
+        .formStyle(.grouped)
     }
 
-    private var aiProviderBinding: Binding<AIProvider> {
-        Binding(get: { store.aiConfig.provider },
-                set: { provider in
-                    store.updateAIProvider(provider)
-                    syncAIKeyInput()
-                })
-    }
-
-    private func aiBinding<T>(_ keyPath: WritableKeyPath<AIConfig, T>) -> Binding<T> {
-        Binding(get: { store.aiConfig[keyPath: keyPath] },
+    private func limitPicker(title: String,
+                             options: [Int],
+                             selection: Binding<Int>,
+                             unit: String,
+                             onPick: @escaping (Int) -> Void) -> some View {
+        HStack {
+            Text(title)
+                .font(.system(size: 12))
+            Spacer()
+            Picker("", selection: Binding(
+                get: { selection.wrappedValue },
                 set: { value in
-                    store.aiConfig[keyPath: keyPath] = value
-                    store.saveAIConfig()
-                })
-    }
-
-    private func syncAIKeyInput() {
-        aiKeyInput = AIKeychain.key(for: store.aiConfig.provider)
-        aiTestMessage = nil
-    }
-
-    private func runAIConnectionTest() {
-        aiTesting = true
-        aiTestMessage = nil
-        Task { @MainActor in
-            let (ok, message) = await store.testAIConnection()
-            aiTestOK = ok
-            aiTestMessage = message
-            aiTesting = false
+                    selection.wrappedValue = value
+                    onPick(value)
+                }
+            )) {
+                ForEach(options, id: \.self) { value in
+                    Text(value == 0 ? "不限" : "\(value) \(unit)").tag(value)
+                }
+            }
+            .labelsHidden()
+            .frame(width: 130)
         }
     }
 
-    // MARK: 关于
+    private func refreshTVCache() {
+        tvLogoLimit = TVStorageCenter.logoLimitMB
+        tvPreviewLimit = TVStorageCenter.previewLimitMB
+        tvEPGRetention = TVStorageCenter.epgRetentionDays
+        tvCacheStats = TVStorageCenter.stats(probeRecords: 0,
+                                             sourceCount: store.tvModel.playlists.count)
+    }
 
-    private var aboutTab: some View {
+    private func clearTVCache(_ kind: TVCacheKind) {
+        guard !tvCacheBusy else { return }
+        tvCacheBusy = true
+        Task { @MainActor in
+            await TVStorageCenter.clear(kind, model: store.tvModel)
+            tvCacheBusy = false
+            refreshTVCache()
+        }
+    }
+
+    private func clearAllTVCaches() {
+        guard !tvCacheBusy else { return }
+        tvCacheBusy = true
+        Task { @MainActor in
+            await TVStorageCenter.clearAll(model: store.tvModel)
+            tvCacheBusy = false
+            refreshTVCache()
+        }
+    }
+
+    // MARK: - 图像理解
+
+    private var visionPage: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 22) {
-                AboutBrandHeroView()
-
-                ProductizationSettingsView()
+            VStack(alignment: .leading, spacing: 12) {
+                LocalModelsSettingsSection(scope: .vision, embedInScrollView: false)
+                visionIndexCard
+                visionCapabilitiesCard
+                visionQualityCard
+                visionPerformanceCard
             }
-            .padding(.horizontal, 24)
-            .padding(.vertical, 22)
-            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.bottom, 22)
         }
         .scrollIndicators(.never)
     }
 
-    // MARK: - 设置分组
-
-    /// 统一分组：图标 + 标题 + 一句说明 + 卡片，替代原先散落的纯文本小标题。
-    private func settingsGroup<Content: View>(icon: String,
-                                              title: String,
-                                              subtitle: String,
-                                              @ViewBuilder content: () -> Content) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 8) {
-                Image(systemName: icon)
-                    .font(.system(size: 10.5, weight: .semibold))
-                    .foregroundStyle(Color.accentColor)
-                    .frame(width: 22, height: 22)
-                    .background(Color.accentColor.opacity(0.12),
-                                in: RoundedRectangle(cornerRadius: 6, style: .continuous))
-                Text(title)
-                    .font(.system(size: 13, weight: .semibold))
-                Spacer(minLength: 0)
+    private var visionIndexCard: some View {
+        visionCard("语义索引", note: "特征向量只存本机，不上传") {
+            HStack(spacing: 10) {
+                Image(systemName: "magnifyingglass")
+                    .font(.system(size: 12, weight: .medium))
+                    .foregroundStyle(.secondary)
+                    .frame(width: 26, height: 26)
+                    .background(Color.primary.opacity(0.06),
+                                in: RoundedRectangle(cornerRadius: 7, style: .continuous))
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(store.isAnalyzingIntelligence
+                         ? "正在分析 \(store.intelligenceDone.formatted()) / \(store.intelligenceTotal.formatted())"
+                         : "\(store.analyzedCount.formatted()) 张已建索引")
+                        .font(.system(size: 12, weight: .medium))
+                    if store.isAnalyzingIntelligence, store.intelligenceTotal > 0 {
+                        ProgressView(value: Double(store.intelligenceDone),
+                                     total: Double(store.intelligenceTotal))
+                            .progressViewStyle(.linear)
+                            .controlSize(.small)
+                    }
+                    Text("相似照片与语义搜索都基于这组端侧向量")
+                        .font(.system(size: 10.5))
+                        .foregroundStyle(.secondary)
+                }
+                Spacer()
+                Button(store.isAnalyzingIntelligence ? "进行中…" : "重建") {
+                    store.reanalyzeIntelligence()
+                }
+                .controlSize(.small)
+                .disabled(!store.canAnalyzeIntelligence || store.isAnalyzingIntelligence)
             }
-            if !subtitle.isEmpty {
-                Text(subtitle)
-                    .font(.system(size: 10.5))
-                    .foregroundStyle(.tertiary)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .padding(.leading, 30)
-            }
-            content()
         }
     }
 
-    private func settingsCard<Content: View>(@ViewBuilder content: () -> Content) -> some View {
-        VStack(spacing: 0) {
+    private var tagCatalogCount: Int {
+        PhotoTagCatalog.shared?.tags.count ?? 0
+    }
+
+    private var visionEnabledCount: Int {
+        let flags = [settings.visionScene, settings.visionOCR, settings.visionBarcode,
+                     settings.visionPeople, settings.visionObjects, settings.visionDocuments,
+                     settings.visionColors, settings.visionEmbedding]
+        return flags.filter { $0 }.count
+    }
+
+    private var visionCapabilitiesCard: some View {
+        visionCard("识别能力", note: "已启用 \(visionEnabledCount) / 8 · 关掉后不再执行对应 Vision 请求") {
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), alignment: .leading), count: 4),
+                      alignment: .leading,
+                      spacing: 8) {
+                VisionCapabilityTile(icon: "sparkles", title: "场景标签", detail: "SigLIP2 主识别",
+                                     isOn: Bindable(settings).visionScene)
+                VisionCapabilityTile(icon: "text.viewfinder", title: "文字 OCR", detail: "截图、票据、书页",
+                                     isOn: Bindable(settings).visionOCR)
+                VisionCapabilityTile(icon: "qrcode.viewfinder", title: "二维码 / 条码", detail: "内容并入搜索",
+                                     isOn: Bindable(settings).visionBarcode)
+                VisionCapabilityTile(icon: "person.crop.rectangle", title: "人物与构图", detail: "特写 / 半身 / 全身",
+                                     isOn: Bindable(settings).visionPeople)
+                VisionCapabilityTile(icon: "cube.transparent", title: "物体检测", detail: "标签不足时补充",
+                                     isOn: Bindable(settings).visionObjects)
+                VisionCapabilityTile(icon: "doc.text.viewfinder", title: "证件与票据", detail: "发票 / 证件校验",
+                                     isOn: Bindable(settings).visionDocuments)
+                VisionCapabilityTile(icon: "paintpalette", title: "颜色", detail: "主色统计",
+                                     isOn: Bindable(settings).visionColors)
+                VisionCapabilityTile(icon: "point.3.connected.trianglepath.dotted", title: "特征向量",
+                                     detail: "相似与语义检索",
+                                     isOn: Bindable(settings).visionEmbedding)
+            }
+            Text("物体检测默认关闭：只在标签不足时补充，开启会多出约 12% 的分析耗时。")
+                .font(.system(size: 10.5))
+                .foregroundStyle(.tertiary)
+        }
+    }
+
+    private var visionQualityCard: some View {
+        visionCard("识别质量与关键词") {
+            visionRow("OCR 语言", detail: "语言越多越慢，只勾常用") {
+                Menu {
+                    ForEach(Self.ocrLanguages, id: \.code) { item in
+                        Toggle(item.title, isOn: ocrLanguageBinding(item.code))
+                    }
+                } label: {
+                    Text(ocrLanguageSummary)
+                        .font(.system(size: 11))
+                        .foregroundStyle(.secondary)
+                }
+                .menuStyle(.borderlessButton)
+                .fixedSize()
+            }
+            visionDivider
+            visionRow("只识别文档区域", detail: "先裁出文档再 OCR，小字命中更高") {
+                HStack(spacing: 8) {
+                    Picker("", selection: Bindable(settings).visionDocumentMinRatio) {
+                        Text("15%").tag(0.15)
+                        Text("25%").tag(0.25)
+                        Text("35%").tag(0.35)
+                    }
+                    .labelsHidden()
+                    .frame(width: 96)
+                    Toggle("", isOn: Bindable(settings).visionDocuments)
+                        .labelsHidden()
+                        .toggleStyle(.switch)
+                        .controlSize(.small)
+                }
+            }
+            visionDivider
+            visionRow("分析图边长", detail: "越大越准，也越慢") {
+                Picker("", selection: Bindable(settings).visionAnalysisPixel) {
+                    Text("800").tag(800)
+                    Text("1200").tag(1200)
+                    Text("1600").tag(1600)
+                }
+                .labelsHidden()
+                .pickerStyle(.segmented)
+                .frame(width: 170)
+            }
+            visionDivider
+            HStack(spacing: 10) {
+                VStack(alignment: .leading, spacing: 1.5) {
+                    Text("分类置信度")
+                        .font(.system(size: 12))
+                    Text("调高标签更准但更少")
+                        .font(.system(size: 10.5))
+                        .foregroundStyle(.secondary)
+                }
+                Spacer()
+                Slider(value: Bindable(settings).visionConfidence, in: 0.05...0.40)
+                    .frame(width: 150)
+                Text(String(format: "%.2f", settings.visionConfidence))
+                    .font(.system(size: 10.5, design: .monospaced))
+                    .foregroundStyle(.secondary)
+                    .frame(width: 34, alignment: .trailing)
+            }
+            visionDivider
+            visionRow("每张标签上限", detail: "影响关键词噪声") {
+                Picker("", selection: Bindable(settings).visionMaxTags) {
+                    Text("10").tag(10)
+                    Text("20").tag(20)
+                    Text("30").tag(30)
+                }
+                .labelsHidden()
+                .pickerStyle(.segmented)
+                .frame(width: 130)
+            }
+            visionDivider
+            visionToggle("自动写入关键词", detail: "从白名单标签里挑，不是所有标签都写",
+                         isOn: Bindable(settings).visionAutoKeywords)
+            visionRow("每张自动关键词上限", detail: nil) {
+                Picker("", selection: Bindable(settings).visionAutoKeywordLimit) {
+                    Text("1").tag(1)
+                    Text("3").tag(3)
+                    Text("5").tag(5)
+                }
+                .labelsHidden()
+                .pickerStyle(.segmented)
+                .frame(width: 96)
+                .disabled(!settings.visionAutoKeywords)
+            }
+            visionDivider
+            visionToggle("把 OCR 文本也写入关键词",
+                         detail: "搜索发票号、门票编码时更直接",
+                         isOn: Bindable(settings).visionOCRToKeywords)
+            visionDivider
+            visionToggle("只补未标注照片",
+                         detail: "关闭后重跑会覆盖已有自动标签",
+                         isOn: Bindable(settings).visionOnlyUnlabeled)
+            visionDivider
+            visionRow("白名单词表", detail: "\(tagCatalogCount) 个可写标签 · 随模型安装，只写这些") {
+                Text(settings.visionAutoKeywords ? "已启用" : "未启用")
+                    .font(.system(size: 10.5, design: .rounded))
+                    .foregroundStyle(settings.visionAutoKeywords ? Color.accentColor : Color.secondary)
+            }
+        }
+    }
+
+    private var visionPerformanceCard: some View {
+        visionCard("性能与相似") {
+            HStack(spacing: 10) {
+                VStack(alignment: .leading, spacing: 1.5) {
+                    Text("相似照片阈值")
+                        .font(.system(size: 12))
+                    Text("越高越严格，用于相似照片与重复分组预览")
+                        .font(.system(size: 10.5))
+                        .foregroundStyle(.secondary)
+                }
+                Spacer()
+                Slider(value: Bindable(settings).visionSimilarThreshold, in: 0.80...0.98)
+                    .frame(width: 150)
+                Text(String(format: "%.2f", settings.visionSimilarThreshold))
+                    .font(.system(size: 10.5, design: .monospaced))
+                    .foregroundStyle(.secondary)
+                    .frame(width: 34, alignment: .trailing)
+            }
+            visionDivider
+            visionRow("相似返回数量", detail: "一次最多列出几张候选") {
+                Picker("", selection: Bindable(settings).visionSimilarCount) {
+                    Text("12").tag(12)
+                    Text("24").tag(24)
+                    Text("48").tag(48)
+                }
+                .labelsHidden()
+                .pickerStyle(.segmented)
+                .frame(width: 130)
+            }
+            visionDivider
+            visionToggle("语义结果参与统一搜索", detail: "关闭后只用关键词与元数据",
+                         isOn: Bindable(settings).visionSemanticSearch)
+            visionDivider
+            HStack {
+                VStack(alignment: .leading, spacing: 1.5) {
+                    Text("重新分析全部照片")
+                        .font(.system(size: 12))
+                    Text(store.isAnalyzingIntelligence ? "正在后台分析…" : "按当前识别能力与阈值重扫标签、文字与特征向量")
+                        .font(.system(size: 10.5))
+                        .foregroundStyle(.secondary)
+                }
+                Spacer()
+                Button("重新分析…") { store.reanalyzeIntelligence() }
+                    .controlSize(.small)
+                    .disabled(!store.canAnalyzeIntelligence || store.isAnalyzingIntelligence)
+            }
+        }
+    }
+
+    private static let ocrLanguages: [(code: String, title: String)] = [
+        ("zh-Hans", "简中"), ("zh-Hant", "繁中"), ("en-US", "英文"), ("ja-JP", "日文")
+    ]
+
+    private var ocrLanguageSummary: String {
+        let codes = Set(settings.visionOCRLanguages.split(separator: ",").map {
+            $0.trimmingCharacters(in: .whitespaces)
+        })
+        let titles = Self.ocrLanguages.filter { codes.contains($0.code) }.map(\.title)
+        return titles.isEmpty ? "简中" : titles.joined(separator: " · ")
+    }
+
+    private func ocrLanguageBinding(_ code: String) -> Binding<Bool> {
+        Binding(
+            get: {
+                settings.visionOCRLanguages
+                    .split(separator: ",")
+                    .map { $0.trimmingCharacters(in: .whitespaces) }
+                    .contains(code)
+            },
+            set: { enabled in
+                var codes = Set(settings.visionOCRLanguages.split(separator: ",").map {
+                    $0.trimmingCharacters(in: .whitespaces)
+                })
+                if enabled { codes.insert(code) } else { codes.remove(code) }
+                if codes.isEmpty { codes.insert("zh-Hans") }
+                settings.visionOCRLanguages = codes.sorted().joined(separator: ",")
+            }
+        )
+    }
+
+    private func visionCard<Content: View>(_ title: String,
+                                           note: String? = nil,
+                                           @ViewBuilder content: () -> Content) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                Text(title)
+                    .font(.system(size: 12.5, weight: .semibold))
+                if let note {
+                    Text(note)
+                        .font(.system(size: 10.5))
+                        .foregroundStyle(.tertiary)
+                }
+                Spacer(minLength: 0)
+            }
             content()
         }
+        .padding(14)
         .background {
             RoundedRectangle(cornerRadius: 14, style: .continuous)
                 .fill(Color(nsColor: .controlBackgroundColor))
@@ -1342,64 +2091,630 @@ struct SettingsView: View {
             RoundedRectangle(cornerRadius: 14, style: .continuous)
                 .strokeBorder(Color.primary.opacity(0.08), lineWidth: 0.5)
         }
+        .padding(.horizontal, 24)
     }
 
-    private func settingsRow<Trailing: View>(icon: String,
-                                             tint: Color = .accentColor,
-                                             title: String,
-                                             subtitle: String?,
-                                             @ViewBuilder trailing: () -> Trailing) -> some View {
-        HStack(spacing: 12) {
-            Image(systemName: icon)
-                .font(.system(size: 12.5, weight: .medium))
-                .foregroundStyle(tint)
-                .frame(width: 30, height: 30)
-                .background(tint.opacity(0.10),
-                            in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+    private func visionToggle(_ title: String,
+                              detail: String? = nil,
+                              isOn: Binding<Bool>) -> some View {
+        Toggle(isOn: isOn) {
             VStack(alignment: .leading, spacing: 1.5) {
                 Text(title)
-                    .font(.system(size: 12.5, weight: .medium))
-                if let subtitle {
-                    Text(subtitle)
+                    .font(.system(size: 12, weight: .medium))
+                if let detail {
+                    Text(detail)
                         .font(.system(size: 10.5))
                         .foregroundStyle(.secondary)
-                        .lineLimit(1)
-                        .truncationMode(.middle)
+                }
+            }
+        }
+        .toggleStyle(.switch)
+        .controlSize(.small)
+    }
+
+    private func visionRow<Trailing: View>(_ title: String,
+                                           detail: String? = nil,
+                                           @ViewBuilder trailing: () -> Trailing) -> some View {
+        HStack(spacing: 10) {
+            VStack(alignment: .leading, spacing: 1.5) {
+                Text(title)
+                    .font(.system(size: 12))
+                if let detail {
+                    Text(detail)
+                        .font(.system(size: 10.5))
+                        .foregroundStyle(.secondary)
                 }
             }
             Spacer(minLength: 8)
             trailing()
         }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 10)
     }
 
-    private var settingsDivider: some View {
-        Divider().padding(.leading, 56)
+    private var visionDivider: some View {
+        Rectangle()
+            .fill(Color.primary.opacity(0.06))
+            .frame(height: 0.5)
     }
 
-    private func statusTag(icon: String, text: String, spinning: Bool = false) -> some View {
-        HStack(spacing: 3) {
-            if spinning {
-                ProgressView()
-                    .controlSize(.mini)
-                    .scaleEffect(0.7)
-                    .frame(width: 9, height: 9)
+    // MARK: - 数据与来源
+
+    private var connectedSourceCount: Int {
+        var count = 0
+        if !cloud.mounts.isEmpty { count += 1 }
+        if !store.catalogModel.sources.isEmpty { count += 1 }
+        if !store.tvModel.playlists.isEmpty { count += 1 }
+        if AtlasCatalogLibrary.shared.isLoaded { count += 1 }
+        return count
+    }
+
+    private var storagePage: some View {
+        Form {
+            Section {
+                connectedRow(
+                    icon: "externaldrive",
+                    badge: "盘",
+                    tint: LumaBrand.violet,
+                    title: "网络存储",
+                    detail: cloud.mounts.isEmpty
+                        ? "未连接 · 支持网盘、SMB 与 WebDAV"
+                        : cloud.mounts.prefix(3).map(\.name).joined(separator: " · "),
+                    action: "管理"
+                ) { store.navigate(to: .cloudStorages) }
+
+                connectedRow(
+                    icon: "square.grid.2x2",
+                    badge: "站",
+                    tint: LumaBrand.mint,
+                    title: "网络资源",
+                    detail: store.catalogModel.sources.isEmpty
+                        ? "未连接 · 站点聚合与海报墙"
+                        : "\(store.catalogModel.sources.count) 个站点",
+                    action: "管理"
+                ) { store.navigate(to: .catalogSources) }
+
+                connectedRow(
+                    icon: "tv",
+                    badge: "TV",
+                    tint: LumaBrand.amber,
+                    title: "网络电视",
+                    detail: store.tvModel.playlists.isEmpty
+                        ? "未连接 · M3U 播放列表"
+                        : "\(store.tvModel.playlists.count) 个源 · \(store.tvModel.playlists.filter(\.isEnabled).count) 个已启用",
+                    action: "管理"
+                ) { store.navigate(to: .iptv) }
+            } header: {
+                HStack(alignment: .firstTextBaseline) {
+                    Text("已连接")
+                    Spacer()
+                    Text(connectedSourceCount > 0 ? "\(connectedSourceCount) 个来源正常" : "还没有连接来源")
+                        .font(.system(size: 9.5, weight: .medium))
+                        .foregroundStyle(.tertiary)
+                }
+            }
+
+            Section("添加来源") {
+                HStack(spacing: 8) {
+                    IconChoiceTile(icon: "externaldrive",
+                                   title: "网盘",
+                                   detail: "阿里 / 百度 / 夸克 / 115",
+                                   selected: false) { store.presentCloudWizard() }
+                    IconChoiceTile(icon: "network",
+                                   title: "NAS / WebDAV",
+                                   detail: "SMB 与 WebDAV 直读",
+                                   selected: false) { store.presentCloudWizard() }
+                    IconChoiceTile(icon: "square.grid.2x2",
+                                   title: "资源站",
+                                   detail: "站点、片单与更新日历",
+                                   selected: false) { store.presentCatalogWizard() }
+                    IconChoiceTile(icon: "tv",
+                                   title: "电视源",
+                                   detail: "M3U 地址或本地播放列表",
+                                   selected: false) {
+                        store.tvModel.setEnabled(true)
+                        store.tvModel.showWizard = true
+                    }
+                }
+            }
+
+            Section("星图资料库") {
+                HStack(spacing: 10) {
+                    Image(systemName: "sparkles")
+                        .font(.system(size: 12, weight: .medium))
+                        .foregroundStyle(.secondary)
+                        .frame(width: 24)
+                    VStack(alignment: .leading, spacing: 1.5) {
+                        Text(AtlasCatalogLibrary.shared.isLoaded ? "catalog.sqlite" : "未加载星图资料库")
+                            .font(.system(size: 12, weight: .medium))
+                        Text(AtlasCatalogLibrary.shared.path ?? "星图不随安装包内置，需要手动选择一份资料库")
+                            .font(.system(size: 10, design: .monospaced))
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                            .truncationMode(.middle)
+                    }
+                    Spacer(minLength: 8)
+                    Button(AtlasCatalogLibrary.shared.isLoaded ? "更换…" : "加载…") {
+                        AtlasCatalogLibrary.shared.presentPicker()
+                    }
+                    .controlSize(.small)
+                    if AtlasCatalogLibrary.shared.isLoaded {
+                        Button("在访达显示") { AtlasCatalogLibrary.shared.revealInFinder() }
+                            .controlSize(.small)
+                    }
+                }
+            }
+
+            Section {
+                HStack(spacing: 8) {
+                    StorageStatTile(title: "图库项目",
+                                    value: store.visibleCount.formatted(),
+                                    unit: "项")
+                    StorageStatTile(title: "本机缓存",
+                                    value: byteText(thumbnailCacheSize + videoCacheSize),
+                                    unit: nil)
+                    StorageStatTile(title: "上次备份",
+                                    value: lastBackupText,
+                                    unit: nil)
+                }
+            }
+            .listRowBackground(Color.clear)
+
+            Section("空间总览") {
+                HStack(spacing: 10) {
+                    Image(systemName: "photo.stack")
+                        .font(.system(size: 12, weight: .medium))
+                        .foregroundStyle(.secondary)
+                        .frame(width: 24)
+                    VStack(alignment: .leading, spacing: 1.5) {
+                        Text("缩略图缓存")
+                            .font(.system(size: 12, weight: .medium))
+                        Text("系统照片与网盘缩略图 · 清理后自动重建")
+                            .font(.system(size: 10.5))
+                            .foregroundStyle(.secondary)
+                        cacheBar(thumbnailCacheSize,
+                                 max: max(thumbnailCacheSize, videoCacheSize),
+                                 color: .accentColor)
+                    }
+                    Spacer()
+                    Text(byteText(thumbnailCacheSize))
+                        .font(.system(size: 10.5, design: .monospaced))
+                        .foregroundStyle(.secondary)
+                    Button("清理") {
+                        store.clearCloudThumbnailCache()
+                        store.clearSystemThumbnailCache()
+                        thumbnailCacheSize = 0
+                    }
+                    .controlSize(.small)
+                }
+                HStack(spacing: 10) {
+                    Image(systemName: "play.rectangle")
+                        .font(.system(size: 12, weight: .medium))
+                        .foregroundStyle(.secondary)
+                        .frame(width: 24)
+                    VStack(alignment: .leading, spacing: 1.5) {
+                        Text("视频转码缓存")
+                            .font(.system(size: 12, weight: .medium))
+                        Text("边下边播与完整转码的临时分片")
+                            .font(.system(size: 10.5))
+                            .foregroundStyle(.secondary)
+                        cacheBar(videoCacheSize,
+                                 max: max(thumbnailCacheSize, videoCacheSize),
+                                 color: LumaBrand.cyan)
+                    }
+                    Spacer()
+                    Text(byteText(videoCacheSize))
+                        .font(.system(size: 10.5, design: .monospaced))
+                        .foregroundStyle(.secondary)
+                    Button("清理") {
+                        VideoCache.luma.clear()
+                        videoCacheSize = 0
+                    }
+                    .controlSize(.small)
+                }
+                HStack(spacing: 10) {
+                    Image(systemName: "photo.stack")
+                        .font(.system(size: 12, weight: .medium))
+                        .foregroundStyle(.secondary)
+                        .frame(width: 24)
+                    VStack(alignment: .leading, spacing: 1.5) {
+                        Text("海报缓存上限")
+                            .font(.system(size: 12, weight: .medium))
+                        Text("网络资源与影院的封面；超出后按最久未使用淘汰")
+                            .font(.system(size: 10.5))
+                            .foregroundStyle(.secondary)
+                    }
+                    Spacer()
+                    Picker("", selection: Binding(
+                        get: { settings.posterCacheLimitGB },
+                        set: { value in
+                            settings.posterCacheLimitGB = value
+                            CatalogArtworkCache.trimToLimit()
+                        }
+                    )) {
+                        ForEach([1, 5, 10, 20, 50], id: \.self) { value in
+                            Text("\(value) GB").tag(value)
+                        }
+                    }
+                    .labelsHidden()
+                    .frame(width: 100)
+                }
+                HStack(spacing: 10) {
+                    Image(systemName: "cpu")
+                        .font(.system(size: 12, weight: .medium))
+                        .foregroundStyle(.secondary)
+                        .frame(width: 24)
+                    VStack(alignment: .leading, spacing: 1.5) {
+                        Text("本地模型")
+                            .font(.system(size: 12, weight: .medium))
+                        Text(localModelSizeText)
+                            .font(.system(size: 10.5))
+                            .foregroundStyle(.secondary)
+                    }
+                    Spacer()
+                    Button("管理") { selectedTab = .vision }
+                        .controlSize(.small)
+                }
+            }
+
+            Section("当前图库") {
+                HStack(spacing: 10) {
+                    Image(systemName: "externaldrive")
+                        .font(.system(size: 12, weight: .medium))
+                        .foregroundStyle(.secondary)
+                        .frame(width: 24, height: 24)
+                        .background(Color.primary.opacity(0.06),
+                                    in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+                    VStack(alignment: .leading, spacing: 1.5) {
+                        Text(store.containerLibraryPath.map { URL(fileURLWithPath: $0).lastPathComponent }
+                             ?? "未连接图库容器")
+                            .font(.system(size: 12, weight: .medium))
+                        Text(store.containerLibraryPath ?? "系统「照片」图库使用系统存储")
+                            .font(.system(size: 10, design: .monospaced))
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                            .truncationMode(.middle)
+                    }
+                    Spacer(minLength: 8)
+                    Button("在访达显示") {
+                        if let path = store.containerLibraryPath {
+                            NSWorkspace.shared.selectFile(path, inFileViewerRootedAtPath: "")
+                        }
+                    }
+                    .controlSize(.small)
+                    .disabled(store.containerLibraryPath == nil)
+                    Button("切换图库…") { store.presentLibraryPicker() }
+                        .controlSize(.small)
+                    Button("新建图库…") { store.beginNewLibraryFlow() }
+                        .controlSize(.small)
+                }
+                Text("共 \(store.visibleCount.formatted()) 项 · 索引、标签与设置随这个图库保存")
+                    .font(.system(size: 10.5))
+                    .foregroundStyle(.tertiary)
+            }
+
+            Section("导入与最近删除") {
+                Toggle("将最后一层文件夹创建为相簿", isOn: Bindable(settings).importCreateAlbumsFromFolders)
+                Toggle("保留上层文件夹结构", isOn: Bindable(settings).importPreserveFolderStructure)
+                    .disabled(!settings.importCreateAlbumsFromFolders)
+                Toggle("跳过完全相同的文件", isOn: Bindable(settings).importSkipExactDuplicates)
+                Toggle("导入后校验拷贝", isOn: Bindable(settings).importVerifyCopies)
+                Picker("最近删除保留", selection: Bindable(settings).trashRetentionDays) {
+                    Text("7 天").tag(7)
+                    Text("30 天").tag(30)
+                    Text("90 天").tag(90)
+                    Text("永不").tag(0)
+                }
+                .pickerStyle(.segmented)
+            }
+
+            Section("索引与备份") {
+                VaultSettingsView()
+            }
+
+            Section("诊断") {
+                HStack(spacing: 10) {
+                    Image(systemName: "square.and.arrow.up")
+                        .font(.system(size: 12, weight: .medium))
+                        .foregroundStyle(.secondary)
+                        .frame(width: 24)
+                    VStack(alignment: .leading, spacing: 1.5) {
+                        Text("导出诊断报告")
+                            .font(.system(size: 12, weight: .medium))
+                        Text(diagnosticsMessage ?? "只含版本、系统、图库路径与最近日志")
+                            .font(.system(size: 10.5))
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                    }
+                    Spacer()
+                    Button("导出") {
+                        let url = Diagnostics.exportReport(libraryPath: store.containerLibraryPath)
+                        diagnosticsMessage = url == nil ? "导出失败，请查看日志" : "已导出到桌面"
+                    }
+                    .controlSize(.small)
+                }
+                HStack(spacing: 10) {
+                    Image(systemName: "sparkles")
+                        .font(.system(size: 12, weight: .medium))
+                        .foregroundStyle(.secondary)
+                        .frame(width: 24)
+                    VStack(alignment: .leading, spacing: 1.5) {
+                        Text("AI 总结最近日志")
+                            .font(.system(size: 12, weight: .medium))
+                        Text("需要先在「智能」里配置模型")
+                            .font(.system(size: 10.5))
+                            .foregroundStyle(.secondary)
+                    }
+                    Spacer()
+                    Button(aiAssist.diagnosticsLoading ? "读日志中…" : "总结") {
+                        Task { await store.summarizeDiagnostics() }
+                    }
+                    .controlSize(.small)
+                    .disabled(aiAssist.diagnosticsLoading)
+                }
+                HStack(spacing: 10) {
+                    Image(systemName: "sliders")
+                        .font(.system(size: 12, weight: .medium))
+                        .foregroundStyle(.secondary)
+                        .frame(width: 24)
+                    VStack(alignment: .leading, spacing: 1.5) {
+                        Text("大图库自查")
+                            .font(.system(size: 12, weight: .medium))
+                        Text("测量关键词、搜索与重复分组耗时")
+                            .font(.system(size: 10.5))
+                            .foregroundStyle(.secondary)
+                    }
+                    Spacer()
+                    Button("开始") { showPerformance = true }
+                        .controlSize(.small)
+                }
+            }
+        }
+        .scrollContentBackground(.hidden)
+        .formStyle(.grouped)
+    }
+
+    private func connectedRow(icon: String,
+                              badge: String? = nil,
+                              tint: Color = .secondary,
+                              title: String,
+                              detail: String,
+                              action: String,
+                              handler: @escaping () -> Void) -> some View {
+        HStack(spacing: 10) {
+            if let badge {
+                Text(badge)
+                    .font(.system(size: badge.count > 1 ? 9 : 12.5, weight: .heavy, design: .rounded))
+                    .foregroundStyle(tint)
+                    .frame(width: 26, height: 26)
+                    .background(RoundedRectangle(cornerRadius: 7, style: .continuous)
+                        .fill(tint.opacity(0.16)))
+                    .overlay {
+                        RoundedRectangle(cornerRadius: 7, style: .continuous)
+                            .strokeBorder(tint.opacity(0.18), lineWidth: 0.6)
+                    }
             } else {
                 Image(systemName: icon)
-                    .font(.system(size: 7.5, weight: .bold))
+                    .font(.system(size: 12, weight: .medium))
+                    .foregroundStyle(.secondary)
+                    .frame(width: 24, height: 24)
+                    .background(Color.primary.opacity(0.06),
+                                in: RoundedRectangle(cornerRadius: 6, style: .continuous))
             }
-            Text(text)
-                .font(.system(size: 9.5, weight: .semibold))
+            VStack(alignment: .leading, spacing: 1.5) {
+                Text(title)
+                    .font(.system(size: 12, weight: .medium))
+                Text(detail)
+                    .font(.system(size: 10.5))
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+            }
+            Spacer(minLength: 8)
+            Button(action) { handler() }
+                .font(.system(size: 10.5, weight: .medium))
+                .foregroundStyle(Color.accentColor)
+                .padding(.horizontal, 9)
+                .padding(.vertical, 3)
+                .background(Color.accentColor.opacity(0.10), in: Capsule())
+                .overlay {
+                    Capsule().strokeBorder(Color.accentColor.opacity(0.20), lineWidth: 0.6)
+                }
+                .buttonStyle(.plain)
         }
-        .foregroundStyle(.secondary)
-        .padding(.horizontal, 6)
-        .padding(.vertical, 2)
-        .background(Color.primary.opacity(0.06), in: Capsule())
+    }
+
+    /// 缓存占比条：宽度按各项缓存的最大值换算，和设计稿的空间总览一致。
+    private func cacheBar(_ value: Int64, max maxValue: Int64, color: Color) -> some View {
+        GeometryReader { proxy in
+            ZStack(alignment: .leading) {
+                Capsule().fill(Color.primary.opacity(0.07))
+                Capsule()
+                    .fill(color.opacity(0.65))
+                    .frame(width: max(4, proxy.size.width * CGFloat(Double(value) / Double(max(maxValue, 1)))))
+            }
+        }
+        .frame(height: 3)
+        .padding(.top, 3)
+    }
+
+    private func byteText(_ bytes: Int64) -> String {
+        ByteCountFormatter.string(fromByteCount: bytes, countStyle: .file)
+    }
+
+    // MARK: - 关于
+
+    private var aboutPage: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 22) {
+                AboutBrandHeroView()
+                ProductizationSettingsView()
+                aboutLegalCard
+            }
+            .padding(.horizontal, 28)
+            .padding(.vertical, 22)
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .scrollIndicators(.never)
+    }
+
+    private var aboutLegalCard: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("许可与隐私")
+                .font(.system(size: 12.5, weight: .semibold))
+            legalRow(icon: "checkmark.shield",
+                     title: "隐私说明",
+                     detail: "照片、索引与标签都留在本机；密钥写入系统钥匙串",
+                     action: "查看") { showPrivacy = true }
+            visionDivider
+            legalRow(icon: "doc.text",
+                     title: "开源许可",
+                     detail: "FFmpeg（GPL）、libplacebo（LGPL）与其他依赖",
+                     action: "查看") { showLicenses = true }
+        }
+        .padding(14)
+        .background {
+            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                .fill(Color(nsColor: .controlBackgroundColor))
+        }
+        .overlay {
+            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                .strokeBorder(Color.primary.opacity(0.08), lineWidth: 0.5)
+        }
+    }
+
+    private func legalRow(icon: String,
+                          title: String,
+                          detail: String,
+                          action: String,
+                          handler: @escaping () -> Void) -> some View {
+        HStack(spacing: 10) {
+            Image(systemName: icon)
+                .font(.system(size: 12, weight: .medium))
+                .foregroundStyle(.secondary)
+                .frame(width: 24, height: 24)
+                .background(Color.primary.opacity(0.06),
+                            in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+            VStack(alignment: .leading, spacing: 1.5) {
+                Text(title)
+                    .font(.system(size: 12, weight: .medium))
+                Text(detail)
+                    .font(.system(size: 10.5))
+                    .foregroundStyle(.secondary)
+            }
+            Spacer(minLength: 8)
+            Button(action) { handler() }
+                .controlSize(.small)
+        }
+    }
+
+    private func legalSheet(title: String, body text: String) -> some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Text(title)
+                .font(.system(size: 16, weight: .bold))
+            ScrollView {
+                Text(text)
+                    .font(.system(size: 12))
+                    .foregroundStyle(.secondary)
+                    .lineSpacing(4)
+                    .textSelection(.enabled)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            HStack {
+                Spacer()
+                Button("好") {
+                    showPrivacy = false
+                    showLicenses = false
+                }
+                .keyboardShortcut(.defaultAction)
+            }
+        }
+        .padding(22)
+        .frame(width: 460, height: 320)
+    }
+
+    // MARK: - 状态
+
+    private static let backupDateFormatter: DateFormatter = {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "zh_CN")
+        formatter.dateFormat = "MM-dd HH:mm"
+        return formatter
+    }()
+
+    private var lastBackupText: String {
+        guard let date = store.vaultLastBackupDate else { return "未备份" }
+        return Self.backupDateFormatter.string(from: date)
     }
 
     private func refreshCacheSize() {
         videoCacheSize = VideoCache.luma.totalSize()
+        thumbnailCacheSize = store.cloudThumbnailCacheSize() + store.systemThumbnailCacheSize()
+    }
+
+    // MARK: - 调试截图（仅 LUMA_SNAPSHOT=1 时生效）
+
+    private var snapshotEnabled: Bool {
+        ProcessInfo.processInfo.environment["LUMA_SNAPSHOT"] == "1"
+    }
+
+    /// 调试截图：打开设置后自动走完 12 个分页的每一屏，省得手动按 ⌘⇧S。
+    private func runSnapshotAutomationIfNeeded() async {
+        guard snapshotEnabled else { return }
+        try? await Task.sleep(nanoseconds: 2_500_000_000)
+        for _ in 0..<70 {
+            captureAndAdvance()
+            try? await Task.sleep(nanoseconds: 1_100_000_000)
+        }
+    }
+
+    /// 按 ⌘⇧S 截下当前设置页；页面还能往下滚就滚一屏（文件名带序号），
+    /// 滚到底才切到下一页，便于整页逐屏对照设计稿。
+    private func captureAndAdvance() {
+        guard snapshotEnabled else { return }
+        // 设置窗固定 1040 宽；主窗口更宽，用尺寸挑出来（窗口标题会随系统状态变化，不可靠）。
+        let windows = NSApp.windows.filter {
+            $0.isVisible && $0.frame.width > 800 && $0.frame.width < 1200 && $0.frame.height > 400
+        }
+        guard let window = windows.first(where: { $0.isKeyWindow }) ?? windows.first
+        else { return }
+        let id = CGWindowID(window.windowNumber)
+        if let image = CGWindowListCreateImage(.null, .optionIncludingWindow, id,
+                                               [.boundsIgnoreFraming, .bestResolution]) {
+            let rep = NSBitmapImageRep(cgImage: image)
+            if let data = rep.representation(using: .png, properties: [:]) {
+                let suffix = snapshotScroll == 0 ? "" : "-\(snapshotScroll)"
+                let name = "/tmp/luma-shot-\(selectedTab.rawValue)\(suffix).png"
+                try? data.write(to: URL(fileURLWithPath: name))
+            }
+        }
+        if let scroll = snapshotScrollView(in: window.contentView),
+           let document = scroll.documentView {
+            let clip = scroll.contentView
+            let visible = clip.bounds.height
+            let next = clip.bounds.origin.y + visible * 0.72
+            if next + visible < document.frame.height - 40 {
+                clip.scroll(to: NSPoint(x: 0, y: next))
+                scroll.reflectScrolledClipView(clip)
+                snapshotScroll += 1
+                return
+            }
+        }
+        snapshotScroll = 0
+        let tabs = SettingsTab.allCases
+        if let index = tabs.firstIndex(of: selectedTab) {
+            selectedTab = tabs[(index + 1) % tabs.count]
+        }
+    }
+
+    /// 取内容区里最高的一层 NSScrollView（侧边栏滚动区高度小，页面主体最高）。
+    private func snapshotScrollView(in view: NSView?) -> NSScrollView? {
+        guard let view else { return nil }
+        var found: [NSScrollView] = []
+        func walk(_ node: NSView) {
+            if let scroll = node as? NSScrollView { found.append(scroll) }
+            node.subviews.forEach(walk)
+        }
+        walk(view)
+        return found.max { ($0.documentView?.frame.height ?? 0) < ($1.documentView?.frame.height ?? 0) }
     }
 }
 
@@ -1444,6 +2759,934 @@ private struct DensityChip: View {
     }
 }
 
+/// 识别能力卡：图标 + 标题 + 小字，右上角小开关；整卡可点。
+private struct VisionCapabilityTile: View {
+    let icon: String
+    let title: String
+    let detail: String
+    @Binding var isOn: Bool
+
+    var body: some View {
+        Button {
+            isOn.toggle()
+        } label: {
+            VStack(alignment: .leading, spacing: 4) {
+                HStack(spacing: 5) {
+                    Image(systemName: icon)
+                        .font(.system(size: 11.5, weight: .medium))
+                        .foregroundStyle(isOn ? Color.accentColor : Color.secondary)
+                        .frame(width: 20, height: 20)
+                        .background((isOn ? Color.accentColor.opacity(0.14) : Color.primary.opacity(0.05)),
+                                    in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+                    Spacer(minLength: 0)
+                    Toggle("", isOn: $isOn)
+                        .labelsHidden()
+                        .toggleStyle(.switch)
+                        .controlSize(.mini)
+                        .allowsHitTesting(false)
+                }
+                Text(title)
+                    .font(.system(size: 11.5, weight: isOn ? .semibold : .medium))
+                    .foregroundStyle(isOn ? Color.primary : Color.secondary)
+                    .lineLimit(1)
+                Text(detail)
+                    .font(.system(size: 10))
+                    .foregroundStyle(.tertiary)
+                    .lineLimit(1)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, 8)
+            .padding(.vertical, 7)
+            .background {
+                RoundedRectangle(cornerRadius: 9, style: .continuous)
+                    .fill(isOn ? Color.accentColor.opacity(0.09) : Color.primary.opacity(0.03))
+            }
+            .overlay {
+                RoundedRectangle(cornerRadius: 9, style: .continuous)
+                    .strokeBorder(isOn ? Color.accentColor.opacity(0.40) : Color.primary.opacity(0.07),
+                                  lineWidth: 0.9)
+            }
+            .contentShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
+        }
+        .buttonStyle(.plain)
+        .settingsHoverLift()
+    }
+}
+
+/// 设置全局搜索的一条索引项：点一下跳到对应分页。
+private struct SettingsSearchEntry: Identifiable {
+    let title: String
+    let keywords: String
+    let tab: SettingsTab
+
+    var id: String { "\(tab.rawValue)-\(title)" }
+}
+
+/// 搜索面板的一行：图标 + 标题/所在页 + 回车提示；悬停时整行高亮。
+private struct SearchResultRow: View {
+    let entry: SettingsSearchEntry
+    let highlighted: Bool
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 9) {
+                Image(systemName: entry.tab.symbol)
+                    .font(.system(size: 11, weight: .medium))
+                    .foregroundStyle(Color.accentColor)
+                    .frame(width: 22, height: 22)
+                    .background(Color.accentColor.opacity(0.10),
+                                in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(entry.title)
+                        .font(.system(size: 12, weight: .medium))
+                        .foregroundStyle(.primary)
+                    Text(entry.tab.title)
+                        .font(.system(size: 9.5))
+                        .foregroundStyle(.tertiary)
+                }
+                Spacer(minLength: 6)
+                Image(systemName: highlighted ? "return" : "arrow.turn.down.right")
+                    .font(.system(size: 9, weight: .semibold))
+                    .foregroundStyle(highlighted ? Color.accentColor : Color.secondary.opacity(0.55))
+            }
+            .padding(.horizontal, 8)
+            .padding(.vertical, 6)
+            .background(highlighted ? Color.accentColor.opacity(0.09) : Color.clear,
+                        in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+}
+
+private struct StorageStatTile: View {
+    let title: String
+    let value: String
+    let unit: String?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 5) {
+            Text(title)
+                .font(.system(size: 10))
+                .foregroundStyle(.secondary)
+            HStack(alignment: .firstTextBaseline, spacing: 3) {
+                Text(value)
+                    .font(.system(size: 17, weight: .semibold, design: .rounded))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.7)
+                if let unit {
+                    Text(unit)
+                        .font(.system(size: 9.5))
+                        .foregroundStyle(.tertiary)
+                }
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, 12)
+        .padding(.vertical, 10)
+        .background {
+            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                .fill(Color.primary.opacity(0.04))
+        }
+        .overlay {
+            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                .strokeBorder(Color.primary.opacity(0.07), lineWidth: 0.6)
+        }
+    }
+}
+
+/// 设置卡片悬停：跟随外观里的「卡片悬停放大」开关，只做轻微抬升与投影。
+struct SettingsHoverLift: ViewModifier {
+    @Environment(AppSettings.self) private var settings
+    @State private var hovering = false
+
+    func body(content: Content) -> some View {
+        content
+            .scaleEffect(hovering && settings.hoverLift ? 1.012 : 1)
+            .shadow(color: .black.opacity(hovering && settings.hoverLift ? 0.12 : 0),
+                    radius: 7, y: 2)
+            .onHover { hovering = $0 }
+            .animation(.easeOut(duration: 0.12), value: hovering)
+    }
+}
+
+extension View {
+    /// 设置里的小卡片统一悬停反馈。
+    func settingsHoverLift() -> some View { modifier(SettingsHoverLift()) }
+}
+
+private struct IconChoiceTile: View {
+    let icon: String
+    let title: String
+    let detail: String
+    let selected: Bool
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            VStack(alignment: .leading, spacing: 5) {
+                Image(systemName: icon)
+                    .font(.system(size: 15, weight: .medium))
+                    .foregroundStyle(selected ? Color.accentColor : Color.secondary)
+                    .frame(height: 19)
+                Text(title)
+                    .font(.system(size: 12, weight: selected ? .semibold : .medium))
+                    .foregroundStyle(selected ? Color.primary : Color.primary.opacity(0.85))
+                    .lineLimit(1)
+                Text(detail)
+                    .font(.system(size: 10))
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, 10)
+            .padding(.vertical, 9)
+            .background {
+                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    .fill(selected
+                          ? AnyShapeStyle(LinearGradient(colors: [Color.accentColor.opacity(0.17),
+                                                                  Color.accentColor.opacity(0.07)],
+                                                         startPoint: .topLeading, endPoint: .bottomTrailing))
+                          : AnyShapeStyle(Color.primary.opacity(0.04)))
+            }
+            .overlay {
+                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    .strokeBorder(selected ? Color.accentColor.opacity(0.55) : Color.primary.opacity(0.08),
+                                  lineWidth: selected ? 1.2 : 0.8)
+            }
+            .overlay(alignment: .topTrailing) {
+                if selected {
+                    Image(systemName: "checkmark.circle.fill")
+                        .font(.system(size: 11))
+                        .foregroundStyle(Color.accentColor)
+                        .background(Circle().fill(Color(nsColor: .windowBackgroundColor)).padding(1))
+                        .padding(6)
+                }
+            }
+            .contentShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+        }
+        .buttonStyle(.plain)
+        .settingsHoverLift()
+    }
+}
+
+/// 纯文字单选卡：标题 + 一行说明，选中时强调色描边。
+private struct OptionTile: View {
+    let title: String
+    let detail: String
+    let selected: Bool
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            VStack(alignment: .leading, spacing: 3) {
+                Text(title)
+                    .font(.system(size: 12, weight: selected ? .semibold : .medium))
+                    .foregroundStyle(selected ? Color.primary : Color.primary.opacity(0.85))
+                    .lineLimit(1)
+                Text(detail)
+                    .font(.system(size: 10))
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, 10)
+            .padding(.vertical, 8)
+            .background {
+                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    .fill(selected
+                          ? AnyShapeStyle(LinearGradient(colors: [Color.accentColor.opacity(0.17),
+                                                                  Color.accentColor.opacity(0.07)],
+                                                         startPoint: .topLeading, endPoint: .bottomTrailing))
+                          : AnyShapeStyle(Color.primary.opacity(0.04)))
+            }
+            .overlay {
+                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    .strokeBorder(selected ? Color.accentColor.opacity(0.55) : Color.primary.opacity(0.08),
+                                  lineWidth: selected ? 1.2 : 0.8)
+            }
+            .overlay(alignment: .topTrailing) {
+                if selected {
+                    Image(systemName: "checkmark.circle.fill")
+                        .font(.system(size: 10.5))
+                        .foregroundStyle(Color.accentColor)
+                        .background(Circle().fill(Color(nsColor: .windowBackgroundColor)).padding(1))
+                        .padding(5)
+                }
+            }
+            .contentShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+        }
+        .buttonStyle(.plain)
+        .settingsHoverLift()
+    }
+}
+
+/// 紧凑开关卡：标题与开关同一行，小字在下。
+private struct ToggleTile: View {
+    let title: String
+    let detail: String
+    @Binding var isOn: Bool
+
+    var body: some View {
+        Button {
+            isOn.toggle()
+        } label: {
+            VStack(alignment: .leading, spacing: 4) {
+                HStack(spacing: 6) {
+                    Text(title)
+                        .font(.system(size: 11.5, weight: .medium))
+                        .foregroundStyle(.primary)
+                        .lineLimit(1)
+                    Spacer(minLength: 0)
+                    Toggle("", isOn: $isOn)
+                        .labelsHidden()
+                        .toggleStyle(.switch)
+                        .controlSize(.mini)
+                        .allowsHitTesting(false)
+                }
+                Text(detail)
+                    .font(.system(size: 10))
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, 9)
+            .padding(.vertical, 7)
+            .background {
+                RoundedRectangle(cornerRadius: 9, style: .continuous)
+                    .fill(isOn ? Color.accentColor.opacity(0.10) : Color.primary.opacity(0.035))
+            }
+            .overlay {
+                RoundedRectangle(cornerRadius: 9, style: .continuous)
+                    .strokeBorder(isOn ? Color.accentColor.opacity(0.42) : Color.primary.opacity(0.07),
+                                  lineWidth: 0.9)
+            }
+            .contentShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+        }
+        .buttonStyle(.plain)
+        .settingsHoverLift()
+    }
+}
+
+/// 步长卡：人形 + 速度线，走得越快线条越密。
+private struct SpeedSeekTile: View {
+    let seconds: Double
+    let title: String
+    let detail: String
+    let selected: Bool
+    let action: () -> Void
+
+    private var figure: String {
+        seconds >= 3 ? "figure.run" : "figure.walk"
+    }
+
+    private var trailCount: Int {
+        switch seconds {
+        case ..<3: return 1
+        case ..<5: return 2
+        case ..<10: return 3
+        default: return 3
+        }
+    }
+
+    var body: some View {
+        Button(action: action) {
+            VStack(alignment: .leading, spacing: 3) {
+                HStack(alignment: .center, spacing: 2) {
+                    HStack(spacing: 2) {
+                        ForEach(0..<trailCount, id: \.self) { index in
+                            Capsule()
+                                .fill(Color.accentColor.opacity(0.22 + Double(index) * 0.10))
+                                .frame(width: seconds >= 10 ? 5 : 7, height: 2)
+                        }
+                    }
+                    Image(systemName: figure)
+                        .font(.system(size: 14, weight: .regular))
+                        .foregroundStyle(selected ? Color.accentColor : Color.secondary)
+                }
+                .frame(height: 24)
+                Text(title)
+                    .font(.system(size: 11.5, weight: selected ? .semibold : .medium))
+                    .foregroundStyle(selected ? Color.primary : Color.primary.opacity(0.85))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.85)
+                Text(detail)
+                    .font(.system(size: 10))
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.85)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, 9)
+            .padding(.vertical, 6)
+            .background {
+                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    .fill(selected
+                          ? AnyShapeStyle(LinearGradient(colors: [Color.accentColor.opacity(0.15),
+                                                                  Color.accentColor.opacity(0.06)],
+                                                         startPoint: .topLeading, endPoint: .bottomTrailing))
+                          : AnyShapeStyle(Color.primary.opacity(0.04)))
+            }
+            .overlay {
+                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    .strokeBorder(selected ? Color.accentColor.opacity(0.55) : Color.primary.opacity(0.08),
+                                  lineWidth: selected ? 1.2 : 0.8)
+            }
+            .overlay(alignment: .topTrailing) {
+                if selected {
+                    Image(systemName: "checkmark.circle.fill")
+                        .font(.system(size: 9.5))
+                        .foregroundStyle(Color.accentColor)
+                        .background(Circle().fill(Color(nsColor: .windowBackgroundColor)).padding(1))
+                        .padding(5)
+                }
+            }
+            .contentShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+        }
+        .buttonStyle(.plain)
+        .settingsHoverLift()
+    }
+}
+
+/// 控制条位置卡：顶栏融合 / 底部悬浮的迷你画面示意。
+private struct ControlPlacementTile: View {
+    let placement: VideoControlPlacement
+    let selected: Bool
+    let action: () -> Void
+
+    private var isTop: Bool { placement == .topIntegrated }
+
+    var body: some View {
+        Button(action: action) {
+            VStack(alignment: .leading, spacing: 6) {
+                videoMock
+                Text(isTop ? "顶栏融合" : "底部悬浮")
+                    .font(.system(size: 12, weight: selected ? .semibold : .medium))
+                    .foregroundStyle(selected ? Color.primary : Color.primary.opacity(0.85))
+                Text(isTop ? "并入窗口顶栏，画面完整，不遮挡字幕" : "深色悬浮条贴在画面底部，可拖动")
+                    .font(.system(size: 10))
+                    .foregroundStyle(.secondary)
+                    .lineLimit(2)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(9)
+            .background {
+                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    .fill(selected
+                          ? AnyShapeStyle(LinearGradient(colors: [Color.accentColor.opacity(0.16),
+                                                                  Color.accentColor.opacity(0.06)],
+                                                         startPoint: .topLeading, endPoint: .bottomTrailing))
+                          : AnyShapeStyle(Color.primary.opacity(0.04)))
+            }
+            .overlay {
+                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    .strokeBorder(selected ? Color.accentColor.opacity(0.55) : Color.primary.opacity(0.08),
+                                  lineWidth: selected ? 1.2 : 0.8)
+            }
+            .overlay(alignment: .topTrailing) {
+                if selected {
+                    Image(systemName: "checkmark.circle.fill")
+                        .font(.system(size: 10))
+                        .foregroundStyle(Color.accentColor)
+                        .background(Circle().fill(Color(nsColor: .windowBackgroundColor)).padding(1))
+                        .padding(6)
+                }
+            }
+            .contentShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+        }
+        .buttonStyle(.plain)
+    }
+
+    /// 一小格「视频画面」：深色画面 + 字幕条 + 对应位置的控制条。
+    private var videoMock: some View {
+        ZStack {
+            RoundedRectangle(cornerRadius: 5, style: .continuous)
+                .fill(LinearGradient(colors: [Color.black.opacity(0.80),
+                                              Color.black.opacity(0.52)],
+                                     startPoint: .topLeading, endPoint: .bottomTrailing))
+
+            // 画面里的一点高光，避免整块死黑
+            RoundedRectangle(cornerRadius: 3, style: .continuous)
+                .fill(Color.white.opacity(0.07))
+                .frame(width: 46, height: 18)
+                .offset(x: -38, y: 4)
+
+            // 字幕条
+            Capsule()
+                .fill(Color.white.opacity(0.55))
+                .frame(width: 52, height: 3)
+                .offset(x: 18, y: isTop ? 9 : 4)
+
+            if isTop {
+                HStack(spacing: 3) {
+                    Circle()
+                        .fill(Color.accentColor)
+                        .frame(width: 6, height: 6)
+                    Capsule()
+                        .fill(Color.primary.opacity(0.55))
+                        .frame(width: 34, height: 3.5)
+                    Capsule()
+                        .fill(Color.primary.opacity(0.30))
+                        .frame(width: 10, height: 3.5)
+                    Image(systemName: "chevron.down")
+                        .font(.system(size: 4, weight: .bold))
+                        .foregroundStyle(Color.primary.opacity(0.45))
+                }
+                .padding(.horizontal, 5)
+                .padding(.vertical, 3)
+                .background(.ultraThinMaterial, in: Capsule())
+                .frame(maxHeight: .infinity, alignment: .top)
+                .padding(.top, 4)
+            } else {
+                VStack(spacing: 3) {
+                    Spacer(minLength: 0)
+                    RoundedRectangle(cornerRadius: 4, style: .continuous)
+                        .fill(Color.black.opacity(0.62))
+                        .frame(height: 15)
+                        .overlay {
+                            VStack(spacing: 2.5) {
+                                HStack(spacing: 2) {
+                                    Circle().fill(Color.white.opacity(0.85)).frame(width: 3.5, height: 3.5)
+                                    Capsule().fill(Color.white.opacity(0.55)).frame(height: 1.6)
+                                    Circle().fill(Color.white.opacity(0.85)).frame(width: 3.5, height: 3.5)
+                                }
+                                HStack(spacing: 2) {
+                                    ForEach(0..<5, id: \.self) { index in
+                                        Capsule()
+                                            .fill(Color.white.opacity(index == 1 ? 0.75 : 0.35))
+                                            .frame(width: index == 2 ? 9 : 5, height: 2.5)
+                                    }
+                                    Spacer(minLength: 0)
+                                }
+                            }
+                            .padding(.horizontal, 5)
+                        }
+                        .padding(.horizontal, 3)
+                }
+                .padding(.bottom, 3)
+            }
+        }
+        .frame(height: 40)
+    }
+}
+
+/// 画面显示卡：一格迷你画面，适应留边 / 填充裁切 / 拉伸变形 / 原始 1:1。
+private struct FramingTile: View {
+    let mode: VideoFramingMode
+    let selected: Bool
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            VStack(alignment: .leading, spacing: 6) {
+                frameMock
+                Text(mode.title)
+                    .font(.system(size: 11.5, weight: selected ? .semibold : .medium))
+                    .foregroundStyle(selected ? Color.primary : Color.primary.opacity(0.85))
+                    .lineLimit(1)
+                Text(shortDetail)
+                    .font(.system(size: 9.5))
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(8)
+            .background {
+                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    .fill(selected
+                          ? AnyShapeStyle(LinearGradient(colors: [Color.accentColor.opacity(0.16),
+                                                                  Color.accentColor.opacity(0.06)],
+                                                         startPoint: .topLeading, endPoint: .bottomTrailing))
+                          : AnyShapeStyle(Color.primary.opacity(0.04)))
+            }
+            .overlay {
+                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    .strokeBorder(selected ? Color.accentColor.opacity(0.55) : Color.primary.opacity(0.08),
+                                  lineWidth: selected ? 1.2 : 0.8)
+            }
+            .overlay(alignment: .topTrailing) {
+                if selected {
+                    Image(systemName: "checkmark.circle.fill")
+                        .font(.system(size: 10))
+                        .foregroundStyle(Color.accentColor)
+                        .background(Circle().fill(Color(nsColor: .windowBackgroundColor)).padding(1))
+                        .padding(5)
+                }
+            }
+            .contentShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+        }
+        .buttonStyle(.plain)
+        .help(mode.detail)
+        .settingsHoverLift()
+    }
+
+    private var shortDetail: String {
+        switch mode {
+        case .fit: return "完整画面留黑边"
+        case .fill: return "铺满并裁掉边缘"
+        case .stretch: return "铺满但会变形"
+        case .actualSize: return "1:1 不缩放"
+        }
+    }
+
+    /// 迷你画面：深色底 + 不同摆法的「片源」，让人一眼看出四种显示方式的差别。
+    private var frameMock: some View {
+        ZStack {
+            RoundedRectangle(cornerRadius: 4, style: .continuous)
+                .fill(LinearGradient(colors: [Color.black.opacity(0.82),
+                                              Color.black.opacity(0.56)],
+                                     startPoint: .topLeading, endPoint: .bottomTrailing))
+            screen
+        }
+        .frame(height: 36)
+        .clipShape(RoundedRectangle(cornerRadius: 4, style: .continuous))
+        .overlay {
+            RoundedRectangle(cornerRadius: 4, style: .continuous)
+                .strokeBorder(Color.white.opacity(0.10), lineWidth: 0.5)
+        }
+    }
+
+    @ViewBuilder
+    private var screen: some View {
+        switch mode {
+        case .fit:
+            // 画面完整落在框里，四周留黑边
+            RoundedRectangle(cornerRadius: 1.5, style: .continuous)
+                .fill(Color.white.opacity(0.30))
+                .frame(width: 52, height: 29)
+        case .fill:
+            // 画面比可见窗口大，只露出中间一块
+            ZStack {
+                RoundedRectangle(cornerRadius: 2, style: .continuous)
+                    .fill(Color.white.opacity(0.20))
+                    .frame(width: 92, height: 48)
+                RoundedRectangle(cornerRadius: 2, style: .continuous)
+                    .strokeBorder(Color.white.opacity(0.62), lineWidth: 0.8)
+                    .frame(width: 58, height: 30)
+            }
+        case .stretch:
+            // 圆被横向拉开，示意比例失真
+            RoundedRectangle(cornerRadius: 2, style: .continuous)
+                .fill(Color.white.opacity(0.28))
+                .frame(width: 88, height: 46)
+                .overlay {
+                    Circle()
+                        .fill(Color.black.opacity(0.30))
+                        .frame(width: 16, height: 16)
+                        .scaleEffect(x: 1.7, y: 0.62)
+                }
+        case .actualSize:
+            // 超出画面被裁切，只留 1:1 标识
+            ZStack {
+                RoundedRectangle(cornerRadius: 2, style: .continuous)
+                    .fill(Color.white.opacity(0.24))
+                    .frame(width: 96, height: 40)
+                Text("1:1")
+                    .font(.system(size: 7.5, weight: .bold, design: .rounded))
+                    .foregroundStyle(Color.white.opacity(0.72))
+            }
+        }
+    }
+}
+
+/// 带小示意图的单选卡片：图在上、标题在下，选中时用强调色玻璃底。
+private struct ChoiceTile<Preview: View>: View {
+    let title: String
+    let selected: Bool
+    let action: () -> Void
+    let preview: Preview
+
+    init(title: String,
+         selected: Bool,
+         action: @escaping () -> Void,
+         @ViewBuilder preview: () -> Preview) {
+        self.title = title
+        self.selected = selected
+        self.action = action
+        self.preview = preview()
+    }
+
+    var body: some View {
+        Button(action: action) {
+            VStack(spacing: 5) {
+                preview
+                    .frame(height: 30)
+                Text(title)
+                    .font(.system(size: 11.5, weight: selected ? .semibold : .regular))
+                    .foregroundStyle(selected ? Color.primary : Color.primary.opacity(0.8))
+                    .lineLimit(1)
+            }
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 8)
+            .background {
+                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    .fill(selected
+                          ? AnyShapeStyle(LinearGradient(colors: [Color.accentColor.opacity(0.16),
+                                                                  Color.accentColor.opacity(0.06)],
+                                                         startPoint: .topLeading, endPoint: .bottomTrailing))
+                          : AnyShapeStyle(Color.primary.opacity(0.04)))
+            }
+            .overlay {
+                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    .strokeBorder(selected ? Color.accentColor.opacity(0.55) : Color.primary.opacity(0.08),
+                                  lineWidth: selected ? 1.2 : 0.8)
+            }
+            .overlay(alignment: .topTrailing) {
+                if selected {
+                    Image(systemName: "checkmark.circle.fill")
+                        .font(.system(size: 10))
+                        .foregroundStyle(Color.accentColor)
+                        .background(Circle().fill(Color(nsColor: .windowBackgroundColor)).padding(1))
+                        .padding(5)
+                }
+            }
+            .contentShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+        }
+        .buttonStyle(.plain)
+        .settingsHoverLift()
+        .accessibilityLabel(title)
+    }
+}
+
+/// 网格 / 相簿 / 人物 / 查看器的迷你示意图。
+private struct MiniLayoutPreview: View {
+    enum Kind {
+        case actualGrid, squareGrid, masonry, list
+        case albumGrid, albumList, collage
+        case peopleCircle, peopleRounded
+        case windowViewer, fullscreenViewer
+    }
+
+    let kind: Kind
+    @Environment(\.colorScheme) private var scheme
+
+    private var line: Color { Color.primary.opacity(0.28) }
+    private var fill: Color { Color.primary.opacity(scheme == .dark ? 0.20 : 0.11) }
+
+    var body: some View {
+        HStack(spacing: 3) {
+            switch kind {
+            case .actualGrid:
+                tile(width: 9, height: 20)
+                tile(width: 9, height: 14)
+                tile(width: 9, height: 23)
+            case .squareGrid:
+                tile(width: 13, height: 13)
+                tile(width: 13, height: 13)
+                tile(width: 13, height: 13)
+            case .masonry:
+                VStack(spacing: 3) {
+                    tile(width: 10, height: 12)
+                    tile(width: 10, height: 15)
+                }
+                VStack(spacing: 3) {
+                    tile(width: 10, height: 16)
+                    tile(width: 10, height: 11)
+                }
+                VStack(spacing: 3) {
+                    tile(width: 10, height: 9)
+                    tile(width: 10, height: 18)
+                }
+            case .list:
+                VStack(spacing: 4) {
+                    listRow
+                    listRow
+                    listRow
+                }
+            case .albumGrid:
+                tile(width: 18, height: 13)
+                tile(width: 18, height: 13)
+            case .albumList:
+                VStack(spacing: 4) {
+                    HStack(spacing: 4) {
+                        RoundedRectangle(cornerRadius: 2).fill(fill).frame(width: 10, height: 10)
+                        Capsule().fill(line).frame(width: 22, height: 2.5)
+                    }
+                    HStack(spacing: 4) {
+                        RoundedRectangle(cornerRadius: 2).fill(fill).frame(width: 10, height: 10)
+                        Capsule().fill(line).frame(width: 22, height: 2.5)
+                    }
+                }
+            case .collage:
+                tile(width: 13, height: 28)
+                VStack(spacing: 3) {
+                    tile(width: 13, height: 12)
+                    tile(width: 13, height: 12)
+                }
+            case .peopleCircle:
+                Circle().fill(fill).frame(width: 15, height: 15)
+                Circle().fill(fill).frame(width: 15, height: 15)
+                Circle().fill(fill).frame(width: 15, height: 15)
+            case .peopleRounded:
+                RoundedRectangle(cornerRadius: 4).fill(fill).frame(width: 15, height: 15)
+                RoundedRectangle(cornerRadius: 4).fill(fill).frame(width: 15, height: 15)
+                RoundedRectangle(cornerRadius: 4).fill(fill).frame(width: 15, height: 15)
+            case .windowViewer:
+                HStack(spacing: 3) {
+                    RoundedRectangle(cornerRadius: 2).fill(fill).frame(width: 9, height: 26)
+                    RoundedRectangle(cornerRadius: 2).fill(fill).frame(width: 22, height: 26)
+                    RoundedRectangle(cornerRadius: 2).fill(fill).frame(width: 9, height: 26)
+                }
+            case .fullscreenViewer:
+                RoundedRectangle(cornerRadius: 2).fill(fill).frame(width: 40, height: 26)
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    private func tile(width: CGFloat, height: CGFloat) -> some View {
+        RoundedRectangle(cornerRadius: 2.5, style: .continuous)
+            .fill(fill)
+            .frame(width: width, height: height)
+    }
+
+    private var listRow: some View {
+        HStack(spacing: 4) {
+            RoundedRectangle(cornerRadius: 2).fill(fill).frame(width: 9, height: 9)
+            Capsule().fill(line).frame(width: 34, height: 2.5)
+        }
+    }
+}
+
+/// 带小示意的开关卡：示意在上，标题与开关同行，小字在下。
+private struct VisualToggleCard<Preview: View>: View {
+    let title: String
+    let detail: String
+    @Binding var isOn: Bool
+    let preview: Preview
+
+    init(title: String,
+         detail: String,
+         isOn: Binding<Bool>,
+         @ViewBuilder preview: () -> Preview) {
+        self.title = title
+        self.detail = detail
+        self._isOn = isOn
+        self.preview = preview()
+    }
+
+    var body: some View {
+        Button {
+            isOn.toggle()
+        } label: {
+            VStack(alignment: .leading, spacing: 5) {
+                preview
+                    .frame(height: 24)
+                HStack(spacing: 6) {
+                    Text(title)
+                        .font(.system(size: 11.5, weight: .medium))
+                        .lineLimit(1)
+                    Spacer(minLength: 0)
+                    Toggle("", isOn: $isOn)
+                        .labelsHidden()
+                        .toggleStyle(.switch)
+                        .controlSize(.mini)
+                        .allowsHitTesting(false)
+                }
+                Text(detail)
+                    .font(.system(size: 9.5))
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, 9)
+            .padding(.vertical, 7)
+            .background {
+                RoundedRectangle(cornerRadius: 9, style: .continuous)
+                    .fill(isOn ? Color.accentColor.opacity(0.07) : Color.primary.opacity(0.03))
+            }
+            .overlay {
+                RoundedRectangle(cornerRadius: 9, style: .continuous)
+                    .strokeBorder(isOn ? Color.accentColor.opacity(0.35) : Color.primary.opacity(0.07),
+                                  lineWidth: 0.8)
+            }
+            .contentShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
+        }
+        .buttonStyle(.plain)
+    }
+}
+
+/// 悬停预览示意：进度条上方浮出该时间点的缩略帧。
+private struct ScrubPreviewVisual: View {
+    var body: some View {
+        HStack(spacing: 0) {
+            Spacer(minLength: 0)
+            VStack(spacing: 1) {
+                RoundedRectangle(cornerRadius: 2.5, style: .continuous)
+                    .fill(Color.accentColor.opacity(0.28))
+                    .frame(width: 30, height: 16)
+                    .overlay {
+                        Image(systemName: "photo")
+                            .font(.system(size: 7))
+                            .foregroundStyle(Color.accentColor.opacity(0.8))
+                    }
+                ZStack(alignment: .leading) {
+                    Capsule().fill(Color.primary.opacity(0.16)).frame(width: 58, height: 2.5)
+                    Rectangle().fill(Color.accentColor).frame(width: 26, height: 2.5)
+                    Circle().fill(Color.accentColor).frame(width: 6, height: 6).offset(x: 23)
+                }
+                .frame(width: 58)
+            }
+            Spacer(minLength: 0)
+        }
+    }
+}
+
+/// 形象化的开关卡：小示意 + 标题与开关同行 + 小字说明。
+private struct FeatureToggleCard: View {
+    let symbol: String
+    let title: String
+    let detail: String
+    @Binding var isOn: Bool
+
+    var body: some View {
+        Button {
+            isOn.toggle()
+        } label: {
+            HStack(spacing: 9) {
+                Image(systemName: symbol)
+                    .font(.system(size: 13, weight: .medium))
+                    .foregroundStyle(isOn ? Color.accentColor : Color.secondary)
+                    .frame(width: 26, height: 26)
+                    .background((isOn ? Color.accentColor.opacity(0.13) : Color.primary.opacity(0.05)),
+                                in: RoundedRectangle(cornerRadius: 7, style: .continuous))
+                VStack(alignment: .leading, spacing: 1.5) {
+                    Text(title)
+                        .font(.system(size: 11.5, weight: .medium))
+                        .foregroundStyle(.primary)
+                        .lineLimit(1)
+                    Text(detail)
+                        .font(.system(size: 9.5))
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                }
+                Spacer(minLength: 6)
+                Toggle("", isOn: $isOn)
+                    .labelsHidden()
+                    .toggleStyle(.switch)
+                    .controlSize(.mini)
+                    .allowsHitTesting(false)
+            }
+            .padding(.horizontal, 9)
+            .padding(.vertical, 7)
+            .background {
+                RoundedRectangle(cornerRadius: 9, style: .continuous)
+                    .fill(isOn ? Color.accentColor.opacity(0.07) : Color.primary.opacity(0.03))
+            }
+            .overlay {
+                RoundedRectangle(cornerRadius: 9, style: .continuous)
+                    .strokeBorder(isOn ? Color.accentColor.opacity(0.35) : Color.primary.opacity(0.07),
+                                  lineWidth: 0.8)
+            }
+            .contentShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
+        }
+        .buttonStyle(.plain)
+    }
+}
+
 /// 打开方式选项：图标 + 短标题的玻璃卡片，选中的用强调色描边与浅底。
 private struct OpenModeTile: View {
     let mode: PhotoOpenMode
@@ -1458,25 +3701,42 @@ private struct OpenModeTile: View {
                     .foregroundStyle(selected ? Color.accentColor : Color.secondary)
                     .frame(height: 18)
                 Text(mode.shortTitle)
-                    .font(.system(size: 10.5, weight: selected ? .semibold : .regular))
-                    .foregroundStyle(selected ? Color.primary : Color.secondary)
+                    .font(.system(size: 11.5, weight: selected ? .semibold : .medium))
+                    .foregroundStyle(selected ? Color.primary : Color.primary.opacity(0.85))
                     .lineLimit(1)
+                Text(mode.detail)
+                    .font(.system(size: 9.5))
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
             }
             .frame(maxWidth: .infinity)
             .padding(.vertical, 9)
             .background(
-                RoundedRectangle(cornerRadius: 9, style: .continuous)
-                    .fill(selected ? Color.accentColor.opacity(0.16) : Color.primary.opacity(0.045))
+                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    .fill(selected
+                          ? AnyShapeStyle(LinearGradient(colors: [Color.accentColor.opacity(0.16),
+                                                                  Color.accentColor.opacity(0.06)],
+                                                         startPoint: .topLeading, endPoint: .bottomTrailing))
+                          : AnyShapeStyle(Color.primary.opacity(0.04)))
             )
             .overlay {
-                RoundedRectangle(cornerRadius: 9, style: .continuous)
-                    .strokeBorder(selected ? Color.accentColor.opacity(0.6) : Color.primary.opacity(0.08),
-                                  lineWidth: 1)
+                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    .strokeBorder(selected ? Color.accentColor.opacity(0.55) : Color.primary.opacity(0.08),
+                                  lineWidth: selected ? 1.2 : 0.8)
             }
-            .contentShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
+            .overlay(alignment: .topTrailing) {
+                if selected {
+                    Image(systemName: "checkmark.circle.fill")
+                        .font(.system(size: 10))
+                        .foregroundStyle(Color.accentColor)
+                        .background(Circle().fill(Color(nsColor: .windowBackgroundColor)).padding(1))
+                        .padding(6)
+                }
+            }
+            .contentShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
         }
         .buttonStyle(.plain)
-        .help(mode.detail)
         .accessibilityLabel(mode.title)
     }
 }

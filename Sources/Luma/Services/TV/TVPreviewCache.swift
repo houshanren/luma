@@ -79,6 +79,8 @@ struct TVProbeReport {
     /// 视频码率（bps）；拿不到时为 nil。
     var bitrate: Double?
     var error: String?
+    /// 台名核对发现的冲突（画面是别的台 / 标称 4K 实际 1080p）；nil 表示没发现。
+    var identityNote: String?
     var updatedAt: Date = Date()
 
     var isSuccess: Bool { image != nil }

@@ -14,12 +14,16 @@ extension LibraryStore {
     func loadAISchedules() {
         aiScheduleTicker?.cancel()
         aiScheduleTicker = nil
+        aiScheduleCatchUpTask?.cancel()
+        aiScheduleCatchUpTask = nil
         guard let data = try? Data(contentsOf: aiScheduleFileURL),
               let decoded = try? JSONDecoder().decode([AIScheduledTask].self, from: data) else {
             aiSchedules = []
             return
         }
         let now = Date()
+        // 先记下错过的任务，再把 nextRunAt 推到未来：错过的一周只补一次，不补七次。
+        let missed = AIScheduleCatchUp.missed(decoded, now: now)
         aiSchedules = decoded.map { task in
             var copy = task
             if copy.isEnabled, copy.nextRunAt == nil || (copy.nextRunAt ?? now) < now {
@@ -29,6 +33,21 @@ extension LibraryStore {
         }
         persistAISchedules()
         startAIScheduleTicker()
+        startAIScheduleCatchUps(missed)
+    }
+
+    /// 补跑要等启动稳定：延迟几秒再跑，避免和导入 / 索引抢资源。
+    private func startAIScheduleCatchUps(_ tasks: [AIScheduledTask]) {
+        guard !tasks.isEmpty else { return }
+        aiScheduleCatchUpTask = Task { @MainActor [weak self] in
+            try? await Task.sleep(nanoseconds: 5_000_000_000)
+            guard let self, !Task.isCancelled else { return }
+            for task in tasks {
+                guard !Task.isCancelled else { return }
+                guard self.aiSchedules.contains(where: { $0.id == task.id && $0.isEnabled }) else { continue }
+                await self.executeAISchedule(task.id, catchUp: true, notify: true)
+            }
+        }
     }
 
     func persistAISchedules() {
@@ -112,10 +131,11 @@ extension LibraryStore {
         guard let due = aiSchedules.first(where: {
             $0.isEnabled && ($0.nextRunAt ?? Date.distantPast) <= now
         }) else { return }
-        await executeAISchedule(due.id)
+        await executeAISchedule(due.id, notify: true)
     }
 
-    func executeAISchedule(_ id: UUID) async {
+    /// 跑一轮定时任务。`catchUp` 表示补跑启动前错过的触发点；`notify` 只在自动触发时为真。
+    func executeAISchedule(_ id: UUID, catchUp: Bool = false, notify: Bool = false) async {
         guard let index = aiSchedules.firstIndex(where: { $0.id == id }) else { return }
         guard !aiIsResponding else {
             showToast("助手正在处理另一个任务，稍后再跑定时任务")
@@ -131,11 +151,13 @@ extension LibraryStore {
         // 先排下一次：即使这次失败也不会每分钟重复触发。
         aiSchedules[index].lastRunAt = Date()
         aiSchedules[index].nextRunAt = task.nextRun(after: Date())
-        aiSchedules[index].lastStatus = "运行中…"
+        aiSchedules[index].lastStatus = catchUp ? "补跑中…" : "运行中…"
         persistAISchedules()
 
         aiBackgroundRun = true
-        aiInput = "⏰ \(task.title)：\(task.prompt)"
+        aiInput = catchUp
+            ? AIScheduleCatchUp.promptPrefix(title: task.title) + task.prompt
+            : "⏰ \(task.title)：\(task.prompt)"
         sendAIMessage()
 
         // sendAIMessage 启动的是独立任务：等它收尾再写回结果。
@@ -147,11 +169,19 @@ extension LibraryStore {
 
         guard let updated = aiSchedules.firstIndex(where: { $0.id == id }) else { return }
         aiSchedules[updated].lastRunAt = Date()
-        if let error = aiError, !error.isEmpty {
-            aiSchedules[updated].lastStatus = "失败：\(error)"
+        let failed = (aiError?.isEmpty == false)
+        if failed {
+            aiSchedules[updated].lastStatus = "失败：\(aiError ?? "")"
         } else {
-            aiSchedules[updated].lastStatus = "已完成"
+            aiSchedules[updated].lastStatus = catchUp ? "已完成（补跑）" : "已完成"
         }
         persistAISchedules()
+
+        guard notify else { return }
+        let summary = aiMessages.last(where: { $0.role == .assistant })
+            .map { String($0.text.prefix(80)) } ?? ""
+        await AIScheduleNotifier.shared.notify(taskTitle: task.title,
+                                               failed: failed,
+                                               summary: summary)
     }
 }

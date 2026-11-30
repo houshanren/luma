@@ -602,7 +602,7 @@
             <tr><td>图库体检</td><td><c class="y">●</c></td><td>模糊 / 相似 / 大视频 / 可释放空间</td><td>—</td><td>缺「体检报告」成果物</td></tr>
             <tr><td>跨模块复合任务</td><td><c class="y">●</c></td><td>通用计划器：模型生成计划卡，多步工具执行</td><td>Manus</td><td>计划由模型生成，跨模块组合不再硬编码</td></tr>
             <tr><td>成果物回写</td><td><c class="y">●</c></td><td>相簿 / 片单 / 清单 / 报告 / 回忆影片，独立成果物库</td><td>ChatGPT / Claude Artifacts</td><td>缺「在画布上继续编辑成果物」</td></tr>
-            <tr><td>对话内对象引用</td><td><c class="y">●</c></td><td>照片条、<code>#N</code>、<code>ref</code>、@ 指认、时间点</td><td>Claude Artifacts</td><td>已支持照片与时间点；地点 / 人物 chip 待补</td></tr>
+            <tr><td>对话内对象引用</td><td><c class="y">●</c></td><td>照片条、<code>#N</code>、<code>ref</code>、@ 指认、时间点</td><td>Claude Artifacts</td><td>已支持照片、时间点、人物 / 地点 / 影院 / 频道</td></tr>
             <tr><td>任务计划 / 审批</td><td><c class="y">●</c></td><td>计划卡：可编辑、可批准、可取消</td><td>Manus / Cursor</td><td>已落地 L0–L3 审批</td></tr>
             <tr><td>撤销 / 审计</td><td><c class="y">●</c></td><td>按任务整组撤销；每次工具调用写 <code>ai/audit.jsonl</code></td><td>Cursor / Claude Code</td><td>审计有落盘，但还没有可视化浏览面板</td></tr>
           </tbody>
@@ -876,7 +876,7 @@
           <tr><td>执行时间线</td><td>工具执行中</td><td>每步状态、耗时、结果摘要</td><td>展开 / 停止 / 接管</td></tr>
           <tr><td>审批卡</td><td>写操作前</td><td>风险等级、影响数量、明细、diff</td><td>允许 / 拒绝 / 本次都允许</td></tr>
           <tr><td>结果卡</td><td>任务结束</td><td>完成了什么、影响多少、可撤销</td><td>打开 / 撤销 / 保存</td></tr>
-          <tr><td>指认面板</td><td>输入 @</td><td>选中优先的候选、视频当前时间点</td><td>插入照片 / 时间点</td></tr>
+          <tr><td>指认面板</td><td>输入 @</td><td>选中优先的候选、人物 / 地点 / 影院 / 频道、视频当前时间点</td><td>插入照片 / 实体 / 时间点</td></tr>
           <tr><td>技能与定时</td><td>菜单打开</td><td>技能模板、连接器预设、下次触发时间</td><td>填入 / 执行 / 添加 / 暂停</td></tr>
           <tr><td>角色</td><td>头部菜单</td><td>角色边界、可委派子任务</td><td>切换角色 / 开关委派</td></tr>
           <tr><td>错误卡</td><td>失败</td><td>错误码、原因、已保留内容</td><td>重试 / 换模型 / 缩小范围</td></tr>
@@ -964,7 +964,7 @@
           <li>成果物卡 + 独立成果物库</li>
           <li>上下文胶囊 + 工具路由</li>
           <li>长期记忆 + 语音输入</li>
-          <li>指认（@照片 / @时间点）</li>
+          <li>指认（@照片 / @实体 / @时间点）</li>
           <li>结果内容卡 + MCP 客户端 + 连接器预设</li>
           <li>技能库 + 定时任务</li>
           <li>角色边界 + 只读子 Agent 委派（支持并行 3 个）</li>

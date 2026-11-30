@@ -14,13 +14,95 @@ enum SettingsTab: String, CaseIterable, Identifiable {
     case general
     case appearance
     case browsing
+    case playback
     case cinema
-    case models
+    case television
+    case storage
+    case vision
+    case llm
     case assistant
     case shortcuts
     case about
 
     var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .general: return "常规"
+        case .appearance: return "外观"
+        case .browsing: return "浏览"
+        case .playback: return "播放"
+        case .cinema: return "影院"
+        case .television: return "电视直播"
+        case .storage: return "数据与来源"
+        case .vision: return "图像理解"
+        case .llm: return "本机语言模型"
+        case .assistant: return "AI 助手"
+        case .shortcuts: return "快捷键"
+        case .about: return "关于"
+        }
+    }
+
+    var subtitle: String {
+        switch self {
+        case .general: return "打开方式、功能模块、权限与隐私"
+        case .appearance: return "主题、强调色、动效、卡片"
+        case .browsing: return "网格、总览、排序、角标、查看器"
+        case .playback: return "起播、画面与解码、音频、网络与缓存"
+        case .cinema: return "刮削源、字幕、界面与家长控制"
+        case .television: return "节目单、电视播放、直播缓存"
+        case .storage: return "当前图库、空间、导入、索引与备份"
+        case .vision: return "端侧识别与语义索引"
+        case .llm: return "本地档位、采样参数与运行时"
+        case .assistant: return "在线提供商、会话与工具"
+        case .shortcuts: return "8 个场景与完整菜单清单"
+        case .about: return "版本、更新、许可与隐私"
+        }
+    }
+
+    var symbol: String {
+        switch self {
+        case .general: return "gearshape"
+        case .appearance: return "paintpalette"
+        case .browsing: return "photo.on.rectangle"
+        case .playback: return "play.rectangle"
+        case .cinema: return "film.stack"
+        case .television: return "tv"
+        case .storage: return "externaldrive"
+        case .vision: return "viewfinder"
+        case .llm: return "cpu"
+        case .assistant: return "sparkles"
+        case .shortcuts: return "command"
+        case .about: return "info.circle"
+        }
+    }
+
+    var group: SettingsGroup {
+        switch self {
+        case .general, .appearance, .browsing, .playback: return .preferences
+        case .cinema, .television, .storage: return .content
+        case .vision, .llm, .assistant: return .intelligence
+        case .shortcuts, .about: return .tools
+        }
+    }
+}
+
+enum SettingsGroup: String, CaseIterable, Identifiable {
+    case preferences
+    case content
+    case intelligence
+    case tools
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .preferences: return "偏好"
+        case .content: return "内容与数据"
+        case .intelligence: return "智能"
+        case .tools: return "工具"
+        }
+    }
 }
 
 enum AppAppearance: String, CaseIterable, Identifiable {

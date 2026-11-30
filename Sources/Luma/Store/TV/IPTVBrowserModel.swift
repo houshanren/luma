@@ -73,6 +73,8 @@ final class IPTVBrowserModel {
     var sourceError: SourceError?
     var showWizard = false
     var searchText = ""
+    /// 顶栏统一搜索在「窗口内」时下发到这里：只过滤当前频道墙，不触发联网检索。
+    var windowSearchText = ""
     var regionFilter: TVRegion?
     var groupFilter: String?
     var channelSourceFilterID: UUID?
@@ -89,6 +91,9 @@ final class IPTVBrowserModel {
     var probeStates: [String: TVProbeState] = [:]
     /// 探测得到的截帧与媒体参数：信号页用这些数字回答「为什么卡 / 哪条线最稳」。
     var probeReports: [String: TVProbeReport] = [:]
+    /// 台名核对结果：key 是流地址，value 是冲突原因。
+    /// 打开频道时据此把「画面是别的台」的线路排到最后，全部源都适用。
+    @ObservationIgnored var identityNotes: [String: String] = [:]
     /// 是否还有频道在排队 / 抓帧：信号页用来切换「探测全部 / 停止」。
     var isProbingChannels = false
     /// 用户为频道锁定的默认线路：key 是频道 id，value 是完整流地址。
@@ -146,6 +151,8 @@ final class IPTVBrowserModel {
     // 直接在 AttributeGraph 里 precondition 失败（SIGABRT）。
     // 视图的刷新依赖仍然来自被观察的源数据（channels、channelRevision、epgRevision 等）。
     @ObservationIgnored var aggregatedCache: [TVChannel]?
+    /// 聚合缓存对应的「默认最优源」开关：设置里切换后立即重算，不沿用旧结果。
+    @ObservationIgnored var aggregatedCachePrefersBest = false
     @ObservationIgnored var focusedChannelsCache: (id: UUID?, revision: Int, list: [TVChannel])?
     /// 侧边栏每个源的分组：源数量 × 上千频道的分组结果按「频道 revision」缓存，
     /// 探测状态每变一次不再把所有源重新分组一遍。

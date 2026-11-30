@@ -2,6 +2,9 @@
 set -eu
 cd "$(dirname "$0")"
 
+# 文档口径 lint：发布前先确认对外文案已切到 11 个基础能力 + 41 个动作。
+./Tools/dev/doc_lint.sh
+
 # MARK: - 签名（preview 与完整构建共用）
 #
 # 固定的本地开发签名身份：ad-hoc 签名的身份等于二进制哈希，每次重编译都会变，

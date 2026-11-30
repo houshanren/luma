@@ -44,8 +44,6 @@ struct RootView: View {
     @State private var aiFloatingSizeBase = CGSize(width: 880, height: 740)
     /// 侧栏拖宽：拖动开始时记一次基准，避免每次增量叠加。
     @State private var aiDockWidthBase: Double?
-    /// 半隐藏入口开关：关闭后查看器里不再出现竖标签。
-    @AppStorage("ai.peek.enabled") private var aiPeekEnabled = true
 
     var body: some View {
         @Bindable var store = store
@@ -147,6 +145,11 @@ struct RootView: View {
         }
         .sheet(isPresented: $aiAssist.showPlaceSheet) {
             AIPlaceSuggestionSheet()
+                .environment(store)
+        }
+        // 事件三元组：从相册 / 文件夹右键发起，或由助手工具触发。
+        .sheet(isPresented: $aiAssist.showEventSheet) {
+            EventTripleSheet()
                 .environment(store)
         }
         // 影院顶栏控制台触发的两个只读面板。
@@ -310,6 +313,14 @@ struct RootView: View {
         })
         .onAppear {
             installSpaceMonitor()
+            // 截图验收：测试台用环境变量指定浮窗初始尺寸（正常启动不参与）。
+            if let raw = ProcessInfo.processInfo.environment["LUMA_TESTKIT_AI_FLOAT_SIZE"] {
+                let parts = raw.lowercased().split(separator: "x")
+                if parts.count == 2, let width = Double(parts[0]), let height = Double(parts[1]) {
+                    aiFloatingSize = CGSize(width: width, height: height)
+                    aiFloatingSizeBase = aiFloatingSize
+                }
+            }
             // 临时诊断：自动进入影院并打开第一条视频，用于排查播放时的标题栏布局。
             if ProcessInfo.processInfo.environment["LUMA_DEBUG_PLAY"] != nil {
                 DispatchQueue.main.asyncAfter(deadline: .now() + 2) {
@@ -418,32 +429,6 @@ struct RootView: View {
         return true
     }
 
-    /// 侧边栏收起后的常驻入口。系统自带的 sidebar toggle 会随侧边栏一起消失，
-    /// 没有这个按钮就只能靠菜单快捷键了，所以做成内容区左上角一枚浮动胶囊。
-    private var sidebarRevealButton: some View {
-        Button {
-            sidebarChrome.isVisible = true
-        } label: {
-            HStack(spacing: 5) {
-                Image(systemName: "sidebar.leading")
-                    .font(.system(size: 10, weight: .semibold))
-                Text("显示边栏")
-                    .font(.system(size: 11, weight: .semibold))
-            }
-            .foregroundStyle(.secondary)
-            .padding(.horizontal, 10)
-            .frame(height: 26)
-            .background(.ultraThinMaterial, in: Capsule(style: .continuous))
-            .overlay {
-                Capsule(style: .continuous)
-                    .strokeBorder(Color.primary.opacity(0.12), lineWidth: 0.8)
-            }
-            .contentShape(Capsule(style: .continuous))
-        }
-        .buttonStyle(.plain)
-        .help("显示边栏（⌃⌘S）")
-    }
-
     /// 侧栏是否可见：只在浏览态停靠；查看器 / 编辑器 / 全屏时让位。
     private var aiDockVisible: Bool {
         store.aiSurfaceMode == .docked && store.aiDockAvailable
@@ -456,68 +441,42 @@ struct RootView: View {
 
     /// 叠放：右侧浮卡，和并排共用同一份宽度记忆，拖左边缘改宽。
     private var aiOverlayPanel: some View {
-        HStack(spacing: 0) {
-            aiDockResizeHandle
-            AIAssistantView(presentation: .overlay,
-                            onClose: { store.hideAISurface() },
-                            onExpand: { store.expandAISurface() },
-                            onCollapse: { store.dockAISurface() },
-                            fillContainer: true)
-        }
-        .frame(width: CGFloat(store.aiInspectorWidth) + 9)
-        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-        .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: 18, style: .continuous)
-                .stroke(Color.primary.opacity(0.10), lineWidth: 1)
-        )
-        .shadow(color: Color.black.opacity(0.22), radius: 28, y: 10)
-        .padding(.vertical, 12)
-        .padding(.trailing, 12)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .trailing)
-    }
-
-    /// 半隐藏入口：在查看器 / 播放里只留一条竖标签，点开浮窗。
-    private var aiPeekVisible: Bool {
-        guard aiPeekEnabled,
-              store.aiSurfaceMode == .hidden || store.aiSurfaceMode == .docked else { return false }
-        guard viewer.editorID == nil, !viewer.videoImmersiveFullScreen else { return false }
-        return store.viewerPhoto != nil && !aiDockVisible
-    }
-
-    /// 浏览态收起后的常驻入口。
-    private var aiFabVisible: Bool {
-        store.aiSurfaceMode == .hidden && store.aiDockAvailable
-    }
-
-    /// 助手侧边栏收起后的常驻入口：不占工具栏，也不遮挡网格。
-    private var aiRevealButton: some View {
-        Button {
-            store.toggleAIInspector()
-        } label: {
-            HStack(spacing: 6) {
-                Image(systemName: "sparkles")
-                    .font(.system(size: 11, weight: .semibold))
-                    .foregroundStyle(Color.accentColor)
-                Text("问 AI")
-                    .font(.system(size: 11.5, weight: .semibold))
-                Text("⌘J")
-                    .font(.system(size: 9, weight: .medium, design: .monospaced))
-                    .foregroundStyle(.tertiary)
+        GeometryReader { geo in
+            HStack(spacing: 0) {
+                aiDockResizeHandle
+                AIAssistantView(presentation: .overlay,
+                                onClose: { store.hideAISurface() },
+                                onExpand: { store.expandAISurface() },
+                                onCollapse: { store.dockAISurface() },
+                                fillContainer: true)
             }
-            .foregroundStyle(.primary)
-            .padding(.horizontal, 12)
-            .frame(height: 32)
-            .background(.ultraThinMaterial, in: Capsule(style: .continuous))
-            .overlay {
-                Capsule(style: .continuous)
-                    .strokeBorder(Color.primary.opacity(0.12), lineWidth: 0.8)
-            }
-            .shadow(color: Color.black.opacity(0.12), radius: 12, y: 4)
-            .contentShape(Capsule(style: .continuous))
+            // 窗口比记忆宽度还窄时按窗口收窄，避免叠放卡溢出到左侧把内容挤乱。
+            .frame(width: min(CGFloat(store.aiInspectorWidth) + 9,
+                              max(300, geo.size.width - 24)))
+            .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+            .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: 18, style: .continuous)
+                    .stroke(Color.primary.opacity(0.10), lineWidth: 1)
+            )
+            .shadow(color: Color.black.opacity(0.22), radius: 28, y: 10)
+            .padding(.vertical, 12)
+            .padding(.trailing, 12)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .trailing)
         }
-        .buttonStyle(.plain)
-        .help("打开智能助手（⌘J）")
+    }
+
+    /// 助手面板开合用的动画：宽度在变，所以只能用「不回调」的曲线。
+    /// 之前用的是「丝滑」弹簧：弹簧收尾会过冲一下再回来，宽度就多量了一轮，
+    /// 照片网格跟着重排两次，看起来就是抖动 / 照片在滑。
+    private var aiSurfacesAnimation: Animation? {
+        switch settings.motion {
+        case .off: return nil
+        case .quick: return .easeOut(duration: 0.15)
+        case .standard: return .easeInOut(duration: 0.24)
+        // 缓出到位、全程不过冲，收尾干净，和系统「照片」的侧栏手感接近。
+        case .silky: return .timingCurve(0.22, 1, 0.36, 1, duration: 0.34)
+        }
     }
 
     /// 侧栏左边缘：横向拖拽调整宽度。9pt 热区保证好抓，中间只画 1pt 细线。
@@ -552,40 +511,13 @@ struct RootView: View {
         .help("左右拖动调整助手宽度")
     }
 
-    /// 半隐藏入口：贴在右边缘的一条竖标签，不打断播放与看图。
-    private var aiPeekTab: some View {
-        Button {
-            store.expandAISurface()
-        } label: {
-            VStack(spacing: 6) {
-                Image(systemName: "sparkles")
-                    .font(.system(size: 11, weight: .semibold))
-                Text("AI")
-                    .font(.system(size: 9, weight: .semibold, design: .rounded))
-                Image(systemName: "chevron.left")
-                    .font(.system(size: 7, weight: .bold))
-                    .foregroundStyle(.tertiary)
-            }
-            .foregroundStyle(.secondary)
-            .frame(width: 26, height: 92)
-            .background(.ultraThinMaterial,
-                        in: RoundedRectangle(cornerRadius: 13, style: .continuous))
-            .overlay(
-                RoundedRectangle(cornerRadius: 13, style: .continuous)
-                    .stroke(Color.primary.opacity(0.12), lineWidth: 0.8)
-            )
-            .shadow(color: Color.black.opacity(0.18), radius: 10, y: 3)
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .help("问 AI（浮窗，不打断当前画面）")
-    }
-
     /// 统一浮窗：同一段会话，盖在当前页面上，可拖动、可收进侧栏。
     private var aiFloatingOverlay: some View {
         ZStack {
+            // 只铺满内容区，不盖住标题栏 / 搜索框：否则再点「问 AI」会先命中遮罩，
+            // 表现成「点一次开、再点一次关」的假开关。
             Color.black.opacity(0.18)
-                .ignoresSafeArea()
+                .contentShape(Rectangle())
                 .onTapGesture {
                     store.hideAISurface()
                 }
@@ -685,37 +617,15 @@ struct RootView: View {
                     } else {
                         GalleryView()
                     }
-                    // 侧边栏收起后：系统自带的 toggle 会跟着侧边栏一起从工具栏消失，
-                    // 这里补一个常驻的「显示边栏」入口，收起后随时能展开。
-                    if !sidebarChrome.isVisible {
-                        sidebarRevealButton
-                            .padding(.top, 10)
-                            .padding(.leading, 12)
-                            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-                            .transition(.opacity)
-                            .zIndex(0.5)
-                    }
-                    if aiFabVisible {
-                        aiRevealButton
-                            .padding(.trailing, 18)
-                            .padding(.bottom, 24)
-                            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
-                            .transition(.opacity.combined(with: .scale(scale: 0.96)))
-                            .zIndex(0.6)
-                    }
-                    if aiPeekVisible {
-                        aiPeekTab
-                            .padding(.trailing, 6)
-                            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .trailing)
-                            .transition(.move(edge: .trailing).combined(with: .opacity))
-                            .zIndex(1.4)
-                    }
                     // 叠放：侧栏盖在页面上，不挤压布局，也不遮标题栏（搜索仍然可用）。
                     if aiOverlayVisible {
                         aiOverlayPanel
                             .transition(.move(edge: .trailing).combined(with: .opacity))
                             .zIndex(1.6)
                     }
+                    // 并排助手：参与横向布局，打开时内容区顺势让出宽度。
+                    // 关键是只用不回调的缓动（见 aiSurfacesAnimation）：弹簧过冲会让照片网格
+                    // 在收尾时来回重排一次，那才是「抖动」的来源。
                     if settings.viewerLayout == .window, store.viewerPhoto != nil {
                         PhotoViewerView(embedded: true)
                             // 视频真全屏：查看器自身伸进顶部安全区，把工具栏空出来的那一条吃掉。
@@ -734,11 +644,12 @@ struct RootView: View {
                                     onExpand: { store.expandAISurface() },
                                     onCollapse: { store.dockAISurface() })
                         .frame(width: CGFloat(store.aiInspectorWidth))
-                        .transition(.move(edge: .trailing).combined(with: .opacity))
+                        // 不再叠加位移过渡：宽度本身在变，再位移一次会和收缩方向打架。
+                        .transition(.opacity)
                         .zIndex(2)
                 }
             }
-            .animation(settings.motion.overlay, value: store.aiSurfaceMode)
+            .animation(aiSurfacesAnimation, value: store.aiSurfaceMode)
         }
         .navigationSplitViewStyle(.balanced)
         .toolbar(toolbarHidden ? .hidden : .visible, for: .windowToolbar)

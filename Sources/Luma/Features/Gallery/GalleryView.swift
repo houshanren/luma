@@ -168,8 +168,39 @@ struct GalleryView: View {
         }
     }
 
-    /// 顶栏搜索范围的三个档位：全局 / 模块内 / 窗口内。
+    /// 顶栏搜索范围固定三档：全局 / 模块内 / 窗口内，位置不随页面变化。
+    /// 总览类页面展示的是卡片，没有可过滤的内容，那里把「窗口内」置灰并注明原因。
     var availableSearchScopes: [SearchScope] { SearchScope.allCases }
+
+    /// 页面自己按「窗口内」关键词原地过滤条目：影院的影片 / 剧集、电视的频道 / 节目、星图的作品。
+    /// 这些页面不切成照片网格，留在原地过滤才符合预期。
+    var filtersItemsInWindow: Bool {
+        switch store.sidebarItem {
+        case .cinema, .cloudCinema, .networkCinema, .iptv, .atlas: return true
+        default: return false
+        }
+    }
+
+    func isSearchScopeEnabled(_ scope: SearchScope) -> Bool {
+        guard scope == .currentView else { return true }
+        return supportsWindowSearch || filtersItemsInWindow
+    }
+
+    /// 菜单第二行说明：没有可过滤内容的页面把「当前窗口内容」换成不可选的原因。
+    func searchScopeDetail(_ scope: SearchScope) -> String {
+        if scope == .currentView, !supportsWindowSearch, !filtersItemsInWindow {
+            return "本页没有可过滤的内容"
+        }
+        return scope.detail
+    }
+
+    /// 换到既没有照片窗口、也不能原地过滤的页面时把「窗口内」收回全局，避免输入后毫无变化。
+    func fallbackSearchScopeIfNeeded() {
+        guard store.searchScope == .currentView,
+              !supportsWindowSearch,
+              !filtersItemsInWindow else { return }
+        store.searchScope = .global
+    }
 
     /// 搜索结果页的身份：范围 / 模块指定来源 / 当前页面变化时都要按新来源重新初始化调度。
     var searchPageIdentity: String {
@@ -420,12 +451,14 @@ struct GalleryView: View {
             needsTimelineRestore = true
             timelineGridReady = false
             lastTimelineJumpOffset = -1
+            fallbackSearchScopeIfNeeded()
         }
         // 网盘的 sidebarItem 始终是 `.cloudMount`：切换范围 / 目录 / 总览时同样要重置网格状态。
         .onChange(of: cloudPageIdentity) { _, _ in
             needsTimelineRestore = true
             timelineGridReady = false
             lastTimelineJumpOffset = -1
+            fallbackSearchScopeIfNeeded()
         }
         .toolbar {
             // 影院控制台由 CinemaTitlebarConsoleHost 直接铺在标题栏上，
@@ -493,13 +526,8 @@ struct GalleryView: View {
                 }
                 ToolbarItemGroup(placement: .primaryAction) {
                     if isCatalogScope {
-                        // 与网络影院站点页同一套顶栏：右侧只留智能助手，不再放照片动作胶囊；
-                        // 统一搜索（照片 / 影片 / 频道 / 资源）保持常驻。
-                        if !toolbarCompact {
-                            GalleryToolbarPill {
-                                assistantButton
-                            }
-                        }
+                        // 与网络影院站点页同一套顶栏：助手入口已并进统一搜索框，
+                        // 右侧不再单放星标；搜索（照片 / 影片 / 频道 / 资源）保持常驻。
                         gallerySearchField
                     } else {
                         primaryActionToolbarContent
@@ -544,7 +572,10 @@ struct GalleryView: View {
         // 不再对 sidebarItem 套整页动画：切页是销毁 + 重建整棵内容树，
         // 拿弹簧把它补间一遍只会让重页面在首帧多渲染几轮，手感反而发滞。
         .animation(settings.motion.layout, value: store.thumbnailAspect)
-        .onAppear { installKeyboardMonitor() }
+        .onAppear {
+            installKeyboardMonitor()
+            fallbackSearchScopeIfNeeded()
+        }
         .onDisappear { removeKeyboardMonitor() }
         .background(
             WindowAccessor { window in

@@ -186,6 +186,7 @@ extension LibraryStore {
             item["series_id"] = cinemaSeriesKey(for: entry)
         }
         if let year = entry.year { item["year"] = year }
+        if let poster = entry.posterURL { item["poster"] = poster }
         if let season = entry.season { item["season"] = season }
         if let episode = entry.episode { item["episode"] = episode }
         if let rating = entry.rating, rating > 0 { item["rating"] = rating }
@@ -219,6 +220,7 @@ extension LibraryStore {
             "watch_state": cinemaWatchState(for: series).rawValue
         ]
         if let year = series.year { item["year"] = year }
+        if let poster = series.posterURL { item["poster"] = poster }
         if let rating = series.rating, rating > 0 { item["rating"] = rating }
         if let myRating = states.compactMap(\.rating).max() { item["my_rating"] = myRating }
         if let latest = series.latestEpisode {

@@ -40,12 +40,39 @@ extension IPTVBrowserModel {
         return list
     }
 
-    /// 聚合频道墙：同名频道只保留一份（源顺序优先，国内源在前）。
+    /// 聚合频道墙：同名频道只保留一份。
+    /// 「默认最优源」开启时同名不同画质（高清 / 4K）也并成一条，并保留画质最高的那条；
+    /// 关闭时沿用原来的规则：只并完全相同的台名，按源顺序优先。
     var aggregatedChannels: [TVChannel] {
-        if let cached = aggregatedCache { return cached }
-        var seen = Set<String>()
-        let list = channels.filter { seen.insert(Self.aggregationKey($0.name)).inserted }
+        let mergeQualityVariants = prefersBestSource
+        if let cached = aggregatedCache, aggregatedCachePrefersBest == mergeQualityVariants {
+            return cached
+        }
+        var positions: [String: Int] = [:]
+        var list: [TVChannel] = []
+        for channel in channels {
+            let key = mergeQualityVariants
+                ? Self.aggregationKey(TVChannel.normalizedName(channel.name))
+                : Self.aggregationKey(channel.name)
+            if let position = positions[key] {
+                if mergeQualityVariants {
+                    let current = list[position]
+                    let newRank = Self.qualityRank(channel)
+                    let oldRank = Self.qualityRank(current)
+                    let newPreferred = channel.playlistID == preferredPlaylistID
+                    let oldPreferred = current.playlistID == preferredPlaylistID
+                    // 画质高的优先；画质相同时优选源的代表条目优先。
+                    if newRank > oldRank || (newRank == oldRank && newPreferred && !oldPreferred) {
+                        list[position] = channel
+                    }
+                }
+                continue
+            }
+            positions[key] = list.count
+            list.append(channel)
+        }
         aggregatedCache = list
+        aggregatedCachePrefersBest = mergeQualityVariants
         return list
     }
 
@@ -67,9 +94,11 @@ extension IPTVBrowserModel {
     /// 只让真正影响频道集合的输入失效：默认浏览不随收藏、最近观看或 EPG 重算。
     var visibleSignature: String {
         let hasProgramSearch = !searchText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        let hasWindowSearch = !windowSearchText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
         var signature = "\(channelRevision)|\(hasProgramSearch ? epgRevision : -1)|\(focusedPlaylistID?.uuidString ?? "-")"
             + "|\(regionFilter?.rawValue ?? "-")|\(groupFilter ?? "-")|\(provinceFilter ?? "-")"
             + "|\(countryFilter ?? "-")|\(effectiveGroupingMode.rawValue)|\(quickFilter?.rawValue ?? "-")|\(searchText)"
+            + "|w:\(hasWindowSearch ? windowSearchText : "-")"
         if quickFilter == .favorites { signature += "|\(favoriteIDs.sorted().joined(separator: ","))" }
         if quickFilter == .recent { signature += "|\(recentIDs.joined(separator: ","))" }
         return signature
@@ -77,9 +106,21 @@ extension IPTVBrowserModel {
 
     /// 夜航还依赖节目内容，即使当前频道集合不变也必须随 EPG 失效。
     var tonightDataSignature: String { "\(visibleSignature)|epg:\(epgRevision)" }
+
+    /// 单个频道是否命中关键词：频道名 / 分组归属优先，其次看当前节目单。
+    private func channelMatches(_ channel: TVChannel, query: String, tokens: [String]) -> Bool {
+        if TVSearchQuery.matchesChannelIdentity(channel, tokens: tokens) { return true }
+        return programs(for: channel).contains {
+            $0.title.localizedCaseInsensitiveContains(query)
+        }
+    }
+
     func computeVisibleChannels() -> [TVChannel] {
         let keyword = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
         let searchTokens = TVSearchQuery.tokens(keyword)
+        // 顶栏「窗口内」的关键词和页内搜索同源：频道名 / 归属 / 节目名都算命中。
+        let windowKeyword = windowSearchText.trimmingCharacters(in: .whitespacesAndNewlines)
+        let windowTokens = TVSearchQuery.tokens(windowKeyword)
         let mode = effectiveGroupingMode
         let filtered = channelsForFocusedSource.filter { channel in
             if let regionFilter, channel.region != regionFilter { return false }
@@ -91,15 +132,14 @@ extension IPTVBrowserModel {
             case .category:
                 if let groupFilter, channel.group != groupFilter { return false }
             }
-            if !keyword.isEmpty {
-                // 搜索同时覆盖频道名、分组 / 省份归属与节目名：
-                // 用户可能只记得「新闻联播」，也可能直接按「上海」找本地台（东方卫视等）。
-                if TVSearchQuery.matchesChannelIdentity(channel, tokens: searchTokens) {
-                    return true
-                }
-                return programs(for: channel).contains {
-                    $0.title.localizedCaseInsensitiveContains(keyword)
-                }
+            // 搜索同时覆盖频道名、分组 / 省份归属与节目名：
+            // 用户可能只记得「新闻联播」，也可能直接按「上海」找本地台（东方卫视等）。
+            // 页内搜索与顶栏「窗口内」搜索同时生效时取交集。
+            if !keyword.isEmpty, !channelMatches(channel, query: keyword, tokens: searchTokens) {
+                return false
+            }
+            if !windowKeyword.isEmpty, !channelMatches(channel, query: windowKeyword, tokens: windowTokens) {
+                return false
             }
             return true
         }

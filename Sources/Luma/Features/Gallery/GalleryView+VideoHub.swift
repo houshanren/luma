@@ -163,10 +163,9 @@ extension GalleryView {
         .accessibilityValue(store.stackMode.title)
     }
 
-    /// 常用动作（助手 / 更多 / 信息 / 共享 / 收藏）收进第二个胶囊，与视图控制左右对称。
+    /// 常用动作（更多 / 信息 / 共享 / 收藏）收进第二个胶囊，与视图控制左右对称。
     var galleryActionPill: some View {
         GalleryToolbarPill {
-            assistantButton
             ellipsisMenu
             infoButton
             shareButton
@@ -569,17 +568,6 @@ extension GalleryView {
         .fixedSize()
         .help("更多操作：导入照片、压缩 / 导出所选、在访达中显示、清空最近删除")
         .accessibilityLabel("更多操作")
-    }
-
-    var assistantButton: some View {
-        Button {
-            store.toggleAIWorkspace()
-        } label: {
-            GalleryToolbarIconLabel(systemName: "sparkles", active: true)
-        }
-        .buttonStyle(.plain)
-        .help("智能助手：用自然语言查找、整理图库（写操作会先确认）")
-        .accessibilityLabel("智能助手")
     }
 
     var infoButton: some View {

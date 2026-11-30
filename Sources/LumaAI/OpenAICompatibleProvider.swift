@@ -26,7 +26,7 @@ package struct OpenAICompatibleChatProvider: AIChatProvider {
 
         var urlRequest = URLRequest(url: url)
         urlRequest.httpMethod = "POST"
-        urlRequest.timeoutInterval = 120
+        urlRequest.timeoutInterval = config.requestTimeout
         urlRequest.setValue("application/json", forHTTPHeaderField: "Content-Type")
         if !key.isEmpty {
             urlRequest.setValue("Bearer \(key)", forHTTPHeaderField: "Authorization")
@@ -46,7 +46,7 @@ package struct OpenAICompatibleChatProvider: AIChatProvider {
         if Self.isReasoningModel(model) {
             body["max_completion_tokens"] = config.maxTokens
         } else {
-            if config.provider != .anthropic { body["temperature"] = 0.2 }
+            if config.provider != .anthropic { body["temperature"] = config.temperature }
             body["max_tokens"] = config.maxTokens
         }
         if !request.tools.isEmpty {
@@ -218,7 +218,7 @@ package struct OpenAICompatibleChatProvider: AIChatProvider {
 
         var urlRequest = URLRequest(url: url)
         urlRequest.httpMethod = "POST"
-        urlRequest.timeoutInterval = 180
+        urlRequest.timeoutInterval = config.requestTimeout
         urlRequest.setValue("application/json", forHTTPHeaderField: "Content-Type")
         urlRequest.setValue("text/event-stream", forHTTPHeaderField: "Accept")
         if !key.isEmpty {
@@ -236,7 +236,7 @@ package struct OpenAICompatibleChatProvider: AIChatProvider {
         if isReasoningModel(model) {
             body["max_completion_tokens"] = config.maxTokens
         } else {
-            if config.provider != .anthropic { body["temperature"] = 0.2 }
+            if config.provider != .anthropic { body["temperature"] = config.temperature }
             body["max_tokens"] = config.maxTokens
         }
         if !request.tools.isEmpty {

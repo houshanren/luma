@@ -30,6 +30,7 @@ open Luma.app
   2. `open Luma.app` 后进程存活（不闪退）；
   3. 手动走一遍被改动的界面路径。
 - 纯逻辑（布局、档位等）改动需跑 `swift run LumaCoreChecks`；内容契约 / 数据层改动分别跑 `swift run LumaContentChecks` / `swift run LumaDataChecks`。断言失败会以非零码退出。命令行工具链没有 XCTest，新增纯逻辑优先放进对应库（`Sources/LumaCore` 等），断言写进 `Tests/<target>/Checks<领域>.swift` 并在该 target 的 `main.swift` 注册；写法见 `docs/development.md` §19。
+- AI 能力 / 提示词 / 工具定义 / 动作注册表改动需跑 `swift run LumaAIChecks`（L0 契约）与 `--suite l1` / `--suite l2`（任务卡与金牌轨迹，均离线）。`--suite l3` 是模型在环，需要 `LUMA_L3_BASE_URL` / `LUMA_L3_API_KEY` / `LUMA_L3_MODEL`，未配置时 exit 2；评测产物写 `build/ai_eval/`，不提交，也不要把真实 Key 写进仓库或文档。
 - 界面性能回归用 `python3 Tools/dev/ui_perf.py`（应用内基准，输出 FPS / 慢帧 / 缩略图 p95）；需要 Instruments 时间线时用 `Tools/dev/ui_trace.sh`（要求完整 Xcode 与 `xctrace`）。
 - **测试集 / 产品截图 / 视频性能**统一走 `Tools/testkit/testkit.py`：`dataset` 生成固定样片与 mock 源，`screens` 调应用内 `TestKitHarness` 逐页截真实界面，`perf` 出视频性能基线，`regression` 串起校验与三组 Swift 断言。产物写 `~/Movies/LumaTestKit`，不提交。截图页面清单在 `Tools/testkit/screens/screens.json`，与 `TestKitHarness.screens` 必须同步。
 - 临时脚本放 `/tmp`，不要提交。
@@ -122,7 +123,7 @@ SwiftUI View ──读取 @Published / 调用方法──▶ LibraryStore ──
 | `LumaAI/AIChatProviderFactory.swift` | 配置 → 模型后端的唯一工厂 | 业务分支 |
 | `LumaAI/AILibraryContext.swift` | 当前范围快照 → 提示词、检索建议解析 | 直接读数据库、发送请求 |
 | `Services/AI/Media/AIImageEncoder.swift` | 发送前把照片压成长边 1024 的 JPEG data URL | 保存图片、修改图库 |
-| `LumaAI/AILibraryTools.swift` | 图库基础工具定义（搜索/浏览/相簿/文件夹/图片与视频）、参数解析、写操作白名单、风险判定与确认文案兜底 | 直接改图库、弹窗确认 |
+| `LumaAI/AILibraryTools.swift` | 能力位工具定义（get / understand / navigate / operate）、参数解析、写操作白名单、风险判定、旧工具名基线 | 直接改图库、弹窗确认 |
 | `LumaAI/AILibraryCatalogTools.swift` | 网络资源工具定义、写操作白名单与确认文案 | 直接改图库、发送请求 |
 | `LumaAI/AILibraryCinemaTools.swift` | 影院工具定义（浏览/检索/播放/个人状态/清单/维护/刮削匹配）、写操作白名单与确认文案 | 直接改图库、弹窗确认 |
 | `LumaAI/AILibraryNetworkCinemaTools.swift` | 网络影院工具定义（聚合列表/跨源搜索/续看/播放） | 直接改图库、发送请求 |
@@ -259,23 +260,19 @@ SwiftUI View ──读取 @Published / 调用方法──▶ LibraryStore ──
 - 图像理解、图像生成、视频生成、本地模型等新能力先扩展 `AICapability` 与 `AIChatProvider`/独立能力协议，再由设置与界面按能力位决定入口；禁止在调用点散落 `if provider == ...`。
 - 提示词只能由 `AIContextBuilder` 组装：当前范围摘要 + 最多 40 张候选照片的元数据/本地 Vision 标签/OCR；禁止把整个 `photos` 数组或文件路径序列化给模型。
 - 图片默认不发送。开启「图片理解」后，只能经 `AIImageEncoder` 压成长边约 1024 的 JPEG（单次最多 6 张），跳过 RAW、视频与云端照片；不得上传原图。
-- 智能助手可通过工具修改图库，工具分为十二类：
-  - 检索：`search_photos` / `unified_search` / `get_photo_info` / `list_keywords` / `list_people` / `library_overview` / `list_albums` / `list_folders` / `list_videos`
-  - 浏览：`navigate` / `select_photos` / `open_photo`
-  - 相簿：`create_albums` / `add_photos_to_album` / `remove_photos_from_album` / `rename_album` / `delete_album` / `move_album` / `set_album_cover`
-  - 文件夹：`create_folder` / `rename_folder` / `delete_folder`
-  - 图片与视频：`set_favorite` / `set_hidden` / `set_rating` / `set_flag` / `set_color_label` / `add_keywords` / `remove_keywords` / `set_title`
-  - 压缩：`compress_photos`
-  - 美化：`beautify_photos`
-  - 最近删除：`trash_photos` / `restore_photos`
-  - 影院：`list_cinema_items` / `list_cinema_scopes` / `cinema_tree` / `search_cinema_library` / `list_cinema_series` / `list_cinema_lists` / `list_cinema_activity` / `navigate_cinema` / `play_cinema` / `search_cinema_candidates` / `apply_cinema_match` / `scrape_cinema` / `match_cinema` / `update_cinema_state` / `manage_cinema_list` / `ignore_cinema` / `restore_cinema_ignored` / `refresh_cinema_metadata` / `set_cinema_intro_skip` / `manage_cinema_progress`
-  - 网络资源：`list_catalog_sources` / `search_catalog` / `catalog_new_today` / `list_catalog_following` / `list_catalog_watchlist` / `browse_catalog` / `play_catalog_item` / `set_catalog_watchlist` / `follow_catalog_person`
-  - 网络影院：`list_network_cinema_sources` / `list_network_cinema` / `search_network_cinema` / `network_cinema_history` / `play_network_cinema`
-  - 网络电视：`list_tv_sources` / `list_tv_channels` / `get_tv_guide` / `play_tv_channel` / `favorite_tv_channel` / `navigate_tv`
-- 每个业务域一个定义文件，自带工具定义、写操作白名单与确认文案：`LumaAI/AILibraryTools.swift`（图库基础 + 参数解析/风险判定/`describe` 兜底）、`AILibraryCatalogTools.swift`、`AILibraryCinemaTools.swift`、`AILibraryNetworkCinemaTools.swift`、`AILibraryTVTools.swift`。执行分派在 `Services/AI/Tools/AIToolProviders.swift`（`AIToolProvider.handles` 由定义列表推导，不再另写名字集合）；图库基础工具执行在 `LibraryStore+AITools.swift`，网络资源与影院工具分别拆在 `LibraryStore+AIToolsCatalog.swift` / `LibraryStore+AIToolsCinema.swift`，影院个人状态在 `LibraryStore+AICinemaTools.swift`，网络影院在 `LibraryStore+AINetworkCinemaTools.swift`，电视在 `LibraryStore+AITVTools.swift`。新增工具必须同时补齐定义、写操作白名单、确认文案、provider 执行与 README/官网说明。
+- 智能助手通过 11 个基础能力操作图库与内容；动作统一进 `AICommandRegistry`，不再按业务域新增工具：
+  - `search`：发现对象与列表（照片 / 视频 / 相簿 / 文件夹 / 人物 / 地点 / 场景 / 旅行 / 影院 / 资源 / 频道 / 节目 / 成果物 / 图库）；联网开关打开后还可检索公网网页、图片与视频（国内优先 360 / 百度 / 搜狗，B 站走公开接口，抖音 / 快手 / 小红书用 `filters.site` 限定），结果带 `url:` ref 与 `platform`
+  - `get`：按 ref 拿事实（identity / facts / state / relations / permissions / playback / analysis / insights / actions）
+  - `understand`：解释与诊断，每条结论带 evidence；无证据返回 `insufficient_evidence`；联网开启后可传图片 URL 做一次性视觉理解
+  - `navigate`：只改界面；`play` / `playback`：播放与播放控制（联网开启后 `play(url:…)` 播放公网视频）
+  - `operate`：唯一写入口，45 个动作按 `domain.action` 组织，先 `dry_run` 看 diff 再执行
+  - `deliver`：分享文案 / 报告 / 相簿等成果物；`help`：能力索引与动作语法
+  - `ask_user`：信息不足时先问（后台任务禁用）；`read_url`：联网开关打开后读网页
+- 新增模块只加 resolver（`AIRef` / `AIEntityResolver`）、insight 投影（`AIUnderstandProjection`）与 `AICommandDescriptor`，不新增 `xxx_tool`。
+- 旧工具 schema 已在 PR 12 删除；执行分派仍保留在 `LumaAI/AILibraryTools.swift`（get / understand / navigate / operate）、`AILibraryCatalogTools.swift`、`AILibraryCinemaTools.swift`、`AILibraryNetworkCinemaTools.swift`、`AILibraryTVTools.swift` 与 `LibraryStore+AITools*.swift`，只由能力适配器内部调用（模块 provider 的定义同时承担路由）；模型工具面恒为 `aiCapabilityDefinitions`，旧的工具路由 / 能力面回退开关已全部下线。
 - 所有写操作必须先经用户确认，再调用 `LibraryStore` 现有方法并 `save()`；禁止直接写 SQLite、删除或编辑原图、导入，禁止写官方 `Photos.sqlite`（官方库只允许 `asset_overlays` 的收藏 / 隐藏 / 关键词等补充元数据）。
 - 工具参数里的照片 ID 必须验证为当前图库中真实存在且未删除的项目；工具失败或用户取消时，必须把失败结果回传给模型，不能伪造成功。模型回答不得声称未通过工具完成的操作已执行。
-- 智能助手不提供永久删除（`trash_photos` 只移入最近删除，可用 `restore_photos` 恢复）、导入、编辑原图与改文件能力，也不支持在只读来源写入。
+- 智能助手不提供永久删除（`trash_photos` 只移入最近删除，可用 `restore_photos` 恢复）、散装照片导入、编辑原图与改文件能力，也不支持在只读来源写入；`library.import` 只把已有 `.photoslibrary` 登记进图库列表，不复制、不改写原库。
 - `compress_photos` 必须复用 `PhotoCompressor`（与压缩面板同一引擎），禁止在 AI 层另写编解码；只允许本地图库、非视频项目，且只在结果更小时替换原文件（`onlyIfSmaller = true`）。压缩支持 `mode = lossy / lossless`：有损可调质量、长边与格式；无损保持像素与尺寸，JPEG 仅经 `LumaCore/JPEGMetadataStripper` 剥离 EXIF / XMP / IPTC / COM，其它格式重编码为 PNG。压缩参数（模式、质量、长边、格式、备份）由工具参数临时构造 `CompressionSettings`，不得修改用户在压缩面板里的默认设置。
 - `beautify_photos` 必须复用 `LibraryStore.applyBeauty(to:strength:)`（与编辑器/美化建议同一管线），只生成可还原的美化副本并保留原图；禁止 AI 层直接写 `editedFilename` 或覆盖原文件，只允许本地图库的非视频项目。
 

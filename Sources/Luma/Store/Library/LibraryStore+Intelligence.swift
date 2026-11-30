@@ -61,6 +61,10 @@ extension LibraryStore {
         if query == semanticSearchQuery, tasks.isRunning(.semanticSearch) { return }
         semanticSearchQuery = query
         tasks.cancel(.semanticSearch)
+        guard AppSettings.shared.visionSemanticSearch else {
+            if !semanticSearchTags.isEmpty { semanticSearchTags = [] }
+            return
+        }
         // 词表直配先立即生效，模型扩展结果随后补齐。
         let lexical = PhotoTagCatalog.shared?.searchTitles(for: query) ?? []
         if lexical != semanticSearchTags { semanticSearchTags = lexical }
@@ -135,7 +139,129 @@ extension LibraryStore {
             )
             store.saveAnalysis([(photoID, result.labels, result.text, result.feature)])
             self.sceneCountsCacheKey = nil
+            self.writeAutoKeywords([photoID: self.autoKeywordTitles(in: result.labels, ocrText: result.text)],
+                                   before: [photoID: photo],
+                                   indexByID: self.photoIndexByID(),
+                                   managed: self.autoKeywordVocabulary(),
+                                   recordUndo: true)
         }
+    }
+
+    // MARK: - 颜色 / 服饰写进关键词
+
+    /// 分析标签里需要直接写进关键词的项。
+    /// 颜色和服饰合成一个关键词（如「黑色丝袜」「酒红连衣裙」），不再各存一条；
+    /// 只有颜色或只有服饰时，才单独记那一个。
+    func autoKeywordTitles(in labels: String, ocrText: String? = nil) -> [String] {
+        guard AppSettings.shared.visionAutoKeywords else { return [] }
+        guard let catalog = PhotoTagCatalog.shared else { return [] }
+        let limit = max(1, AppSettings.shared.visionAutoKeywordLimit)
+        var colors: [String] = []
+        var garments: [String] = []
+        var seen: Set<String> = []
+        // 保留识别结果的先后顺序：颜色是主色优先，服饰是得分高的优先。
+        for token in labels.split(separator: " ") {
+            let title = String(token)
+            guard seen.insert(title).inserted,
+                  let group = catalog.definition(for: title)?.group else { continue }
+            if group == "color" {
+                colors.append(title)
+            } else if group == "garment" {
+                garments.append(title)
+            }
+        }
+        var titles: [String]
+        if let primary = colors.first {
+            titles = garments.isEmpty
+                ? Array(colors.prefix(min(2, limit)))
+                : Array(garments.prefix(limit)).map { primary + $0 }
+        } else {
+            titles = Array(garments.prefix(limit))
+        }
+        // 发票号、门票编码这类内容用 OCR 直接进关键词比标签更准。
+        if AppSettings.shared.visionOCRToKeywords,
+           let ocrText, titles.count < limit {
+            let extras = Self.ocrKeywordCandidates(ocrText, limit: min(2, limit - titles.count))
+            for extra in extras where !titles.contains(extra) {
+                titles.append(extra)
+            }
+        }
+        return Array(titles.prefix(limit))
+    }
+
+    /// 从 OCR 文本里挑短词：按行与标点切开，去掉过长过短的碎片。
+    private static func ocrKeywordCandidates(_ text: String, limit: Int) -> [String] {
+        let separators = CharacterSet.newlines
+            .union(.punctuationCharacters)
+            .union(.whitespaces)
+        var seen: Set<String> = []
+        return text
+            .components(separatedBy: separators)
+            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .filter { (2...16).contains($0.count) }
+            .filter { seen.insert($0).inserted }
+            .prefix(max(1, limit))
+            .map { $0 }
+    }
+
+    /// 识别自动写过的关键词全集：颜色、服饰，以及两者的所有组合。
+    /// 用来在重扫时把之前分开写的「红色」「丝袜」换成「红色丝袜」。
+    func autoKeywordVocabulary() -> Set<String> {
+        guard let catalog = PhotoTagCatalog.shared else { return [] }
+        var colors: [String] = []
+        var garments: [String] = []
+        for tag in catalog.tags {
+            switch tag.group {
+            case "color": colors.append(tag.title)
+            case "garment": garments.append(tag.title)
+            default: break
+            }
+        }
+        var vocabulary = Set(colors)
+        vocabulary.formUnion(garments)
+        for color in colors {
+            for garment in garments { vocabulary.insert(color + garment) }
+        }
+        return vocabulary
+    }
+
+    /// 照片 ID → 数组下标。批量识别前取一次，避免每张照片都线性查找一遍。
+    func photoIndexByID() -> [UUID: Int] {
+        var index: [UUID: Int] = [:]
+        index.reserveCapacity(photos.count)
+        for (position, photo) in photos.enumerated() { index[photo.id] = position }
+        return index
+    }
+
+    /// 把颜色 / 服饰关键词同步到照片上：先摘掉识别自动写过的旧关键词（分离的「红色」「丝袜」），
+    /// 再补上这次的结果（「红色丝袜」），用户自己加的关键词不动。
+    /// `before` 是写入前的照片快照；一次识别只记一步撤销，命中面过大时不记，
+    /// 避免撤销栈里塞进几万份快照。
+    func writeAutoKeywords(_ additions: [UUID: [String]],
+                           before: [UUID: PhotoItem],
+                           indexByID: [UUID: Int],
+                           managed: Set<String>,
+                           recordUndo: Bool) {
+        guard !additions.isEmpty else { return }
+        var beforePhotos: [UUID: PhotoItem] = [:]
+        var changed = 0
+        for (id, titles) in additions where !titles.isEmpty {
+            guard let index = indexByID[id], photos.indices.contains(index),
+                  photos[index].id == id else { continue }
+            let original = photos[index].keywords ?? []
+            var list = original.filter { keyword in
+                !managed.contains(keyword) || titles.contains(keyword)
+            }
+            for title in titles where !list.contains(title) { list.append(title) }
+            guard list != original else { continue }
+            photos[index].keywords = list
+            if let snapshot = before[id] { beforePhotos[id] = snapshot }
+            changed += 1
+        }
+        guard changed > 0 else { return }
+        save()
+        guard recordUndo, beforePhotos.count <= 3000 else { return }
+        self.recordUndo("写入颜色与服饰关键词", beforePhotos: beforePhotos)
     }
 
     /// 还没有分析，或分析结果来自旧版 Vision 标签（缺少 SigLIP 版本标记）。
@@ -149,18 +275,32 @@ extension LibraryStore {
     }
 
     /// 逐张分析本地照片：场景分类 + OCR 文字 + 二维码 / 条码 + 特征向量，结果分批写入图库数据库。
-    /// `force` 为真时对全库照片重跑一遍，让新增识别项（码、证件照）对历史照片也生效。
-    func analyzeIntelligence(force: Bool = false) {
+    /// `force` 为真时对目标照片重跑一遍，让新增识别项（码、证件照）对历史照片也生效。
+    /// `in` 限定范围（相簿 / 文件夹），为空时分析整库。
+    func analyzeIntelligence(force: Bool = false, in scopeItem: SidebarItem? = nil) {
         guard canAnalyzeIntelligence, let store = metadataStore else {
             showToast("智能分析仅支持拾光本地图库")
             return
         }
-        guard !isAnalyzingIntelligence else { return }
-        let targets = photos.filter {
+        guard !isAnalyzingIntelligence else {
+            showToast("正在进行内容分析，完成后再试")
+            return
+        }
+        let pool = scopeItem.map { photos(for: $0) } ?? photos
+        let scopeTitle = scopeItem.map { self.analysisScopeTitle(for: $0) }
+        var targets = pool.filter {
             $0.deletedAt == nil && (force || self.needsReanalysis($0.id))
         }
+        // 重跑时默认只补还没标签的照片；关掉这个开关才覆盖已有自动标签。
+        if force, AppSettings.shared.visionOnlyUnlabeled {
+            targets = targets.filter { (self.analysisIndex[$0.id]?.labels.isEmpty ?? true) }
+        }
         guard !targets.isEmpty else {
-            showToast(force ? "图库里没有可分析的照片或视频" : "所有照片与视频都已完成内容分析")
+            if let scopeTitle {
+                showToast("「\(scopeTitle)」里没有可分析的照片或视频")
+            } else {
+                showToast(force ? "图库里没有可分析的照片或视频" : "所有照片与视频都已完成内容分析")
+            }
             return
         }
 
@@ -175,7 +315,7 @@ extension LibraryStore {
         let jobID = beginSourceJob(
             SourceJob(sourceID: .library(libraryPath),
                       kind: .analyze,
-                      title: "分析本地图库内容"),
+                      title: scopeTitle.map { "场景匹配：\($0)" } ?? "分析本地图库内容"),
             cancel: { [weak self] in
                 Task { @MainActor in self?.cancelIntelligenceAnalysis() }
             }
@@ -191,6 +331,11 @@ extension LibraryStore {
             var buffer: [(id: UUID, labels: String, text: String, feature: Data?)] = []
             buffer.reserveCapacity(16)
             let startedAt = Date()
+            // 颜色 / 服饰边识别边写关键词：每 128 张落一次盘，长任务也能看到照片上陆续出现标签。
+            let keywordIndex = self.photoIndexByID()
+            let keywordVocabulary = self.autoKeywordVocabulary()
+            var keywordAdds: [UUID: [String]] = [:]
+            var keywordBefore: [UUID: PhotoItem] = [:]
             for (index, photo) in targets.enumerated() {
                 if self.intelligenceCancelled || Task.isCancelled { break }
                 let result = await Task.detached(priority: .utility) {
@@ -208,6 +353,20 @@ extension LibraryStore {
                         store.saveAnalysis(buffer)
                         buffer.removeAll(keepingCapacity: true)
                     }
+                    let auto = self.autoKeywordTitles(in: result.labels, ocrText: result.text)
+                    if !auto.isEmpty {
+                        keywordAdds[photo.id] = auto
+                        keywordBefore[photo.id] = photo
+                    }
+                }
+                if keywordAdds.count >= 128 {
+                    self.writeAutoKeywords(keywordAdds,
+                                           before: keywordBefore,
+                                           indexByID: keywordIndex,
+                                           managed: keywordVocabulary,
+                                           recordUndo: false)
+                    keywordAdds.removeAll(keepingCapacity: true)
+                    keywordBefore.removeAll(keepingCapacity: true)
                 }
                 self.intelligenceDone = index + 1
                 if index % 8 == 0 {
@@ -223,6 +382,11 @@ extension LibraryStore {
                                                                       startedAt: startedAt))
             }
             if !buffer.isEmpty { store.saveAnalysis(buffer) }
+            self.writeAutoKeywords(keywordAdds,
+                                   before: keywordBefore,
+                                   indexByID: keywordIndex,
+                                   managed: keywordVocabulary,
+                                   recordUndo: true)
 
             self.sceneCountsCacheKey = nil
             self.isAnalyzingIntelligence = false
@@ -236,7 +400,11 @@ extension LibraryStore {
                 self.showToast("已停止内容分析，已分析 \(analysed) 张")
             } else {
                 self.finishSourceJob(jobID, message: "已分析 \(analysed) 张")
-                self.showToast("内容分析完成，共分析 \(analysed) 张")
+                if let scopeTitle {
+                    self.showToast("「\(scopeTitle)」场景匹配完成，共 \(analysed) 张")
+                } else {
+                    self.showToast("内容分析完成，共分析 \(analysed) 张")
+                }
             }
         })
     }
@@ -244,6 +412,25 @@ extension LibraryStore {
     func cancelIntelligenceAnalysis() {
         intelligenceCancelled = true
         tasks.cancel(.intelligence)
+    }
+
+    /// 侧边栏相簿 / 文件夹：只对范围内照片做场景匹配（场景标签 + 图内文字 + 特征向量），
+    /// 已有结果的也会重跑一遍，方便按相簿核对内容。
+    func analyzeSceneMatches(albumID: UUID? = nil, folderID: UUID? = nil) {
+        if let albumID {
+            analyzeIntelligence(force: true, in: .album(albumID))
+        } else if let folderID {
+            analyzeIntelligence(force: true, in: .folder(folderID))
+        }
+    }
+
+    /// 分析任务与提示文案用的范围名。
+    private func analysisScopeTitle(for item: SidebarItem) -> String {
+        switch item {
+        case .album(let id): return albums.first { $0.id == id }?.name ?? "相簿"
+        case .folder(let id): return folders.first { $0.id == id }?.name ?? "文件夹"
+        default: return sidebarTitle
+        }
     }
 
     /// 重新分析全部照片：二维码 / 条码与证件照是新增识别项，历史分析结果需要覆盖更新。
@@ -335,14 +522,22 @@ extension LibraryStore {
 
     /// 在后台持续识别系统图库：结果逐张出现，增量刷新侧边栏与场景总览；
     /// 识别位置按图库记录，关库 / 切库 / 重启后会从断点继续，而不是从头扫描。
-    func analyzeSystemContent() {
+    /// 传入 `scopeItem`（系统相簿 / 文件夹）时只识别这个范围，不影响整库断点。
+    func analyzeSystemContent(in scopeItem: SidebarItem? = nil) {
         guard canAnalyzeSystemContent else {
             showToast("内容识别仅在系统图库范围可用")
             return
         }
-        guard !isAnalyzingSystemContent else { return }
+        guard !isAnalyzingSystemContent else {
+            showToast("正在进行识别，完成后再试")
+            return
+        }
         // 先把落库结果读回内存，避免把已识别过的照片当成新照片重跑。
         hydrateSystemCacheIfNeeded()
+        if let scopeItem {
+            startScopedSystemAnalysis(for: scopeItem)
+            return
+        }
         let pending = systemPendingAnalysisCount
         guard pending > 0 else {
             showToast("当前系统图库的照片都已完成识别")
@@ -386,6 +581,7 @@ extension LibraryStore {
             var wrappedToStart = false
             var idlePages = 0
             var pendingRows: [(id: UUID, labels: String, text: String, feature: Data?)] = []
+            var keywordAdds: [UUID: [String]] = [:]
             var remaining = self.systemPendingAnalysisCount
             self.systemAnalysisTotal = max(1, remaining)
             let startedAt = Date()
@@ -423,18 +619,11 @@ extension LibraryStore {
                 var produced = 0
                 for photo in batch {
                     if self.systemAnalysisCancelled || Task.isCancelled { break }
-                    let result = await Task.detached(priority: .utility) {
-                        PhotoIntelligence.analyze(photo)
-                    }.value
-                    if let result {
-                        let labels = Set(result.labels.split(separator: " ").map(String.init))
-                        self.systemAnalysisIndex[photo.id] = PhotoAnalysis(
-                            labels: labels,
-                            text: result.text,
-                            searchBlob: (result.labels + " " + result.text).lowercased()
-                        )
+                    if let row = await self.analyzeSystemPhoto(photo) {
                         // 识别结果写入当前图库数据库，重开图库不必重新分析。
-                        pendingRows.append((photo.id, result.labels, result.text, result.feature))
+                        pendingRows.append(row)
+                        let auto = self.autoKeywordTitles(in: row.labels, ocrText: row.text)
+                        if !auto.isEmpty { keywordAdds[photo.id] = auto }
                         if pendingRows.count >= 16 {
                             self.persistSystemAnalysis(pendingRows)
                             pendingRows.removeAll(keepingCapacity: true)
@@ -473,6 +662,7 @@ extension LibraryStore {
             }
 
             self.persistSystemAnalysis(pendingRows)
+            self.applySystemAutoKeywords(keywordAdds)
             self.isAnalyzingSystemContent = false
             self.tasks.finish(.systemAnalysis)
             let analysed = self.systemAnalysisDone
@@ -501,6 +691,198 @@ extension LibraryStore {
         persistSystemAnalysisAutoResume(false)
         systemAnalysisCancelled = true
         tasks.cancel(.systemAnalysis)
+    }
+
+    // MARK: - 系统图库：按相簿 / 文件夹做场景匹配
+
+    /// 侧边栏系统图库相簿 / 文件夹：只识别这个范围，结果写进当前图库的 `system_analysis`。
+    func analyzeSystemSceneMatches(albumID: Int64? = nil, folderID: Int64? = nil) {
+        if let albumID {
+            analyzeSystemContent(in: .systemAlbum(albumID))
+        } else if let folderID {
+            analyzeSystemContent(in: .systemFolder(folderID))
+        }
+    }
+
+    /// 范围识别：索引可用时按 `SystemQueryScope` 分页取。
+    /// 大图库（索引模式）里 `SystemAlbumInfo.assetIDs` 是空的，成员只能走索引查询；
+    /// 内存模式才退回 `photos(for:)` 的本地列表。
+    private func startScopedSystemAnalysis(for item: SidebarItem) {
+        let title = systemScopeTitle(for: item)
+        let index = systemIndex
+        let scope = item.systemQueryScope
+
+        var query = SystemQuery()
+        if let scope { query.scope = scope }
+        query.onlyPhotos = true
+
+        let memoryTargets: [PhotoItem] = (index == nil || scope == nil)
+            ? photos(for: item).filter { $0.deletedAt == nil && !$0.isVideo }
+            : []
+        let total: Int
+        if let index, scope != nil {
+            total = index.summary(query).total
+        } else {
+            total = memoryTargets.count
+        }
+        guard total > 0 else {
+            showToast("「\(title)」里没有可识别的照片")
+            return
+        }
+
+        isAnalyzingSystemContent = true
+        systemAnalysisCancelled = false
+        systemAnalysisDone = 0
+        systemAnalysisTotal = total
+        let libraryPath = systemLibraryPath
+            ?? (LibraryPaths.containerLibraryURL ?? LibraryPaths.root).standardizedFileURL.path
+        let jobID = beginSourceJob(
+            SourceJob(sourceID: .library(libraryPath),
+                      kind: .analyze,
+                      title: "场景匹配：\(title)"),
+            cancel: { [weak self] in
+                Task { @MainActor in self?.cancelSystemContentAnalysis() }
+            }
+        )
+        updateSourceJob(jobID,
+                        completed: 0,
+                        total: max(1, total),
+                        message: "准备识别 \(total) 张")
+
+        tasks.adopt(.systemAnalysis, Task { [weak self] in
+            guard let self else { return }
+            if let hydration = self.tasks.task(.systemAnalysisHydration) { await hydration.value }
+
+            var pendingRows: [(id: UUID, labels: String, text: String, feature: Data?)] = []
+            var keywordAdds: [UUID: [String]] = [:]
+            var done = 0
+            let startedAt = Date()
+
+            @MainActor func handle(_ photo: PhotoItem) async {
+                if let row = await self.analyzeSystemPhoto(photo) {
+                    pendingRows.append(row)
+                    let auto = self.autoKeywordTitles(in: row.labels, ocrText: row.text)
+                    if !auto.isEmpty { keywordAdds[photo.id] = auto }
+                    if pendingRows.count >= 16 {
+                        self.persistSystemAnalysis(pendingRows)
+                        pendingRows.removeAll(keepingCapacity: true)
+                    }
+                }
+                done += 1
+                self.systemAnalysisDone = done
+                self.updateSourceJob(jobID,
+                                     completed: done,
+                                     total: max(1, total),
+                                     message: self.analysisJobMessage(done: done,
+                                                                      total: max(1, total),
+                                                                      filename: photo.filename,
+                                                                      startedAt: startedAt))
+                await Task.yield()
+            }
+
+            if let index, scope != nil {
+                var offset = 0
+                let pageSize = 200
+                while !self.systemAnalysisCancelled && !Task.isCancelled {
+                    let page = await Task.detached(priority: .utility) {
+                        index.page(query, offset: offset, limit: pageSize)
+                    }.value
+                    if page.isEmpty { break }
+                    for photo in page {
+                        if self.systemAnalysisCancelled || Task.isCancelled { break }
+                        await handle(photo)
+                    }
+                    offset += page.count
+                    if page.count < pageSize { break }
+                }
+            } else {
+                for photo in memoryTargets {
+                    if self.systemAnalysisCancelled || Task.isCancelled { break }
+                    await handle(photo)
+                }
+            }
+
+            self.persistSystemAnalysis(pendingRows)
+            self.applySystemAutoKeywords(keywordAdds)
+            self.isAnalyzingSystemContent = false
+            self.tasks.finish(.systemAnalysis)
+            let analysed = self.systemAnalysisDone
+            self.systemAnalysisTotal = 0
+            self.systemAnalysisDone = 0
+            if self.systemAnalysisCancelled {
+                self.cancelSourceJob(jobID)
+                self.systemAnalysisCancelled = false
+                self.showToast("已停止识别，本次识别 \(analysed) 张（已缓存到图库）")
+            } else {
+                self.finishSourceJob(jobID, message: "已识别 \(analysed) 张")
+                self.showToast("「\(title)」场景匹配完成，共 \(analysed) 张")
+            }
+        })
+    }
+
+    /// 单张系统图库照片的端侧识别：更新内存索引，返回待落库的一行。
+    private func analyzeSystemPhoto(_ photo: PhotoItem) async
+        -> (id: UUID, labels: String, text: String, feature: Data?)? {
+        let result = await Task.detached(priority: .utility) {
+            PhotoIntelligence.analyze(photo)
+        }.value
+        guard let result else { return nil }
+        let labels = Set(result.labels.split(separator: " ").map(String.init))
+        systemAnalysisIndex[photo.id] = PhotoAnalysis(
+            labels: labels,
+            text: result.text,
+            searchBlob: (result.labels + " " + result.text).lowercased()
+        )
+        return (photo.id, result.labels, result.text, result.feature)
+    }
+
+    private func systemScopeTitle(for item: SidebarItem) -> String {
+        switch item {
+        case .systemAlbum(let id): return systemAlbum(id: id)?.name ?? "系统相簿"
+        case .systemFolder(let id): return systemFolders.first { $0.id == id }?.name ?? "系统文件夹"
+        default: return sidebarTitle
+        }
+    }
+
+    /// 把自动标签批量写进系统照片的拾光叠加元数据。
+    /// 逐张走 `setSystemKeywords` 会推进上百次 contentRevision，这里合成一次刷新。
+    private func applySystemAutoKeywords(_ additions: [UUID: [String]]) {
+        guard canEditNativeOverlay, let store = metadataStore, !additions.isEmpty else { return }
+        var written: [UUID: [String]] = [:]
+        for (id, titles) in additions where !titles.isEmpty {
+            var overlay = systemOverlays[id] ?? AssetOverlay()
+            var list = overlay.keywords ?? []
+            let original = list
+            for title in titles where !list.contains(title) { list.append(title) }
+            guard list != original else { continue }
+            overlay.keywords = list
+            systemOverlays[id] = overlay
+            store.saveOverlay(id, overlay)
+            systemRecentPhotos[id] = nil
+            written[id] = list
+        }
+        guard !written.isEmpty else { return }
+        systemPhotos = systemPhotos.map(indexedKeywords(written))
+        systemWindowPhotos = systemWindowPhotos.map(indexedKeywords(written))
+        viewerStrip = viewerStrip.map(indexedKeywords(written))
+        for (id, keywords) in written {
+            guard var item = systemPhotoIndex[id] else { continue }
+            item.keywords = keywords
+            systemPhotoIndex[id] = item
+        }
+        systemQueryCacheSignature = nil
+        systemFavoritesRevision &+= 1
+        systemWindowRevision &+= 1
+        contentRevision &+= 1
+    }
+
+    private func indexedKeywords(_ keywords: [UUID: [String]]) -> (PhotoItem) -> PhotoItem {
+        { photo in
+            guard let list = keywords[photo.id] else { return photo }
+            var copy = photo
+            copy.keywords = list
+            return copy
+        }
     }
 
     /// 清空系统图库的全部识别结果：内存索引、特征与 `system_analysis` 缓存一并删除，
@@ -769,7 +1151,10 @@ extension LibraryStore {
         Task { [weak self] in
             let ids = await Task.detached(priority: .userInitiated) { () -> [UUID] in
                 guard let feature = store.feature(for: id) else { return [] }
-                return store.similarPhotos(to: feature, excluding: id)
+                return store.similarPhotos(to: feature,
+                                           excluding: id,
+                                           limit: max(1, AppSettings.shared.visionSimilarCount),
+                                           minimumScore: Float(AppSettings.shared.visionSimilarThreshold))
             }.value
             guard let self else { return }
             guard !ids.isEmpty else {

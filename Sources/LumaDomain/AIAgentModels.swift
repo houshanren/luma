@@ -254,12 +254,22 @@ package struct AIConfig: Codable, Equatable {
     package var mode: AIMode = .balanced
     /// 写操作审批策略：每次确认 / 仅高风险 / 自动应用。
     package var approval: AIApprovalMode = .always
-    /// 当前角色：自动 / 馆员 / 策展 / 影院管理员。
-    package var agentRole: AIAgentRole = .auto
-    /// 自动角色下，是否允许把只读子任务委派给专门角色。
-    package var delegateToSubAgents = true
-    /// 诊断用：关掉路由后把全部工具暴露给模型，用来跑「全量 vs 路由」的成本基线。
-    package var toolRoutingEnabled = true
+    /// 联网能力：开启后才暴露 read_url，并允许 search 检索外部源、understand 理解网络图片、play 播放公网 http(s) 视频。默认关闭。
+    package var webAccessEnabled = false
+    /// 自建视频解析服务：抖音 / 快手等站点页不提供公开直链，用户可填一个自建服务地址，
+    /// 会以 `?url=<分享页>` 查询，并读取 JSON 里的 `play_url` / `url`。留空表示不解析。
+    package var webResolveEndpoint = ""
+    /// 采样温度：默认偏低，保证整理类回答稳定；创作任务可调高。
+    package var temperature = 0.2
+    /// 单次请求超时（秒）。
+    package var requestTimeout = 120.0
+    /// 流式输出：关闭后整段回答一次性出现。
+    package var streaming = true
+    /// 角色提示词：所有对话共用的身份与通用约束。空串表示使用内置默认，
+    /// 长度在解码时收敛到 800 字以内，避免把系统提示词写成一篇文章。
+    package var personaPrompt = ""
+    /// 按模型记录的单价（每百万 token）：空表示不换算金额，界面显示「未定价」。
+    package var pricing: [String: AIModelPrice] = [:]
 
     package init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
@@ -273,13 +283,23 @@ package struct AIConfig: Codable, Equatable {
         maxToolRounds = (try? container.decodeIfPresent(Int.self, forKey: .maxToolRounds)) ?? 80
         mode = (try? container.decodeIfPresent(AIMode.self, forKey: .mode)) ?? .balanced
         approval = (try? container.decodeIfPresent(AIApprovalMode.self, forKey: .approval)) ?? .always
-        agentRole = (try? container.decodeIfPresent(AIAgentRole.self, forKey: .agentRole)) ?? .auto
-        delegateToSubAgents = (try? container.decodeIfPresent(Bool.self, forKey: .delegateToSubAgents)) ?? true
-        toolRoutingEnabled = (try? container.decodeIfPresent(Bool.self, forKey: .toolRoutingEnabled)) ?? true
+        webAccessEnabled = (try? container.decodeIfPresent(Bool.self, forKey: .webAccessEnabled)) ?? false
+        webResolveEndpoint = (try? container.decodeIfPresent(String.self, forKey: .webResolveEndpoint)) ?? ""
+        temperature = (try? container.decodeIfPresent(Double.self, forKey: .temperature)) ?? 0.2
+        requestTimeout = (try? container.decodeIfPresent(Double.self, forKey: .requestTimeout)) ?? 120
+        streaming = (try? container.decodeIfPresent(Bool.self, forKey: .streaming)) ?? true
+        personaPrompt = (try? container.decodeIfPresent(String.self, forKey: .personaPrompt)) ?? ""
+        pricing = (try? container.decodeIfPresent([String: AIModelPrice].self, forKey: .pricing)) ?? [:]
         maxImages = min(6, max(1, maxImages))
         maxTokens = min(8000, max(256, maxTokens))
         historyRounds = min(40, max(1, historyRounds))
         maxToolRounds = min(300, max(10, maxToolRounds))
+        temperature = min(1.5, max(0, temperature))
+        requestTimeout = min(600, max(10, requestTimeout))
+        personaPrompt = String(personaPrompt.prefix(800))
+        webResolveEndpoint = String(webResolveEndpoint
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+            .prefix(300))
     }
     package init() {}
 

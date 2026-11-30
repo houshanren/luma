@@ -261,6 +261,13 @@ struct CinemaSearchPanel: View {
                 .help("清空")
             }
             Divider().frame(height: 16)
+
+            SearchAISegment(query: query, showsDivider: false) { text in
+                if !text.isEmpty { store.aiInput = text }
+                dismiss()
+                store.presentAIWorkspace()
+            }
+
             Button("完成") { dismiss() }
                 .keyboardShortcut(.cancelAction)
         }

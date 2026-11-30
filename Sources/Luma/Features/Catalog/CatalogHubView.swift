@@ -52,8 +52,7 @@ struct CatalogHubTabs: View {
     var body: some View {
         HubTabBar(items: catalog.visibleHubTabs,
                   active: catalog.hubTab,
-                  title: \.title,
-                  symbol: \.symbol) { tab in
+                  title: \.title) { tab in
             withAnimation(.easeOut(duration: 0.18)) {
                 catalog.setHubTab(tab)
             }

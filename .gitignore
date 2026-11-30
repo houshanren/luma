@@ -25,3 +25,9 @@ docs/ai/goldset-40/
 docs/ai/goldset-200/
 docs/ai/video-gold/
 docs/ai/qwen-events/
+
+# 本地验收 / 评测的临时输出（可重建，不入库）
+/build/
+
+# 资源站抓取与整理资料（含站点数据，不随仓库上传）
+/docs/catalog/

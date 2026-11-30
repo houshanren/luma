@@ -63,6 +63,43 @@ extension IPTVBrowserModel {
         saveLibraryValue(preferredLines, key: Keys.preferredLines)
     }
 
+    /// 设置里的「默认最优源」：开启后起播与探测都按画质排名挑线路，
+    /// 而不是固定先用频道所属源的那一条。
+    var prefersBestSource: Bool { AppSettings.shared.tvPreferBestSource }
+
+    /// 优选源：分享包里标记的源，同一时间只有一个生效。
+    /// 同名频道跨源时优先用这个源的线路，其次才比画质。
+    var preferredPlaylistID: UUID? {
+        playlists.first(where: { $0.prefersSource && $0.isEnabled })?.id
+    }
+
+    /// 设置 / 取消优选源：同一时间只保留一个。
+    func setPreferredPlaylist(_ id: UUID?) {
+        guard id == nil || playlists.contains(where: { $0.id == id }) else { return }
+        for index in playlists.indices {
+            playlists[index].isPreferred = (playlists[index].id == id)
+        }
+        persistPlaylists()
+    }
+
+    /// 频道的静态画质排名：优先用解析出的画质数字（1080p / 4K），
+    /// 没有再按台名里的高清标记估一档。只用于同名频道之间挑源，不参与播放参数判断。
+    nonisolated static func qualityRank(_ channel: TVChannel) -> Int {
+        if let label = channel.qualityLabel,
+           let value = Int(label.lowercased().replacingOccurrences(of: "p", with: "")),
+           value > 0 {
+            return value
+        }
+        let name = channel.name.lowercased()
+        if name.contains("4k") || name.contains("uhd") { return 2160 }
+        if name.contains("1080") || name.contains("fhd") { return 1080 }
+        if name.contains("高清") || name.contains("hd") { return 1000 }
+        if name.contains("720") { return 720 }
+        if name.contains("576") { return 576 }
+        if name.contains("sd") { return 480 }
+        return 0
+    }
+
     func recordProbePoint(channelID: String, report: TVProbeReport) {
         recordProbePoints([(channelID, report)])
     }

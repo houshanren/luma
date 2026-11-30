@@ -445,6 +445,14 @@ struct SidebarView: View {
                     Button("打开文件夹") {
                         store.navigate(to: .folder(folder.id))
                     }
+                    Button("AI 识别事件…") {
+                        store.presentEventTripleScan(folderID: folder.id)
+                    }
+                    .help("用本地可看图档位批量识别这个文件夹里的活动 / 参与者 / 地点")
+                    Button("场景匹配…") {
+                        store.analyzeSceneMatches(folderID: folder.id)
+                    }
+                    .help("只对这个文件夹做端侧场景与图内文字匹配（本机完成，不联网）")
                     Button(store.isPinned(.folder(folder.id)) ? "取消固定" : "固定到侧边栏") {
                         store.togglePin(.folder(folder.id))
                     }
@@ -526,6 +534,14 @@ struct SidebarView: View {
             Button("打开相簿") {
                 store.navigate(to: .album(album.id))
             }
+            Button("AI 识别事件…") {
+                store.presentEventTripleScan(albumID: album.id)
+            }
+            .help("用本地可看图档位批量识别这个相簿里的活动 / 参与者 / 地点")
+            Button("场景匹配…") {
+                store.analyzeSceneMatches(albumID: album.id)
+            }
+            .help("只对这个相簿做端侧场景与图内文字匹配（本机完成，不联网）")
             Button(store.isPinned(.album(album.id)) ? "取消固定" : "固定到侧边栏") {
                 store.togglePin(.album(album.id))
             }

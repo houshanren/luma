@@ -1,5 +1,6 @@
 import AppKit
 import Foundation
+import SwiftUI
 import LumaDomain
 
 /// 测试集 / 产品截图的应用内入口。
@@ -110,10 +111,13 @@ enum TestKitHarness {
            let screens = loadScreens(from: screensPath) {
             activeScreens = screens
         }
-        guard !activeScreens.isEmpty else {
-            Diagnostics.record("TestKit：没有可用的页面清单（LUMA_TESTKIT_SCREENS）")
-            if env["LUMA_TESTKIT_QUIT"] == "1" { NSApp.terminate(nil) }
-            return
+        // 「万物皆可 get」审计不依赖页面清单；没有 screens 时也要先完成 seed 与审计。
+        if env["LUMA_TESTKIT_AI_REF_AUDIT"] != "1" {
+            guard !activeScreens.isEmpty else {
+                Diagnostics.record("TestKit：没有可用的页面清单（LUMA_TESTKIT_SCREENS）")
+                if env["LUMA_TESTKIT_QUIT"] == "1" { NSApp.terminate(nil) }
+                return
+            }
         }
 
         let dataset = URL(fileURLWithPath: datasetPath, isDirectory: true)
@@ -126,6 +130,71 @@ enum TestKitHarness {
         }
         if env["LUMA_TESTKIT_MODULES"] == "1" {
             await seedModules(store: store, settings: settings, dataset: dataset, env: env)
+        }
+
+        // 「万物皆可 get」审计：为 32 类实体各取真实样本，解析并写报告后退出。
+        if env["LUMA_TESTKIT_AI_REF_AUDIT"] == "1" {
+            // 图库是异步载入的：等首屏照片就绪再审计，否则会把「还没加载完」误报成 no_sample。
+            // 切换到大图库时读库 + 建索引可能超过 10 秒，这里给到 60 秒。
+            var waited = 0
+            while store.photos.isEmpty && waited < 240 {
+                try? await Task.sleep(nanoseconds: 250_000_000)
+                waited += 1
+            }
+            // 网络资源列表同样是异步拉取：等首页条目就绪，否则模块审计会把「还没到」当成空源。
+            if env["LUMA_TESTKIT_MODULES"] == "1" {
+                var catalogWaited = 0
+                while store.catalog.items.isEmpty && catalogWaited < 80 {
+                    try? await Task.sleep(nanoseconds: 250_000_000)
+                    catalogWaited += 1
+                }
+            }
+            let report = store.runAIRefAudit()
+            let url = shots.appendingPathComponent("ai_ref_audit.json")
+            if let data = try? JSONSerialization.data(withJSONObject: report,
+                                                      options: [.prettyPrinted, .sortedKeys]) {
+                try? data.write(to: url, options: .atomic)
+            }
+            Diagnostics.record("TestKit：AI Ref 审计 \(report["resolved"] ?? 0)/\(report["total"] ?? 0) → \(url.path)")
+
+            let understandReport = await store.runAIUnderstandAudit()
+            let understandURL = shots.appendingPathComponent("ai_understand_audit.json")
+            if let data = try? JSONSerialization.data(withJSONObject: understandReport,
+                                                      options: [.prettyPrinted, .sortedKeys]) {
+                try? data.write(to: understandURL, options: .atomic)
+            }
+            Diagnostics.record("TestKit：AI Understand 审计 → \(understandURL.path)")
+
+            let commandReport = await store.runAICommandAudit()
+            let commandURL = shots.appendingPathComponent("ai_command_audit.json")
+            if let data = try? JSONSerialization.data(withJSONObject: commandReport,
+                                                      options: [.prettyPrinted, .sortedKeys]) {
+                try? data.write(to: commandURL, options: .atomic)
+            }
+            Diagnostics.record("TestKit：AI Command 审计 → \(commandURL.path)")
+
+            let capabilityReport = await store.runAICapabilityAudit()
+            let capabilityURL = shots.appendingPathComponent("ai_capability_audit.json")
+            if let data = try? JSONSerialization.data(withJSONObject: capabilityReport,
+                                                      options: [.prettyPrinted, .sortedKeys]) {
+                try? data.write(to: capabilityURL, options: .atomic)
+            }
+            Diagnostics.record("TestKit：AI Capability 审计 → \(capabilityURL.path)")
+
+            // 四个内容模块的真实数据回归：网盘 / 网络资源 / 网络影院 / 电视。
+            let moduleReport = await store.runAIModuleAudit()
+            let moduleURL = shots.appendingPathComponent("ai_module_audit.json")
+            if let data = try? JSONSerialization.data(withJSONObject: moduleReport,
+                                                      options: [.prettyPrinted, .sortedKeys]) {
+                try? data.write(to: moduleURL, options: .atomic)
+            }
+            Diagnostics.record("TestKit：AI 模块审计 → \(moduleURL.path)")
+
+            if env["LUMA_TESTKIT_QUIT"] == "1" {
+                try? await Task.sleep(nanoseconds: 300_000_000)
+                NSApp.terminate(nil)
+            }
+            return
         }
 
         let requested = requestedScreens(env["LUMA_TESTKIT_SCREEN"])
@@ -163,7 +232,7 @@ enum TestKitHarness {
                 captured.append(contentsOf: rows)
                 continue
             }
-            await prepare(screen: entry, shots: shots, store: store,
+            await prepare(screen: entry, shots: shots, store: store, settings: settings,
                           catalog: catalog, tv: tv, cloud: cloud)
             try? await Task.sleep(nanoseconds: UInt64(settle * 1_000_000_000))
             // 右键菜单类页面在 prepare 里就完成截图：菜单跟踪会占住主线程，
@@ -184,7 +253,8 @@ enum TestKitHarness {
                 continue
             }
             // 只调整主窗口：sheet / 设置窗口有自己的尺寸约束，强行拉到 1440x900 会触发布局循环。
-            if window.sheetParent == nil, !entry.id.hasPrefix("settings.") {
+            if window.sheetParent == nil, !entry.id.hasPrefix("settings."),
+               window.identifier?.rawValue != "testkit.ai-settings" {
                 applyWindowSize(to: window, env: env)
             }
             window.makeKeyAndOrderFront(nil)
@@ -249,18 +319,44 @@ enum TestKitHarness {
             Diagnostics.record("TestKit：测试集里没有可导入的媒体")
             return
         }
-        Diagnostics.record("TestKit：导入 \(entries.count) 个媒体到演示库")
-        store.runImport(entries: entries,
+        // 5000 规模下截图不必导入整库：视频全要（数量少、页面依赖强），照片按固定步长抽样。
+        let limit = Int(env["LUMA_TESTKIT_IMPORT_LIMIT"] ?? "") ?? 0
+        let selected: [(url: URL, folders: [String])]
+        if limit > 0, entries.count > limit {
+            let videoExtensions: Set<String> = ["mp4", "mov", "m4v", "mkv", "avi", "ts", "webm"]
+            let videos = entries.filter { videoExtensions.contains($0.url.pathExtension.lowercased()) }
+            let stills = entries.filter { !videoExtensions.contains($0.url.pathExtension.lowercased()) }
+            let budget = max(0, limit - videos.count)
+            if budget > 0, stills.count > budget {
+                let step = Double(stills.count) / Double(budget)
+                let sampled = (0..<budget).map { index in
+                    stills[min(stills.count - 1, Int(Double(index) * step))]
+                }
+                selected = videos + sampled
+            } else {
+                selected = videos + stills
+            }
+            Diagnostics.record("TestKit：总数 \(entries.count)，按截图上限抽样 \(selected.count) 个（视频 \(videos.count)）")
+        } else {
+            selected = entries
+        }
+        Diagnostics.record("TestKit：导入 \(selected.count) 个媒体到演示库")
+        store.runImport(entries: selected,
                         options: ImportOptions(createAlbumsFromFolders: true,
                                                preserveFolderStructure: true,
                                                skipExactDuplicates: true,
                                                verifyCopies: false))
-        let done = await waitUntil(timeout: 300) { !store.isImporting && store.visibleCount > 0 }
+        let done = await waitUntil(timeout: 1800) {
+            !store.isImporting && store.photos.count >= selected.count * 9 / 10
+        }
         Diagnostics.record("TestKit：导入结束 imported=\(store.photos.count) ok=\(done)")
         applyVideoDates(store: store, dataset: dataset)
+        seedVideoKeywords(store: store)
         seedCuratedLibrary(store: store)
         store.navigate(to: .library)
-        _ = await waitUntil(timeout: 30) { store.visibleCount > 0 }
+        _ = await waitUntil(timeout: 60) { store.visibleCount > 0 }
+        // 大批量导入后主线程要跑完一轮重绘，否则第一张截图会截到导入进度条。
+        try? await Task.sleep(nanoseconds: 2_000_000_000)
     }
 
     /// 演示库的文件夹 / 相簿层级与收藏：主题跟随 2010–2026 的家庭故事线。
@@ -345,6 +441,29 @@ enum TestKitHarness {
                   let date = formatter.date(from: raw),
                   store.photos[index].capturedAt != date else { continue }
             store.photos[index].capturedAt = date
+            changed = true
+        }
+        if changed { store.save() }
+    }
+
+    /// 视频没有 IPTC 关键词：按文件名补一组基础标签，让「关键词」入口里也有视频。
+    private static func seedVideoKeywords(store: LibraryStore) {
+        var changed = false
+        let calendar = Calendar.current
+        let places = ["长隆", "迪士尼", "九寨沟", "布达拉", "张家界", "黄山", "三亚", "海边",
+                      "婚礼", "生日", "运动会", "写作业", "悉尼", "威尼斯", "皇后镇",
+                      "香港", "东京", "巴黎", "伦敦", "罗马", "瑞士", "纽约"]
+        for index in store.photos.indices {
+            let photo = store.photos[index]
+            guard photo.isVideo, (photo.keywords ?? []).isEmpty else { continue }
+            var tags = ["类型/视频"]
+            let year = calendar.component(.year, from: photo.capturedAt)
+            if year > 1900 { tags.append("年份/\(year)") }
+            for place in places where photo.originalName.contains(place) {
+                tags.append("地点/\(place)")
+            }
+            if photo.originalName.contains("家庭记录") { tags.append("主题/家庭记录") }
+            store.photos[index].keywords = tags
             changed = true
         }
         if changed { store.save() }
@@ -500,11 +619,13 @@ enum TestKitHarness {
                                          catalog: CatalogBrowserModel,
                                          tv: IPTVBrowserModel,
                                          cloud: CloudBrowserModel) {
+        closeAISettingsPreview()
         store.editorID = nil
         store.showImportSheet = false
         store.showInfoPanel = false
         store.aiSurfaceMode = .hidden
         store.aiPendingApproval = nil
+        store.aiPendingQuestion = nil
         store.showNewAlbumSheet = false
         store.showBatchChangeSheet = false
         store.showExportSheet = false
@@ -526,6 +647,7 @@ enum TestKitHarness {
     }
 
     private static func prepare(screen entry: ScreenEntry, shots: URL, store: LibraryStore,
+                                settings: AppSettings,
                                 catalog: CatalogBrowserModel, tv: IPTVBrowserModel,
                                 cloud: CloudBrowserModel) async {
         // 上一页遗留的弹层先收起，避免污染下一张截图。
@@ -536,7 +658,7 @@ enum TestKitHarness {
             Diagnostics.record("TestKit：\(entry.id) 没有 action，跳过")
             return
         }
-        if !(await run(action, id: entry.id, shots: shots, store: store,
+        if !(await run(action, id: entry.id, shots: shots, store: store, settings: settings,
                        catalog: catalog, tv: tv, cloud: cloud)) {
             Diagnostics.record("TestKit：\(entry.id) 的 action \(action.kind) 没有匹配的处理")
         }
@@ -544,7 +666,8 @@ enum TestKitHarness {
 
     /// 执行一条声明式动作。新增页面只需要在 screens.json 里挑现成的 kind / target。
     private static func run(_ action: ScreenAction, id: String, shots: URL,
-                            store: LibraryStore, catalog: CatalogBrowserModel,
+                            store: LibraryStore, settings: AppSettings,
+                            catalog: CatalogBrowserModel,
                             tv: IPTVBrowserModel, cloud: CloudBrowserModel) async -> Bool {
         switch action.kind {
         case "gallery":
@@ -627,6 +750,8 @@ enum TestKitHarness {
             return true
         case "ai":
             return presentAI(target: action.target, store: store)
+        case "aiSettings":
+            return presentAISettings(pageID: action.target, store: store, settings: settings)
         default:
             return false
         }
@@ -945,9 +1070,61 @@ enum TestKitHarness {
 
     // MARK: - 截图
 
+    /// 助手设置是真实 Window 场景：截图时用同一个视图在独立窗口里呈现，
+    /// 避免为了测试给产品加「打开指定页」的路由。
+    private static var aiSettingsPreviewWindow: NSWindow?
+
+    private static func closeAISettingsPreview() {
+        aiSettingsPreviewWindow?.close()
+        aiSettingsPreviewWindow = nil
+    }
+
+    private static func presentAISettings(pageID: String?,
+                                          store: LibraryStore,
+                                          settings: AppSettings) -> Bool {
+        closeAISettingsPreview()
+        let root = AIAssistantSettingsWindow(initialPageID: pageID)
+            .environment(store)
+            .environment(settings)
+            .environment(store.selectionModel)
+            .environment(store.viewerModel)
+            .environment(store.cloudModel)
+        let window = NSWindow(contentViewController: NSHostingController(rootView: root))
+        window.title = "助手设置"
+        window.identifier = NSUserInterfaceItemIdentifier("testkit.ai-settings")
+        window.styleMask = [.titled, .closable, .miniaturizable, .resizable]
+        window.setContentSize(NSSize(width: 940, height: 680))
+        window.center()
+        window.makeKeyAndOrderFront(nil)
+        aiSettingsPreviewWindow = window
+        return true
+    }
+
     /// AI 智能助手的三种演示状态：欢迎页、正常对话、等待批准写操作。
     /// 用整页工作台（`.workspace`）呈现：并排侧栏在后台激活时会触发布局死循环。
     private static func presentAI(target: String?, store: LibraryStore) -> Bool {
+        // 面板宽度验收：panel-docked / panel-float + LUMA_TESTKIT_AI_PANEL_WIDTH。
+        if let target, target.hasPrefix("panel") {
+            let width = Double(ProcessInfo.processInfo.environment["LUMA_TESTKIT_AI_PANEL_WIDTH"] ?? "") ?? 680
+            store.sidebarItem = .library
+            if target.contains("docked") {
+                store.aiInspectorWidth = min(560, max(320, width))
+                store.aiSurfaceMode = .docked
+            } else {
+                store.aiSurfaceMode = .floating
+            }
+            store.aiMessages = target.contains("chat") || target.contains("question")
+                ? aiDemoMessages(store: store) : []
+            store.aiPendingApproval = nil
+            if target.contains("question") {
+                store.aiPendingQuestion = AIQuestionRequest(
+                    question: "这批照片要整理成相簿，还是先只挑出最好的 20 张？",
+                    options: ["整理成相簿", "先挑 20 张", "按地点分组"])
+            } else {
+                store.aiPendingQuestion = nil
+            }
+            return true
+        }
         store.sidebarItem = .assistant
         store.aiSurfaceMode = .workspace
         switch target {
@@ -956,6 +1133,12 @@ enum TestKitHarness {
             store.aiPendingApproval = nil
         case "chat":
             store.aiMessages = aiDemoMessages(store: store)
+            store.aiPendingApproval = nil
+        case "results":
+            store.aiMessages = aiResultDemoMessages(store: store)
+            store.aiPendingApproval = nil
+        case "results-photos":
+            store.aiMessages = aiPhotoResultMessages(store: store)
             store.aiPendingApproval = nil
         case "approval":
             store.aiMessages = aiDemoMessages(store: store)
@@ -996,7 +1179,57 @@ enum TestKitHarness {
         ]
     }
 
+    /// 结果卡演示：影院影片 / 剧集 / 统计卡与照片「在网格中查看」。
+    private static func aiResultDemoMessages(store: LibraryStore) -> [AIChatMessage] {
+        let previews: [AIResultPreview] = [
+            AIResultPreview(domain: .cinema,
+                            title: "沙丘 2",
+                            subtitle: "2024 · 科幻 · 2 小时 46 分",
+                            kind: .movie,
+                            badge: "影片",
+                            metaRows: [
+                                AIResultMetaRow(key: "片源", value: "2160p", tone: .normal),
+                                AIResultMetaRow(key: "状态", value: "已看完", tone: .normal)
+                            ],
+                            progress: 0.62),
+            AIResultPreview(domain: .cinema,
+                            title: "三体",
+                            subtitle: "2023 · 1 季 · 30 集",
+                            kind: .series,
+                            badge: "剧集",
+                            metaRows: [
+                                AIResultMetaRow(key: "规模", value: "1 季 · 30 集", tone: .normal),
+                                AIResultMetaRow(key: "状态", value: "进行中", tone: .ok)
+                            ],
+                            progress: 0.35)
+        ]
+        return [
+            AIChatMessage(role: .user,
+                          text: "看看《沙丘 2》和《三体》的进度。"),
+            AIChatMessage(role: .assistant,
+                          text: "《沙丘 2》已看完，《三体》看到第 11 集；点开卡片可以继续看。",
+                          elapsed: 3.2, toolSteps: 2,
+                          previews: previews)
+        ]
+    }
+
+    /// 照片结果卡：验证「在网格中查看」落点，单独一屏，避免和影院卡一起滚出可视区。
+    private static func aiPhotoResultMessages(store: LibraryStore) -> [AIChatMessage] {
+        [
+            AIChatMessage(role: .user,
+                          text: "把上周海边那几张挑出来。"),
+            AIChatMessage(role: .assistant,
+                          text: "挑出 6 张，按构图与清晰度排序。点右上角「在网格中查看」可以回到图库继续挑。",
+                          photoIDs: store.photos.prefix(6).map(\.id),
+                          elapsed: 1.8, toolSteps: 1)
+        ]
+    }
+
     private static func captureWindow(for screen: String) -> NSWindow? {
+        if screen == "ai.settings",
+           let window = aiSettingsPreviewWindow, window.isVisible {
+            return window
+        }
         if screen == "import.panel",
            let importWindow = NSApp.windows.first(where: { $0.isVisible && $0.title == "导入" }) {
             return importWindow

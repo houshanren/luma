@@ -174,22 +174,116 @@ def write_posters_json(dataset: Path) -> Path:
     return path
 
 
-def generate_images(dataset: Path, force: bool = False, photo_count: int = 0) -> None:
+# ---------------------------------------------------------------------------
+# 真实照片池
+# ---------------------------------------------------------------------------
+
+REAL_POOL_WIDTH = 1600
+REAL_POOL_HEIGHT = 1067
+REAL_POOL_MIN = 300
+
+
+def _picsum_ids(cache: Path) -> list[str]:
+    """picsum 是 Unsplash 的公开镜像，先取一份可用照片 id 清单（缓存到 .cache/real/ids.json）。"""
+    path = cache / "ids.json"
+    if path.exists():
+        try:
+            cached = json.loads(path.read_text(encoding="utf-8"))
+            if cached:
+                return [str(value) for value in cached]
+        except Exception:  # noqa: BLE001 - 缓存坏了就重新拉
+            pass
+    ids: list[str] = []
+    for page in range(1, 31):
+        url = f"https://picsum.photos/v2/list?page={page}&limit=100"
+        request = urllib.request.Request(url, headers={"User-Agent": "LumaTestKit/1.0"})
+        try:
+            with urllib.request.urlopen(request, timeout=30) as response:
+                batch = json.loads(response.read().decode("utf-8"))
+        except Exception as error:  # noqa: BLE001 - 列表失败时用已拿到的部分
+            log(f"  ! 取真实照片清单失败（第 {page} 页）：{error}")
+            break
+        if not batch:
+            break
+        ids.extend(str(item["id"]) for item in batch if item.get("id") is not None)
+        if len(batch) < 100:
+            break
+    if ids:
+        path.write_text(json.dumps(ids, ensure_ascii=False), encoding="utf-8")
+    return ids
+
+
+def ensure_real_photos(out_root: Path, limit: int = 0) -> Path:
+    """下载真实照片作为测试集主画面（Unsplash 授权，picsum 镜像）。
+
+    下载一次后落进 `.cache/real/`，后续 5000 规模复用同一批底片；
+    每张照片按拍摄日期做不同裁剪与调色，避免缩略图整墙重复。
+    """
+    cache = ensure_dir(out_root / ".cache/real")
+    ids = _picsum_ids(cache)
+    if limit:
+        ids = ids[:limit]
+    if not ids:
+        log("  ! 没有可用的真实照片，回退到程序化画面")
+        return cache
+    pending = [photo_id for photo_id in ids if not (cache / f"{photo_id}.jpg").exists()]
+    if pending:
+        from concurrent.futures import ThreadPoolExecutor, as_completed
+
+        log(f"下载真实照片池：{len(pending)}/{len(ids)} 张（{REAL_POOL_WIDTH}×{REAL_POOL_HEIGHT}）…")
+
+        def fetch(photo_id: str) -> bool:
+            url = (f"https://picsum.photos/id/{photo_id}/"
+                   f"{REAL_POOL_WIDTH}/{REAL_POOL_HEIGHT}")
+            target = cache / f"{photo_id}.jpg"
+            for _ in range(2):
+                try:
+                    request = urllib.request.Request(url, headers={"User-Agent": "LumaTestKit/1.0"})
+                    with urllib.request.urlopen(request, timeout=45) as response:
+                        data = response.read()
+                    if len(data) > 20_000:
+                        target.write_bytes(data)
+                        return True
+                except Exception:  # noqa: BLE001 - 单张失败不影响整池
+                    time.sleep(0.4)
+            return False
+
+        done = 0
+        with ThreadPoolExecutor(max_workers=12) as executor:
+            futures = [executor.submit(fetch, photo_id) for photo_id in pending]
+            for future in as_completed(futures):
+                done += 1
+                if future.result():
+                    continue
+                if done % 100 == 0:
+                    log(f"  已处理 {done}/{len(pending)}")
+        total = len(list(cache.glob("*.jpg")))
+        log(f"  真实照片池就绪：{total} 张")
+        if total < REAL_POOL_MIN:
+            log("  ! 真实照片数量偏少，画面会更多复用")
+    return cache
+
+
+def generate_images(dataset: Path, force: bool = False, photo_count: int = 0,
+                    real_dir: Path | None = None) -> None:
     out = dataset.parent
     binary = compile_image_generator(out)
     posters = write_posters_json(dataset)
-    log("生成图片素材（EXIF / GPS / 截屏 / 全景 / 模糊 / 海报）…")
+    log("生成图片素材（EXIF / GPS / 设备 / 标签 / 截屏 / 全景 / 模糊 / 海报）…")
     args = [str(binary), "--out", str(dataset), "--posters-json", str(posters)]
     faces = HERE / "fixtures/faces"
     if faces.is_dir() and any(faces.glob("*.png")):
         args += ["--faces-dir", str(faces)]
         log("  使用 fixtures/faces 里的真人素材合成人物")
+    if real_dir and any(real_dir.glob("*.jpg")):
+        args += ["--real-dir", str(real_dir)]
+        log(f"  真实照片底片：{real_dir}")
     if force:
         args.append("--force")
     if photo_count > 0:
         args += ["--photo-count", str(photo_count)]
-        log(f"  规模模式：目标 {photo_count} 张照片（2010–2026 按年分相簿）")
-    code, stdout, err, _ = run(args, timeout=max(300, photo_count * 2))
+        log(f"  规模模式：目标 {photo_count} 张照片（按故事线主题相簿铺开）")
+    code, stdout, err, _ = run(args, timeout=max(600, photo_count * 2))
     if code != 0:
         raise SystemExit(f"图片素材失败：\n{err[-2000:]}")
     if stdout.strip():
@@ -249,7 +343,7 @@ title=片尾
 
 
 # 视频画面统一取自照片素材：一家四口 2010–2026 的旅行与日常。
-VIDEO_STYLE = "family-2010-2026-v3"
+VIDEO_STYLE = "family-2010-2026-v4"
 VIDEO_FONT = "/System/Library/Fonts/Hiragino Sans GB.ttc"
 VIDEO_DATES: dict[str, str] = {}
 
@@ -350,7 +444,7 @@ def try_generate(label: str, func) -> None:
         log(f"  ! 跳过 {label}：{shorten(str(error), 220)}")
 
 
-def generate_videos(dataset: Path, large: bool = False) -> None:
+def generate_videos(dataset: Path, large: bool = False, story_target: int = 0) -> None:
     out = dataset
     log("生成视频矩阵（编码 / 容器 / HDR / 音轨 / 字幕 / 章节）…")
     reset_video_outputs(dataset)
@@ -511,6 +605,32 @@ def generate_videos(dataset: Path, large: bool = False) -> None:
               "-c:v", "libx264", "-preset", "ultrafast", "-b:v", "14M",
               "-maxrate", "14M", "-bufsize", "28M", "-pix_fmt", "yuv420p",
               "-c:a", "aac", "-b:a", "128k", *common], timeout=1800)
+
+    # 规模模式：把故事线照片补成家庭记录短片，凑齐「图片 + 视频」总量。
+    story_count = max(0, story_target - len(VIDEO_CLIPS))
+    if story_count:
+        photos = sorted((dataset / "photos").rglob("*.jpg"))
+        if photos:
+            step = max(1, len(photos) // story_count)
+            picks = photos[::step][:story_count]
+            log(f"补拍家庭记录短片：{len(picks)} 条…")
+            for index, photo in enumerate(picks):
+                stem = photo.stem
+                date_prefix = stem[:10]
+                try:
+                    day = dt.date.fromisoformat(date_prefix)
+                except ValueError:
+                    day = dt.date(2020, 1, 1)
+                caption = f"{day:%Y.%m.%d} {stem[11:].strip() or '家庭记录'}"
+                name = f"家庭记录 {index + 1:03d} {stem}.mp4"
+                inputs, vf = photo_clip(dataset, stem, caption, "1280x720", 24, 3)
+                gen_video_file(
+                    out, name,
+                    [*inputs, "-c:v", "libx264", "-preset", "ultrafast", "-crf", "28",
+                     "-pix_fmt", "yuv420p", "-movflags", "+faststart"],
+                    "家庭记录短片", timeout=120, date=f"{date_prefix}T12:00:00Z", vf=vf)
+                if (index + 1) % 25 == 0:
+                    log(f"  已生成 {index + 1}/{len(picks)}")
 
     dates_path = subs / "video_dates.json"
     dates_path.write_text(json.dumps(VIDEO_DATES, ensure_ascii=False, indent=2), encoding="utf-8")
@@ -758,12 +878,23 @@ def build_manifest(dataset: Path) -> dict:
 # dataset 命令
 # ---------------------------------------------------------------------------
 
-def cmd_dataset(out: Path, large: bool = False, force: bool = False, photos: int = 0) -> None:
+def cmd_dataset(out: Path, large: bool = False, force: bool = False,
+                photos: int = 0, total: int = 0, videos: int = 0) -> None:
     dataset = ensure_dir(out / "dataset")
     ensure_dir(out / "reports")
     log(f"测试集输出：{dataset}")
-    generate_images(dataset, force=force, photo_count=photos)
-    generate_videos(dataset, large=large)
+    video_target = videos
+    if total:
+        # 「图片 + 视频一共 N 个」：视频按 4% 预留（5000 → 200），
+        # 再扣掉媒体类型样本、动图、截屏、实况照片这些固定附加项，图库刚好 N 项。
+        video_target = videos or max(20, total * 4 // 100)
+        photos = max(0, total - video_target - 20)
+        log(f"总量 {total}：照片 {photos + 12} + 视频 {video_target}"
+            f" + 截屏 6 + 实况 2 = {total}")
+    # 默认 65 张也铺真实底片（240 张就够），规模模式才下满整个池子。
+    real_dir = ensure_real_photos(out, limit=0 if photos else 240)
+    generate_images(dataset, force=force, photo_count=photos, real_dir=real_dir)
+    generate_videos(dataset, large=large, story_target=video_target)
     generate_live(dataset)
     generate_cinema(dataset)
     generate_cloud(dataset)
@@ -814,12 +945,36 @@ import Foundation
 let url = URL(fileURLWithPath: "{gps_photo}")
 let source = CGImageSourceCreateWithURL(url as CFURL, nil)!
 let props = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as! [String: Any]
-print(props["{{GPS}}"] != nil ? "gps-ok" : "gps-missing")
+let iptc = props["{{IPTC}}"] as? [String: Any]
+let keys = (iptc?["Keywords"] as? [String]) ?? []
+print((props["{{GPS}}"] != nil ? "gps-ok" : "gps-missing") + " "
+      + (keys.count >= 5 ? "tags-ok" : "tags-missing") + " \\(keys.count)")
 '''], timeout=120)
         if code != 0 or "gps-ok" not in out:
             warnings.append("抽样照片没有读到 GPS")
         else:
             checks.append("照片 GPS 正常")
+        if code != 0 or "tags-ok" not in out:
+            errors.append("抽样照片没有 IPTC 关键词标签")
+        else:
+            checks.append("照片 IPTC 标签正常")
+
+    # 设备矩阵与标签覆盖：从图片清单里核对，不依赖 libexif。
+    manifest_path = dataset / "image_manifest.json"
+    if manifest_path.exists():
+        try:
+            items = json.loads(manifest_path.read_text(encoding="utf-8")).get("items", [])
+        except Exception:  # noqa: BLE001
+            items = []
+        photos_items = [item for item in items if item.get("kind") == "photo"]
+        tagged = [item for item in items if item.get("keywords")]
+        cameras = {item.get("camera") for item in photos_items if item.get("camera")}
+        if photos_items and len(tagged) < len(items) * 0.8:
+            errors.append(f"带标签的文件过少：{len(tagged)}/{len(items)}")
+        if photos_items and len(cameras) < 5:
+            errors.append(f"拍摄设备过少：{len(cameras)} 种")
+        else:
+            checks.append(f"标签 {len(tagged)} 个文件 / 拍摄设备 {len(cameras)} 种")
 
     videos = sorted([p for p in (dataset / "videos").rglob("*")
                      if p.suffix.lower() in VIDEO_EXTENSIONS])
@@ -1052,7 +1207,8 @@ def cmd_screens(out: Path, screens: str, build: bool = False,
                 settle: float = 2.5, size: str = "1440x900",
                 modules: bool = True, port: int = 0,
                 app_bin: Path = APP_BIN, skip_running_check: bool = False,
-                fresh: bool = True) -> int:
+                fresh: bool = True, import_limit: int = 1200,
+                source_bundle=None) -> int:
     dataset = out / "dataset"
     shots = ensure_dir(out / "screenshots")
     reports = ensure_dir(out / "reports")
@@ -1092,16 +1248,21 @@ def cmd_screens(out: Path, screens: str, build: bool = False,
         "LUMA_TESTKIT_TV_PLAYLIST": str(dataset / "live/playlist.runtime.m3u"),
         "LUMA_TESTKIT_SCREEN": screens,
         "LUMA_TESTKIT_SCREENS": str(HERE / "screens/screens.json"),
-        # 本机导出的来源配置：网络资源 / 网络影院 / 网络电视，演示库启动时直接导入。
-        "LUMA_TESTKIT_SOURCE_BUNDLE": str(ROOT / "StreamSource"),
-        # 侧边栏逐层展开：截图里始终是一棵展开的树，新增条目也能被逐项点到。
+        # 侧边栏来源（网络资源 / 网络影院 / 网络电视）来自本机导出的 StreamSource。
         "LUMA_TESTKIT_SIDEBAR_EXPAND": "1",
         "LUMA_TESTKIT_SETTLE": str(settle),
         "LUMA_TESTKIT_SIZE": size,
         "LUMA_TESTKIT_QUIT": "1",
         "LUMA_TESTKIT_LIBRARY": str(out / "Demo.photoslibrary"),
         "LUMA_TESTKIT_FRESH": "1" if fresh else "0",
+        # 默认抽样 1200 个进演示库，截图启动可控；--import-limit 0 可全量导入 5000（约 15 分钟）。
+        "LUMA_TESTKIT_IMPORT_LIMIT": str(import_limit),
     })
+    # 本机导出的真实来源配置：网络资源 / 网络影院 / 网络电视，演示库启动时直接导入，
+    # 侧边栏就会按真实来源展开（不再只有 mock）。
+    if source_bundle and Path(source_bundle).exists():
+        env["LUMA_TESTKIT_SOURCE_BUNDLE"] = str(source_bundle)
+        log(f"导入真实来源配置：{source_bundle}")
     app_log_path = reports / "app-screens.log"
     # 上一次运行的清单不能冒充这一次的结果。
     index_path = shots / "index.json"
@@ -1113,7 +1274,8 @@ def cmd_screens(out: Path, screens: str, build: bool = False,
     app_log = app_log_path.open("w", encoding="utf-8")
     process = subprocess.Popen([str(app_bin)], env=env, stdout=app_log, stderr=subprocess.STDOUT)
     started = time.time()
-    timeout = 1800 if screens == "all" else 600
+    # 全量导入 5000 需要十几分钟：超时给足，避免截到一半的半成品界面。
+    timeout = 1800
     try:
         while process.poll() is None:
             if time.time() - started > timeout:
@@ -1125,12 +1287,14 @@ def cmd_screens(out: Path, screens: str, build: bool = False,
                 return 1
             time.sleep(1)
     finally:
-        server.terminate()
-        try:
-            server.wait(timeout=5)
-        except subprocess.TimeoutExpired:
-            server.kill()
-        server_log.close()
+        if server is not None:
+            server.terminate()
+            try:
+                server.wait(timeout=5)
+            except subprocess.TimeoutExpired:
+                server.kill()
+        if server_log is not None:
+            server_log.close()
         app_log.close()
 
     if not index_path.exists() or index_path.stat().st_mtime < started:
@@ -1156,6 +1320,208 @@ def cmd_screens(out: Path, screens: str, build: bool = False,
         log(f"缺少文件：{', '.join(missing)}")
         return 1
     return 0
+
+
+# ---------------------------------------------------------------------------
+# ai-audit 命令
+# ---------------------------------------------------------------------------
+
+AI_AUDIT_FILES = {
+    "ref": "ai_ref_audit.json",
+    "understand": "ai_understand_audit.json",
+    "command": "ai_command_audit.json",
+    "capability": "ai_capability_audit.json",
+    "modules": "ai_module_audit.json",
+}
+
+# 四个内容模块对应的实体类型：必须拿到真实样本，no_sample 视为回归失败。
+# catalog_person（关注的人）与 cloud_folder（当前目录没有子目录时）按需检查，不在这里强制。
+AI_REQUIRED_KINDS = [
+    "catalog", "catalog_source",
+    "network_cinema_source", "channel", "tv_source",
+    "cloud_mount", "cloud_file",
+]
+
+
+def cmd_ai_audit(out: Path, build: bool = False, port: int = 0,
+                 app_bin: Path = APP_BIN, import_limit: int = 200,
+                 fresh: bool = True, skip_running_check: bool = False,
+                 source_bundle=None, no_mock: bool = False) -> int:
+    """起 mock 源（可选）+ 演示库，跑四份 AI 审计，并按门槛断言。
+
+    与 screens 的区别：这里不截图，只关心「能力能不能拿到真实数据」。
+    `--no-mock` 时不启动 mock 源，只依赖 StreamSource 里的真实来源。
+    """
+    dataset = out / "dataset"
+    shots = ensure_dir(out / "ai-audit")
+    reports = ensure_dir(out / "reports")
+    if not dataset.exists():
+        log("测试集不存在，先运行 python3 Tools/testkit/testkit.py dataset")
+        return 1
+    if build:
+        code, _, err, _ = run(["./build.sh", "debug"], timeout=1800, cwd=ROOT)
+        if code != 0:
+            log(f"构建失败：\n{err[-2000:]}")
+            return code
+    if not app_bin.exists():
+        log(f"找不到 {app_bin}，先运行 ./build.sh debug 或加 --build")
+        return 1
+    if not skip_running_check and luma_running():
+        log("Luma 正在运行：应用是单实例，请先退出已打开的 Luma 再跑 AI 审计。")
+        return 1
+
+    port = port or free_port()
+    server = None
+    server_log = None
+    base = ""
+    if not no_mock:
+        server_cmd = [sys.executable, str(HERE / "mock_sources.py"),
+                      "--dataset", str(dataset), "--port", str(port)]
+        server_log = (reports / "mock-server-ai-audit.log").open("w", encoding="utf-8")
+        server = subprocess.Popen(server_cmd, stdout=server_log, stderr=subprocess.STDOUT)
+        base = f"http://127.0.0.1:{port}"
+        if not wait_health(base):
+            server.terminate()
+            log("mock 源服务启动失败，见 reports/mock-server-ai-audit.log")
+            return 1
+
+    env = os.environ.copy()
+    env.update({
+        "LUMA_TESTKIT_DATASET": str(dataset),
+        "LUMA_TESTKIT_SHOTS": str(shots),
+        "LUMA_TESTKIT_SEED": "1",
+        "LUMA_TESTKIT_MODULES": "1",
+        "LUMA_TESTKIT_AI_REF_AUDIT": "1",
+        "LUMA_TESTKIT_QUIT": "1",
+        "LUMA_TESTKIT_LIBRARY": str(out / "Demo.photoslibrary"),
+        "LUMA_TESTKIT_FRESH": "1" if fresh else "0",
+        "LUMA_TESTKIT_IMPORT_LIMIT": str(import_limit),
+    })
+    if base:
+        env["LUMA_TESTKIT_SERVER"] = base
+        env["LUMA_TESTKIT_TV_PLAYLIST"] = str(dataset / "live/playlist.runtime.m3u")
+    # 本机导出的真实来源配置（网络资源 / 网络影院 / 网络电视）：默认用仓库内 StreamSource，
+    # 让审计跑在真实站点与真实播放列表上；--no-source-bundle 可退回纯 mock。
+    if source_bundle and Path(source_bundle).exists():
+        env["LUMA_TESTKIT_SOURCE_BUNDLE"] = str(source_bundle)
+        log(f"导入真实来源配置：{source_bundle}")
+    # 上一次的报告不能冒充这一次的结果。
+    for name in AI_AUDIT_FILES.values():
+        try:
+            (shots / name).unlink()
+        except FileNotFoundError:
+            pass
+
+    app_log_path = reports / "app-ai-audit.log"
+    log(f"启动应用跑 AI 审计：网盘 / 网络资源 / 网络影院 / 电视  输出={shots}")
+    app_log = app_log_path.open("w", encoding="utf-8")
+    process = subprocess.Popen([str(app_bin)], env=env, stdout=app_log, stderr=subprocess.STDOUT)
+    started = time.time()
+    timeout = 900
+    try:
+        while process.poll() is None:
+            if time.time() - started > timeout:
+                process.terminate()
+                time.sleep(1)
+                if process.poll() is None:
+                    process.kill()
+                log(f"AI 审计超时（{timeout}s），已结束应用。见 {app_log_path}")
+                return 1
+            time.sleep(1)
+    finally:
+        server.terminate()
+        try:
+            server.wait(timeout=5)
+        except subprocess.TimeoutExpired:
+            server.kill()
+        server_log.close()
+        app_log.close()
+
+    missing = [name for name in AI_AUDIT_FILES.values() if not (shots / name).exists()]
+    if missing:
+        log(f"缺少审计报告：{', '.join(missing)}。日志：{app_log_path}")
+        return 1
+
+    data = {key: json.loads((shots / name).read_text(encoding="utf-8"))
+            for key, name in AI_AUDIT_FILES.items()}
+
+    checks = []
+
+    def check(name: str, ok: bool, detail: str = "") -> None:
+        checks.append({"check": name, "ok": bool(ok), "detail": detail})
+        suffix = f"  {detail}" if detail else ""
+        log(f"  {'✓' if ok else '✗'} {name}{suffix}")
+
+    ref = data["ref"]
+    entries = {row.get("kind"): row for row in ref.get("entries", [])}
+    check("ref 没有解析失败", ref.get("failed", 0) == 0, f"failed={ref.get('failed', 0)}")
+    for kind in AI_REQUIRED_KINDS:
+        status = (entries.get(kind) or {}).get("status")
+        check(f"ref.{kind} 有真实样本", status == "resolved", f"status={status}")
+
+    modules = data["modules"]
+    cloud = modules.get("cloud", {})
+    if no_mock:
+        log("  · 网盘检查跳过：--no-mock 没有 WebDAV，StreamSource 里也不含网盘凭据")
+    else:
+        check("网盘 有挂载点", cloud.get("mounts", 0) > 0, str(cloud))
+        check("网盘 get(cloud_mount)", cloud.get("get_mount_ok") is True)
+        check("网盘 有文件", cloud.get("files", 0) > 0, str(cloud))
+        check("网盘 get(cloud_file)", cloud.get("get_file_ok") is True)
+        if cloud.get("folders", 0) > 0:
+            status = (entries.get("cloud_folder") or {}).get("status")
+            check("ref.cloud_folder 有真实样本", status == "resolved", f"status={status}")
+    catalog = modules.get("catalog", {})
+    check("网络资源 有来源", catalog.get("sources", 0) > 0, str(catalog))
+    check("网络资源 有条目", catalog.get("items", 0) > 0, str(catalog))
+    check("网络资源 get(catalog)", catalog.get("get_ok") is True)
+    check("网络资源 search(catalog)", catalog.get("search_ok") is True)
+    network = modules.get("network_cinema", {})
+    check("网络影院 有来源", network.get("sources", 0) > 0, str(network))
+    check("网络影院 get(network_cinema_source)", network.get("get_source_ok") is True)
+    check("网络影院 search", network.get("search_ok") is True)
+    tv = modules.get("tv", {})
+    check("电视 有频道", tv.get("channels", 0) > 0, str(tv))
+    check("电视 get(channel)", tv.get("get_channel_ok") is True)
+    if tv.get("programs", 0) > 0:
+        check("电视 get(program)", tv.get("get_program_ok") is True)
+    module_errors = modules.get("errors") or []
+    if no_mock:
+        module_errors = [item for item in module_errors if "网盘" not in item]
+    check("模块审计无错误", module_errors == [], str(module_errors))
+
+    command = data["command"]
+    before = command.get("before_rating")
+    check("operate 写入读回一致", command.get("after_rating") == 4,
+          f"after={command.get('after_rating')}")
+    check("operate 撤销回原值", command.get("restored_rating") == before,
+          f"{before} → {command.get('restored_rating')}")
+    plans = command.get("plans") or {}
+    for key in ("tv.favorite", "catalog.watchlist"):
+        check(f"operate dry_run {key}", key in plans)
+
+    capability = data["capability"]
+    check("能力面审计无错误", capability.get("errors") == [], str(capability.get("errors")))
+    check("read_url 拒绝本机地址", (capability.get("web") or {}).get("blocked_localhost") is True)
+
+    understand = data["understand"]
+    result = understand.get("result") or {}
+    check("understand 有证据卡", (result.get("count") or 0) > 0, f"count={result.get('count')}")
+    check("understand 无错误", (result.get("errors") or []) == [], str(result.get("errors")))
+
+    passed = sum(1 for item in checks if item["ok"])
+    summary = {
+        "generatedAt": now_iso(),
+        "ok": passed == len(checks),
+        "passed": passed,
+        "total": len(checks),
+        "checks": checks,
+        "reports": {key: str(shots / name) for key, name in AI_AUDIT_FILES.items()},
+    }
+    (reports / "ai-audit-summary.json").write_text(
+        json.dumps(summary, ensure_ascii=False, indent=2), encoding="utf-8")
+    log(f"AI 审计：{passed}/{len(checks)} 通过。报告 {reports / 'ai-audit-summary.json'}")
+    return 0 if summary["ok"] else 1
 
 
 # ---------------------------------------------------------------------------
@@ -1349,29 +1715,48 @@ def cmd_perf(out: Path, quick: bool = False, include_avplayer: bool = True) -> i
 # regression 命令
 # ---------------------------------------------------------------------------
 
-def cmd_regression(out: Path, with_ui: bool = False) -> int:
-    log("回归 1/4：校验测试集")
+def cmd_regression(out: Path, with_ui: bool = False, with_ai_audit: bool = False) -> int:
+    log("回归 1/5：校验测试集")
     code = cmd_validate(out)
     ok = code == 0
     entries = []
 
-    log("回归 2/4：Swift 纯逻辑断言")
-    for target in ("LumaCoreChecks", "LumaContentChecks", "LumaDataChecks"):
+    log("回归 2/5：Swift 纯逻辑断言")
+    targets = ["LumaCoreChecks", "LumaContentChecks", "LumaDataChecks", "LumaAIChecks"]
+    for target in targets:
         code, stdout, stderr, elapsed = run(["swift", "run", target], timeout=1800, cwd=ROOT)
         entries.append({"target": target, "ok": code == 0, "seconds": round(elapsed, 1),
                         "tail": shorten(stderr or stdout, 800)})
         log(f"  {'✓' if code == 0 else '✗'} {target}  {elapsed:.1f}s")
         ok = ok and code == 0
 
+    # 任务卡与金牌轨迹：离线可跑，和 L0 一样属于每次提交的回归。
+    for suite in ("l1", "l2"):
+        code, stdout, stderr, elapsed = run(
+            ["swift", "run", "LumaAIChecks", "--", "--suite", suite], timeout=600, cwd=ROOT)
+        entries.append({"target": f"LumaAIChecks:{suite}", "ok": code == 0,
+                        "seconds": round(elapsed, 1), "tail": shorten(stderr or stdout, 800)})
+        log(f"  {'✓' if code == 0 else '✗'} LumaAIChecks --suite {suite}  {elapsed:.1f}s")
+        ok = ok and code == 0
+
     if with_ui:
-        log("回归 3/4：界面截图冒烟")
-        code = cmd_screens(out, screens="all", modules=True)
+        log("回归 3/5：界面截图冒烟")
+        code = cmd_screens(out, screens="all", modules=True,
+                           source_bundle=ROOT / "StreamSource")
         entries.append({"target": "screens", "ok": code == 0})
         ok = ok and code == 0
     else:
-        log("回归 3/4：界面截图（跳过，加 --with-ui 开启）")
+        log("回归 3/5：界面截图（跳过，加 --with-ui 开启）")
 
-    log("回归 4/4：报告")
+    if with_ai_audit:
+        log("回归 4/5：AI 四个内容模块的真实数据审计")
+        code = cmd_ai_audit(out, source_bundle=ROOT / "StreamSource")
+        entries.append({"target": "ai-audit", "ok": code == 0})
+        ok = ok and code == 0
+    else:
+        log("回归 4/5：AI 模块审计（跳过，加 --with-ai-audit 开启）")
+
+    log("回归 5/5：报告")
     report = {"generatedAt": now_iso(), "ok": ok,
               "validation": str(out / "reports/validation.json"), "checks": entries}
     (ensure_dir(out / "reports") / "regression.json").write_text(
@@ -1393,7 +1778,11 @@ def main() -> int:
     dataset.add_argument("--large", action="store_true", help="额外生成约 300MB 大视频")
     dataset.add_argument("--force", action="store_true", help="覆盖已存在的图片素材")
     dataset.add_argument("--photos", type=int, default=0,
-                         help="规模模式：生成 N 张照片（如 5000），按 2010–2026 分年相簿")
+                         help="规模模式：只生成 N 张照片（按故事线主题相簿铺开）")
+    dataset.add_argument("--total", type=int, default=0,
+                         help="规模模式：图片 + 视频一共 N 个（如 5000），视频占 4%")
+    dataset.add_argument("--videos", type=int, default=0,
+                         help="配合 --total：视频数量（默认按总量 4%）")
 
     serve = sub.add_parser("serve", help="启动 mock 源服务")
     serve.add_argument("--port", type=int, default=9410)
@@ -1412,6 +1801,12 @@ def main() -> int:
                          help="跳过「已有 Luma 在运行」检查，用于独立的测试副本")
     screens.add_argument("--keep-library", action="store_true",
                          help="复用上一次的演示库（默认每次重建，避免旧 mock 端口残留）")
+    screens.add_argument("--import-limit", type=int, default=1200,
+                         help="演示库最多导入 N 个媒体（默认 1200 抽样；0 = 全量 5000，导入约 15 分钟）")
+    screens.add_argument("--source-bundle", default=str(ROOT / "StreamSource"),
+                         help="导入本机导出的来源 JSON，让侧边栏显示真实来源（默认仓库内 StreamSource）")
+    screens.add_argument("--no-source-bundle", action="store_true",
+                         help="不导入真实来源，只用 mock 源")
 
     perf = sub.add_parser("perf", help="视频性能基准")
     perf.add_argument("--quick", action="store_true", help="跳过 30MB 以上的样片")
@@ -1419,8 +1814,28 @@ def main() -> int:
 
     sub.add_parser("validate", help="校验测试集与 mock 源")
 
-    regression = sub.add_parser("regression", help="校验 + Swift 断言 + 可选界面截图")
+    regression = sub.add_parser("regression", help="校验 + Swift 断言 + 可选界面截图 / AI 模块审计")
     regression.add_argument("--with-ui", action="store_true")
+    regression.add_argument("--with-ai-audit", action="store_true",
+                            help="加跑网盘 / 网络资源 / 网络影院 / 电视的真实数据审计（分钟级）")
+
+    ai_audit = sub.add_parser("ai-audit", help="AI 能力 + 四个内容模块的真实数据回归")
+    ai_audit.add_argument("--build", action="store_true", help="先执行 ./build.sh debug")
+    ai_audit.add_argument("--port", type=int, default=0)
+    ai_audit.add_argument("--app", default=str(APP_BIN),
+                          help="指定 Luma 可执行文件（默认仓库内 Luma.app）")
+    ai_audit.add_argument("--import-limit", type=int, default=200,
+                          help="演示库最多导入 N 个媒体（默认 200）")
+    ai_audit.add_argument("--keep-library", action="store_true",
+                          help="复用上一次的演示库（默认每次重建）")
+    ai_audit.add_argument("--force", action="store_true",
+                          help="跳过「已有 Luma 在运行」检查，用于独立的测试副本")
+    ai_audit.add_argument("--source-bundle", default=str(ROOT / "StreamSource"),
+                          help="导入本机导出的来源 JSON（默认仓库内 StreamSource）")
+    ai_audit.add_argument("--no-source-bundle", action="store_true",
+                          help="不导入真实来源，只跑 mock 源")
+    ai_audit.add_argument("--no-mock", action="store_true",
+                          help="不起 mock 源，只用 StreamSource 里的真实来源")
 
     all_cmd = sub.add_parser("all", help="dataset + validate + screens")
     all_cmd.add_argument("--large", action="store_true")
@@ -1430,7 +1845,8 @@ def main() -> int:
     out = Path(args.out).expanduser().resolve()
 
     if args.command == "dataset":
-        cmd_dataset(out, large=args.large, force=args.force, photos=args.photos)
+        cmd_dataset(out, large=args.large, force=args.force,
+                    photos=args.photos, total=args.total, videos=args.videos)
         return 0
     if args.command == "serve":
         return cmd_serve(out / "dataset", args.port, args.host)
@@ -1438,19 +1854,28 @@ def main() -> int:
         return cmd_screens(out, args.screens, build=args.build, settle=args.settle,
                            size=args.size, modules=not args.no_modules, port=args.port,
                            app_bin=Path(args.app), skip_running_check=args.force,
-                           fresh=not args.keep_library)
+                           fresh=not args.keep_library, import_limit=args.import_limit,
+                           source_bundle=None if args.no_source_bundle else Path(args.source_bundle))
     if args.command == "perf":
         return cmd_perf(out, quick=args.quick, include_avplayer=not args.no_avplayer)
     if args.command == "validate":
         return cmd_validate(out)
     if args.command == "regression":
-        return cmd_regression(out, with_ui=args.with_ui)
+        return cmd_regression(out, with_ui=args.with_ui, with_ai_audit=args.with_ai_audit)
+    if args.command == "ai-audit":
+        return cmd_ai_audit(out, build=args.build, port=args.port,
+                            app_bin=Path(args.app), import_limit=args.import_limit,
+                            fresh=not args.keep_library,
+                            skip_running_check=args.force,
+                            source_bundle=None if args.no_source_bundle else Path(args.source_bundle),
+                            no_mock=args.no_mock)
     if args.command == "all":
         cmd_dataset(out, large=args.large)
         code = cmd_validate(out)
         if code != 0:
             return code
-        return cmd_screens(out, screens="all", build=args.build)
+        return cmd_screens(out, screens="all", build=args.build,
+                           source_bundle=ROOT / "StreamSource")
     parser.print_help()
     return 1
 

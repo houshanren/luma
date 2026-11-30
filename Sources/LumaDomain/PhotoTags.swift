@@ -38,7 +38,13 @@ package final class PhotoTagCatalog: Decodable {
     /// v2：轨迹标签扩充（208 → 249）后必须重扫，否则旧库拿不到亲子 / 戏水 / 古迹等标签。
     /// v3：合入 Apple Vision 分类器补充（天空 / 文档 / 截图 / 服饰等欠触发），存量库需重扫。
     /// v4：第二信号改成门控（仅 SigLIP 标签 < 2 时补），压回 Apple 带来的误报，存量库需重扫。
-    package static let sentinel = "siglip2-v4"
+    /// v5：新增颜色（15 种）与丝袜 / 胸罩 / 内裤标签（249 → 267），存量库需重扫才能拿到新标签。
+    /// v6：颜色改为像素主色识别（39 种，含酒红 / 藏青 / 墨绿等细分色），并把颜色与服饰标签
+    /// 直接写进照片关键词（267 → 291），存量库需重扫。
+    /// v7：服饰扩到 12 种（蕾丝 / 吊带 / 睡衣 / 泳装 / 短裙 / 连衣裙 / 高跟鞋 / 长靴 / 制服）（291 → 300），
+    /// 存量库需重扫。
+    /// v8：颜色与服饰合并成一个关键词（「黑色丝袜」），重扫时替换掉之前分开写的那批。
+    package static let sentinel = "siglip2-v8"
 
     private let orderIndex: [String: Int]
     private let aliasEntries: [(alias: String, title: String)]

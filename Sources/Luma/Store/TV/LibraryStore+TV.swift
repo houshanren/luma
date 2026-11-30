@@ -27,6 +27,12 @@ extension LibraryStore {
             // 播放器的「线路」菜单据此按平台分组，平台 1 有 3 条、平台 2 有 2 条时会全部列出。
             var catalog: [TVLineInfo] = []
             var seenURLs = Set<String>()
+            // 「默认最优源」：同名频道跨源时挑画质最高的一条起播；
+            // 优选源（分享包里标记的那个源）优先于画质，同画质仍按出现顺序取先出现的。
+            let preferredSource = tvModel.preferredPlaylistID
+            var bestLine: (url: String, headers: [String: String], isHLS: Bool,
+                           quality: Int, qualityLabel: String?, preferred: Bool,
+                           mismatched: Bool)?
             func register(_ url: String,
                           headers: [String: String],
                           isHLS: Bool,
@@ -34,7 +40,9 @@ extension LibraryStore {
                           sourceName: String,
                           channelName: String,
                           index: Int,
-                          count: Int) {
+                          count: Int,
+                          quality: Int,
+                          qualityLabel: String?) {
                 guard seenURLs.insert(url).inserted else { return }
                 catalog.append(TVLineInfo(url: url,
                                           sourceID: sourceID,
@@ -43,9 +51,27 @@ extension LibraryStore {
                                           lineIndex: index + 1,
                                           lineCount: count))
                 tvLineMetadata[url] = TVLineMetadata(headers: headers, isHLS: isHLS)
+                let preferred = sourceID == preferredSource
+                // 探测时已核对出「画面是别的台」的线路：画质再高也排在画面正确的线路之后。
+                let mismatched = tvModel.identityNotes[url] != nil
+                let current = bestLine
+                let better: Bool
+                if current == nil {
+                    better = true
+                } else if mismatched != current!.mismatched {
+                    better = !mismatched
+                } else if preferred != current!.preferred {
+                    better = preferred
+                } else {
+                    better = quality > current!.quality
+                }
+                if better {
+                    bestLine = (url, headers, isHLS, quality, qualityLabel, preferred, mismatched)
+                }
             }
 
             let ownSource = tvModel.playlistName(for: item.playlistID)
+            let ownQuality = IPTVBrowserModel.qualityRank(item)
             for (index, url) in item.streamLines.enumerated() {
                 register(url,
                          headers: item.headers,
@@ -54,10 +80,13 @@ extension LibraryStore {
                          sourceName: ownSource,
                          channelName: item.name,
                          index: index,
-                         count: item.streamLines.count)
+                         count: item.streamLines.count,
+                         quality: ownQuality,
+                         qualityLabel: item.qualityLabel)
             }
             for sibling in siblings {
                 let sourceName = tvModel.playlistName(for: sibling.playlistID)
+                let quality = IPTVBrowserModel.qualityRank(sibling)
                 for (index, url) in sibling.streamLines.enumerated() {
                     register(url,
                              headers: sibling.headers,
@@ -66,8 +95,22 @@ extension LibraryStore {
                              sourceName: sourceName,
                              channelName: sibling.name,
                              index: index,
-                             count: sibling.streamLines.count)
+                             count: sibling.streamLines.count,
+                             quality: quality,
+                             qualityLabel: sibling.qualityLabel)
                 }
+            }
+
+            // 优选源的线路排在前面：播放器换线时先试优选源，再顺延到其它来源。
+            if let preferredSource {
+                catalog = catalog.enumerated()
+                    .sorted { lhs, rhs in
+                        if (lhs.element.sourceID == preferredSource) != (rhs.element.sourceID == preferredSource) {
+                            return lhs.element.sourceID == preferredSource
+                        }
+                        return lhs.offset < rhs.offset
+                    }
+                    .map(\.element)
             }
 
             // 用户在信号详情里锁定的默认线路优先（探测自动换线可能锁到别的源）：
@@ -78,6 +121,16 @@ extension LibraryStore {
                     resolved.headers = meta.headers
                     resolved.isHLS = meta.isHLS
                 }
+            } else if let best = bestLine,
+                      best.preferred || tvModel.prefersBestSource,
+                      best.url != resolved.streamURL {
+                resolved.streamURL = best.url
+                resolved.headers = best.headers
+                resolved.isHLS = best.isHLS
+                resolved.qualityLabel = best.qualityLabel
+            }
+            if item.id == channel.id, let note = tvModel.identityNotes[resolved.streamURL] {
+                showToast("画面与台名不符：\(note)")
             }
             resolved.alternateStreamURLs = catalog.map(\.url).filter { $0 != resolved.streamURL }
             resolved.lineCount = catalog.count

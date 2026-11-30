@@ -280,11 +280,16 @@
 <body>
 <div class="wrap">
 
+  <div style="padding:12px 20px;background:#8a5a00;color:#fff;font:600 13px/1.6 -apple-system,BlinkMacSystemFont,'PingFang SC',sans-serif;text-align:center">
+    本文已按 11 个基础能力 + 41 个动作更新；2.2 的旧工具与委派口径已删除。当前口径见
+    <a href="../ai/luma-ai-capability-architecture-2026-11.md" style="color:#ffe6a8">AI 能力架构</a>。
+  </div>
+
   <header class="hero">
     <div class="spectrum"></div>
     <div class="eyebrow">Luma Design · AI Inspector · 2026.11</div>
     <h1>不只一个按钮，<br><em>而是一块随手的副屏</em></h1>
-    <p class="lede">AI 助手的 2.2 界面设计：左侧导航、中间内容、右侧 Inspector。它不抢占主界面，却能在选中、搜索、影院、查看器与成果物之间来回接力；计划、审批、字段级 diff、执行时间线、接手、追问、撤销、思考摘要、@ 指认、技能、定时任务与角色分工都在同一条流里。</p>
+    <p class="lede">AI 助手的界面设计：左侧导航、中间内容、右侧 Inspector。它不抢占主界面，却能在选中、搜索、影院、查看器与成果物之间来回接力；计划、审批、字段级 diff、执行时间线、接手、追问、撤销、思考摘要、@ 指认、技能、定时任务与能力开关都在同一条流里。</p>
     <div class="meta">
       <span>四形工作台</span><span>点一次开 / 再点关</span><span>左右可拖拽</span><span>⌘J 呼出</span><span>控制台 · 创意工坊</span><span>成果物库 · 任务中心</span><span>磨砂玻璃</span>
     </div>
@@ -383,26 +388,44 @@
     <div class="grid g2 reveal">
       <div class="panel">
         <h4 style="margin-top:0">为什么要换</h4>
-        <p style="font-size:12.5px;margin:0 0 8px">原来右上角「⋯」是一个系统 Menu：模型、角色、审批、记忆、技能、定时、新对话挤在一条竖列里，既看不出当前状态，也放不下说明与入口。2.2 改为一个 <b>740×680 的控制台</b>，由头部 <code>slider.horizontal.3</code> 打开，信息分层：先看状态，再动配置。</p>
-        <div class="flowline"><span class="n">顶部</span>模型 · Key · 消息数 · 图片理解 · 当前形态</div>
-        <div class="flowline" style="margin-top:6px"><span class="n">六卡</span>模型与连接 / 角色与审批 / 长期记忆 / 技能与连接器 / 定时任务 / 会话</div>
-        <div class="flowline" style="margin-top:6px"><span class="n">底部</span>四形态切换 + 自动让位 + 半隐藏 + 成果物库 / 任务中心 + 审批承诺</div>
+        <p style="font-size:12.5px;margin:0 0 8px">原来右上角「⋯」是一个系统 Menu：模型、能力、审批、记忆、技能、定时、新对话挤在一条竖列里，既看不出当前状态，也放不下说明与入口。现在改为 <b>760×720 的控制台</b>，由头部 <code>slider.horizontal.3</code> 打开；进一步改成 <b>单列分类平铺</b>：每类一张全宽卡，设置项直接铺在卡里，不分层、不下钻，滚动一次看完。</p>
+        <div class="flowline"><span class="n">顶部</span>模型 · Key · 消息数 · 当前形态（一行状态，不再堆徽标）</div>
+        <div class="flowline" style="margin-top:6px"><span class="n">平铺</span>模型与连接 / 呈现方式 / 能力与审批 / 技能与连接器 / 记忆与自动化 / 会话</div>
+        <div class="flowline" style="margin-top:6px"><span class="n">底部</span>审批承诺一句；成果物库 / 任务中心 / 清空 / 新问题都落在「会话」卡内</div>
       </div>
       <div class="panel">
-        <h4 style="margin-top:0">六个卡片各做什么</h4>
+        <h4 style="margin-top:0">六张平铺卡各做什么</h4>
         <div class="tw" style="margin-top:2px">
           <table>
-            <thead><tr><th>卡片</th><th>可读状态</th><th>可执行</th></tr></thead>
+            <thead><tr><th>卡片</th><th>可读状态</th><th>可直接操作</th></tr></thead>
             <tbody>
-              <tr><td>模型与连接</td><td>提供商 / 模型 / 图片策略</td><td>更换模型 → 设置</td></tr>
-              <tr><td>角色与审批</td><td>当前角色 / 审批档 / 委派 / 已记住 N 个「始终允许」</td><td>就地切换 · 清除记忆 · 工具路由开关（对比用）</td></tr>
-              <tr><td>长期记忆</td><td>启用数 / 总数</td><td>管理记忆</td></tr>
-              <tr><td>技能与连接器</td><td>技能数 / 预设数 / MCP</td><td>打开创意工坊</td></tr>
-              <tr><td>定时任务</td><td>启用数 / 下次运行</td><td>管理定时任务</td></tr>
-              <tr><td>会话</td><td>消息 / 成果物 / 本轮工具 / 本轮 tokens</td><td>清空 · 新问题 · 成果物库 · 任务中心</td></tr>
+              <tr><td>模型与连接</td><td>提供商 / 模型 / 图片策略</td><td>切换图片缩略图开关 · 更换模型 → 设置</td></tr>
+              <tr><td>呈现方式</td><td>侧栏 / 浮窗 / 独立窗口 / 工作台</td><td>四形态磁贴 · 沉浸时自动让位开关</td></tr>
+              <tr><td>能力与审批</td><td>能力目录 / 审批说明 / 已记住 N 个「始终允许」</td><td>分段控件直选审批 · 旧工具回退开关 · 清除记忆</td></tr>
+              <tr><td>技能与连接器</td><td>技能数 / 预设数 / MCP 状态</td><td>打开创意工坊</td></tr>
+              <tr><td>记忆与自动化</td><td>启用记忆数 / 定时任务下次运行</td><td>两块磁贴：管理记忆 · 管理定时任务</td></tr>
+              <tr><td>会话</td><td>消息 / 成果物 / 本轮工具 / 本轮 tokens（四格统计）</td><td>成果物库 · 任务中心 · 清空 · 新问题</td></tr>
             </tbody>
           </table>
         </div>
+      </div>
+    </div>
+
+    <h3 class="reveal">对话面板：一条消息分三层，不再把所有块堆进气泡</h3>
+    <div class="grid g2 reveal">
+      <div class="panel">
+        <h4 style="margin-top:0">旧版的问题</h4>
+        <p style="font-size:12.5px;margin:0 0 8px">旧版把计划、思考、正文、动作按钮、错误、照片、视频预览、成果物、搜索建议、撤销 <b>十种块纵向堆在一个气泡里</b>；一条长指令又会占满整屏，回答被压到看不见。2.3 改为三层：<b>过程在上、回答在中、结果在下</b>，动作只留必要项。</p>
+        <div class="flowline"><span class="n">过程</span>计划摘要 + 思考摘要各占一行；只有待批准的计划才展开步骤与按钮</div>
+        <div class="flowline" style="margin-top:6px"><span class="n">回答</span>卡片只包正文与「结果」分隔区，不再夹带十几个块</div>
+        <div class="flowline" style="margin-top:6px"><span class="n">结果</span>照片 / 视频预览 / 成果物合并成一格，标题行写「结果 N 项」</div>
+        <div class="flowline" style="margin-top:6px"><span class="n">收尾</span>撤销与搜索建议单独成行，不挤正文</div>
+      </div>
+      <div class="panel">
+        <h4 style="margin-top:0">长指令、轨迹与输入区</h4>
+        <p style="font-size:12.5px;margin:0 0 8px">超过 <b>180 字或 4 行</b> 的用户消息默认折成 4 行，角标「长指令 N 字 · 展开全文」，展开后可收起；不再让一段提示词铺满整屏。</p>
+        <p style="font-size:12.5px;margin:0 0 8px">连续工具回执合并成一条 <b>「执行轨迹 N 步 · M 类」</b>，摘要与标题同排，默认折叠；点开才逐步展开。顶栏只留提供商、模式与「自动应用」提示，其余状态移入控制台。</p>
+        <p style="font-size:12.5px;margin:0">输入区：底部状态收成一行「提供商 · 模型 … 模式」，细节进悬停提示；快捷例句只在输入框为空时出现，上下文胶囊与指认胶囊各占一行，不再三层叠加。</p>
       </div>
     </div>
 
@@ -438,7 +461,7 @@
       </div>
       <div class="panel">
         <h4 style="margin-top:0">始终允许</h4>
-        <p style="font-size:12.5px;margin:0">审批卡四档：本次都允许 / <b>始终允许</b> / 允许 / 取消。只对可逆写开放；高风险与 <code>mcp__</code> 外部工具不出现「始终允许」。记住的清单在控制台「角色与审批」卡里可一键清除。</p>
+        <p style="font-size:12.5px;margin:0">审批卡四档：本次都允许 / <b>始终允许</b> / 允许 / 取消。只对可逆写开放；高风险与 <code>mcp__</code> 外部工具不出现「始终允许」。记住的清单在控制台「能力与审批」卡里可一键清除。</p>
       </div>
       <div class="panel">
         <h4 style="margin-top:0">token 尾注</h4>
@@ -455,15 +478,15 @@
       <table>
         <thead><tr><th>要改什么</th><th>设置位置</th><th>运行入口</th></tr></thead>
         <tbody>
-          <tr><td>呈现形态 / 自动让位 / 半隐藏</td><td>头部「控制台 › 呈现方式」；设置 › 助手 › AI 工作台</td><td>⌘J / ⇧⌘J / ⌥⌘J / 右下胶囊 / 右侧竖标签</td></tr>
-          <tr><td>模型、接口地址、API Key、图片理解</td><td>控制台 › 模型与连接 →「完整设置」</td><td>助手顶栏模型徽标、输入框模式菜单</td></tr>
-          <tr><td>写操作审批、默认模式</td><td>控制台 › 角色与审批；设置 › 助手 › 对话</td><td>助手「控制台」卡片就地切换</td></tr>
-          <tr><td>角色 / 多 Agent 委派</td><td>控制台 › 角色与审批；设置 › 多 Agent 与自动化</td><td>控制台 › 角色 Picker</td></tr>
-          <tr><td>长期记忆</td><td>控制台 › 长期记忆 →「管理记忆」</td><td>顶部记忆徽标 / 面板</td></tr>
+          <tr><td>呈现形态 / 自动让位 / 半隐藏</td><td>头部「控制台 › 呈现方式」；设置 › AI 助手 › 日常使用</td><td>⌘J / ⇧⌘J / ⌥⌘J / 右下胶囊 / 右侧竖标签</td></tr>
+          <tr><td>模型、接口地址、API Key、图片理解</td><td>设置 › AI 助手 › 接入（就绪后收成一行）；控制台 › 模型与连接</td><td>控制台「更换模型」、输入框模式菜单</td></tr>
+          <tr><td>写操作审批、默认模式</td><td>设置 › AI 助手 › 日常使用；控制台 › 能力与审批（分段直选）</td><td>助手「控制台」卡片就地切换</td></tr>
+          <tr><td>能力面 / 旧工具回退</td><td>设置 › AI 助手 › 工具范围；控制台 › 能力与审批</td><td>控制台 › 能力面开关</td></tr>
+          <tr><td>长期记忆</td><td>控制台 › 记忆与自动化 →「管理记忆」</td><td>记忆面板</td></tr>
           <tr><td>技能与连接器预设</td><td>控制台 › 技能与连接器 →「打开市场」（创意工坊）</td><td>填入 / 执行 / 添加连接器</td></tr>
-          <tr><td>定时任务</td><td>控制台 › 定时任务 →「管理定时任务」</td><td>到点自动跑；列表可立即运行 / 暂停</td></tr>
+          <tr><td>定时任务</td><td>控制台 › 记忆与自动化 →「管理定时任务」</td><td>到点自动跑；列表可立即运行 / 暂停</td></tr>
           <tr><td>MCP 服务器配置 / 重载</td><td>创意工坊 › 连接器；设置 › 连接器（MCP）</td><td>「已添加」状态 + mcp.json</td></tr>
-          <tr><td>「始终允许」记忆</td><td>控制台 › 角色与审批 →「清除」</td><td>审批卡上的「始终允许」写入，控制台可撤销</td></tr>
+          <tr><td>「始终允许」记忆</td><td>控制台 › 能力与审批 →「清除」</td><td>审批卡上的「始终允许」写入，控制台可撤销</td></tr>
           <tr><td>成果物回看</td><td>控制台 › 会话 →「成果物库」；成果物条末尾</td><td>搜索 / 类型筛选 / 打开 / 移除记录</td></tr>
           <tr><td>任务回看</td><td>菜单「任务中心…」；控制台底部</td><td>运行中实时走秒；最近 20 条状态、步数、耗时</td></tr>
           <tr><td>会话清空 / 新问题</td><td>控制台 › 会话</td><td>清空（二次确认）/ 关闭面板回到输入框</td></tr>
@@ -472,8 +495,12 @@
       </table>
     </div>
 
+    <div class="callout reveal" style="margin-top:12px">
+      <b>设置页的新结构：</b>系统设置 › AI 助手 只做接入与启用；回答风格、工具边界、审批、记忆、自动化、外观与用量都放进助手自己的独立设置窗口，左侧六类（概览 / 对话 / 能力 / 安全 / 自动化 / 外观与用量），每类一页卡片 + 磁贴，不再一层层点开。
+    </div>
+
     <h3 class="reveal">创意动作：把 AI 接在已经发生的事上</h3>
-    <div class="tw reveal">
+      <div class="tw reveal">
       <table>
         <thead><tr><th>场景</th><th>动作</th><th>结果</th><th>状态</th></tr></thead>
         <tbody>
@@ -497,13 +524,14 @@
           <tr><td>窗口形态</td><td>收起 / 侧栏 / 浮窗 / 独立窗口四形 + 半隐藏；点一次开关、三向拖拽、控制台切换</td><td>缺边缘吸附、多显示器位置记忆与全屏边缘热区</td><td>P1</td></tr>
           <tr><td>可见性</td><td>场景矩阵与自动让位已定义并落地</td><td>缺「播放中打开助手是否自动暂停」的细粒度偏好</td><td>P2</td></tr>
           <tr><td>入口</td><td>所有入口走 toggleAIWorkspace，点一次开再点关</td><td>右键 / 拖拽 / 影院详情 / 电视节目单尚未全部接上</td><td>P1</td></tr>
-          <tr><td>设置归位</td><td>控制台六卡 + 创意工坊 + 设置分组，三处同一份数据</td><td>缺设置搜索与「一键跳转」索引</td><td>P2</td></tr>
+          <tr><td>设置归位</td><td>控制台单列平铺六卡 + 创意工坊 + 设置三段折叠，三处同一份数据，均不下钻多层</td><td>缺设置搜索与「一键跳转」索引</td><td>P2</td></tr>
+          <tr><td>排版</td><td>回答分「过程 / 回答 / 结果」三层；长指令折 4 行可展开；执行轨迹单行折叠；输入区状态收成一行</td><td>缺窄栏下的卡片重排细则与自定义消息密度</td><td>P2</td></tr>
           <tr><td>运行态</td><td>时间线、接管、后台只读、任务中心（运行中走秒 / 最近 20 条状态、步数、耗时）</td><td>缺跨重启的任务队列与「后台完成」通知</td><td>P1</td></tr>
           <tr><td>对话操作</td><td>编辑重发、主动追问卡、思考过程折叠、token 尾注</td><td>缺多分支对话树；编辑重发不保留旧分支</td><td>P1</td></tr>
           <tr><td>成果物</td><td>会话内成果物条 + 独立成果物库（搜索 / 类型筛选 / 打开 / 移除）</td><td>缺在画布上继续编辑成果物</td><td>P1</td></tr>
           <tr><td>创意动作</td><td>右键、时间点、影院一键整理</td><td>播放器「问这段」、影院「问这部」、拖拽入对话</td><td>P1</td></tr>
-          <tr><td>安全</td><td>审批、检查点、后台跳过写操作、审计落盘、注入提醒、连接器环境隔离</td><td>缺完整注入过滤、OS 级沙箱与子 Agent 预算上限</td><td>P0</td></tr>
-          <tr><td>验证</td><td>构建 + 浏览器校验 + <code>LumaAIChecks</code>（路由 60 例 / 对抗 30 例 / schema 成本）</td><td>缺指认 / 定时 / 委派的 UI 自动化回归；真实任务指标仍需样本</td><td>P0</td></tr>
+          <tr><td>安全</td><td>审批、检查点、后台跳过写操作、审计落盘、注入提醒、连接器环境隔离</td><td>缺完整注入过滤与 OS 级沙箱</td><td>P0</td></tr>
+          <tr><td>验证</td><td>构建 + 浏览器校验 + <code>LumaAIChecks</code>（路由 60 例 / 对抗 30 例 / schema 成本）</td><td>缺指认 / 定时的 UI 自动化回归；真实任务指标仍需样本</td><td>P0</td></tr>
           <tr><td>可观测性</td><td>token 用量（气泡 + 控制台 in / out）、审计 JSONL</td><td>缺任务成功率、审批取消率、撤销率与金额级成本</td><td>P1</td></tr>
           <tr><td>文档深度</td><td>状态机、矩阵、设置地图已补</td><td>缺失败恢复路径、无障碍与窄屏细则</td><td>P2</td></tr>
         </tbody>
@@ -710,7 +738,7 @@
       <div class="fusion"><h4>内容卡回流</h4><div class="path">Tool Result → Poster / Photo Card</div><p>影院海报、资源与频道横卡、带评分的照片卡都在回答里直接出现，点击回到对应模块。</p></div>
       <div class="fusion"><h4>指认 @ 对象</h4><div class="path">Composer → Mention Picker → Capsule</div><p>输入 @ 选照片，视频可一键指认当前 mm:ss；指认变成胶囊与提示词，发送后清空。</p></div>
       <div class="fusion"><h4>技能与定时</h4><div class="path">Menu → Skill / Schedule Sheet</div><p>10 个技能一键填入或执行；每天 / 每周定时跑只读任务，写操作停下等人。</p></div>
-      <div class="fusion"><h4>角色分工</h4><div class="path">Header Menu → Role Boundary → Sub-agent</div><p>馆员 / 策展 / 影院管理员只看到本领域工具；自动角色可把只读查询委派给子 Agent。</p></div>
+      <div class="fusion"><h4>能力边界</h4><div class="path">Capability Surface → 11</div><p>模型只看到 11 个基础能力；旧工具由适配器内部调用，不再有用户可见的角色或委派。</p></div>
     </div>
   </section>
 

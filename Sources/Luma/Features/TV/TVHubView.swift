@@ -45,7 +45,22 @@ struct TVHubView: View {
             store.showToast(notice)
             tv.clearReminderNotice()
         }
-        .onDisappear { tv.cancelProbes() }
+        .onChange(of: store.searchText) { _, _ in syncWindowSearch() }
+        .onChange(of: store.searchScope) { _, _ in syncWindowSearch() }
+        .onAppear { syncWindowSearch() }
+        .onDisappear {
+            tv.cancelProbes()
+            tv.windowSearchText = ""
+        }
+    }
+
+    /// 顶栏搜索选「窗口内」时，把关键词交给频道墙原地过滤；离开该范围或本页就撤回。
+    private func syncWindowSearch() {
+        let keyword = store.searchScope == .currentView
+            ? store.searchText.trimmingCharacters(in: .whitespacesAndNewlines)
+            : ""
+        guard tv.windowSearchText != keyword else { return }
+        tv.windowSearchText = keyword
     }
 }
 
@@ -57,7 +72,6 @@ struct TVHubTabs: View {
         HubTabBar(items: TVHubTab.allCases,
                   active: tv.hubTab,
                   title: \.title,
-                  symbol: \.symbol,
                   badge: badge(for:)) { tab in
             withAnimation(.easeOut(duration: 0.18)) {
                 tv.setHubTab(tab)

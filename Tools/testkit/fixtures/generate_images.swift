@@ -2329,6 +2329,81 @@ private func renderTrip(width: Int, height: Int, palette: Palette, scene: TripSc
     return image
 }
 
+/// 真实底片池：从 picsum（Unsplash 镜像）下载的实拍照片。
+/// 同一张底片按索引错开复用，再用裁剪 / 调色 / 翻转做出不同构图。
+private var realPhotoPool: [URL] = []
+
+/// 有「人」的场景：故事线照片默认把一家四口放进去；规模模式只稀疏出现。
+private func familyScene(_ scene: TripScene) -> Bool {
+    switch scene {
+    case .familyPortrait, .homeDinner, .birthday, .wedding, .graduation, .sportsDay,
+         .beach, .waterPark, .castle, .castleNight, .safari, .schoolGate:
+        return true
+    default:
+        return false
+    }
+}
+
+/// 人物只出现在一部分场景里：整面墙都是摆拍反而不像真实图库。
+private func stagesFamily(_ scene: TripScene, index: Int) -> Bool {
+    guard faceAssets != nil else { return false }
+    if familyScene(scene) { return index % 5 == 0 }
+    return index % 11 == 0
+}
+
+/// 用真实照片做底：按目标画幅等比填充，再做轻微调色与暗角。
+private func renderRealPhoto(plan: PhotoPlan, index: Int,
+                             forceFamily: Bool = false, stageAll: Bool = false) -> CGImage? {
+    guard !realPhotoPool.isEmpty else { return nil }
+    let pickIndex = (index &* 37 &+ 11) % realPhotoPool.count
+    let url = realPhotoPool[pickIndex]
+    guard let source = CGImageSourceCreateWithURL(url as CFURL, nil),
+          let background = CGImageSourceCreateImageAtIndex(source, 0, nil) else { return nil }
+
+    let width = plan.width
+    let height = plan.height
+    let rect = CGRect(x: 0, y: 0, width: width, height: height)
+    let context = makeContext(width: width, height: height)
+
+    let imageAspect = CGFloat(background.width) / CGFloat(background.height)
+    let targetAspect = CGFloat(width) / CGFloat(height)
+    var drawRect = rect
+    if imageAspect > targetAspect {
+        let scaledWidth = rect.height * imageAspect
+        var rng = SeededRandom(seed: UInt64(index) &* 131 &+ 17)
+        let offset = (scaledWidth - rect.width) * CGFloat(rng.next())
+        drawRect = CGRect(x: -offset, y: 0, width: scaledWidth, height: rect.height)
+    } else {
+        let scaledHeight = rect.width / imageAspect
+        drawRect = CGRect(x: 0, y: -(scaledHeight - rect.height) / 2,
+                          width: rect.width, height: scaledHeight)
+    }
+    context.draw(background, in: drawRect)
+
+    // 轻微偏暖 / 偏冷，让同一底片在不同年份看起来不是同一张。
+    let warm = index % 3 == 0
+    let cast = warm
+        ? NSColor(calibratedRed: 1.0, green: 0.72, blue: 0.42, alpha: 0.08)
+        : NSColor(calibratedRed: 0.42, green: 0.62, blue: 1.0, alpha: 0.07)
+    context.saveGState()
+    context.setBlendMode(.overlay)
+    context.setFillColor(cast.cgColor)
+    context.fill(rect)
+    context.restoreGState()
+
+    if forceFamily || stageAll || stagesFamily(plan.scene, index: index) {
+        drawFamily(context, rect: rect, kids: kidsScale(for: plan.date),
+                   anchor: index % 2 == 0 ? 0.30 : 0.70, scale: 1.0,
+                   seed: UInt64(index) &+ 9)
+    }
+    drawGrain(context, rect: rect, seed: UInt64(index) &+ 3)
+    drawVignette(context, rect: rect)
+    if let stamp = dateStamp(for: plan.date) {
+        drawDateStamp(context, rect: rect, text: stamp)
+    }
+    return context.makeImage()
+}
+
 private func blurredImage(_ image: CGImage, radius: Double) -> CGImage {
     let ciImage = CIImage(cgImage: image)
     let filter = CIFilter(name: "CIGaussianBlur")!
@@ -2344,22 +2419,26 @@ private func blurredImage(_ image: CGImage, radius: Double) -> CGImage {
 // MARK: - 写入
 
 private func exifDictionary(date: String, width: Int, height: Int,
-                            camera: String, lens: String,
-                            gps: (Double, Double)?) -> CFDictionary {
+                            device: CameraDevice, seed: UInt64,
+                            gps: (Double, Double)?, tags: PhotoTags) -> CFDictionary {
+    let profile = exposureProfile(device: device, seed: seed)
     let exif: [CFString: Any] = [
         kCGImagePropertyExifDateTimeOriginal: date,
         kCGImagePropertyExifDateTimeDigitized: date,
-        kCGImagePropertyExifLensModel: lens,
-        kCGImagePropertyExifFNumber: 1.8,
-        kCGImagePropertyExifExposureTime: 1.0 / 160.0,
-        kCGImagePropertyExifISOSpeedRatings: [125],
-        kCGImagePropertyExifFocalLength: 35.0,
+        kCGImagePropertyExifLensMake: device.make,
+        kCGImagePropertyExifLensModel: device.lens,
+        kCGImagePropertyExifFNumber: profile.fNumber,
+        kCGImagePropertyExifExposureTime: profile.exposure,
+        kCGImagePropertyExifISOSpeedRatings: [profile.iso],
+        kCGImagePropertyExifFocalLength: profile.focal,
+        kCGImagePropertyExifFocalLenIn35mmFilm: Int((profile.focal * 1.5).rounded()),
+        kCGImagePropertyExifExposureProgram: 2,
         kCGImagePropertyExifPixelXDimension: width,
         kCGImagePropertyExifPixelYDimension: height
     ]
     let tiff: [CFString: Any] = [
-        kCGImagePropertyTIFFMake: "Luma",
-        kCGImagePropertyTIFFModel: camera,
+        kCGImagePropertyTIFFMake: device.make,
+        kCGImagePropertyTIFFModel: device.model,
         kCGImagePropertyTIFFDateTime: date
     ]
     var gpsDict: [CFString: Any] = [:]
@@ -2371,12 +2450,30 @@ private func exifDictionary(date: String, width: Int, height: Int,
         gpsDict[kCGImagePropertyGPSLongitudeRef] = longitude >= 0 ? "E" : "W"
         gpsDict[kCGImagePropertyGPSAltitude] = 12.0
     }
+    // IPTC 关键词：导入后直接成为拾光的标签树（主题 / 地点 / 人物 / 设备 / 参数 …）。
+    var iptc: [CFString: Any] = [kCGImagePropertyIPTCKeywords: tags.keywords]
+    if let city = tags.city { iptc[kCGImagePropertyIPTCCity] = city }
+    if let province = tags.province { iptc[kCGImagePropertyIPTCProvinceState] = province }
+    if let country = tags.country { iptc[kCGImagePropertyIPTCCountryPrimaryLocationName] = country }
+    if let poi = tags.poi { iptc[kCGImagePropertyIPTCSubLocation] = poi }
     var root: [CFString: Any] = [
         kCGImagePropertyExifDictionary: exif,
-        kCGImagePropertyTIFFDictionary: tiff
+        kCGImagePropertyTIFFDictionary: tiff,
+        kCGImagePropertyIPTCDictionary: iptc
     ]
     if !gpsDict.isEmpty { root[kCGImagePropertyGPSDictionary] = gpsDict }
     return root as CFDictionary
+}
+
+/// 旧签名保留给海报 / 缩略图这类没有故事线标签的图。
+private func exifDictionary(date: String, width: Int, height: Int,
+                            camera: String, lens: String,
+                            gps: (Double, Double)?) -> CFDictionary {
+    let device = CameraDevice(make: "Luma", model: camera, lens: lens,
+                              fNumbers: [1.8], exposures: [1.0 / 160], isos: [125],
+                              focals: [35.0])
+    return exifDictionary(date: date, width: width, height: height,
+                          device: device, seed: 3, gps: gps, tags: PhotoTags())
 }
 
 private func writeJPEG(_ image: CGImage, to url: URL, quality: Double,
@@ -2449,8 +2546,7 @@ private struct PhotoPlan {
     let gps: (Double, Double)?
     let width: Int
     let height: Int
-    let camera: String
-    let lens: String
+    let device: CameraDevice
     let blur: Double
     /// 清单里的说明：地点 · 年份，方便截图和文档引用。
     let caption: String
@@ -2534,15 +2630,10 @@ private func planPhotos() -> [PhotoPlan] {
         ])
     ]
 
-    func camera(forYear year: Int) -> (String, String) {
-        cameraAndLens(forYear: year)
-    }
-
     var plans: [PhotoPlan] = []
     for (album, items) in albums {
         for item in items {
             let year = Int(item.date.prefix(4)) ?? 2010
-            let (camera, lens) = camera(forYear: year)
             // 竖幅留给人像感强的地标：铁塔、富士山、自由女神、东京塔。
             let portrait = [.eiffel, .fuji, .liberty, .tokyoTower].contains(where: { $0 == item.scene })
                 && item.name.contains("2026") == false
@@ -2554,10 +2645,12 @@ private func planPhotos() -> [PhotoPlan] {
                                    scene: item.scene,
                                    date: item.date,
                                    gps: item.gps,
-                                   width: portrait ? 3024 : 2400,
-                                   height: portrait ? 4032 : 1600,
-                                   camera: camera,
-                                   lens: lens,
+                                   width: portrait ? 1333 : 2000,
+                                   height: portrait ? 2000 : 1333,
+                                   device: cameraDevice(forYear: year,
+                                                        variant: item.name.unicodeScalars.reduce(0) {
+                                                            $0 + Int($1.value)
+                                                        }),
                                    blur: 0,
                                    caption: "\(place) · \(year)"))
         }
@@ -2580,17 +2673,312 @@ private func dateStamp(for date: String) -> String? {
     return "\(parts[0]).\(parts[1]).\(parts[2])"
 }
 
-private func cameraAndLens(forYear year: Int) -> (String, String) {
-    switch year {
-    case ...2013: return ("Canon PowerShot S90", "28mm F2.0")
-    case ...2017: return ("Sony NEX-5T", "35mm F1.8")
-    case ...2021: return ("Luma Camera X", "24mm F1.8")
-    default: return ("Luma Phone 2", "26mm F1.6")
-    }
+// MARK: - 拍摄设备与标签
+
+/// 真实存在的拍摄设备：2010–2026 按年份轮换，写进 EXIF 的 Make / Model / Lens 与曝光三要素。
+private struct CameraDevice {
+    let make: String
+    let model: String
+    let lens: String
+    let fNumbers: [Double]
+    let exposures: [Double]
+    let isos: [Int]
+    let focals: [Double]
 }
 
-/// 规模化测试集：把 56 个故事线场景循环铺到 2010–2026 的每一年，
-/// 用不同的日期、GPS 偏移与渲染种子生成 `count` 张照片（可到 5000+）。
+private let cameraTimeline: [(year: Int, devices: [CameraDevice])] = [
+    (2010, [
+        CameraDevice(make: "Canon", model: "PowerShot S90", lens: "5.2-26.0 mm f/2.0-4.9",
+                     fNumbers: [2.0, 2.8, 4.0], exposures: [1.0 / 60, 1.0 / 125, 1.0 / 250],
+                     isos: [80, 100, 200], focals: [6.0, 10.0, 15.0]),
+        CameraDevice(make: "Nikon", model: "COOLPIX P7000", lens: "6.0-42.6 mm f/2.8-5.6",
+                     fNumbers: [2.8, 4.0, 5.6], exposures: [1.0 / 80, 1.0 / 160, 1.0 / 320],
+                     isos: [100, 200, 400], focals: [6.0, 12.0, 24.0])
+    ]),
+    (2012, [
+        CameraDevice(make: "Canon", model: "EOS 600D", lens: "EF-S 18-55mm f/3.5-5.6 IS II",
+                     fNumbers: [3.5, 4.5, 5.6], exposures: [1.0 / 125, 1.0 / 250, 1.0 / 500],
+                     isos: [100, 200, 400], focals: [18.0, 35.0, 55.0]),
+        CameraDevice(make: "Apple", model: "iPhone 5", lens: "iPhone 5 back camera 4.12mm f/2.4",
+                     fNumbers: [2.4], exposures: [1.0 / 120, 1.0 / 400, 1.0 / 800],
+                     isos: [50, 64, 100], focals: [4.12]),
+        CameraDevice(make: "Sony", model: "NEX-5N", lens: "E 18-55mm F3.5-5.6 OSS",
+                     fNumbers: [3.5, 4.5, 5.6], exposures: [1.0 / 100, 1.0 / 200, 1.0 / 400],
+                     isos: [100, 200, 800], focals: [18.0, 30.0, 55.0])
+    ]),
+    (2014, [
+        CameraDevice(make: "Apple", model: "iPhone 6", lens: "iPhone 6 back camera 4.15mm f/2.2",
+                     fNumbers: [2.2], exposures: [1.0 / 60, 1.0 / 250, 1.0 / 1000],
+                     isos: [32, 64, 125], focals: [4.15]),
+        CameraDevice(make: "Canon", model: "EOS 70D", lens: "EF-S 18-135mm f/3.5-5.6 IS STM",
+                     fNumbers: [3.5, 5.0, 5.6], exposures: [1.0 / 160, 1.0 / 320, 1.0 / 640],
+                     isos: [100, 250, 640], focals: [18.0, 50.0, 135.0]),
+        CameraDevice(make: "Sony", model: "NEX-5T", lens: "E 16-50mm F3.5-5.6 OSS",
+                     fNumbers: [3.5, 4.5, 5.6], exposures: [1.0 / 100, 1.0 / 250, 1.0 / 500],
+                     isos: [100, 200, 400], focals: [16.0, 24.0, 50.0])
+    ]),
+    (2016, [
+        CameraDevice(make: "Apple", model: "iPhone 6s Plus", lens: "iPhone 6s Plus back camera 4.15mm f/2.2",
+                     fNumbers: [2.2], exposures: [1.0 / 30, 1.0 / 120, 1.0 / 500],
+                     isos: [25, 50, 200], focals: [4.15]),
+        CameraDevice(make: "Canon", model: "EOS 80D", lens: "EF-S 18-135mm f/3.5-5.6 IS USM",
+                     fNumbers: [3.5, 4.5, 5.6], exposures: [1.0 / 200, 1.0 / 400, 1.0 / 800],
+                     isos: [100, 200, 800], focals: [18.0, 40.0, 135.0]),
+        CameraDevice(make: "Nikon", model: "D750", lens: "AF-S NIKKOR 24-120mm f/4G ED VR",
+                     fNumbers: [4.0, 5.6, 8.0], exposures: [1.0 / 125, 1.0 / 320, 1.0 / 1000],
+                     isos: [100, 400, 1600], focals: [24.0, 50.0, 120.0])
+    ]),
+    (2018, [
+        CameraDevice(make: "Apple", model: "iPhone X", lens: "iPhone X back dual camera 4.0mm f/1.8",
+                     fNumbers: [1.8, 2.4], exposures: [1.0 / 60, 1.0 / 250, 1.0 / 2000],
+                     isos: [20, 64, 320], focals: [4.0]),
+        CameraDevice(make: "HUAWEI", model: "P20 Pro", lens: "HUAWEI P20 Pro Rear Camera 4.0mm f/1.8",
+                     fNumbers: [1.8, 2.4], exposures: [1.0 / 50, 1.0 / 200, 1.0 / 1000],
+                     isos: [50, 125, 500], focals: [4.0, 8.0]),
+        CameraDevice(make: "Canon", model: "EOS R", lens: "RF24-105mm F4 L IS USM",
+                     fNumbers: [4.0, 5.6, 8.0], exposures: [1.0 / 160, 1.0 / 400, 1.0 / 1250],
+                     isos: [100, 320, 1250], focals: [24.0, 50.0, 105.0])
+    ]),
+    (2020, [
+        CameraDevice(make: "Apple", model: "iPhone 11 Pro", lens: "iPhone 11 Pro back triple camera 4.25mm f/1.8",
+                     fNumbers: [1.8, 2.0, 2.4], exposures: [1.0 / 30, 1.0 / 120, 1.0 / 2000],
+                     isos: [32, 100, 640], focals: [4.25, 6.0]),
+        CameraDevice(make: "SONY", model: "ILCE-7M3", lens: "FE 24-105mm F4 G OSS",
+                     fNumbers: [4.0, 5.6, 9.0], exposures: [1.0 / 200, 1.0 / 500, 1.0 / 1600],
+                     isos: [100, 400, 1600], focals: [24.0, 50.0, 105.0]),
+        CameraDevice(make: "DJI", model: "FC3170", lens: "24mm f/2.8",
+                     fNumbers: [2.8], exposures: [1.0 / 400, 1.0 / 800, 1.0 / 1600],
+                     isos: [100, 200, 400], focals: [24.0]),
+        CameraDevice(make: "FUJIFILM", model: "X-T3", lens: "XF23mmF1.4 R",
+                     fNumbers: [1.4, 2.0, 4.0], exposures: [1.0 / 250, 1.0 / 640, 1.0 / 2000],
+                     isos: [160, 320, 800], focals: [23.0])
+    ]),
+    (2022, [
+        CameraDevice(make: "Apple", model: "iPhone 13 Pro", lens: "iPhone 13 Pro back triple camera 5.7mm f/1.5",
+                     fNumbers: [1.5, 1.8, 2.8], exposures: [1.0 / 30, 1.0 / 120, 1.0 / 3000],
+                     isos: [25, 125, 800], focals: [5.7, 9.0]),
+        CameraDevice(make: "Xiaomi", model: "2201123C", lens: "Xiaomi 12S Ultra Rear Camera 8.7mm f/1.9",
+                     fNumbers: [1.9, 2.2], exposures: [1.0 / 50, 1.0 / 320, 1.0 / 1500],
+                     isos: [50, 200, 1000], focals: [8.7, 22.0]),
+        CameraDevice(make: "Canon", model: "EOS R6", lens: "RF24-70mm F2.8 L IS USM",
+                     fNumbers: [2.8, 4.0, 5.6], exposures: [1.0 / 250, 1.0 / 800, 1.0 / 2500],
+                     isos: [100, 640, 3200], focals: [24.0, 50.0, 70.0]),
+        CameraDevice(make: "Nikon", model: "Z 6_2", lens: "NIKKOR Z 24-70mm f/4 S",
+                     fNumbers: [4.0, 5.6, 8.0], exposures: [1.0 / 160, 1.0 / 500, 1.0 / 2000],
+                     isos: [100, 400, 2000], focals: [24.0, 50.0, 70.0])
+    ]),
+    (2024, [
+        CameraDevice(make: "Apple", model: "iPhone 15 Pro", lens: "iPhone 15 Pro back triple camera 6.765mm f/1.78",
+                     fNumbers: [1.78, 2.2, 2.8], exposures: [1.0 / 60, 1.0 / 250, 1.0 / 4000],
+                     isos: [25, 200, 1250], focals: [6.765, 13.0]),
+        CameraDevice(make: "HUAWEI", model: "Mate 60 Pro", lens: "HUAWEI Mate 60 Pro Rear Camera 5.6mm f/1.4",
+                     fNumbers: [1.4, 2.0, 3.0], exposures: [1.0 / 50, 1.0 / 400, 1.0 / 3200],
+                     isos: [50, 320, 1600], focals: [5.6, 12.0]),
+        CameraDevice(make: "SONY", model: "ILCE-7M4", lens: "FE 20-70mm F4 G",
+                     fNumbers: [4.0, 5.6, 8.0], exposures: [1.0 / 250, 1.0 / 1000, 1.0 / 3200],
+                     isos: [100, 640, 4000], focals: [20.0, 40.0, 70.0]),
+        CameraDevice(make: "FUJIFILM", model: "X-T5", lens: "XF16-55mmF2.8 R LM WR",
+                     fNumbers: [2.8, 4.0, 5.6], exposures: [1.0 / 320, 1.0 / 800, 1.0 / 2500],
+                     isos: [125, 400, 1600], focals: [16.0, 35.0, 55.0]),
+        CameraDevice(make: "DJI", model: "FC8482", lens: "24mm f/2.8",
+                     fNumbers: [2.8], exposures: [1.0 / 500, 1.0 / 1000, 1.0 / 2000],
+                     isos: [100, 200, 800], focals: [24.0])
+    ]),
+    (2026, [
+        CameraDevice(make: "Apple", model: "iPhone 16 Pro Max", lens: "iPhone 16 Pro Max back triple camera 6.765mm f/1.78",
+                     fNumbers: [1.78, 2.2, 2.8], exposures: [1.0 / 40, 1.0 / 320, 1.0 / 5000],
+                     isos: [25, 250, 2000], focals: [6.765, 13.0]),
+        CameraDevice(make: "Canon", model: "EOS R5 Mark II", lens: "RF24-105mm F2.8 L IS USM Z",
+                     fNumbers: [2.8, 4.0, 5.6], exposures: [1.0 / 320, 1.0 / 1250, 1.0 / 4000],
+                     isos: [100, 800, 6400], focals: [24.0, 50.0, 105.0]),
+        CameraDevice(make: "DJI", model: "FC8482", lens: "24mm f/2.8",
+                     fNumbers: [2.8], exposures: [1.0 / 800, 1.0 / 1600, 1.0 / 3200],
+                     isos: [100, 400, 1600], focals: [24.0])
+    ])
+]
+
+private func cameraDevice(forYear year: Int, variant: Int = 0) -> CameraDevice {
+    var pool = cameraTimeline.first?.devices ?? []
+    for entry in cameraTimeline where entry.year <= year { pool = entry.devices }
+    // 同一年里也按照片轮换设备：一台手机 + 一台相机 / 无人机是真实家庭图库的常态。
+    let index = abs(year &* 31 &+ 7 &+ variant &* 5) % max(1, pool.count)
+    return pool[index]
+}
+
+private func exposureProfile(device: CameraDevice, seed: UInt64)
+    -> (fNumber: Double, exposure: Double, iso: Int, focal: Double) {
+    let fNumber = device.fNumbers[Int(seed % UInt64(device.fNumbers.count))]
+    let exposure = device.exposures[Int((seed / 3) % UInt64(device.exposures.count))]
+    let iso = device.isos[Int((seed / 7) % UInt64(device.isos.count))]
+    let focal = device.focals[Int((seed / 11) % UInt64(device.focals.count))]
+    return (fNumber, exposure, iso, focal)
+}
+
+private func shutterText(_ exposure: Double) -> String {
+    if exposure >= 1 { return String(format: "%.1f 秒", exposure) }
+    return String(format: "1/%d 秒", Int((1 / exposure).rounded()))
+}
+
+private struct PhotoTags {
+    var keywords: [String] = []
+    var poi: String?
+    var city: String?
+    var province: String?
+    var country: String?
+}
+
+/// 故事线覆盖的地标：写进 IPTC 的 City / Province / Country / SubLocation，也是关键词的来源。
+private let placeBook: [String: (country: String, province: String, city: String)] = [
+    "香港": ("中国", "香港特别行政区", "香港"),
+    "北京": ("中国", "北京市", "北京"),
+    "三亚": ("中国", "海南省", "三亚"),
+    "海南": ("中国", "海南省", "三亚"),
+    "桂林": ("中国", "广西壮族自治区", "桂林"),
+    "西安": ("中国", "陕西省", "西安"),
+    "厦门": ("中国", "福建省", "厦门"),
+    "广州": ("中国", "广东省", "广州"),
+    "珠海": ("中国", "广东省", "珠海"),
+    "上海": ("中国", "上海市", "上海"),
+    "四川": ("中国", "四川省", "九寨沟"),
+    "九寨沟": ("中国", "四川省", "九寨沟"),
+    "西藏": ("中国", "西藏自治区", "拉萨"),
+    "布达拉宫": ("中国", "西藏自治区", "拉萨"),
+    "湖南": ("中国", "湖南省", "张家界"),
+    "张家界": ("中国", "湖南省", "张家界"),
+    "安徽": ("中国", "安徽省", "黄山"),
+    "黄山": ("中国", "安徽省", "黄山"),
+    "长城": ("中国", "北京市", "八达岭长城"),
+    "东京": ("日本", "东京都", "东京"),
+    "京都": ("日本", "京都府", "京都"),
+    "富士山": ("日本", "山梨县", "河口湖"),
+    "北海道": ("日本", "北海道", "小樽"),
+    "新加坡": ("新加坡", "新加坡", "新加坡"),
+    "巴厘岛": ("印度尼西亚", "巴厘省", "登巴萨"),
+    "曼谷": ("泰国", "曼谷", "曼谷"),
+    "首尔": ("韩国", "首尔特别市", "首尔"),
+    "巴黎": ("法国", "法兰西岛大区", "巴黎"),
+    "伦敦": ("英国", "英格兰", "伦敦"),
+    "罗马": ("意大利", "拉齐奥大区", "罗马"),
+    "威尼斯": ("意大利", "威尼托大区", "威尼斯"),
+    "瑞士": ("瑞士", "伯尔尼州", "因特拉肯"),
+    "圣托里尼": ("希腊", "南爱琴大区", "伊亚"),
+    "阿姆斯特丹": ("荷兰", "北荷兰省", "阿姆斯特丹"),
+    "纽约": ("美国", "纽约州", "纽约"),
+    "旧金山": ("美国", "加利福尼亚州", "旧金山"),
+    "黄石": ("美国", "怀俄明州", "黄石国家公园"),
+    "悉尼": ("澳大利亚", "新南威尔士州", "悉尼"),
+    "大堡礁": ("澳大利亚", "昆士兰州", "凯恩斯"),
+    "皇后镇": ("新西兰", "奥塔哥大区", "皇后镇")
+]
+
+private let activityRules: [(keys: [String], tag: String)] = [
+    (["迪士尼", "乐园"], "乐园"),
+    (["长隆野生动物", "动物世界"], "动物"),
+    (["水上乐园", "水世界", "浮潜"], "玩水"),
+    (["婚礼"], "婚礼"),
+    (["补课", "奥数", "写作业", "钢琴", "培训"], "学习"),
+    (["生日"], "生日"),
+    (["运动会"], "运动"),
+    (["毕业"], "毕业"),
+    (["自拍"], "自拍"),
+    (["全景"], "全景"),
+    (["海边", "海滩", "亚龙湾"], "海边"),
+    (["雪山", "云海", "高原", "布达拉"], "高原"),
+    (["学校", "小学", "幼儿园"], "上学"),
+    (["办公室"], "上班"),
+    (["超市"], "日常"),
+    (["烟花"], "夜景")
+]
+
+/// 关键词用 `/` 表示层级，数值里不能再出现 `/`：
+/// 「ƒ/1.8」「1/320 秒」「f/2.0-4.9」统一换成 U+2044 分数斜线，视觉一致但不切层级。
+private func tagSafe(_ text: String) -> String {
+    text.replacingOccurrences(of: "/", with: "⁄")
+}
+
+/// 设备与曝光三要素这组标签：照片 / 实况 / 回归素材共用。
+private func deviceKeywords(device: CameraDevice,
+                            profile: (fNumber: Double, exposure: Double, iso: Int, focal: Double)) -> [String] {
+    let focal = profile.focal < 10
+        ? String(format: "%.1f", profile.focal)
+        : String(format: "%.0f", profile.focal)
+    return [
+        "设备/\(device.make) \(device.model)",
+        "镜头/\(tagSafe(device.lens))",
+        "曝光三要素/光圈 \(tagSafe(String(format: "ƒ/%.1f", profile.fNumber)))",
+        "曝光三要素/快门 \(tagSafe(shutterText(profile.exposure)))",
+        "曝光三要素/ISO \(profile.iso)",
+        "拍摄参数/焦距 \(focal)mm"
+    ]
+}
+
+/// 关键词按「主题 / 时间 / 地点 / 活动 / 人物 / 设备 / 参数」分组，
+/// 其中「参数」就是曝光三要素（光圈、快门、ISO）加焦距。
+private func photoTags(for plan: PhotoPlan, index: Int, device: CameraDevice,
+                       profile: (fNumber: Double, exposure: Double, iso: Int, focal: Double)) -> PhotoTags {
+    let year = Int(plan.date.prefix(4)) ?? 2010
+    let month = Int(plan.date.dropFirst(5).prefix(2)) ?? 1
+    let tokens = plan.name.split(separator: " ").map(String.init)
+
+    var tags: [String] = []
+    var poi: String?
+    var city: String?
+    var province: String?
+    var country: String?
+    for token in tokens.dropFirst() {
+        if let entry = placeBook[token] {
+            country = entry.country
+            province = entry.province
+            city = entry.city
+            poi = token
+            break
+        }
+    }
+    // 地名没在表里（例如「维多利亚港」）时，至少把词本身当作地点。
+    if poi == nil, tokens.count > 1 {
+        poi = tokens[1]
+    }
+
+    tags.append("主题/\(plan.album)")
+    tags.append("年份/\(year)")
+    tags.append("月份/\(month) 月")
+    if let country { tags.append("国家/\(country)") }
+    if let province { tags.append("省份/\(province)") }
+    if let poi { tags.append("地点/\(poi)") }
+    for rule in activityRules where rule.keys.contains(where: { plan.name.contains($0) }) {
+        tags.append("活动/\(rule.tag)")
+    }
+    let people = ["爸爸", "妈妈", "姐姐", "弟弟"]
+    if plan.name.contains("全家福") || plan.name.contains("自拍") {
+        tags.append("人物/全家")
+        tags.append(contentsOf: people.map { "人物/\($0)" })
+    } else {
+        tags.append("人物/\(people[index % people.count])")
+        tags.append("人物/\(people[(index / 3) % people.count])")
+    }
+    let season: String
+    switch month {
+    case 3...5: season = "春"
+    case 6...8: season = "夏"
+    case 9...11: season = "秋"
+    default: season = "冬"
+    }
+    tags.append("季节/\(season)")
+    tags.append(contentsOf: deviceKeywords(device: device, profile: profile))
+
+    return PhotoTags(keywords: tags, poi: poi, city: city,
+                     province: province, country: country)
+}
+
+private func yearRange(forAlbum album: String) -> ClosedRange<Int> {
+    let parts = album.split(whereSeparator: { !$0.isNumber }).compactMap { Int($0) }
+    if parts.count >= 2, parts[0] <= parts[1] { return parts[0]...parts[1] }
+    if let single = parts.first { return single...single }
+    return 2010...2026
+}
+
+/// 规模化测试集：把故事线场景铺到各自的主题相簿里，
+/// 日期落在相簿年份范围内，设备 / 曝光 / 标签随年份和索引变化。
 private func scalePlans(count: Int) -> [PhotoPlan] {
     let templates = planPhotos()
     guard !templates.isEmpty, count > 0 else { return templates }
@@ -2598,7 +2986,9 @@ private func scalePlans(count: Int) -> [PhotoPlan] {
     plans.reserveCapacity(count)
     for index in 0..<count {
         let template = templates[index % templates.count]
-        let year = 2010 + (index * 17 / count)
+        let range = yearRange(forAlbum: template.album)
+        let span = max(1, range.upperBound - range.lowerBound + 1)
+        let year = range.lowerBound + (index / max(1, count / span)) % span
         var rng = SeededRandom(seed: UInt64(2010 + index) &* 7919)
         let month = (index * 7) % 12 + 1
         let day = (index * 11) % 27 + 1
@@ -2609,19 +2999,18 @@ private func scalePlans(count: Int) -> [PhotoPlan] {
         let jitterLat = (rng.next() - 0.5) * 0.06
         let jitterLon = (rng.next() - 0.5) * 0.06
         let gps = template.gps.map { ($0.0 + jitterLat, $0.1 + jitterLon) }
-        let (camera, lens) = cameraAndLens(forYear: year)
-        let place = template.caption.split(separator: "·").first
-            .map { $0.trimmingCharacters(in: .whitespaces) } ?? template.name
-        plans.append(PhotoPlan(album: "\(year) 年",
+        let place = template.name.split(separator: " ").dropFirst()
+            .joined(separator: " ")
+        let portrait = template.height > template.width
+        plans.append(PhotoPlan(album: template.album,
                                name: String(format: "%@ %@ %05d", prefix, place, index),
                                palette: template.palette,
                                scene: template.scene,
                                date: date,
                                gps: gps,
-                               width: template.width,
-                               height: template.height,
-                               camera: camera,
-                               lens: lens,
+                               width: portrait ? 1067 : 1600,
+                               height: portrait ? 1600 : 1067,
+                               device: cameraDevice(forYear: year, variant: index),
                                blur: 0,
                                caption: "\(place) · \(year)"))
     }
@@ -2630,11 +3019,13 @@ private func scalePlans(count: Int) -> [PhotoPlan] {
 
 // MARK: - 主流程
 
-private func parseArguments() -> (out: URL, posters: URL?, faces: URL?, force: Bool, photoCount: Int) {
+private func parseArguments() -> (out: URL, posters: URL?, faces: URL?, real: URL?,
+                                  force: Bool, photoCount: Int) {
     var out = URL(fileURLWithPath: NSHomeDirectory())
         .appendingPathComponent("Movies/LumaTestKit/dataset")
     var posters: URL?
     var faces: URL?
+    var real: URL?
     var force = false
     var photoCount = 0
     var iterator = CommandLine.arguments.dropFirst().makeIterator()
@@ -2646,6 +3037,8 @@ private func parseArguments() -> (out: URL, posters: URL?, faces: URL?, force: B
             if let value = iterator.next() { posters = URL(fileURLWithPath: value) }
         case "--faces-dir":
             if let value = iterator.next() { faces = URL(fileURLWithPath: value) }
+        case "--real-dir":
+            if let value = iterator.next() { real = URL(fileURLWithPath: value) }
         case "--photo-count":
             if let value = iterator.next() { photoCount = max(0, Int(value) ?? 0) }
         case "--force":
@@ -2654,7 +3047,7 @@ private func parseArguments() -> (out: URL, posters: URL?, faces: URL?, force: B
             break
         }
     }
-    return (out, posters, faces, force, photoCount)
+    return (out, posters, faces, real, force, photoCount)
 }
 
 private struct ManifestEntry {
@@ -2664,12 +3057,24 @@ private struct ManifestEntry {
     let date: String?
     let latitude: Double?
     let longitude: Double?
+    var keywords: [String] = []
+    var camera: String = ""
 }
 
 private func main() throws {
-    let (out, postersJSON, facesDir, force, photoCount) = parseArguments()
+    let (out, postersJSON, facesDir, realDir, force, photoCount) = parseArguments()
     faceAssets = FaceAssets.load(from: facesDir)
     if faceAssets != nil { print("使用真人素材：\(facesDir?.path ?? "")") }
+    if let realDir,
+       let files = try? FileManager.default.contentsOfDirectory(at: realDir,
+                                                                includingPropertiesForKeys: nil) {
+        realPhotoPool = files.filter { $0.pathExtension.lowercased() == "jpg" }.sorted {
+            $0.lastPathComponent < $1.lastPathComponent
+        }
+        if !realPhotoPool.isEmpty {
+            print("真实照片底片：\(realPhotoPool.count) 张（\(realDir.path)）")
+        }
+    }
     let fm = FileManager.default
     try fm.createDirectory(at: out, withIntermediateDirectories: true)
     var manifest: [ManifestEntry] = []
@@ -2688,23 +3093,35 @@ private func main() throws {
             try? fm.removeItem(at: url)
         }
     }
-    for plan in plans {
+    for (index, plan) in plans.enumerated() {
         let url = out.appendingPathComponent("photos/\(plan.album)/\(plan.name).jpg")
-        if !force && fm.fileExists(atPath: url.path) { continue }
         let seed = UInt64(abs(plan.name.hashValue % 100000) + 7)
-        let image = renderTrip(width: plan.width, height: plan.height,
-                               palette: palette(named: plan.palette),
-                               scene: plan.scene, seed: seed,
-                               kids: kidsScale(for: plan.date),
-                               dateStamp: dateStamp(for: plan.date),
-                               blur: plan.blur)
+        let profile = exposureProfile(device: plan.device, seed: seed)
+        let tags = photoTags(for: plan, index: index, device: plan.device, profile: profile)
+        let entry = ManifestEntry(path: url.path.replacingOccurrences(of: out.path + "/", with: ""),
+                                  kind: "photo", note: plan.caption,
+                                  date: plan.date,
+                                  latitude: plan.gps?.0, longitude: plan.gps?.1,
+                                  keywords: tags.keywords,
+                                  camera: "\(plan.device.make) \(plan.device.model)")
+        // 增量运行也必须把已有文件写进清单，否则标签 / 设备统计只覆盖新写的几张。
+        if !force && fm.fileExists(atPath: url.path) {
+            manifest.append(entry)
+            continue
+        }
+        let image = renderRealPhoto(plan: plan, index: index,
+                                    stageAll: photoCount == 0 && familyScene(plan.scene))
+            ?? renderTrip(width: plan.width, height: plan.height,
+                          palette: palette(named: plan.palette),
+                          scene: plan.scene, seed: seed,
+                          kids: kidsScale(for: plan.date),
+                          dateStamp: dateStamp(for: plan.date),
+                          blur: plan.blur)
         let props = exifDictionary(date: plan.date, width: plan.width, height: plan.height,
-                                   camera: plan.camera, lens: plan.lens, gps: plan.gps)
+                                   device: plan.device, seed: seed,
+                                   gps: plan.gps, tags: tags)
         try writeJPEG(image, to: url, quality: 0.82, properties: props)
-        manifest.append(ManifestEntry(path: url.path.replacingOccurrences(of: out.path + "/", with: ""),
-                                      kind: "photo", note: plan.caption,
-                                      date: plan.date,
-                                      latitude: plan.gps?.0, longitude: plan.gps?.1))
+        manifest.append(entry)
     }
 
     // 2) 截屏（PNG，浅色/深色各 3 张）
@@ -2712,7 +3129,12 @@ private func main() throws {
         let name = String(format: "Screenshot 2026-11-%02d at 21.%02d.%02d.png",
                           10 + index, 10 + index * 3, index * 7)
         let url = out.appendingPathComponent("screenshots/\(name)")
-        if !force && fm.fileExists(atPath: url.path) { continue }
+        if !force && fm.fileExists(atPath: url.path) {
+            manifest.append(ManifestEntry(path: url.path.replacingOccurrences(of: out.path + "/", with: ""),
+                                          kind: "screenshot", note: "桌面截屏 \(index + 1)",
+                                          date: nil, latitude: nil, longitude: nil))
+            continue
+        }
         let image = renderScreenshot(width: 2880, height: 1800, seed: UInt64(index + 1),
                                      dark: index % 2 == 1)
         try writePNG(image, to: url)
@@ -2728,19 +3150,33 @@ private func main() throws {
     ]
     for (index, item) in livePlans.enumerated() {
         let url = out.appendingPathComponent("live/IMG_\(String(format: "%04d", 100 + index)).jpg")
-        if !force && fm.fileExists(atPath: url.path) { continue }
+        if !force && fm.fileExists(atPath: url.path) {
+            manifest.append(ManifestEntry(path: url.path.replacingOccurrences(of: out.path + "/", with: ""),
+                                          kind: "live", note: "实况照片 · \(item.4)",
+                                          date: item.0, latitude: item.3.0, longitude: item.3.1))
+            continue
+        }
         let image = renderTrip(width: 2400, height: 1800,
                                palette: palette(named: item.1), scene: item.2,
                                seed: UInt64(900 + index),
                                kids: kidsScale(for: item.0),
                                dateStamp: dateStamp(for: item.0))
-        let props = exifDictionary(date: item.0, width: 2400, height: 1800,
-                                   camera: "Luma Phone 2", lens: "26mm F1.6",
-                                   gps: item.3)
-        try writeJPEG(image, to: url, quality: 0.85, properties: props)
+        let year = Int(item.0.prefix(4)) ?? 2024
+        let device = cameraDevice(forYear: year, variant: index)
+        let profile = exposureProfile(device: device, seed: UInt64(900 + index))
+        let tags = PhotoTags(keywords: ["主题/实况照片", "类型/实况照片",
+                                        "地点/\(item.4)", "人物/全家"]
+                                + deviceKeywords(device: device, profile: profile),
+                             poi: item.4)
+        let liveProps = exifDictionary(date: item.0, width: 2400, height: 1800,
+                                       device: device, seed: UInt64(900 + index),
+                                       gps: item.3, tags: tags)
+        try writeJPEG(image, to: url, quality: 0.85, properties: liveProps)
         manifest.append(ManifestEntry(path: url.path.replacingOccurrences(of: out.path + "/", with: ""),
                                       kind: "live", note: "实况照片 · \(item.4)",
-                                      date: item.0, latitude: item.3.0, longitude: item.3.1))
+                                      date: item.0, latitude: item.3.0, longitude: item.3.1,
+                                      keywords: tags.keywords,
+                                      camera: "\(device.make) \(device.model)"))
     }
 
     // 2.5) 媒体类型样本：自拍 / 全景 / 动图 / RAW
@@ -2791,39 +3227,77 @@ private func main() throws {
                     scene: .potala, paletteName: "desert", width: 2400, height: 1600,
                     date: "2026:06:18 16:20:00", gps: (29.6578, 91.1172), note: "RAW · 布达拉宫")
     ]
-    for sample in mediaSamples {
+    for (index, sample) in mediaSamples.enumerated() {
         // RAW 用 .dng 扩展名、内容仍是 JPEG：缩略图能解，媒体类型按扩展名归到 RAW。
         let ext = sample.name.hasPrefix("RAW") ? "dng" : "jpg"
         let url = out.appendingPathComponent("photos/\(sample.folder)/\(sample.name).\(ext)")
-        if !force && fm.fileExists(atPath: url.path) { continue }
         let seed = UInt64(abs(sample.name.hashValue % 100000) + 11)
-        let image = renderTrip(width: sample.width, height: sample.height,
-                               palette: palette(named: sample.paletteName), scene: sample.scene,
-                               seed: seed, kids: kidsScale(for: sample.date),
-                               dateStamp: dateStamp(for: sample.date))
-        let props = exifDictionary(date: sample.date, width: sample.width, height: sample.height,
-                                   camera: "Luma Phone 2", lens: "24mm F1.8", gps: sample.gps)
-        try writeJPEG(image, to: url, quality: 0.84, properties: props)
+        let year = Int(sample.date.prefix(4)) ?? 2024
+        let device = cameraDevice(forYear: year, variant: index)
         let kind = sample.name.hasPrefix("RAW") ? "raw"
             : (sample.name.hasPrefix("全景") ? "panorama" : "selfie")
-        manifest.append(ManifestEntry(path: url.path.replacingOccurrences(of: out.path + "/", with: ""),
-                                      kind: kind, note: sample.note, date: sample.date,
-                                      latitude: sample.gps?.0, longitude: sample.gps?.1))
+        let label = sample.name.hasPrefix("RAW") ? "RAW"
+            : (sample.name.hasPrefix("全景") ? "全景" : "自拍")
+        // 说明形如「自拍 · 三亚海边」，后半段才是地点。
+        let poi = sample.note.split(separator: "·").last
+            .map { $0.trimmingCharacters(in: .whitespaces) } ?? sample.note
+        let profile = exposureProfile(device: device, seed: seed)
+        let tags = PhotoTags(keywords: ["主题/媒体类型样本", "类型/\(label)",
+                                        "地点/\(poi)", "人物/全家"]
+                                + deviceKeywords(device: device, profile: profile),
+                             poi: poi)
+        let entry = ManifestEntry(path: url.path.replacingOccurrences(of: out.path + "/", with: ""),
+                                  kind: kind, note: sample.note, date: sample.date,
+                                  latitude: sample.gps?.0, longitude: sample.gps?.1,
+                                  keywords: tags.keywords,
+                                  camera: "\(device.make) \(device.model)")
+        if !force && fm.fileExists(atPath: url.path) {
+            manifest.append(entry)
+            continue
+        }
+        let plan = PhotoPlan(album: sample.folder, name: sample.name,
+                             palette: sample.paletteName, scene: sample.scene,
+                             date: sample.date, gps: sample.gps,
+                             width: sample.width, height: sample.height,
+                             device: device, blur: 0, caption: sample.note)
+        let image = renderRealPhoto(plan: plan, index: 5000 + index,
+                                    forceFamily: sample.name.hasPrefix("自拍"))
+            ?? renderTrip(width: sample.width, height: sample.height,
+                          palette: palette(named: sample.paletteName), scene: sample.scene,
+                          seed: seed, kids: kidsScale(for: sample.date),
+                          dateStamp: dateStamp(for: sample.date))
+        let props = exifDictionary(date: sample.date, width: sample.width, height: sample.height,
+                                   device: device, seed: seed, gps: sample.gps, tags: tags)
+        try writeJPEG(image, to: url, quality: 0.84, properties: props)
+        manifest.append(entry)
     }
 
     // 动图：两帧 GIF，导入后进入「动图」入口。
     let gifURL = out.appendingPathComponent("photos/2024-2026 家里的笑声/动图 2026-01-01 姐弟做鬼脸.gif")
+    let gifDevice = cameraDevice(forYear: 2026)
+    let gifTags = ["主题/2024-2026 家里的笑声", "类型/动图", "人物/姐姐", "人物/弟弟"]
+        + deviceKeywords(device: gifDevice,
+                         profile: exposureProfile(device: gifDevice, seed: 6000))
+    let gifEntry = ManifestEntry(path: gifURL.path.replacingOccurrences(of: out.path + "/", with: ""),
+                                 kind: "animated", note: "动图 · 姐弟做鬼脸",
+                                 date: "2026:01:01 12:00:00", latitude: nil, longitude: nil,
+                                 keywords: gifTags,
+                                 camera: "\(gifDevice.make) \(gifDevice.model)")
     if force || !fm.fileExists(atPath: gifURL.path) {
+        let plan = PhotoPlan(album: "2024-2026 家里的笑声", name: "动图 2026-01-01 姐弟做鬼脸",
+                             palette: "home", scene: .homeDinner,
+                             date: "2026:01:01 12:00:00", gps: nil,
+                             width: 960, height: 720, device: gifDevice, blur: 0,
+                             caption: "动图 · 姐弟做鬼脸")
         let frames = (0..<2).map { index in
-            renderTrip(width: 960, height: 720, palette: palette(named: "home"),
-                       scene: .homeDinner, seed: UInt64(1500 + index),
-                       kids: kidsScale(for: "2026:01:01 12:00:00"), dateStamp: nil)
+            renderRealPhoto(plan: plan, index: 6000 + index, forceFamily: true)
+                ?? renderTrip(width: 960, height: 720, palette: palette(named: "home"),
+                              scene: .homeDinner, seed: UInt64(1500 + index),
+                              kids: kidsScale(for: "2026:01:01 12:00:00"), dateStamp: nil)
         }
         try writeGIF(frames, to: gifURL, frameDelay: 0.35)
-        manifest.append(ManifestEntry(path: gifURL.path.replacingOccurrences(of: out.path + "/", with: ""),
-                                      kind: "animated", note: "动图 · 姐弟做鬼脸",
-                                      date: "2026:01:01 12:00:00", latitude: nil, longitude: nil))
     }
+    manifest.append(gifEntry)
 
     // 4) 回归素材：重复 / 近似 / 模糊 / 全景 / 竖幅 / 损坏
     let variants: [(String, String, TripScene, Int, Int, Double, String, String)] = [
@@ -2835,17 +3309,29 @@ private func main() throws {
     ]
     for item in variants {
         let url = out.appendingPathComponent("variants/\(item.0)")
-        if !force && fm.fileExists(atPath: url.path) { continue }
+        if !force && fm.fileExists(atPath: url.path) {
+            manifest.append(ManifestEntry(path: url.path.replacingOccurrences(of: out.path + "/", with: ""),
+                                          kind: "variant", note: item.7, date: nil,
+                                          latitude: nil, longitude: nil))
+            continue
+        }
         let image = renderTrip(width: item.3, height: item.4,
                                palette: palette(named: item.1), scene: item.2,
                                seed: 4242, kids: kidsScale(for: item.6),
                                dateStamp: dateStamp(for: item.6), blur: item.5)
+        let year = Int(item.6.prefix(4)) ?? 2024
+        let device = cameraDevice(forYear: year)
+        let tags = PhotoTags(keywords: ["主题/回归素材", "类型/\(item.7)"]
+                                + deviceKeywords(device: device,
+                                                 profile: exposureProfile(device: device, seed: 4242)))
         let props = exifDictionary(date: item.6, width: item.3, height: item.4,
-                                   camera: "Luma Camera X", lens: "24mm F1.8", gps: nil)
+                                   device: device, seed: 4242, gps: nil, tags: tags)
         try writeJPEG(image, to: url, quality: 0.8, properties: props)
         manifest.append(ManifestEntry(path: url.path.replacingOccurrences(of: out.path + "/", with: ""),
                                       kind: "variant", note: item.7, date: nil,
-                                      latitude: nil, longitude: nil))
+                                      latitude: nil, longitude: nil,
+                                      keywords: tags.keywords,
+                                      camera: "\(device.make) \(device.model)"))
     }
     let duplicateSource = out.appendingPathComponent("photos/2018-2021 欧洲夏天/2018-07-12 巴黎 埃菲尔铁塔.jpg")
     let duplicateTarget = out.appendingPathComponent("variants/duplicate_01.jpg")
@@ -2874,7 +3360,11 @@ private func main() throws {
             guard let file = item["file"] as? String,
                   let title = item["title"] as? String else { continue }
             let url = out.appendingPathComponent(file)
-            if !force && fm.fileExists(atPath: url.path) { continue }
+            if !force && fm.fileExists(atPath: url.path) {
+                manifest.append(ManifestEntry(path: file, kind: "poster", note: title,
+                                              date: nil, latitude: nil, longitude: nil))
+                continue
+            }
             let seed = UInt64(abs(title.hashValue % 100000) + 31)
             let paletteName = item["palette"] as? String ?? "city"
             let subtitle = item["subtitle"] as? String ?? ""
@@ -2912,6 +3402,8 @@ private func main() throws {
             if let date = entry.date { dict["date"] = date }
             if let latitude = entry.latitude { dict["latitude"] = latitude }
             if let longitude = entry.longitude { dict["longitude"] = longitude }
+            if !entry.keywords.isEmpty { dict["keywords"] = entry.keywords }
+            if !entry.camera.isEmpty { dict["camera"] = entry.camera }
             return dict
         }
     ]

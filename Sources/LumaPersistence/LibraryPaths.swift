@@ -529,6 +529,21 @@ package enum LibraryPaths {
         FileManager.default.fileExists(atPath: path)
     }
 
+    /// Mac 自带「照片」图库的位置：优先图片目录下的默认命名，
+    /// 用户改过名字时再从图片目录里挑第一个原生图库；都没有时返回 nil。
+    package static func systemPhotosLibraryURL() -> URL? {
+        guard let pictures = FileManager.default.urls(for: .picturesDirectory,
+                                                      in: .userDomainMask).first else { return nil }
+        let preferred = pictures.appendingPathComponent("Photos Library.photoslibrary")
+        if isNativeLibrary(preferred) { return preferred }
+        let contents = (try? FileManager.default.contentsOfDirectory(
+            at: pictures, includingPropertiesForKeys: nil)) ?? []
+        return contents
+            .filter { $0.pathExtension.lowercased() == "photoslibrary" && isNativeLibrary($0) }
+            .sorted { $0.lastPathComponent.localizedStandardCompare($1.lastPathComponent) == .orderedAscending }
+            .first
+    }
+
     /// 任何 .photoslibrary 包（原生库或本 App 创建的库）都可作为容器。
     package static func isLibraryContainer(_ url: URL) -> Bool {
         guard url.pathExtension.lowercased() == "photoslibrary" else { return false }

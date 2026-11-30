@@ -358,15 +358,18 @@ extension LibraryStore {
                                                 excluding id: UUID) -> [UUID] {
         let sourceVector = source.withUnsafeBytes { Array($0.bindMemory(to: Float.self)) }
         guard !sourceVector.isEmpty else { return [] }
+        let defaults = UserDefaults.standard
+        let minimumScore = Float(defaults.object(forKey: SettingsKeys.visionSimilarThreshold) as? Double ?? 0.92)
+        let limit = max(1, defaults.object(forKey: SettingsKeys.visionSimilarCount) as? Int ?? 24)
         var scored: [(UUID, Float)] = []
         for entry in features where entry.id != id {
             let vector = entry.feature.withUnsafeBytes { Array($0.bindMemory(to: Float.self)) }
             guard vector.count == sourceVector.count else { continue }
             var score: Float = 0
             for index in 0..<vector.count { score += sourceVector[index] * vector[index] }
-            if score >= 0.72 { scored.append((entry.id, score)) }
+            if score >= minimumScore { scored.append((entry.id, score)) }
         }
-        return scored.sorted { $0.1 > $1.1 }.prefix(80).map(\.0)
+        return scored.sorted { $0.1 > $1.1 }.prefix(limit).map(\.0)
     }
 
     // MARK: - 图库体检（只读，内存）

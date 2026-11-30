@@ -318,6 +318,9 @@ struct TVSignalDetailView: View {
             detailRow("首帧延迟", report?.latencyText ?? "—")
             detailRow("协议", channel.isHLS ? "HLS" : "HTTP")
             detailRow("画质标记", channel.qualityLabel ?? "—")
+            if let note = report?.identityNote, !note.isEmpty {
+                detailRow("画面核对", note, tint: TVBrand.gold)
+            }
             detailRow("候选线路", "\(channel.lineCount) 条")
             detailRow("来源", playlistName)
             if let updated = report?.updatedAt {
@@ -339,7 +342,7 @@ struct TVSignalDetailView: View {
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
-    private func detailRow(_ label: String, _ value: String) -> some View {
+    private func detailRow(_ label: String, _ value: String, tint: Color = .primary) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 8) {
             Text(label)
                 .font(.system(size: 10.5))
@@ -347,7 +350,7 @@ struct TVSignalDetailView: View {
                 .frame(width: 66, alignment: .leading)
             Text(value)
                 .font(.system(size: 10.5, weight: .medium, design: .monospaced))
-                .foregroundStyle(.primary)
+                .foregroundStyle(tint)
                 .lineLimit(1)
             Spacer(minLength: 0)
         }

@@ -407,6 +407,17 @@ extension LibraryStore {
         activateLibrary(url)
     }
 
+    /// 直接打开 Mac 自带的「照片」图库：找到默认位置就切过去，
+    /// 找不到（没启用过「照片」或改了位置）再退回文件选择，不让入口点空。
+    func openSystemPhotosLibrary() {
+        guard let url = LibraryPaths.systemPhotosLibraryURL() else {
+            showToast("没有找到 Mac 自带的「照片」图库，先打开一次「照片」或手动选择")
+            presentLibraryContainerPanel()
+            return
+        }
+        activateLibrary(url)
+    }
+
     @discardableResult
     func createLibrary(at url: URL, migratingLocalData: Bool = false) async -> Bool {
         guard LibraryPaths.createLibrary(at: url) else {

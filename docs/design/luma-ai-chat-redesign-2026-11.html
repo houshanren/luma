@@ -1,0 +1,2797 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>拾光 · AI 助手对话重设计（2026-11）</title>
+<style>
+  :root{
+    --bg:#eef0f4;
+    --stage:#e9ecf2;
+    --panel:#ffffff;
+    --panel2:#f6f7f9;
+    --panel3:#eef0f4;
+    --line:rgba(17,24,39,.08);
+    --line-strong:rgba(17,24,39,.14);
+    --text:#15181e;
+    --text2:#687080;
+    --text3:#98a0ad;
+    --accent:#2f6bff;
+    --accent-2:#7b5bff;
+    --accent-soft:rgba(47,107,255,.10);
+    --accent-line:rgba(47,107,255,.55);
+    --ok:#1f9d63;
+    --ok-soft:rgba(31,157,99,.12);
+    --warn:#d98900;
+    --warn-soft:rgba(217,137,0,.12);
+    --danger:#d24848;
+    --danger-soft:rgba(210,72,72,.10);
+    --shadow:0 30px 80px rgba(16,24,40,.22);
+    --radius:14px;
+    --mono:"SF Mono",ui-monospace,SFMono-Regular,Menlo,monospace;
+  }
+  [data-theme="dark"]{
+    --bg:#0d0f13;
+    --stage:#0a0c10;
+    --panel:#161a20;
+    --panel2:#1c2129;
+    --panel3:#232932;
+    --line:rgba(255,255,255,.08);
+    --line-strong:rgba(255,255,255,.16);
+    --text:#f1f4f9;
+    --text2:#a2aab8;
+    --text3:#6d7684;
+    --accent:#5b8dff;
+    --accent-2:#a08bff;
+    --accent-soft:rgba(91,141,255,.16);
+    --accent-line:rgba(91,141,255,.65);
+    --shadow:0 34px 90px rgba(0,0,0,.55);
+  }
+  *{box-sizing:border-box}
+  html,body{height:100%}
+  body{
+    margin:0;
+    font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","PingFang SC","Helvetica Neue",Arial,sans-serif;
+    background:
+      radial-gradient(1200px 700px at 18% -10%, rgba(47,107,255,.10), transparent 60%),
+      radial-gradient(900px 600px at 100% 0%, rgba(140,90,255,.10), transparent 55%),
+      var(--stage);
+    color:var(--text);
+    -webkit-font-smoothing:antialiased;
+    padding:40px 24px 60px;
+  }
+  button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer}
+  svg.i{width:15px;height:15px;stroke:currentColor;fill:none;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;flex:none}
+  .mono{font-family:var(--mono)}
+
+  /* ---------- 文档外壳 ---------- */
+  .doc{max-width:1240px;margin:0 auto}
+  .doc-head{display:flex;align-items:flex-end;gap:18px;flex-wrap:wrap;margin-bottom:8px}
+  .doc-head .brand{display:flex;align-items:center;gap:10px}
+  .doc-head .logo{width:34px;height:34px;border-radius:10px;background:linear-gradient(140deg,#5b8dff,#8f5cff 60%,#ff9d5c);box-shadow:0 6px 16px rgba(80,110,255,.35)}
+  .doc-head h1{font-size:23px;letter-spacing:-.3px;margin:0}
+  .doc-head .sub{font-size:12px;color:var(--text2);margin-top:3px}
+  .doc-head .spacer{flex:1}
+  .pills{display:flex;gap:6px;flex-wrap:wrap}
+  .pill{font-size:10px;letter-spacing:.2px;color:var(--text2);border:.5px solid var(--line-strong);border-radius:999px;padding:4px 9px;background:var(--panel)}
+  .pill.on{color:var(--accent);background:var(--accent-soft);border-color:transparent;font-weight:600}
+  .theme{display:flex;align-items:center;gap:2px;background:var(--panel);border:.5px solid var(--line-strong);border-radius:9px;padding:2px}
+  .theme button{font-size:10.5px;padding:4px 9px;border-radius:7px;color:var(--text2)}
+  .theme button.on{background:var(--accent-soft);color:var(--accent);font-weight:600}
+
+  .sec{margin-top:40px}
+  .sec-head{display:flex;align-items:flex-end;gap:14px;margin-bottom:14px;flex-wrap:wrap}
+  .sec-head h2{font-size:17px;margin:0;letter-spacing:-.2px;display:flex;align-items:baseline;gap:9px}
+  .sec-head h2 .num{font-family:var(--mono);font-size:11px;color:var(--accent);background:var(--accent-soft);border-radius:6px;padding:2px 6px}
+  .sec-head .note{font-size:11.5px;color:var(--text3);max-width:640px;line-height:1.6}
+  .caption{font-size:10.5px;color:var(--text3);margin-top:9px;display:flex;gap:6px;align-items:center;line-height:1.6}
+  .caption b{color:var(--text2);font-weight:600}
+
+  /* ---------- 窗口 ---------- */
+  .stage{
+    border-radius:22px;padding:26px;display:flex;justify-content:center;
+    background:
+      radial-gradient(1200px 700px at 18% -10%, rgba(47,107,255,.09), transparent 60%),
+      radial-gradient(900px 600px at 100% 0%, rgba(140,90,255,.09), transparent 55%),
+      var(--stage);
+    border:.5px solid var(--line);
+  }
+  .win{
+    background:var(--panel);
+    border-radius:16px;
+    box-shadow:var(--shadow), 0 0 0 .5px var(--line-strong);
+    display:flex;flex-direction:column;overflow:hidden;
+  }
+  .win-bar{display:flex;align-items:center;gap:9px;padding:11px 14px;border-bottom:.5px solid var(--line);background:var(--panel2)}
+  .traffic{display:flex;gap:6px}
+  .traffic i{width:10px;height:10px;border-radius:50%;display:block}
+  .traffic i:nth-child(1){background:#ff5f57}
+  .traffic i:nth-child(2){background:#febc2e}
+  .traffic i:nth-child(3){background:#28c840}
+  .win-bar .ttl{font-size:11px;color:var(--text2);font-weight:600}
+  .win-bar .meta{margin-left:auto;font-size:9.5px;color:var(--text3);font-family:var(--mono)}
+
+  /* ---------- AI 面板 ---------- */
+  .ai{width:980px;height:720px;background:linear-gradient(180deg,rgba(47,107,255,.05),transparent 180px),var(--panel)}
+  .ai.narrow{width:420px;height:660px}
+  .ai-head{display:flex;align-items:center;gap:11px;padding:14px 18px;border-bottom:.5px solid var(--line)}
+  .ava{width:38px;height:38px;border-radius:11px;flex:none;display:grid;place-items:center;color:#fff;
+    background:linear-gradient(145deg,var(--accent),#8f5cff 70%,#ff9d5c);
+    box-shadow:0 6px 14px rgba(80,110,255,.30)}
+  .ava svg{width:18px;height:18px;stroke-width:1.9}
+  .ava.sm{width:25px;height:25px;border-radius:8px;box-shadow:none}
+  .ava.sm svg{width:12px;height:12px}
+  .ai-head .who{min-width:0}
+  .ai-head h3{font-size:14.5px;margin:0;display:flex;align-items:center;gap:7px}
+  .ai-head .sub{font-size:10.5px;color:var(--text2);margin-top:3px;display:flex;gap:5px;align-items:center;white-space:nowrap;overflow:hidden}
+  .badge{font-size:9.5px;font-weight:600;padding:2.5px 7px;border-radius:999px;background:var(--panel3);color:var(--text2);display:inline-flex;gap:3px;align-items:center;white-space:nowrap}
+  .badge.accent{background:var(--accent-soft);color:var(--accent)}
+  .badge.warn{background:var(--warn-soft);color:var(--warn)}
+  .badge.ok{background:var(--ok-soft);color:var(--ok)}
+  .ai-head .ops{margin-left:auto;display:flex;gap:7px;align-items:center}
+  .icon-btn{width:27px;height:27px;border-radius:50%;display:grid;place-items:center;background:var(--panel3);color:var(--text2)}
+  .icon-btn svg{width:12.5px;height:12.5px}
+  .icon-btn:hover{color:var(--text);background:var(--line-strong)}
+
+  .ai-body{flex:1;min-height:0;overflow-y:auto;overflow-x:hidden;padding:16px 24px 8px;display:flex;flex-direction:column;gap:14px;position:relative}
+  .ai-body::-webkit-scrollbar{width:0}
+  .ai-bodywrap{position:relative;flex:1;min-height:0;display:flex}
+  .narrow .ai-body{padding:12px 13px 6px;gap:11px}
+
+  .thread{display:flex;flex-direction:column;gap:20px}
+  .turn{position:relative;display:flex;flex-direction:column;gap:10px}
+  .turn-rail{position:absolute;left:-9px;top:3px;bottom:3px;width:1px;
+    background:linear-gradient(180deg,var(--line),rgba(47,107,255,.18),transparent)}
+  .turn-idx{position:absolute;left:-21px;top:0;font-family:var(--mono);font-size:9px;font-weight:600;color:var(--text2)}
+  .turn-divider{display:flex;align-items:center;gap:8px;font-size:9px;color:var(--text3);letter-spacing:.3px}
+  .turn-divider::before,.turn-divider::after{content:"";height:.5px;background:var(--line);flex:1}
+  .jump-latest{position:absolute;left:50%;transform:translateX(-50%);bottom:9px;z-index:4;
+    display:inline-flex;align-items:center;gap:6px;font-size:10px;font-weight:600;color:var(--accent);
+    background:var(--panel);border:.5px solid var(--accent-line);border-radius:999px;padding:5px 11px;
+    box-shadow:0 8px 20px rgba(16,24,40,.14)}
+  .jump-latest svg{width:10px;height:10px}
+  .fake-scroll{position:absolute;right:3px;top:74px;bottom:14px;width:4px;z-index:2}
+  .fake-scroll i{position:absolute;left:0;width:4px;height:64px;border-radius:999px;background:var(--line-strong)}
+
+  .hscroll{display:flex;gap:16px;overflow-x:auto;padding:2px 2px 12px;align-items:flex-start}
+  .hscroll::-webkit-scrollbar{height:8px}
+  .hscroll::-webkit-scrollbar-thumb{background:var(--line-strong);border-radius:999px}
+  .vwrap{display:flex;flex-direction:column;gap:9px;flex:none}
+  .vwrap .vlabel{display:flex;align-items:baseline;gap:7px}
+  .vwrap .vlabel b{font-size:11px;font-weight:600}
+  .vwrap .vlabel span{font-size:9.5px;color:var(--text3)}
+  .vwrap .ai{height:560px}
+  .vcap{font-size:9.5px;color:var(--text3);line-height:1.6;max-width:100%}
+  .vcap b{color:var(--text2);font-weight:600}
+
+  /* 宽度适配：窄栏做减法 */
+  .w420 .ai-head{padding:10px 12px}
+  .w420 .ai-head h3{font-size:12px}
+  .w420 .ai-head .badge{display:none}
+  .w420 .ai-head .sub{font-size:9.5px}
+  .w420 .ai-head .ops .icon-btn:first-child{display:none}
+  .w420 .ai-body{padding:10px 12px 4px}
+  .w420 .ans .ava.sm{display:none}
+  .w420 .proc{display:none}
+  .w420 .thumbs{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .w420 .chips{display:none}
+  .w420 .composer{padding:8px 12px 9px}
+  .w420 .composer .status{font-size:9.5px}
+  .w980 .ai-body{padding:16px 28px 8px}
+
+  .day-sep{display:flex;align-items:center;gap:10px;justify-content:center;font-size:9px;color:var(--text3);letter-spacing:.2px}
+  .day-sep::before,.day-sep::after{content:"";height:.5px;background:var(--line);flex:1;max-width:90px}
+
+  /* 用户消息 */
+  .msg{display:flex}
+  .msg.user{justify-content:flex-end}
+  .ub{max-width:520px;background:linear-gradient(135deg,rgba(47,107,255,.20),rgba(47,107,255,.10));
+    border:.5px solid rgba(47,107,255,.16);border-radius:14px;padding:10px 13px;font-size:12.5px;line-height:1.62}
+  .narrow .ub{max-width:100%}
+  .ub .foot{display:flex;align-items:center;gap:8px;margin-top:7px;font-size:9.5px;color:var(--text2)}
+  .ub .foot .link{margin-left:auto;color:var(--accent);font-weight:600;font-size:10px;display:flex;gap:3px;align-items:center}
+  .ub.clamp{position:relative}
+  .ub.clamp .txt{max-height:88px;overflow:hidden;
+    -webkit-mask-image:linear-gradient(180deg,#000 62%,transparent);
+            mask-image:linear-gradient(180deg,#000 62%,transparent)}
+
+  /* 执行轨迹 */
+  .trace{display:flex;gap:10px;padding-left:0}
+  .trace .mark{width:24px;height:24px;border-radius:7px;background:var(--ok-soft);color:var(--ok);display:grid;place-items:center;flex:none;margin-top:1px}
+  .trace .mark svg{width:10px;height:10px;stroke-width:2.4}
+  .trace-card{flex:1;border:.5px solid var(--line);background:var(--panel2);border-radius:12px;padding:9px 11px;min-width:0}
+  .trace-row{display:flex;align-items:center;gap:7px;font-size:11.5px;font-weight:600}
+  .trace-row .sm{font-size:9.5px;font-weight:600;color:var(--text2);background:var(--panel3);border-radius:999px;padding:2px 6px}
+  .trace-row .sum{font-weight:400;font-size:10.5px;color:var(--text2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-align:left;flex:1;min-width:0}
+  .trace-row .chev{margin-left:auto;color:var(--text3)}
+  .trace-steps{border-top:.5px solid var(--line);margin-top:8px;padding-top:7px;display:flex;flex-direction:column;gap:5px}
+  .tstep{display:flex;gap:8px;align-items:center;font-size:10.5px;color:var(--text2)}
+  .tstep svg{width:10px;height:10px;color:var(--text3)}
+  .tstep .n{margin-left:auto;font-size:9px;font-weight:600;color:var(--text3);background:var(--panel3);border-radius:999px;padding:1px 5px}
+
+  /* 助手回答 */
+  .ans{display:flex;gap:10px;align-items:flex-start}
+  .ans .col{flex:1;min-width:0;display:flex;flex-direction:column;gap:8px}
+  .ans-head{display:flex;align-items:center;gap:6px;font-size:12px;font-weight:600}
+  .ans-head .meta{font-family:var(--mono);font-size:10px;font-weight:400;color:var(--text2)}
+  .ans-head .ops{margin-left:auto;display:flex;gap:5px;color:var(--text3);opacity:.75}
+
+  /* 过程条 */
+  .proc{display:flex;gap:6px;flex-wrap:wrap}
+  .proc-chip{display:inline-flex;align-items:center;gap:5px;font-size:10px;color:var(--text2);
+    background:var(--panel2);border:.5px solid var(--line);border-radius:999px;padding:3.5px 8px}
+  .proc-chip svg{width:10px;height:10px}
+  .proc-chip b{font-weight:600;color:var(--text)}
+  .proc-chip .ok{color:var(--ok);font-weight:600}
+
+  /* 正文卡 */
+  .bubble{background:var(--panel2);border:.5px solid var(--line);border-radius:14px;overflow:hidden}
+  .bubble .body{padding:11px 13px;font-size:12.5px;line-height:1.7}
+  .bubble .body p{margin:0 0 8px}
+  .bubble .body p:last-child{margin:0}
+  .bubble .body ol{margin:6px 0 8px;padding-left:18px}
+  .bubble .body li{margin:3px 0}
+  .bubble .body b{font-weight:600}
+  .kbd{font-family:var(--mono);font-size:10px;background:var(--panel3);border-radius:5px;padding:1px 5px;color:var(--text2)}
+
+  /* 结果区 */
+  .res{border-top:.5px solid var(--line);padding:10px 11px;display:flex;flex-direction:column;gap:8px;background:rgba(47,107,255,.02)}
+  .res-head{display:flex;align-items:center;gap:5px;font-size:10px;font-weight:600;color:var(--text2)}
+  .res-head .cnt{color:var(--text3);font-weight:400}
+  .res-head .more{margin-left:auto;font-size:9.5px;font-weight:600;color:var(--accent)}
+  .thumbs{display:grid;grid-template-columns:repeat(4,1fr);gap:7px}
+  .narrow .thumbs{grid-template-columns:repeat(2,1fr)}
+  .thumb{position:relative;aspect-ratio:4/3;border-radius:9px;overflow:hidden;background:var(--panel3);box-shadow:inset 0 0 0 .5px var(--line)}
+  .thumb img{width:100%;height:100%;object-fit:cover;display:block}
+  .thumb .tag{position:absolute;left:5px;bottom:5px;font-size:8.5px;font-weight:600;color:#fff;
+    background:rgba(10,14,22,.55);backdrop-filter:blur(6px);border-radius:999px;padding:2px 6px}
+  .thumb .ov{position:absolute;inset:auto 4px 4px 4px;display:flex;gap:3px;justify-content:flex-end;opacity:0;transition:opacity .15s}
+  .thumb:hover .ov,.thumb.show .ov{opacity:1}
+  .thumb .ov button{font-size:8.5px;font-weight:600;color:var(--text);background:rgba(255,255,255,.92);border-radius:6px;padding:2.5px 5px}
+  .artifact{display:flex;align-items:center;gap:8px;border:.5px solid var(--line);background:var(--panel);border-radius:9px;padding:7px 9px}
+  .artifact .ic{width:24px;height:24px;border-radius:7px;background:var(--accent-soft);color:var(--accent);display:grid;place-items:center;flex:none}
+  .artifact .ic svg{width:12px;height:12px}
+  .artifact .t{font-size:11px;font-weight:600;line-height:1.3}
+  .artifact .d{font-size:9.5px;color:var(--text2);margin-top:1px}
+  .artifact .go{margin-left:auto;color:var(--text3);display:flex;align-items:center;gap:5px;font-size:9.5px}
+
+  /* 动作 */
+  .choices{display:flex;flex-direction:column;gap:6px}
+  .choices .lbl{font-size:9.5px;color:var(--text3);display:flex;gap:5px;align-items:center}
+  .choice{display:flex;align-items:center;gap:8px;border:.5px solid rgba(47,107,255,.16);background:var(--accent-soft);
+    border-radius:10px;padding:8px 10px;font-size:11.5px;color:var(--accent);text-align:left;width:100%}
+  .choice .idx{width:15px;height:15px;border-radius:50%;background:var(--accent);color:#fff;display:grid;place-items:center;
+    font-size:8.5px;font-weight:700;flex:none}
+  .choice .arrow{margin-left:auto}
+  .choice:hover{background:rgba(47,107,255,.15)}
+
+  /* 收尾行 */
+  .foot-row{display:flex;align-items:center;gap:8px}
+  .ghost{display:inline-flex;align-items:center;gap:5px;font-size:10px;color:var(--text2);
+    background:var(--panel2);border-radius:999px;padding:4px 8px}
+  .ghost svg{width:10px;height:10px}
+  .ghost:hover{color:var(--text)}
+
+  /* 运行中 */
+  .live-dots{display:inline-flex;gap:3px;align-items:center}
+  .live-dots i{width:4px;height:4px;border-radius:50%;background:var(--accent);animation:bl 1.1s infinite}
+  .live-dots i:nth-child(2){animation-delay:.15s}
+  .live-dots i:nth-child(3){animation-delay:.3s}
+  @keyframes bl{0%,80%,100%{opacity:.25;transform:translateY(0)}40%{opacity:1;transform:translateY(-2px)}}
+  .caret{display:inline-block;width:6px;height:13px;background:var(--accent);border-radius:1px;vertical-align:-2px;animation:bl 1s infinite}
+
+  /* 输入区 */
+  .composer{padding:10px 24px 12px;display:flex;flex-direction:column;gap:8px;border-top:.5px solid var(--line);background:var(--panel)}
+  .narrow .composer{padding:8px 13px 10px}
+  .chips{display:flex;gap:6px;align-items:center;overflow:hidden}
+  .chip{display:inline-flex;align-items:center;gap:4px;font-size:10px;color:var(--text2);background:var(--panel2);
+    border:.5px solid var(--line);border-radius:999px;padding:3.5px 7px;white-space:nowrap}
+  .chip svg{width:9px;height:9px}
+  .chip .x{color:var(--text3);font-size:9px;margin-left:1px}
+  .chip.add{color:var(--text3);border-style:dashed;background:transparent}
+  .chip.sel{color:var(--accent);background:var(--accent-soft);border-color:transparent;font-weight:600}
+  .inputbox{border:1px solid var(--line-strong);border-radius:16px;padding:10px 12px 8px;
+    background:var(--panel2);box-shadow:0 4px 14px rgba(16,24,40,.05)}
+  .inputbox.focus{border-color:var(--accent-line);box-shadow:0 0 0 3px var(--accent-soft)}
+  .inputbox .ph{font-size:12.5px;color:var(--text3);padding:3px 2px 10px}
+  .inputbox .row{display:flex;align-items:center;gap:6px}
+  .seg{display:inline-flex;background:var(--panel3);border-radius:8px;padding:2px}
+  .seg button{font-size:10px;font-weight:600;color:var(--text2);padding:3px 8px;border-radius:6px}
+  .seg button.on{background:var(--panel);color:var(--accent);box-shadow:0 1px 3px rgba(16,24,40,.10)}
+  .tool-btn{display:inline-flex;align-items:center;gap:4px;font-size:10px;color:var(--text2);
+    border-radius:999px;padding:4px 7px;background:var(--panel3)}
+  .tool-btn svg{width:11px;height:11px}
+  .tool-btn.on{color:var(--accent);background:var(--accent-soft)}
+  .send{margin-left:auto;width:31px;height:31px;border-radius:50%;display:grid;place-items:center;color:#fff;
+    background:linear-gradient(135deg,var(--accent),#7b5bff);box-shadow:0 5px 12px rgba(47,107,255,.35)}
+  .send svg{width:13px;height:13px;stroke-width:2.2}
+  .status{display:flex;align-items:center;gap:6px;font-size:10.5px;color:var(--text2);padding:0 2px}
+  .status .dot{width:5px;height:5px;border-radius:50%;background:var(--ok);flex:none}
+  .status .sp{flex:1}
+
+  /* ---------- 助手设置 ---------- */
+  .cc{width:760px;background:var(--panel)}
+  .cc-head{display:flex;align-items:center;gap:10px;padding:12px 16px;border-bottom:.5px solid var(--line)}
+  .cc-head .ic{width:30px;height:30px;border-radius:8px;background:var(--accent-soft);color:var(--accent);display:grid;place-items:center}
+  .cc-head h3{font-size:14px;margin:0}
+  .cc-head .sub{font-size:10.5px;color:var(--text2);margin-top:1px}
+  .cc-head .spacer{flex:1}
+  .btn{font-size:10.5px;font-weight:600;color:var(--accent);background:var(--accent-soft);border-radius:7px;padding:4px 9px}
+  .cc-body{padding:16px;display:flex;flex-direction:column;gap:12px;background:var(--panel2)}
+  .hero{display:flex;align-items:center;gap:12px;padding:14px;border-radius:14px;
+    background:linear-gradient(135deg,rgba(47,107,255,.12),rgba(123,91,255,.05));border:.5px solid rgba(47,107,255,.18)}
+  .hero h4{font-size:13px;margin:0}
+  .hero .chips{display:flex;gap:5px;margin-top:6px;flex-wrap:wrap}
+  .hero .right{margin-left:auto;text-align:right;font-size:9.5px;color:var(--text2);line-height:1.6}
+  .card{background:var(--panel);border:.5px solid var(--line);border-radius:12px;padding:13px 14px}
+  .card-head{display:flex;align-items:center;gap:8px;margin-bottom:10px}
+  .card-head .ic{width:22px;height:22px;border-radius:6px;background:var(--accent-soft);color:var(--accent);display:grid;place-items:center}
+  .card-head .ic svg{width:11px;height:11px}
+  .card-head h5{font-size:12px;margin:0}
+  .card-head .d{font-size:9.5px;color:var(--text3);margin-top:1px}
+  .card-head .badge{margin-left:auto}
+  .row{display:flex;align-items:center;gap:8px;padding:6px 0;font-size:11px}
+  .row .k{color:var(--text2)}
+  .row .v{margin-left:auto;font-weight:600;font-size:10.5px;white-space:nowrap}
+  .divider{height:.5px;background:var(--line);margin:2px 0}
+  .lbl{font-size:10px;font-weight:600;color:var(--text2);margin:6px 0 5px}
+  .hint{font-size:10px;color:var(--text3);margin-top:5px;line-height:1.55}
+  .row-actions{display:flex;gap:7px;align-items:center;margin-top:10px}
+  .surface-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:7px}
+  .surface{border:.5px solid var(--line);border-radius:10px;padding:9px 6px;text-align:center;background:var(--panel2);color:var(--text2)}
+  .surface svg{width:14px;height:14px;display:block;margin:0 auto 4px}
+  .surface .t{font-size:10px;font-weight:600}
+  .surface .d{font-size:8px;color:var(--text3);margin-top:1px;line-height:1.35}
+  .surface.on{background:var(--accent-soft);border-color:transparent;color:var(--accent);box-shadow:inset 0 0 0 1px rgba(47,107,255,.35)}
+  .toggle{width:30px;height:18px;border-radius:999px;background:var(--line-strong);position:relative;flex:none;margin-left:auto}
+  .toggle::after{content:"";position:absolute;top:2px;left:2px;width:14px;height:14px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.25);transition:left .15s}
+  .toggle.on{background:var(--accent)}
+  .toggle.on::after{left:14px}
+  .toggle-row{display:flex;align-items:center;gap:10px;padding:7px 0}
+  .toggle-row .tt{font-size:11px}
+  .toggle-row .td{font-size:9.5px;color:var(--text3);margin-top:1px}
+  .tiles{display:grid;grid-template-columns:1fr 1fr;gap:9px}
+  .tile{border:.5px solid var(--line);border-radius:10px;padding:10px;background:var(--panel2)}
+  .tile .th{display:flex;align-items:center;gap:6px;font-size:11px;font-weight:600}
+  .tile .th svg{width:11px;height:11px;color:var(--accent)}
+  .tile .tv{font-size:10px;color:var(--text2);margin-top:5px}
+  .tile button{margin-top:8px;font-size:10px;font-weight:600;color:var(--accent);background:var(--panel);border-radius:6px;padding:3.5px 8px;border:.5px solid var(--line)}
+  .stats{display:grid;grid-template-columns:repeat(4,1fr);gap:4px}
+  .stat .sl{font-size:9px;color:var(--text3)}
+  .stat .sv{font-size:12px;font-weight:600;margin-top:2px}
+  .seg.wide{display:flex;width:100%}
+  .seg.wide button{flex:1;text-align:center}
+  .cc-foot{font-size:9.5px;color:var(--text3);display:flex;gap:6px;align-items:center;padding:2px 1px}
+  .cc-foot svg{width:11px;height:11px}
+
+  /* ---------- 空状态 ---------- */
+  .welcome{padding:18px 24px;display:flex;flex-direction:column;gap:16px;overflow:hidden;flex:1}
+  .whero{text-align:center;padding:10px 0 2px}
+  .whero .big{width:54px;height:54px;border-radius:50%;display:grid;place-items:center;margin:0 auto 12px;color:#fff;
+    background:linear-gradient(145deg,var(--accent),#7b5bff 70%,#ff9d5c);box-shadow:0 10px 24px rgba(80,110,255,.35)}
+  .whero .big svg{width:23px;height:23px}
+  .whero h2{font-size:20px;margin:0;letter-spacing:-.3px}
+  .whero p{font-size:11px;color:var(--text2);margin:6px auto 0;max-width:520px;line-height:1.65}
+  .wstats{display:flex;justify-content:center;gap:9px;margin-top:12px;flex-wrap:wrap}
+  .wstat{display:flex;align-items:center;gap:7px;font-size:9.5px;color:var(--text2);background:var(--panel2);border:.5px solid var(--line);border-radius:9px;padding:6px 10px}
+  .wstat svg{width:12px;height:12px;color:var(--accent)}
+  .wstat b{font-size:11px;color:var(--text);display:block;font-weight:600}
+  .wsec{display:flex;flex-direction:column;gap:8px}
+  .wsec-head{display:flex;align-items:baseline;gap:8px}
+  .wsec-head h4{font-size:12px;font-weight:600;margin:0}
+  .wsec-head .d{font-size:9.5px;color:var(--text3)}
+  .cases{display:grid;grid-template-columns:1fr 1fr;gap:9px}
+  .case{border:.5px solid var(--line);border-radius:11px;padding:10px;background:var(--panel2);text-align:left}
+  .case .ch{display:flex;align-items:center;gap:7px}
+  .case .ci{width:25px;height:25px;border-radius:7px;background:var(--accent-soft);color:var(--accent);display:grid;place-items:center;flex:none}
+  .case .ci svg{width:11px;height:11px}
+  .case .ct{font-size:11.5px;font-weight:600}
+  .case .cd{font-size:9.5px;color:var(--text2);margin-top:5px;line-height:1.5}
+  .case .q{margin-top:6px;font-size:9px;color:var(--accent);background:var(--accent-soft);border-radius:999px;padding:2.5px 7px;display:inline-block;max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .domains{display:flex;gap:6px;flex-wrap:wrap}
+  .domain{display:inline-flex;align-items:center;gap:5px;font-size:10px;color:var(--text2);background:var(--panel2);border:.5px solid var(--line);border-radius:999px;padding:4px 8px}
+  .domain svg{width:10px;height:10px;color:var(--text3)}
+  .domain b{font-weight:600;color:var(--text)}
+  .domain.cur{background:var(--accent-soft);border-color:transparent;color:var(--accent)}
+  .domain.cur svg{color:var(--accent)}
+
+  /* ---------- 规则卡片 ---------- */
+  .grid2{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+  .grid3{display:grid;grid-template-columns:repeat(3,1fr);gap:14px}
+  .panel{background:var(--panel);border:.5px solid var(--line);border-radius:14px;padding:15px 16px}
+  .panel h4{font-size:12.5px;margin:0 0 8px}
+  .panel p{font-size:11.5px;color:var(--text2);line-height:1.7;margin:0}
+  .layer{display:flex;flex-direction:column;gap:5px;margin-top:10px}
+  .layer div{border-radius:8px;padding:7px 10px;font-size:10.5px;border:.5px dashed var(--line-strong);color:var(--text2)}
+  .layer .l1{background:var(--accent-soft);border-color:transparent;color:var(--accent);font-weight:600}
+  .layer .l2{background:var(--panel2)}
+  .layer .l3{background:var(--ok-soft);border-color:transparent;color:var(--ok);font-weight:600}
+  table.tb{width:100%;border-collapse:collapse;font-size:10.5px}
+  table.tb th{text-align:left;color:var(--text3);font-weight:600;font-size:9.5px;padding:6px 8px;border-bottom:.5px solid var(--line)}
+  table.tb td{padding:7px 8px;border-bottom:.5px solid var(--line);color:var(--text2);vertical-align:top;line-height:1.5}
+  table.tb td:first-child{color:var(--text);font-weight:600;white-space:nowrap}
+  .swatches{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
+  .sw{display:flex;align-items:center;gap:5px;font-size:9.5px;color:var(--text2)}
+  .sw i{width:12px;height:12px;border-radius:4px;display:block;box-shadow:inset 0 0 0 .5px var(--line-strong)}
+  .calls{display:flex;flex-direction:column;gap:8px;margin-top:10px}
+  .call{font-size:10.5px;color:var(--text2);line-height:1.6;display:flex;gap:7px}
+  .call b{color:var(--text)}
+  .call .k{width:16px;height:16px;border-radius:5px;background:var(--accent-soft);color:var(--accent);display:grid;place-items:center;flex:none;margin-top:1px;font-size:9px;font-weight:700}
+  .footnote{margin-top:34px;font-size:10px;color:var(--text3);display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap}
+
+  /* ---------- 助手独立设置窗口 ---------- */
+  .setwin{width:min(1000px,100%);height:700px;background:var(--panel);border-radius:16px;overflow:hidden;display:flex;flex-direction:row;
+    box-shadow:var(--shadow),0 0 0 .5px var(--line-strong)}
+  .set-side{width:212px;flex:none;background:linear-gradient(180deg,var(--panel2),var(--panel));border-right:.5px solid var(--line);
+    display:flex;flex-direction:column;padding:11px 9px 9px}
+  .set-traffic{display:flex;gap:6px;padding:2px 4px 10px}
+  .set-traffic i{width:10px;height:10px;border-radius:50%;display:block}
+  .set-traffic i:nth-child(1){background:#ff5f57}
+  .set-traffic i:nth-child(2){background:#febc2e}
+  .set-traffic i:nth-child(3){background:#28c840}
+  .set-who{display:flex;align-items:center;gap:8px;padding:0 5px 11px}
+  .set-who .ava{width:26px;height:26px;border-radius:8px;display:grid;place-items:center;color:#fff;flex:none;
+    background:linear-gradient(145deg,var(--accent),#8f5cff 70%,#ff9d5c);box-shadow:0 4px 10px rgba(80,110,255,.28)}
+  .set-who .ava svg{width:13px;height:13px}
+  .set-who b{font-size:11.5px;display:block}
+  .set-who span{font-size:9px;color:var(--text3);display:block;margin-top:1px}
+  .set-nav{overflow:auto;padding-bottom:4px}
+  .set-nav::-webkit-scrollbar{width:0}
+  .set-nav-label{font-size:8.5px;font-weight:700;letter-spacing:1.2px;color:var(--text3);padding:11px 8px 4px}
+  .setnav-item{position:relative;width:100%;display:flex;align-items:center;gap:8px;padding:7px 9px;border-radius:8px;margin-bottom:1px;
+    font-size:11.5px;color:var(--text2);text-align:left;transition:background .16s,color .16s,box-shadow .16s}
+  .setnav-item svg{width:14px;height:14px;stroke-width:1.6;color:var(--text3);transition:color .16s}
+  .setnav-item:hover{background:var(--panel3);color:var(--text)}
+  .setnav-item:hover svg{color:var(--text2)}
+  .setnav-item.on{background:linear-gradient(90deg,var(--accent-soft),rgba(47,107,255,.02));
+    color:var(--accent);font-weight:600;box-shadow:inset 0 0 0 .5px rgba(47,107,255,.16)}
+  .setnav-item.on::before{content:"";position:absolute;left:0;top:7px;bottom:7px;width:2.5px;border-radius:2px;background:var(--accent)}
+  .setnav-item.on svg{color:var(--accent)}
+  .set-side-foot{margin-top:auto;padding:9px 5px 2px;font-size:8.5px;line-height:1.6;color:var(--text3);border-top:.5px solid var(--line)}
+  .set-model{display:inline-flex;align-items:center;gap:6px;font-size:8.5px;font-weight:600;color:var(--text2);
+    background:var(--panel);border:.5px solid var(--line);border-radius:999px;padding:4px 8px;margin-bottom:6px}
+  .set-model .dot{width:5px;height:5px;border-radius:50%;background:var(--ok);box-shadow:0 0 0 3px rgba(31,157,99,.12)}
+  .set-main{flex:1;min-width:0;display:flex;flex-direction:column;background:var(--panel)}
+  .set-head{display:flex;align-items:flex-start;gap:10px;padding:17px 20px 12px;border-bottom:.5px solid var(--line)}
+  .set-eyebrow{font-size:8px;font-weight:700;letter-spacing:1.4px;color:var(--text3);margin-bottom:4px}
+  .set-head h3{font-size:20px;margin:0;letter-spacing:-.35px}
+  .set-head p{margin:4px 0 0;font-size:10.5px;color:var(--text2)}
+  .set-head .spacer{flex:1}
+  .set-search{display:flex;align-items:center;gap:6px;height:28px;padding:0 9px;min-width:160px;
+    border:.5px solid var(--line-strong);border-radius:8px;background:var(--panel2);color:var(--text3);font-size:10px}
+  .set-search svg{width:12px;height:12px}
+  .set-search kbd{margin-left:auto;font-family:var(--mono);font-size:8.5px;color:var(--text3);
+    border:.5px solid var(--line-strong);border-radius:4px;padding:0 4px;background:var(--panel)}
+  .set-done{height:28px;padding:0 12px;border-radius:7px;background:var(--accent);color:#fff;font-size:10.5px;font-weight:600;
+    box-shadow:0 4px 10px rgba(47,107,255,.28)}
+  .set-scroll{flex:1;overflow-y:auto;overflow-x:hidden;padding:13px 20px 22px}
+  .set-scroll::-webkit-scrollbar{width:9px}
+  .set-scroll::-webkit-scrollbar-thumb{background:var(--line-strong);border-radius:999px;border:3px solid var(--panel);background-clip:padding-box}
+  .setpage{display:none;flex-direction:column;gap:11px}
+  .setpage.on{display:flex}
+  .setcard{background:var(--panel);border:.5px solid var(--line);border-radius:13px;padding:13px 15px}
+  .setcard-head{display:flex;align-items:center;gap:7px;margin-bottom:9px}
+  .setcard-head h5{font-size:12.5px;margin:0;letter-spacing:-.1px}
+  .setcard-head .note{font-size:9.5px;color:var(--text3)}
+  .setcard-head .badge2{margin-left:auto;font-size:9px;font-weight:600;color:var(--accent);background:var(--accent-soft);
+    border-radius:999px;padding:2px 7px}
+  .setdivider{height:.5px;background:var(--line);margin:9px 0}
+  .set-hero{display:flex;align-items:center;gap:11px;padding:13px 15px;border-radius:13px;
+    background:linear-gradient(135deg,rgba(47,107,255,.12),rgba(123,91,255,.05));border:.5px solid rgba(47,107,255,.18)}
+  .set-hero .ava{width:40px;height:40px;border-radius:11px;display:grid;place-items:center;color:#fff;flex:none;
+    background:linear-gradient(145deg,var(--accent),#8f5cff 70%,#ff9d5c);box-shadow:0 7px 16px rgba(80,110,255,.28)}
+  .set-hero .ava svg{width:18px;height:18px}
+  .set-hero h4{font-size:12.5px;margin:0}
+  .set-hero .chips{display:flex;gap:4px;margin-top:5px;flex-wrap:wrap}
+  .set-chip{display:inline-flex;align-items:center;gap:3px;font-size:9px;font-weight:600;color:var(--text2);
+    background:var(--panel);border:.5px solid var(--line-strong);border-radius:999px;padding:2px 6px}
+  .set-chip.ok{color:var(--ok);background:var(--ok-soft);border-color:transparent}
+  .set-chip.accent{color:var(--accent);background:var(--accent-soft);border-color:transparent}
+  .set-hero .end{margin-left:auto;display:flex;gap:6px;align-items:center}
+  .settiles{display:grid;gap:6px}
+  .settiles.c3{grid-template-columns:repeat(3,minmax(0,1fr))}
+  .settiles.c4{grid-template-columns:repeat(4,minmax(0,1fr))}
+  .settile{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;min-width:0;
+    min-height:64px;padding:9px 6px;border:.5px solid var(--line-strong);border-radius:9px;background:var(--panel);
+    text-align:center;color:var(--text2);transition:border-color .14s,background .14s,color .14s}
+  .settile svg{width:15px;height:15px;margin-bottom:1px}
+  .settile .t{font-size:10.5px;font-weight:600;color:var(--text)}
+  .settile .d{font-size:8.5px;color:var(--text3);line-height:1.35}
+  .settile:hover{border-color:var(--accent-line)}
+  .settile.on{border-color:var(--accent-line);background:var(--accent-soft)}
+  .settile.on svg,.settile.on .t{color:var(--accent)}
+  .settile.on .d{color:var(--text2)}
+  .settile.compact{min-height:48px;padding:7px 5px}
+  .settile.compact .d{display:none}
+  .setrow{display:flex;align-items:center;gap:10px;padding:6px 0;min-height:38px}
+  .setrow + .setrow{border-top:.5px solid var(--line)}
+  .setrow .tx{min-width:0;flex:1}
+  .setrow .tt{font-size:10.5px}
+  .setrow .ts{font-size:9.5px;color:var(--text3);margin-top:1px;line-height:1.4}
+  .setrow .end{margin-left:auto;display:flex;align-items:center;gap:6px;flex:none}
+  .setbtn{font-size:9.5px;font-weight:600;color:var(--text);background:var(--panel2);border:.5px solid var(--line-strong);
+    border-radius:6px;padding:3px 8px}
+  .setbtn:hover{border-color:var(--accent-line);color:var(--accent)}
+  .setseg{display:inline-flex;background:var(--panel3);border-radius:7px;padding:2px}
+  .setseg button{font-size:9.5px;font-weight:600;color:var(--text2);padding:3px 7px;border-radius:5px}
+  .setseg button.on{background:var(--panel);color:var(--accent);box-shadow:0 1px 3px rgba(16,24,40,.12)}
+  .setswitch{width:28px;height:17px;border-radius:999px;background:var(--line-strong);position:relative;flex:none}
+  .setswitch::after{content:"";position:absolute;top:2px;left:2px;width:13px;height:13px;border-radius:50%;background:#fff;
+    box-shadow:0 1px 3px rgba(0,0,0,.25);transition:left .15s}
+  .setswitch.on{background:var(--accent)}
+  .setswitch.on::after{left:13px}
+  .sethint{display:flex;gap:5px;align-items:flex-start;font-size:9px;color:var(--text3);line-height:1.55;margin:7px 0 0}
+  .sethint svg{width:10px;height:10px;margin-top:1px}
+  .setstats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
+  .setstat{background:var(--panel2);border:.5px solid var(--line);border-radius:8px;padding:7px 8px}
+  .setstat .sl{font-size:8.5px;color:var(--text3)}
+  .setstat .sv{font-size:13px;font-weight:600;margin-top:2px}
+  .setstat .sd{font-size:8.5px;color:var(--text3);margin-top:1px}
+  .setdomain{display:flex;align-items:center;gap:7px;padding:5px 0}
+  .setdomain .ic{width:21px;height:21px;border-radius:5px;background:var(--panel2);display:grid;place-items:center;color:var(--text2)}
+  .setdomain .ic svg{width:10px;height:10px}
+  .setdomain .dn{font-size:10.5px}
+  .setdomain .dc{font-size:9px;color:var(--text3)}
+  .setdomain .setswitch{margin-left:auto}
+  .settask{display:flex;align-items:center;gap:8px;padding:8px 9px;border:.5px solid var(--line);
+    border-radius:8px;background:var(--panel2)}
+  .settask + .settask{margin-top:5px}
+  .settask .ic{width:21px;height:21px;border-radius:5px;background:var(--panel);display:grid;place-items:center;color:var(--accent)}
+  .settask .ic svg{width:10px;height:10px}
+  .settask .tn{font-size:10.5px;font-weight:600}
+  .settask .td{font-size:9px;color:var(--text3);margin-top:1px}
+  .settask .setswitch{margin-left:auto}
+  .setdanger{border:.5px solid rgba(210,72,72,.28);background:var(--danger-soft);border-radius:11px;padding:10px 12px}
+  .setdanger .t{display:flex;align-items:center;gap:5px;font-size:10.5px;font-weight:600;color:var(--danger)}
+  .setdanger .t svg{width:11px;height:11px}
+  .setdanger p{font-size:9px;color:var(--text2);margin:4px 0 8px;line-height:1.55}
+  .setdanger .acts{display:flex;gap:6px}
+  .sethint {margin:0}
+
+  /* 页面切换与卡片质感 */
+  .setpage{animation:setIn .2s ease-out}
+  @keyframes setIn{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
+  .setcard{box-shadow:0 1px 2px rgba(16,24,40,.035)}
+  .settile.on{background:linear-gradient(180deg,var(--accent-soft),rgba(47,107,255,.04))}
+  .setgrid2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
+  .setitem{display:flex;flex-direction:column;gap:6px;border:.5px solid var(--line);border-radius:9px;
+    background:var(--panel2);padding:9px 10px;min-width:0}
+  .setitem .ih{display:flex;align-items:center;gap:6px}
+  .setitem .ii{width:22px;height:22px;border-radius:6px;background:var(--accent-soft);color:var(--accent);
+    display:grid;place-items:center;flex:none}
+  .setitem .ii svg{width:11px;height:11px}
+  .setitem .it{font-size:10.5px;font-weight:600}
+  .setitem .id{font-size:9px;color:var(--text3);line-height:1.45}
+  .setitem .if{display:flex;align-items:center;gap:6px;margin-top:auto}
+  .setitem .if .setswitch{margin-left:auto}
+  .setinput{display:flex;align-items:center;gap:6px;height:28px;padding:0 9px;border:.5px solid var(--line-strong);
+    border-radius:7px;background:var(--panel2);color:var(--text3);font-size:9.5px}
+  .setinput svg{width:11px;height:11px}
+  .setempty{border:.5px dashed var(--line-strong);border-radius:9px;padding:14px;text-align:center;
+    color:var(--text3);font-size:9.5px;line-height:1.6}
+
+  /* ---------- 对话内容渲染卡 ---------- */
+  .renders{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+  .render{display:flex;flex-direction:column;gap:9px;background:var(--panel);border:.5px solid var(--line);
+    border-radius:14px;padding:13px 14px;box-shadow:0 1px 2px rgba(16,24,40,.035)}
+  .render-head{display:flex;align-items:center;gap:7px;min-width:0}
+  .render-head .ri{width:22px;height:22px;border-radius:6px;background:var(--accent-soft);color:var(--accent);
+    display:grid;place-items:center;flex:none}
+  .render-head .ri svg{width:11px;height:11px}
+  .render-head b{font-size:12px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .render-head .rmeta{font-size:9.5px;color:var(--text3);white-space:nowrap}
+  .render-head .rlink{margin-left:auto;font-size:9.5px;font-weight:600;color:var(--accent);white-space:nowrap;display:flex;gap:3px;align-items:center}
+  .render-head .rlink svg{width:9px;height:9px}
+  .render-photos{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px}
+  .render-photos img{width:100%;aspect-ratio:4/3;object-fit:cover;border-radius:7px;display:block}
+  .render-foot{display:flex;align-items:center;gap:6px;margin-top:auto}
+  .ract{font-size:9.5px;font-weight:600;color:var(--accent);background:var(--accent-soft);border-radius:6px;padding:3.5px 8px}
+  .ract.ghost{background:var(--panel2);color:var(--text2)}
+  .ract.ok{background:var(--ok-soft);color:var(--ok)}
+  .ract.danger{background:var(--danger-soft);color:var(--danger)}
+  .render-movie{display:flex;gap:10px}
+  .render-movie img{width:84px;height:118px;object-fit:cover;border-radius:8px;display:block;flex:none}
+  .rlist{display:flex;flex-direction:column;gap:5px;flex:1;min-width:0}
+  .rk{display:flex;align-items:center;gap:6px;font-size:9.5px;color:var(--text2)}
+  .rk .k{width:38px;color:var(--text3);flex:none}
+  .rk b{font-weight:600;color:var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .rk b.ok{color:var(--ok)}
+  .rk b.warn{color:var(--warn)}
+  .ep{display:flex;align-items:center;gap:8px;font-size:9.5px;color:var(--text2)}
+  .ep .en{width:34px;color:var(--text);font-weight:600}
+  .ep .bar{flex:1;height:5px;border-radius:999px;background:var(--panel3);overflow:hidden}
+  .ep .bar i{display:block;height:100%;border-radius:999px;background:linear-gradient(90deg,var(--accent),#7b5bff)}
+  .ep .ec{font-family:var(--mono);font-size:8.5px;color:var(--text3)}
+  .rrow{display:flex;align-items:center;gap:8px;padding:4px 0}
+  .rrow img{width:34px;height:26px;object-fit:cover;border-radius:5px;flex:none}
+  .rrow .rn{font-size:9.5px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .rrow .rs{font-size:8.5px;color:var(--text3);margin-top:1px}
+  .rrow .rx{margin-left:auto;font-size:8.5px;font-weight:600;color:var(--accent);background:var(--accent-soft);
+    border-radius:999px;padding:1.5px 6px;white-space:nowrap}
+  .rbar{display:flex;align-items:center;gap:8px;font-size:9.5px;color:var(--text2)}
+  .rbar .bk{width:54px;color:var(--text3)}
+  .rbar .bt{flex:1;height:6px;border-radius:999px;background:var(--panel3);overflow:hidden}
+  .rbar .bt i{display:block;height:100%;border-radius:999px}
+  .rbar .bv{width:42px;text-align:right;font-weight:600;color:var(--text)}
+  .rchips{display:flex;gap:5px;flex-wrap:wrap}
+  .rchip{font-size:8.5px;font-weight:600;color:var(--text2);background:var(--panel2);border:.5px solid var(--line);
+    border-radius:999px;padding:2px 7px}
+  .rchip.on{color:var(--accent);background:var(--accent-soft);border-color:transparent}
+  .rnote{font-size:9px;color:var(--text3);line-height:1.55}
+  .rerr{border:.5px solid rgba(210,72,72,.25);background:var(--danger-soft)}
+  .rerr .render-head .ri{background:rgba(210,72,72,.12);color:var(--danger)}
+
+  /* 对话质感与动效 */
+  .ub{box-shadow:0 2px 10px rgba(47,107,255,.08)}
+  .bubble{box-shadow:0 1px 2px rgba(16,24,40,.04)}
+  .trace-card{background:linear-gradient(180deg,var(--panel2),var(--panel))}
+  .thumb img{transition:transform .25s ease}
+  .thumb:hover img{transform:scale(1.03)}
+  .msg,.ans,.trace{animation:chatIn .22s ease-out both}
+  @keyframes chatIn{from{opacity:0;transform:translateY(3px)}to{opacity:1;transform:none}}
+  .composer{background:linear-gradient(180deg,rgba(255,255,255,.68),var(--panel));backdrop-filter:blur(10px)}
+  [data-theme="dark"] .composer{background:linear-gradient(180deg,rgba(22,26,32,.78),var(--panel))}
+  .choice{transition:background .14s,transform .14s}
+  .choice:hover{transform:translateY(-1px)}
+  @media (prefers-reduced-motion: reduce){
+    .msg,.ans,.trace,.setpage{animation:none}
+    .thumb img,.choice{transition:none}
+  }
+
+  @media (max-width: 900px){.renders{grid-template-columns:1fr}}
+
+  @media (max-width: 940px){
+    .settiles.c3,.settiles.c4{grid-template-columns:repeat(2,minmax(0,1fr))}
+    .setstats{grid-template-columns:repeat(2,minmax(0,1fr))}
+    .set-hero{flex-wrap:wrap}
+    .setrow{flex-wrap:wrap}
+    .setrow .end{margin-left:0;width:100%;justify-content:flex-end}
+    .set-head{padding:14px 16px 10px}
+    .set-scroll{padding:11px 16px 18px}
+  }
+  @media (max-width: 720px){
+    .set-side{width:172px}
+    .set-who span{display:none}
+  }
+
+  /* ============================================================
+     Premium visual layer · 2026-11
+     更深的底色、玻璃层、内高光与多层阴影；只改视觉，不改结构
+     ============================================================ */
+  :root{
+    --bg:#e6e9ef;
+    --stage:#e2e6ee;
+    --panel:#ffffff;
+    --panel2:#f6f7fa;
+    --panel3:#eef1f6;
+    --line:rgba(15,23,42,.075);
+    --line-strong:rgba(15,23,42,.13);
+    --text:#12151b;
+    --text2:#5f6877;
+    --text3:#8b93a1;
+    --accent:#2f66f5;
+    --accent-2:#8b5cf6;
+    --accent-soft:rgba(47,102,245,.10);
+    --accent-line:rgba(47,102,245,.50);
+    --shadow:
+      0 1px 0 rgba(255,255,255,.85) inset,
+      0 0 0 .5px rgba(15,23,42,.10),
+      0 24px 48px -18px rgba(16,24,40,.28),
+      0 80px 140px -60px rgba(16,24,40,.42);
+    --card-shadow:
+      0 1px 0 rgba(255,255,255,.72) inset,
+      0 1px 2px rgba(16,24,40,.04),
+      0 14px 30px -22px rgba(16,24,40,.20);
+    --glass:rgba(255,255,255,.72);
+  }
+  [data-theme="dark"]{
+    --bg:#07090d;
+    --stage:#090b11;
+    --panel:#141821;
+    --panel2:#191e28;
+    --panel3:#222936;
+    --line:rgba(255,255,255,.075);
+    --line-strong:rgba(255,255,255,.14);
+    --text:#f2f5fa;
+    --text2:#a3acbb;
+    --text3:#7b8494;
+    --accent:#6d97ff;
+    --accent-2:#b08cff;
+    --accent-soft:rgba(109,151,255,.16);
+    --accent-line:rgba(109,151,255,.60);
+    --shadow:
+      0 1px 0 rgba(255,255,255,.06) inset,
+      0 0 0 .5px rgba(255,255,255,.09),
+      0 28px 60px -20px rgba(0,0,0,.75),
+      0 90px 160px -70px rgba(0,0,0,.95);
+    --card-shadow:
+      0 1px 0 rgba(255,255,255,.045) inset,
+      0 16px 34px -24px rgba(0,0,0,.85);
+    --glass:rgba(20,24,33,.72);
+  }
+
+  html{color-scheme:light}
+  [data-theme="dark"]{color-scheme:dark}
+  ::selection{background:rgba(47,102,245,.22)}
+
+  body{
+    background:
+      radial-gradient(1100px 640px at 10% -10%, rgba(47,102,245,.16), transparent 62%),
+      radial-gradient(920px 580px at 94% 0%, rgba(139,92,246,.13), transparent 60%),
+      radial-gradient(900px 700px at 50% 112%, rgba(255,160,110,.09), transparent 62%),
+      linear-gradient(180deg,#eceef3,#e5e8ee 42%,#dee2e9);
+    background-attachment:fixed;
+  }
+  [data-theme="dark"] body{
+    background:
+      radial-gradient(1100px 640px at 10% -10%, rgba(64,110,255,.18), transparent 62%),
+      radial-gradient(920px 580px at 94% 0%, rgba(140,88,255,.14), transparent 60%),
+      radial-gradient(900px 700px at 50% 112%, rgba(255,120,70,.07), transparent 62%),
+      linear-gradient(180deg,#0a0d13,#07090d);
+  }
+  body::before{
+    content:"";position:fixed;inset:0;z-index:0;pointer-events:none;opacity:.055;
+    background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='180' height='180' filter='url(%23n)' opacity='0.55'/%3E%3C/svg%3E");
+    mix-blend-mode:overlay;
+  }
+  .doc{position:relative;z-index:1}
+  .doc-head h1{font-size:24px;letter-spacing:-.5px;font-weight:650}
+  .doc-head .sub{color:var(--text3)}
+  .doc-head .logo{
+    box-shadow:
+      0 1px 0 rgba(255,255,255,.5) inset,
+      0 10px 26px -8px rgba(80,110,255,.55),
+      0 2px 6px rgba(16,24,40,.16);
+  }
+  .pill{
+    background:rgba(255,255,255,.62);
+    border-color:rgba(15,23,42,.10);
+    backdrop-filter:blur(10px) saturate(1.2);
+    box-shadow:0 1px 0 rgba(255,255,255,.6) inset;
+  }
+  [data-theme="dark"] .pill{background:rgba(255,255,255,.05);border-color:rgba(255,255,255,.10)}
+  .theme{background:rgba(255,255,255,.62);backdrop-filter:blur(12px);border-color:rgba(15,23,42,.10)}
+  [data-theme="dark"] .theme{background:rgba(255,255,255,.05);border-color:rgba(255,255,255,.10)}
+  .sec{margin-top:44px}
+  .sec-head h2{font-size:19px;letter-spacing:-.35px;font-weight:650}
+  .sec-head h2 .num{
+    font-size:10px;letter-spacing:.4px;padding:3px 7px;border-radius:7px;
+    background:linear-gradient(180deg,rgba(47,102,245,.14),rgba(47,102,245,.06));
+    box-shadow:inset 0 0 0 .5px rgba(47,102,245,.18);
+  }
+  .sec-head .note{font-size:11.5px;color:var(--text3);line-height:1.65}
+
+  .stage{
+    border-radius:26px;padding:28px;position:relative;overflow:hidden;isolation:isolate;
+    background:
+      radial-gradient(720px 380px at 14% -10%, rgba(255,255,255,.75), transparent 62%),
+      radial-gradient(900px 520px at 92% 108%, rgba(47,102,245,.12), transparent 60%),
+      linear-gradient(150deg,#e9ecf2,#dfe4ec 46%,#e8ebf2);
+    border:.5px solid rgba(255,255,255,.75);
+    box-shadow:
+      inset 0 1px 0 rgba(255,255,255,.85),
+      inset 0 -30px 60px -40px rgba(16,24,40,.28),
+      0 1px 2px rgba(16,24,40,.05);
+  }
+  .stage::before{
+    content:"";position:absolute;inset:0;pointer-events:none;z-index:0;
+    background:
+      radial-gradient(520px 260px at 50% -10%, rgba(255,255,255,.55), transparent 70%),
+      radial-gradient(420px 220px at 100% 100%, rgba(139,92,246,.10), transparent 70%);
+  }
+  .stage > *{position:relative;z-index:1}
+  [data-theme="dark"] .stage{
+    background:
+      radial-gradient(720px 380px at 14% -10%, rgba(90,130,255,.12), transparent 62%),
+      radial-gradient(900px 520px at 92% 108%, rgba(140,88,255,.10), transparent 60%),
+      linear-gradient(150deg,#0c0f16,#090b10 50%,#0b0e14);
+    border-color:rgba(255,255,255,.08);
+    box-shadow:inset 0 1px 0 rgba(255,255,255,.06), inset 0 -30px 60px -40px rgba(0,0,0,.8);
+  }
+
+  .win{
+    border-radius:18px;
+    background:
+      linear-gradient(180deg, rgba(255,255,255,.65), rgba(255,255,255,0) 96px),
+      var(--panel);
+    box-shadow:var(--shadow);
+  }
+  [data-theme="dark"] .win{
+    background:
+      linear-gradient(180deg, rgba(255,255,255,.05), rgba(255,255,255,0) 110px),
+      var(--panel);
+  }
+  .ai{
+    background:
+      radial-gradient(880px 340px at 50% -12%, rgba(47,102,245,.10), transparent 70%),
+      linear-gradient(180deg,#ffffff,#fbfcfe 56%,#f6f8fb);
+  }
+  [data-theme="dark"] .ai{
+    background:
+      radial-gradient(880px 340px at 50% -12%, rgba(90,130,255,.14), transparent 72%),
+      linear-gradient(180deg,#171c26,#12161e 60%,#10141b);
+  }
+  .ai-head{
+    background:linear-gradient(180deg,rgba(255,255,255,.78),rgba(255,255,255,.34));
+    backdrop-filter:blur(18px) saturate(1.25);
+    border-bottom:.5px solid var(--line);
+  }
+  [data-theme="dark"] .ai-head{background:linear-gradient(180deg,rgba(255,255,255,.055),rgba(255,255,255,.015))}
+  .ai-body{
+    background:radial-gradient(700px 260px at 50% 0%, rgba(47,102,245,.035), transparent 70%);
+  }
+  [data-theme="dark"] .ai-body{background:radial-gradient(700px 260px at 50% 0%, rgba(90,130,255,.06), transparent 70%)}
+  .icon-btn{
+    background:rgba(255,255,255,.55);
+    box-shadow:0 1px 0 rgba(255,255,255,.7) inset, 0 0 0 .5px rgba(15,23,42,.08);
+  }
+  [data-theme="dark"] .icon-btn{background:rgba(255,255,255,.06);box-shadow:0 1px 0 rgba(255,255,255,.06) inset,0 0 0 .5px rgba(255,255,255,.08)}
+  .icon-btn:hover{background:rgba(255,255,255,.9);box-shadow:0 1px 0 rgba(255,255,255,.8) inset,0 0 0 .5px rgba(15,23,42,.12)}
+  [data-theme="dark"] .icon-btn:hover{background:rgba(255,255,255,.10)}
+  .badge{
+    background:rgba(255,255,255,.65);
+    box-shadow:inset 0 0 0 .5px rgba(15,23,42,.08), 0 1px 0 rgba(255,255,255,.6) inset;
+  }
+  [data-theme="dark"] .badge{background:rgba(255,255,255,.07);box-shadow:inset 0 0 0 .5px rgba(255,255,255,.08)}
+
+  .ub{
+    background:linear-gradient(135deg,rgba(47,102,245,.20),rgba(139,92,246,.10));
+    border:.5px solid rgba(47,102,245,.16);
+    box-shadow:
+      0 1px 0 rgba(255,255,255,.45) inset,
+      0 12px 28px -18px rgba(47,102,245,.55);
+  }
+  [data-theme="dark"] .ub{
+    background:linear-gradient(135deg,rgba(109,151,255,.22),rgba(176,140,255,.10));
+    border-color:rgba(109,151,255,.18);
+    box-shadow:0 1px 0 rgba(255,255,255,.06) inset,0 14px 30px -20px rgba(0,0,0,.9);
+  }
+  .bubble{
+    background:linear-gradient(180deg,rgba(255,255,255,.94),rgba(248,249,252,.80));
+    border:.5px solid var(--line);
+    box-shadow:var(--card-shadow);
+  }
+  [data-theme="dark"] .bubble{
+    background:linear-gradient(180deg,rgba(255,255,255,.05),rgba(255,255,255,.015));
+    border-color:rgba(255,255,255,.08);
+  }
+  .trace-card{
+    background:linear-gradient(180deg,rgba(255,255,255,.78),rgba(246,248,251,.62));
+    border:.5px solid var(--line);
+    box-shadow:0 1px 0 rgba(255,255,255,.65) inset, 0 10px 24px -20px rgba(16,24,40,.3);
+  }
+  [data-theme="dark"] .trace-card{background:linear-gradient(180deg,rgba(255,255,255,.05),rgba(255,255,255,.015));border-color:rgba(255,255,255,.08);box-shadow:0 1px 0 rgba(255,255,255,.04) inset}
+  .res{background:rgba(47,102,245,.025)}
+  .thumb{box-shadow:inset 0 0 0 .5px rgba(255,255,255,.35), 0 6px 16px -12px rgba(16,24,40,.4)}
+  .artifact{
+    background:linear-gradient(180deg,rgba(255,255,255,.9),rgba(248,249,252,.8));
+    box-shadow:0 1px 0 rgba(255,255,255,.6) inset;
+    border-color:var(--line);
+  }
+  .choice{
+    background:linear-gradient(180deg,rgba(47,102,245,.10),rgba(47,102,245,.05));
+    border-color:rgba(47,102,245,.16);
+    box-shadow:0 1px 0 rgba(255,255,255,.5) inset;
+  }
+  .choice:hover{background:linear-gradient(180deg,rgba(47,102,245,.15),rgba(47,102,245,.07))}
+  .composer{
+    background:linear-gradient(180deg,rgba(255,255,255,.70),rgba(249,250,253,.92));
+    backdrop-filter:blur(20px) saturate(1.25);
+    border-top:.5px solid var(--line);
+  }
+  [data-theme="dark"] .composer{background:linear-gradient(180deg,rgba(22,27,37,.82),rgba(16,20,27,.96))}
+  .inputbox{
+    background:linear-gradient(180deg,#ffffff,#f7f9fc);
+    border:.5px solid var(--line-strong);
+    box-shadow:inset 0 1px 2px rgba(16,24,40,.04), 0 10px 24px -20px rgba(16,24,40,.35);
+  }
+  [data-theme="dark"] .inputbox{background:linear-gradient(180deg,rgba(255,255,255,.05),rgba(255,255,255,.02));border-color:rgba(255,255,255,.12)}
+  .inputbox.focus{border-color:var(--accent-line);box-shadow:0 0 0 3px var(--accent-soft), inset 0 1px 2px rgba(16,24,40,.03)}
+  .send{
+    box-shadow:0 8px 20px -6px rgba(47,102,245,.55), inset 0 1px 0 rgba(255,255,255,.35);
+  }
+  .chip,.tool-btn{background:rgba(255,255,255,.6);box-shadow:inset 0 0 0 .5px rgba(15,23,42,.06)}
+  [data-theme="dark"] .chip,[data-theme="dark"] .tool-btn{background:rgba(255,255,255,.06);box-shadow:inset 0 0 0 .5px rgba(255,255,255,.07)}
+
+  .panel,.render,.setcard{
+    background:linear-gradient(180deg,rgba(255,255,255,.96),rgba(250,251,253,.90));
+    border:.5px solid var(--line);
+    box-shadow:var(--card-shadow);
+  }
+  [data-theme="dark"] .panel,[data-theme="dark"] .render,[data-theme="dark"] .setcard{
+    background:linear-gradient(180deg,rgba(255,255,255,.035),rgba(255,255,255,.012)),var(--panel);
+    border-color:rgba(255,255,255,.08);
+  }
+  .setwin{background:var(--panel)}
+  .set-side{
+    background:linear-gradient(180deg,rgba(246,247,250,.94),rgba(238,241,246,.78));
+    backdrop-filter:blur(18px) saturate(1.2);
+  }
+  [data-theme="dark"] .set-side{background:linear-gradient(180deg,rgba(255,255,255,.04),rgba(255,255,255,.01)),var(--panel2)}
+  .set-head{background:linear-gradient(180deg,rgba(255,255,255,.70),rgba(255,255,255,.22));backdrop-filter:blur(16px)}
+  [data-theme="dark"] .set-head{background:linear-gradient(180deg,rgba(255,255,255,.045),rgba(255,255,255,.01))}
+  .setnav-item.on{
+    background:linear-gradient(90deg,rgba(47,102,245,.15),rgba(47,102,245,.02));
+    box-shadow:inset 0 0 0 .5px rgba(47,102,245,.20), 0 1px 0 rgba(255,255,255,.65) inset;
+  }
+  [data-theme="dark"] .setnav-item.on{background:linear-gradient(90deg,rgba(109,151,255,.18),rgba(109,151,255,.03))}
+  .settile.on{
+    background:linear-gradient(180deg,rgba(47,102,245,.14),rgba(47,102,245,.045));
+    box-shadow:inset 0 1px 0 rgba(255,255,255,.5), 0 6px 16px -14px rgba(47,102,245,.5);
+  }
+  [data-theme="dark"] .settile.on{background:linear-gradient(180deg,rgba(109,151,255,.18),rgba(109,151,255,.05));box-shadow:inset 0 1px 0 rgba(255,255,255,.06)}
+  .sethero,.set-hero{
+    background:linear-gradient(135deg,rgba(47,102,245,.13),rgba(139,92,246,.05));
+    border-color:rgba(47,102,245,.18);
+    box-shadow:inset 0 1px 0 rgba(255,255,255,.6);
+  }
+  [data-theme="dark"] .set-hero{background:linear-gradient(135deg,rgba(109,151,255,.16),rgba(176,140,255,.06));border-color:rgba(109,151,255,.20);box-shadow:inset 0 1px 0 rgba(255,255,255,.05)}
+  .setitem{background:linear-gradient(180deg,rgba(255,255,255,.75),rgba(246,248,251,.6));border-color:var(--line)}
+  [data-theme="dark"] .setitem{background:linear-gradient(180deg,rgba(255,255,255,.04),rgba(255,255,255,.015))}
+  .setinput,.set-search{background:linear-gradient(180deg,rgba(255,255,255,.8),rgba(247,249,252,.7));border-color:var(--line-strong)}
+  [data-theme="dark"] .setinput,[data-theme="dark"] .set-search{background:rgba(255,255,255,.05);border-color:rgba(255,255,255,.12)}
+  .setbtn,.ract,.ghost{box-shadow:inset 0 0 0 .5px rgba(15,23,42,.05)}
+  [data-theme="dark"] .setbtn,[data-theme="dark"] .ract,[data-theme="dark"] .ghost{box-shadow:inset 0 0 0 .5px rgba(255,255,255,.06)}
+  .set-done,.done{
+    background:linear-gradient(180deg,#3f74ff,#2f62ef);
+    box-shadow:0 8px 20px -8px rgba(47,102,245,.65), inset 0 1px 0 rgba(255,255,255,.35);
+  }
+  .vwrap .win{box-shadow:0 1px 0 rgba(255,255,255,.8) inset,0 0 0 .5px rgba(15,23,42,.09),0 30px 60px -30px rgba(16,24,40,.4)}
+  [data-theme="dark"] .vwrap .win{box-shadow:0 1px 0 rgba(255,255,255,.06) inset,0 0 0 .5px rgba(255,255,255,.09),0 34px 70px -34px rgba(0,0,0,.9)}
+
+  /* ============================================================
+     Premium v2 · Warm Studio
+     暖白画布 + 朱砂光晕，窗口浮在光里；标题改用衬线，更 editorial
+     ============================================================ */
+  :root{
+    --canvas:#f4f1ea;
+    --canvas-2:#eeeae1;
+    --panel:#fffdfa;
+    --panel2:#f8f5ef;
+    --panel3:#efebe3;
+    --line:rgba(24,22,18,.075);
+    --line-strong:rgba(24,22,18,.14);
+    --text:#15130f;
+    --text2:#625d55;
+    --text3:#948d82;
+    --accent:#2f5bff;
+    --accent-2:#8a5cf6;
+    --warm:#c98a4e;
+    --accent-soft:rgba(47,91,255,.10);
+    --accent-line:rgba(47,91,255,.48);
+    --shadow:
+      0 1px 0 rgba(255,255,255,.9) inset,
+      0 0 0 .5px rgba(24,22,18,.16),
+      0 30px 60px -24px rgba(60,45,20,.30),
+      0 90px 150px -70px rgba(60,45,20,.42);
+    --card-shadow:
+      0 1px 0 rgba(255,255,255,.8) inset,
+      0 1px 2px rgba(60,45,20,.04),
+      0 16px 34px -24px rgba(60,45,20,.22);
+  }
+  [data-theme="dark"]{
+    --canvas:#0c0e14;
+    --canvas-2:#0a0c11;
+    --panel:#151821;
+    --panel2:#1a1e28;
+    --panel3:#232835;
+    --line:rgba(255,255,255,.075);
+    --line-strong:rgba(255,255,255,.145);
+    --text:#f5f2ec;
+    --text2:#a9a39a;
+    --text3:#7c766c;
+    --accent:#6f96ff;
+    --accent-2:#b18cff;
+    --warm:#d9a06a;
+    --accent-soft:rgba(111,150,255,.16);
+    --accent-line:rgba(111,150,255,.58);
+    --shadow:
+      0 1px 0 rgba(255,255,255,.06) inset,
+      0 0 0 .5px rgba(255,255,255,.10),
+      0 34px 70px -24px rgba(0,0,0,.8),
+      0 100px 170px -80px rgba(0,0,0,.95);
+    --card-shadow:
+      0 1px 0 rgba(255,255,255,.045) inset,
+      0 18px 38px -26px rgba(0,0,0,.9);
+  }
+
+  body{
+    background:
+      radial-gradient(1200px 820px at 6% -14%, rgba(47,91,255,.20), transparent 60%),
+      radial-gradient(1000px 720px at 94% -8%, rgba(201,138,78,.18), transparent 58%),
+      radial-gradient(1100px 820px at 50% 118%, rgba(138,92,246,.14), transparent 62%),
+      linear-gradient(180deg,#f8f5ef,#f0ece4 46%,#e9e4da);
+    background-attachment:fixed;
+  }
+  [data-theme="dark"] body{
+    background:
+      radial-gradient(1200px 820px at 6% -14%, rgba(58,98,255,.22), transparent 60%),
+      radial-gradient(1000px 720px at 94% -8%, rgba(217,160,106,.10), transparent 58%),
+      radial-gradient(1100px 820px at 50% 118%, rgba(140,92,246,.16), transparent 62%),
+      linear-gradient(180deg,#0d1017,#080a0f);
+  }
+  body::after{
+    content:"";position:fixed;inset:0;z-index:0;pointer-events:none;opacity:.5;
+    background-image:
+      linear-gradient(rgba(24,22,18,.028) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(24,22,18,.028) 1px, transparent 1px);
+    background-size:72px 72px;
+    -webkit-mask-image:radial-gradient(1200px 620px at 50% -10%, #000, transparent 72%);
+            mask-image:radial-gradient(1200px 620px at 50% -10%, #000, transparent 72%);
+  }
+  [data-theme="dark"] body::after{
+    background-image:
+      linear-gradient(rgba(255,255,255,.035) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(255,255,255,.035) 1px, transparent 1px);
+  }
+
+  .doc-head h1,.sec-head h2{
+    font-family:ui-serif,"New York","Songti SC","STSong",serif;
+    font-weight:600;letter-spacing:-.2px;
+  }
+  .doc-head h1{font-size:31px}
+  .sec-head h2{font-size:21px}
+  .doc-head .sub{font-size:12px;color:var(--text3);letter-spacing:.2px}
+  .sec-head .note{color:var(--text3)}
+
+  .stage{
+    border-radius:28px;padding:32px;
+    background:
+      radial-gradient(780px 420px at 16% -12%, rgba(255,255,255,.95), transparent 62%),
+      radial-gradient(760px 460px at 88% 108%, rgba(201,138,78,.16), transparent 62%),
+      linear-gradient(150deg,#f7f3ec,#ece7de 48%,#f3eee6);
+    border:.5px solid rgba(255,255,255,.9);
+    box-shadow:
+      inset 0 1px 0 #ffffff,
+      inset 0 -34px 70px -46px rgba(60,45,20,.30),
+      0 1px 2px rgba(60,45,20,.06);
+  }
+  .stage::after{
+    content:"";position:absolute;left:50%;top:50%;width:76%;height:58%;
+    transform:translate(-50%,-50%);z-index:0;pointer-events:none;
+    background:radial-gradient(closest-side, rgba(47,91,255,.16), rgba(47,91,255,0) 72%);
+    filter:blur(52px);
+  }
+  [data-theme="dark"] .stage{
+    background:
+      radial-gradient(780px 420px at 16% -12%, rgba(111,150,255,.12), transparent 62%),
+      radial-gradient(760px 460px at 88% 108%, rgba(217,160,106,.10), transparent 62%),
+      linear-gradient(150deg,#0e1118,#090b10 50%,#0c0f15);
+    border-color:rgba(255,255,255,.09);
+    box-shadow:inset 0 1px 0 rgba(255,255,255,.07), inset 0 -34px 70px -46px rgba(0,0,0,.9);
+  }
+  [data-theme="dark"] .stage::after{
+    background:radial-gradient(closest-side, rgba(90,130,255,.20), rgba(90,130,255,0) 72%);
+  }
+
+  .win{
+    border-radius:16px;
+    background:
+      linear-gradient(180deg, rgba(255,255,255,.75), rgba(255,255,255,0) 120px),
+      var(--panel);
+  }
+  [data-theme="dark"] .win{
+    background:
+      linear-gradient(180deg, rgba(255,255,255,.06), rgba(255,255,255,0) 130px),
+      var(--panel);
+  }
+  .ai{
+    background:
+      radial-gradient(780px 320px at 50% -10%, rgba(47,91,255,.10), transparent 70%),
+      radial-gradient(620px 400px at 100% 104%, rgba(201,138,78,.08), transparent 65%),
+      linear-gradient(180deg,#fffdfa,#fbf8f2 58%,#f7f3ec);
+  }
+  [data-theme="dark"] .ai{
+    background:
+      radial-gradient(780px 320px at 50% -10%, rgba(111,150,255,.14), transparent 72%),
+      radial-gradient(620px 400px at 100% 104%, rgba(217,160,106,.07), transparent 66%),
+      linear-gradient(180deg,#171c26,#12161e 60%,#10141b);
+  }
+  .ai-head,.set-head{
+    background:linear-gradient(180deg,rgba(255,253,250,.88),rgba(255,253,250,.40));
+    backdrop-filter:blur(20px) saturate(1.2);
+  }
+  [data-theme="dark"] .ai-head,[data-theme="dark"] .set-head{
+    background:linear-gradient(180deg,rgba(255,255,255,.06),rgba(255,255,255,.015));
+  }
+  .set-scroll{
+    background:
+      radial-gradient(620px 320px at 88% 0%, rgba(47,91,255,.05), transparent 70%),
+      linear-gradient(180deg,var(--canvas),var(--canvas-2));
+  }
+  [data-theme="dark"] .set-scroll{
+    background:
+      radial-gradient(620px 320px at 88% 0%, rgba(111,150,255,.06), transparent 72%),
+      linear-gradient(180deg,var(--canvas),var(--canvas-2));
+  }
+  .set-side{
+    background:linear-gradient(180deg,var(--panel2),var(--canvas-2));
+  }
+  .setcard,.panel,.render{
+    background:linear-gradient(180deg,var(--panel),var(--panel2));
+  }
+  .setcard{box-shadow:0 1px 0 rgba(255,255,255,.7) inset,0 14px 30px -24px rgba(60,45,20,.28)}
+  [data-theme="dark"] .setcard{box-shadow:0 1px 0 rgba(255,255,255,.04) inset,0 16px 34px -26px rgba(0,0,0,.9)}
+
+  .bubble{
+    background:linear-gradient(180deg,rgba(255,253,250,.97),rgba(250,247,241,.84));
+  }
+  [data-theme="dark"] .bubble{
+    background:linear-gradient(180deg,rgba(255,255,255,.07),rgba(255,255,255,.02));
+  }
+  .ub{
+    background:linear-gradient(135deg,rgba(47,91,255,.20),rgba(201,138,78,.09));
+    border-color:rgba(47,91,255,.16);
+  }
+  [data-theme="dark"] .ub{
+    background:linear-gradient(135deg,rgba(111,150,255,.22),rgba(217,160,106,.07));
+    border-color:rgba(111,150,255,.18);
+  }
+  .composer{
+    background:linear-gradient(180deg,rgba(255,253,250,.74),rgba(250,247,241,.94));
+  }
+  [data-theme="dark"] .composer{background:linear-gradient(180deg,rgba(23,28,38,.84),rgba(16,20,27,.97))}
+  .inputbox{background:linear-gradient(180deg,#fffdfa,#f8f4ed)}
+  [data-theme="dark"] .inputbox{background:linear-gradient(180deg,rgba(255,255,255,.05),rgba(255,255,255,.02))}
+  .send{
+    background:linear-gradient(135deg,#3d6bff,#2f5bff 55%,#7c5cff);
+    box-shadow:0 10px 24px -8px rgba(47,91,255,.62), inset 0 1px 0 rgba(255,255,255,.4);
+  }
+  .ava{
+    box-shadow:
+      0 1px 0 rgba(255,255,255,.4) inset,
+      0 10px 22px -8px rgba(80,110,255,.5);
+  }
+  .traffic i{
+    box-shadow:inset 0 0 0 .5px rgba(0,0,0,.14), 0 1px 1px rgba(0,0,0,.10);
+  }
+  .traffic i:nth-child(1){background:linear-gradient(180deg,#ff6b62,#f4514a)}
+  .traffic i:nth-child(2){background:linear-gradient(180deg,#ffc94a,#f3b01f)}
+  .traffic i:nth-child(3){background:linear-gradient(180deg,#3ddc6a,#22c24e)}
+  .hscroll{
+    padding-bottom:16px;
+  }
+  .hscroll::-webkit-scrollbar-thumb{background:rgba(24,22,18,.18)}
+  [data-theme="dark"] .hscroll::-webkit-scrollbar-thumb{background:rgba(255,255,255,.16)}
+
+  /* ============================================================
+     Premium v3 · Chat Canvas
+     对话区改成暖灰画布，白卡片浮起来；用户气泡用深钴蓝，形成焦点
+     ============================================================ */
+  :root{
+    --chat-canvas:#f5f1e9;
+    --chat-canvas-2:#eee9df;
+    --bubble-1:#3563f5;
+    --bubble-2:#2448d6;
+  }
+  [data-theme="dark"]{
+    --chat-canvas:#0f131b;
+    --chat-canvas-2:#0b0f15;
+    --bubble-1:#3f6bf0;
+    --bubble-2:#2a4dd0;
+  }
+  .ai-body{
+    background:
+      radial-gradient(640px 300px at 6% 0%, rgba(201,138,78,.10), transparent 66%),
+      radial-gradient(760px 360px at 100% 6%, rgba(47,91,255,.08), transparent 70%),
+      linear-gradient(180deg,var(--chat-canvas),var(--chat-canvas-2));
+  }
+  [data-theme="dark"] .ai-body{
+    background:
+      radial-gradient(640px 300px at 6% 0%, rgba(217,160,106,.06), transparent 66%),
+      radial-gradient(760px 360px at 100% 6%, rgba(111,150,255,.10), transparent 70%),
+      linear-gradient(180deg,var(--chat-canvas),var(--chat-canvas-2));
+  }
+  .ub{
+    color:#fff;
+    background:linear-gradient(135deg,var(--bubble-1),var(--bubble-2));
+    border:.5px solid rgba(255,255,255,.14);
+    box-shadow:
+      0 1px 0 rgba(255,255,255,.18) inset,
+      0 14px 30px -16px rgba(47,91,255,.70);
+  }
+  .ub .foot{color:rgba(255,255,255,.92)}
+  .ub .foot .link{color:#fff}
+  .ub .foot .link svg{color:#fff}
+  [data-theme="dark"] .ub{
+    background:linear-gradient(135deg,var(--bubble-1),var(--bubble-2));
+    border-color:rgba(255,255,255,.10);
+    box-shadow:0 1px 0 rgba(255,255,255,.10) inset,0 16px 34px -18px rgba(0,0,0,.9);
+  }
+  .bubble{
+    box-shadow:0 1px 0 rgba(255,255,255,.85) inset, 0 1px 2px rgba(60,45,20,.05), 0 22px 44px -32px rgba(60,45,20,.35);
+  }
+  [data-theme="dark"] .bubble{
+    box-shadow:0 1px 0 rgba(255,255,255,.05) inset,0 24px 48px -34px rgba(0,0,0,.95);
+  }
+  .trace-card{
+    background:linear-gradient(180deg,rgba(255,253,250,.92),rgba(249,245,238,.82));
+    box-shadow:0 1px 0 rgba(255,255,255,.85) inset,0 12px 26px -24px rgba(60,45,20,.4);
+  }
+  [data-theme="dark"] .trace-card{background:linear-gradient(180deg,rgba(255,255,255,.05),rgba(255,255,255,.02))}
+  .composer{
+    background:linear-gradient(180deg,rgba(245,241,233,.55),var(--chat-canvas));
+    backdrop-filter:blur(22px) saturate(1.2);
+  }
+  [data-theme="dark"] .composer{background:linear-gradient(180deg,rgba(15,19,27,.72),var(--chat-canvas))}
+  .composer .inputbox{
+    box-shadow:0 1px 0 rgba(255,255,255,.9) inset,0 18px 40px -28px rgba(60,45,20,.45);
+  }
+  [data-theme="dark"] .composer .inputbox{box-shadow:0 1px 0 rgba(255,255,255,.05) inset,0 18px 40px -28px rgba(0,0,0,.95)}
+  .ai-head{
+    box-shadow:0 1px 0 rgba(255,255,255,.7) inset;
+  }
+  .set-side{
+    box-shadow:1px 0 0 rgba(255,255,255,.6) inset,-1px 0 0 rgba(24,22,18,.05) inset;
+  }
+  .setcard{
+    border-color:rgba(24,22,18,.08);
+  }
+  .set-hero{
+    background:linear-gradient(135deg,rgba(47,91,255,.14),rgba(138,92,246,.07) 55%,rgba(201,138,78,.07));
+  }
+  .set-done{
+    background:linear-gradient(180deg,#4a76ff,#2f5bff 60%,#7c5cff);
+  }
+
+  /* 文档刊头：吸顶玻璃条，更像一套设计系统 */
+  .doc-head{
+    position:sticky;top:12px;z-index:20;
+    padding:16px 20px;margin-bottom:22px;border-radius:18px;
+    background:linear-gradient(180deg,rgba(255,253,250,.80),rgba(255,253,250,.46));
+    border:.5px solid rgba(255,255,255,.78);
+    backdrop-filter:blur(22px) saturate(1.25);
+    box-shadow:
+      0 1px 0 rgba(255,255,255,.9) inset,
+      0 20px 46px -34px rgba(60,45,20,.45);
+  }
+  [data-theme="dark"] .doc-head{
+    background:linear-gradient(180deg,rgba(23,27,36,.82),rgba(18,21,28,.60));
+    border-color:rgba(255,255,255,.10);
+    box-shadow:0 1px 0 rgba(255,255,255,.06) inset,0 22px 50px -34px rgba(0,0,0,.9);
+  }
+  .doc-head .brand > div::before{
+    content:"AURORA STUDIO · DESIGN SYSTEM";
+    display:block;font-size:7.5px;font-weight:700;letter-spacing:1.8px;
+    color:var(--text3);margin-bottom:5px;
+  }
+  @media (max-width: 900px){
+    .doc-head{position:static}
+  }
+</style>
+</head>
+<body>
+
+<div style="padding:12px 20px;background:#8a5a00;color:#fff;font:600 13px/1.6 -apple-system,BlinkMacSystemFont,'PingFang SC',sans-serif;text-align:center">
+  本文已按 11 个基础能力 + 41 个动作更新；2.2 的旧工具口径已删除。当前口径见
+  <a href="../ai/luma-ai-capability-architecture-2026-11.md" style="color:#ffe6a8">AI 能力架构</a>。
+</div>
+
+<!-- 图标 sprite -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-spark" viewBox="0 0 24 24"><path d="M12 3l1.8 4.6L18 9.4l-4.2 1.8L12 16l-1.8-4.8L6 9.4l4.2-1.8L12 3z"/><path d="M18.5 15.5l.8 2 2 .8-2 .8-.8 2-.8-2-2-.8 2-.8.8-2z"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="M5 12.5l4.2 4.2L19 7"/></symbol>
+  <symbol id="i-chev-d" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></symbol>
+  <symbol id="i-chev-r" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></symbol>
+  <symbol id="i-sliders" viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></symbol>
+  <symbol id="i-expand" viewBox="0 0 24 24"><path d="M9 4H4v5M15 20h5v-5M20 9V4h-5M4 15v5h5"/></symbol>
+  <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+  <symbol id="i-photo" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2.5"/><circle cx="8.5" cy="10" r="1.5"/><path d="M5 17l4.5-4.5L13 16l2.5-2.5L19 17"/></symbol>
+  <symbol id="i-mic" viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0014 0M12 18v3"/></symbol>
+  <symbol id="i-up" viewBox="0 0 24 24"><path d="M12 19V5M6 11l6-6 6 6"/></symbol>
+  <symbol id="i-list" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="3"/><path d="M8 9h8M8 13h8M8 17h5"/></symbol>
+  <symbol id="i-brain" viewBox="0 0 24 24"><path d="M9 5a3 3 0 00-3 3 3 3 0 00-1 5.8A3 3 0 007 19h2V5zM15 5a3 3 0 013 3 3 3 0 011 5.8A3 3 0 0117 19h-2V5zM12 5v14"/></symbol>
+  <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></symbol>
+  <symbol id="i-film" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2.5"/><path d="M7 4v16M17 4v16M3 9h4M3 15h4M17 9h4M17 15h4"/></symbol>
+  <symbol id="i-folder" viewBox="0 0 24 24"><path d="M4 7a2 2 0 012-2h3l2 2h7a2 2 0 012 2v8a2 2 0 01-2 2H6a2 2 0 01-2-2V7z"/></symbol>
+  <symbol id="i-star" viewBox="0 0 24 24"><path d="M12 4l2.4 4.9 5.4.8-3.9 3.8.9 5.4-4.8-2.5-4.8 2.5.9-5.4L4.2 9.7l5.4-.8L12 4z"/></symbol>
+  <symbol id="i-tag" viewBox="0 0 24 24"><path d="M4 12l8-8h7v7l-8 8-7-7z"/><circle cx="15.5" cy="8.5" r="1.2"/></symbol>
+  <symbol id="i-wand" viewBox="0 0 24 24"><path d="M4 20L15 9M14 4l1 2.2L17 7l-2 .8L14 10l-1-2.2L11 7l2-.8L14 4zM19 12l.7 1.5L21 14l-1.3.5L19 16l-.7-1.5L17 14l1.3-.5L19 12z"/></symbol>
+  <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 3l7 3v5.5c0 4.2-3 7.6-7 9.5-4-1.9-7-5.3-7-9.5V6l7-3z"/><path d="M9 12l2 2 4-4"/></symbol>
+  <symbol id="i-bubble" viewBox="0 0 24 24"><path d="M4 6a3 3 0 013-3h10a3 3 0 013 3v7a3 3 0 01-3 3H9l-4 4v-4a3 3 0 01-1-2V6z"/></symbol>
+  <symbol id="i-cpu" viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2.5"/><rect x="9.5" y="9.5" width="5" height="5" rx="1.2"/><path d="M10 3v3M14 3v3M10 18v3M14 18v3M3 10h3M3 14h3M18 10h3M18 14h3"/></symbol>
+  <symbol id="i-rect" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2.5"/><path d="M15 5v14"/></symbol>
+  <symbol id="i-person" viewBox="0 0 24 24"><circle cx="12" cy="8" r="3.4"/><path d="M5 20c.7-3.6 3.6-5.6 7-5.6s6.3 2 7 5.6"/></symbol>
+  <symbol id="i-zap" viewBox="0 0 24 24"><path d="M13 3L5 14h6l-1 7 8-11h-6l1-7z"/></symbol>
+  <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4 4"/></symbol>
+  <symbol id="i-copy" viewBox="0 0 24 24"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V5a2 2 0 012-2h8"/></symbol>
+  <symbol id="i-undo" viewBox="0 0 24 24"><path d="M4 10h9a5 5 0 110 10H8"/><path d="M4 10l4-4M4 10l4 4"/></symbol>
+  <symbol id="i-lock" viewBox="0 0 24 24"><rect x="5" y="10" width="14" height="10" rx="2.5"/><path d="M8 10V7a4 4 0 018 0v3"/></symbol>
+  <symbol id="i-home" viewBox="0 0 24 24"><path d="M4 11l8-7 8 7v9H4z"/><path d="M9.5 20v-6h5v6"/></symbol>
+  <symbol id="i-plug" viewBox="0 0 24 24"><path d="M9 3v5M15 3v5M6 8h12v3a6 6 0 01-6 6 6 6 0 01-6-6V8zM12 17v4"/></symbol>
+  <symbol id="i-tv" viewBox="0 0 24 24"><rect x="3" y="6" width="18" height="12" rx="2.5"/><path d="M8 21h8M12 18v3"/></symbol>
+  <symbol id="i-clock2" viewBox="0 0 24 24"><path d="M4 7h16M7 4v6M17 4v6M5 7h14v13H5z"/><path d="M9 13h3"/></symbol>
+  <symbol id="i-grid" viewBox="0 0 24 24"><rect x="4" y="4" width="7" height="7" rx="1.5"/><rect x="13" y="4" width="7" height="7" rx="1.5"/><rect x="4" y="13" width="7" height="7" rx="1.5"/><rect x="13" y="13" width="7" height="7" rx="1.5"/></symbol>
+</svg>
+
+<div class="doc">
+
+  <header class="doc-head">
+    <div class="brand">
+      <div class="logo"></div>
+      <div>
+        <h1>AI 助手 · 界面重设计</h1>
+        <div class="sub">拾光 Luma 2.3 · 2026-11 · 对话 / 宽度适配 / 关键状态 / 内容渲染 / 设置窗口 / 空状态 / 组件规则</div>
+      </div>
+    </div>
+    <div class="spacer"></div>
+    <div class="pills">
+      <span class="pill on">垂类 Agent 范式</span>
+      <span class="pill">过程与结果分层</span>
+      <span class="pill">四组九项</span>
+      <span class="pill">三档宽度</span>
+      <span class="pill">一份文档</span>
+    </div>
+    <div class="theme" id="theme">
+      <button class="on" data-t="light">浅色</button>
+      <button data-t="dark">深色</button>
+    </div>
+  </header>
+
+  <!-- 00 原则 -->
+  <section class="sec">
+    <div class="sec-head">
+      <h2><span class="num">00</span>先把「乱」拆干净</h2>
+      <div class="note">参考视频剪辑 Agent 的时间线轨迹、图库检索 Agent 的结果网格、影视管理 Agent 的片单卡：把「它做了什么」「它说了什么」「你拿到了什么」拆成三个稳定区域。</div>
+    </div>
+    <div class="grid3">
+      <div class="panel">
+        <h4>一条轨迹，而不是一堆回执</h4>
+        <p>连续工具步骤合并成一条「执行轨迹 N 步 · M 类」，摘要内联在同一行；默认折叠，点开才逐步展开。</p>
+      </div>
+      <div class="panel">
+        <h4>过程在上，回答在中，结果在下</h4>
+        <p>计划与思考收成两枚过程条；正文只留文字；照片、视频预览、成果物合并成「结果 N 项」一格。</p>
+      </div>
+      <div class="panel">
+        <h4>设置是助手自己的窗口</h4>
+        <p>左侧四组九项按行为链路划分，右侧每项一页卡片 + 磁贴；系统设置只做接入与启用，不再和助手行为配置混在一起。</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- 01 对话主界面 -->
+  <section class="sec">
+    <div class="sec-head">
+      <h2><span class="num">01</span>对话主界面 · 宽屏</h2>
+      <div class="note">980×720 浮窗。一条完整回合：用户指令 → 执行轨迹 → 回答（过程 / 正文 / 结果 / 动作 / 收尾）→ 下一条长指令折叠。</div>
+    </div>
+
+    <div class="stage">
+      <div class="win ai">
+        <div class="ai-head">
+          <div class="ava"><svg class="i"><use href="#i-spark"/></svg></div>
+          <div class="who">
+            <h3>助手
+              <span class="badge accent">DeepSeek</span>
+              <span class="badge">标准</span>
+            </h3>
+            <div class="sub">图库 · 12,480 项 · 选中 3</div>
+          </div>
+          <div class="ops">
+            <button class="icon-btn" title="新对话"><svg class="i"><use href="#i-plus"/></svg></button>
+            <button class="icon-btn" title="助手设置"><svg class="i"><use href="#i-sliders"/></svg></button>
+            <button class="icon-btn" title="展开"><svg class="i"><use href="#i-expand"/></svg></button>
+            <button class="icon-btn" title="关闭"><svg class="i"><use href="#i-x"/></svg></button>
+          </div>
+        </div>
+
+        <div class="ai-bodywrap">
+        <div class="ai-body">
+          <div class="thread">
+            <div class="turn">
+              <span class="turn-rail"></span><span class="turn-idx">01</span>
+              <div class="day-sep">今天 12:04</div>
+
+          <!-- 用户短指令 -->
+          <div class="msg user">
+            <div class="ub">把去年在上海拍的照片按月份整理成相簿，顺便补上关键词。</div>
+          </div>
+
+          <!-- 执行轨迹 -->
+          <div class="trace">
+            <div class="mark"><svg class="i"><use href="#i-check"/></svg></div>
+            <div class="trace-card">
+              <div class="trace-row">
+                <span>执行轨迹</span>
+                <span class="sm">14 步</span>
+                <span class="sm">3 类</span>
+                <span class="sum">按拍摄时间筛选 326 张 · 归入 8 个月份相簿 · 补齐 42 条关键词</span>
+                <span class="chev"><svg class="i"><use href="#i-chev-d"/></svg></span>
+              </div>
+            </div>
+          </div>
+
+          <!-- 助手回答 -->
+          <div class="ans">
+            <div class="ava sm"><svg class="i"><use href="#i-spark"/></svg></div>
+            <div class="col">
+              <div class="ans-head">
+                智能助手 <span class="meta">12:04 · 8.3s</span>
+                <div class="ops">
+                  <svg class="i"><use href="#i-copy"/></svg>
+                </div>
+              </div>
+
+              <div class="proc">
+                <span class="proc-chip"><svg class="i"><use href="#i-list"/></svg><b>计划 · 5 步</b><span class="ok">已批准</span></span>
+                <span class="proc-chip"><svg class="i"><use href="#i-brain"/></svg>思考过程</span>
+              </div>
+
+              <div class="bubble">
+                <div class="body">
+                  <p>整理好了：<b>326 张</b>照片归入 <b>8 个月份相簿</b>（2025-03 至 2025-10），其中 42 张补上了地点与主题关键词。</p>
+                  <ol>
+                    <li>按 EXIF 拍摄时间分组，跨月照片以拍摄地时区为准；</li>
+                    <li>相簿命名统一为「上海 · 2025-03」；</li>
+                    <li>关键词只补空字段，原有标签一条没动。</li>
+                  </ol>
+                  <p>可选：把这次整理保存为成果物，或在相簿里直接播放成回忆影片。</p>
+                </div>
+
+                <div class="res">
+                  <div class="res-head">
+                    <svg class="i" style="width:10px;height:10px"><use href="#i-grid"/></svg>
+                    结果 <span class="cnt">8 个相簿 · 326 张</span>
+                    <span class="more">在网格中查看</span>
+                  </div>
+                  <div class="thumbs">
+                    <div class="thumb show">
+                      <img src="https://coresg-normal.trae.ai/api/ide/v1/text_to_image?prompt=shanghai%20bund%20skyline%20at%20dusk%2C%20travel%20photography%2C%20warm%20city%20lights%2C%20high%20detail&image_size=landscape_4_3" alt="上海外滩黄昏" />
+                      <span class="tag">2025-03</span>
+                      <div class="ov"><button>打开</button><button>问这张</button></div>
+                    </div>
+                    <div class="thumb">
+                      <img src="https://coresg-normal.trae.ai/api/ide/v1/text_to_image?prompt=rainy%20afternoon%20in%20an%20old%20shanghai%20alley%2C%20wet%20stone%20pavement%2C%20travel%20photo&image_size=landscape_4_3" alt="雨后的弄堂" />
+                      <span class="tag">2025-05</span>
+                      <div class="ov"><button>打开</button><button>问这张</button></div>
+                    </div>
+                    <div class="thumb">
+                      <img src="https://coresg-normal.trae.ai/api/ide/v1/text_to_image?prompt=sunset%20over%20the%20sea%20with%20gentle%20waves%2C%20travel%20photography%2C%20soft%20golden%20light&image_size=landscape_4_3" alt="海边日落" />
+                      <span class="tag">2025-07</span>
+                      <div class="ov"><button>打开</button><button>问这张</button></div>
+                    </div>
+                    <div class="thumb">
+                      <img src="https://coresg-normal.trae.ai/api/ide/v1/text_to_image?prompt=neon%20city%20street%20at%20night%20with%20reflections%20on%20wet%20road%2C%20cinematic%20photo&image_size=landscape_4_3" alt="夜色街景" />
+                      <span class="tag">2025-10</span>
+                      <div class="ov"><button>打开</button><button>问这张</button></div>
+                    </div>
+                  </div>
+                  <div class="artifact">
+                    <span class="ic"><svg class="i"><use href="#i-folder"/></svg></span>
+                    <div>
+                      <div class="t">上海 · 2025 相簿整理</div>
+                      <div class="d">成果物 · 8 个相簿 · 可回看与撤销</div>
+                    </div>
+                    <span class="go">打开 <svg class="i" style="width:10px;height:10px"><use href="#i-chev-r"/></svg></span>
+                  </div>
+                </div>
+              </div>
+
+              <div class="foot-row">
+                <span class="ghost"><svg class="i"><use href="#i-undo"/></svg>撤销本次修改</span>
+                <span class="ghost"><svg class="i"><use href="#i-copy"/></svg>复制回答</span>
+                <span class="ghost" style="margin-left:auto">1,240 tok</span>
+              </div>
+            </div>
+          </div>
+
+            </div>
+            <div class="turn">
+              <span class="turn-rail"></span><span class="turn-idx">02</span>
+              <div class="turn-divider">继续</div>
+
+          <!-- 长指令 -->
+          <div class="msg user">
+            <div class="ub clamp">
+              <div class="txt">请帮我把当前影院「115 网盘」整理匹配好。全程只写元数据与海报，不移动、不改名、不删除任何视频文件。步骤：1. 先调用 cinema_tree（省略 folder）看顶层文件夹概览；2. 判断电影还是剧集以文件名为准：文件名里有 SxxExx / 1x02 / EPxx / Exx / 第 N 集，或同组连续纯数字 → 剧集；带年份、分辨率（2160p / 4K）、片源（BluRay / WEB-DL / REMUX）而没有集号 → 电影；3. 同一文件夹里可能有多部电影，第一部 / 第二部、Part 1 / Part 2、不同年份的续集算不同作品……</div>
+              <div class="foot">
+                <span>长指令 486 字</span>
+                <span class="link">展开全文 <svg class="i" style="width:9px;height:9px"><use href="#i-chev-d"/></svg></span>
+              </div>
+            </div>
+          </div>
+
+          <div class="trace">
+            <div class="mark" style="background:var(--accent-soft);color:var(--accent)">
+              <span class="live-dots"><i></i><i></i><i></i></span>
+            </div>
+            <div class="trace-card">
+              <div class="trace-row">
+                <span>正在整理</span><span class="sm">5 / 9 步</span>
+                <span class="sum">已匹配「神秘河」· 1 个视频</span>
+                <span class="chev"><svg class="i"><use href="#i-chev-d"/></svg></span>
+              </div>
+            </div>
+          </div>
+
+          <div class="ans">
+            <div class="ava sm"><svg class="i"><use href="#i-spark"/></svg></div>
+            <div class="col">
+              <div class="ans-head">智能助手 <span class="meta">正在回答 · 12s</span></div>
+              <div class="bubble"><div class="body" style="font-size:12px">正在核对 214 个视频的季集与年份，稍后给出差异清单…<span class="caret"></span></div></div>
+            </div>
+          </div>
+
+            </div>
+          </div>
+        </div>
+          <div class="fake-scroll"><i style="top:34%"></i></div>
+          <div class="jump-latest"><svg class="i"><use href="#i-chev-d"/></svg>回到最新 · 2 条</div>
+        </div>
+
+        <div class="composer">
+          <div class="chips">
+            <span class="chip"><svg class="i"><use href="#i-grid"/></svg>图库 · 12,480 项<span class="x">×</span></span>
+            <span class="chip"><svg class="i"><use href="#i-star"/></svg>选中 3<span class="x">×</span></span>
+            <span class="chip sel"><svg class="i"><use href="#i-photo"/></svg>@外滩夜景.jpg<span class="x">×</span></span>
+            <span class="chip add"><svg class="i"><use href="#i-plus"/></svg>上下文</span>
+          </div>
+          <div class="inputbox">
+            <div class="ph">问点什么，例如：把去年在上海的照片整理成相簿</div>
+            <div class="row">
+              <button class="tool-btn"><svg class="i"><use href="#i-photo"/></svg></button>
+              <button class="tool-btn"><svg class="i"><use href="#i-mic"/></svg></button>
+              <div class="seg"><button class="on">标准</button><button>快速</button><button>深度</button></div>
+              <button class="tool-btn"><svg class="i"><use href="#i-list"/></svg>计划</button>
+              <button class="send"><svg class="i"><use href="#i-up"/></svg></button>
+            </div>
+          </div>
+          <div class="status">
+            <span class="dot"></span>DeepSeek · deepseek-chat
+            <span class="sp"></span>标准
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="caption"><b>为什么这样排：</b>轨迹只占一行、过程条只占一行、结果收进正文卡内部；对话密度回到「一句话 + 一张结果卡」，而不是十块纵向堆叠。缩略图 hover 直接出现「打开 / 问这张」，结果即动作。</div>
+  </section>
+
+  <!-- 02 宽度适配 -->
+  <section class="sec">
+    <div class="sec-head">
+      <h2><span class="num">02</span>对话流 · 三种宽度</h2>
+      <div class="note">默认停靠侧栏、浮窗与工作台宽度差很多；同一套骨架做减法：先保结果与动作，再收过程与辅助信息。左右滑动看三档。</div>
+    </div>
+
+    <div class="hscroll">
+
+      <!-- 420 -->
+      <div class="vwrap">
+        <div class="vlabel"><b>420 · 窄侧栏</b><span>看图 / 播放时</span></div>
+        <div class="win ai w420" style="width:420px;height:560px">
+          <div class="ai-head">
+            <div class="ava"><svg class="i"><use href="#i-spark"/></svg></div>
+            <div class="who"><h3>助手</h3><div class="sub">图库 · 选中 3</div></div>
+            <div class="ops">
+              <button class="icon-btn"><svg class="i"><use href="#i-sliders"/></svg></button>
+              <button class="icon-btn"><svg class="i"><use href="#i-x"/></svg></button>
+            </div>
+          </div>
+          <div class="ai-body">
+            <div class="turn">
+              <div class="msg user"><div class="ub" style="font-size:11.5px">把选中的照片设为 4 星，并加绿色色标。</div></div>
+              <div class="trace">
+                <div class="mark" style="width:20px;height:20px"><svg class="i" style="width:9px;height:9px"><use href="#i-check"/></svg></div>
+                <div class="trace-card" style="padding:7px 9px">
+                  <div class="trace-row" style="font-size:10.5px"><span>执行轨迹</span><span class="sm">2 步</span><span class="sum">星级 ×3 · 色标 ×3</span></div>
+                </div>
+              </div>
+              <div class="ans" style="gap:7px">
+                <div class="col">
+                  <div class="ans-head" style="font-size:10.5px">智能助手 <span class="meta">1.6s</span></div>
+                  <div class="bubble"><div class="body" style="font-size:11.5px;padding:9px 10px">3 张已设为 4 星并加绿色色标，可在网格里按星级筛选。</div></div>
+                  <div class="foot-row"><span class="ghost" style="font-size:9px">撤销</span></div>
+                </div>
+              </div>
+            </div>
+          </div>
+          <div class="composer">
+            <div class="inputbox">
+              <div class="ph" style="font-size:11px;padding-bottom:7px">问点什么…</div>
+              <div class="row">
+                <button class="tool-btn"><svg class="i"><use href="#i-photo"/></svg></button>
+                <button class="tool-btn"><svg class="i"><use href="#i-mic"/></svg></button>
+                <div class="seg"><button class="on">标准</button></div>
+                <button class="send" style="width:26px;height:26px"><svg class="i"><use href="#i-up"/></svg></button>
+              </div>
+            </div>
+            <div class="status"><span class="dot"></span>DeepSeek · 标准</div>
+          </div>
+        </div>
+        <div class="vcap"><b>减法：</b>隐藏头像与 token；轨迹只留步数与结果摘要；结果两列；快捷例句与上下文胶囊收起，只留输入与发送。</div>
+      </div>
+
+      <!-- 680 -->
+      <div class="vwrap">
+        <div class="vlabel"><b>680 · 默认停靠</b><span>当前截图宽度</span></div>
+        <div class="win ai w680" style="width:680px;height:560px">
+          <div class="ai-head">
+            <div class="ava"><svg class="i"><use href="#i-spark"/></svg></div>
+            <div class="who"><h3>助手 <span class="badge accent">DeepSeek</span> <span class="badge">标准</span></h3><div class="sub">图库 · 1,702 项 · 选中 3</div></div>
+            <div class="ops">
+              <button class="icon-btn"><svg class="i"><use href="#i-plus"/></svg></button>
+              <button class="icon-btn"><svg class="i"><use href="#i-sliders"/></svg></button>
+              <button class="icon-btn"><svg class="i"><use href="#i-expand"/></svg></button>
+              <button class="icon-btn"><svg class="i"><use href="#i-x"/></svg></button>
+            </div>
+          </div>
+          <div class="ai-body">
+            <div class="turn">
+              <div class="msg user"><div class="ub" style="font-size:12px">把选中的 3 张设为 4 星，加绿色色标，再补「旅行」关键词。</div></div>
+              <div class="trace">
+                <div class="mark"><svg class="i"><use href="#i-check"/></svg></div>
+                <div class="trace-card">
+                  <div class="trace-row"><span>执行轨迹</span><span class="sm">4 步</span><span class="sm">3 类</span><span class="sum">星级 ×3 · 色标 ×3 · 关键词 ×3</span><span class="chev"><svg class="i"><use href="#i-chev-d"/></svg></span></div>
+                </div>
+              </div>
+              <div class="ans">
+                <div class="ava sm"><svg class="i"><use href="#i-spark"/></svg></div>
+                <div class="col">
+                  <div class="ans-head">智能助手 <span class="meta">17:17 · 2.4s · 4 步</span></div>
+                  <div class="proc">
+                    <span class="proc-chip"><svg class="i"><use href="#i-list"/></svg><b>计划 · 2 步</b><span class="ok">已完成</span></span>
+                    <span class="proc-chip"><svg class="i"><use href="#i-brain"/></svg>思考过程</span>
+                  </div>
+                  <div class="bubble">
+                    <div class="body" style="font-size:12px">
+                      <p>3 张照片已完成：<b>4 星</b>、<b>绿色色标</b>，并补上「旅行」关键词。</p>
+                      <p style="color:var(--text2)">原有标签没有改动；需要的话可以继续补地点。</p>
+                    </div>
+                    <div class="res">
+                      <div class="res-head"><svg class="i" style="width:10px;height:10px"><use href="#i-grid"/></svg>结果 <span class="cnt">3 张</span><span class="more">在网格中查看</span></div>
+                      <div class="thumbs">
+                        <div class="thumb show"><img src="https://coresg-normal.trae.ai/api/ide/v1/text_to_image?prompt=shanghai%20bund%20skyline%20at%20dusk%2C%20travel%20photography%2C%20warm%20city%20lights%2C%20high%20detail&image_size=landscape_4_3" alt="" /><span class="tag">4★</span></div>
+                        <div class="thumb"><img src="https://coresg-normal.trae.ai/api/ide/v1/text_to_image?prompt=rainy%20afternoon%20in%20an%20old%20shanghai%20alley%2C%20wet%20stone%20pavement%2C%20travel%20photo&image_size=landscape_4_3" alt="" /><span class="tag">4★</span></div>
+                        <div class="thumb"><img src="https://coresg-normal.trae.ai/api/ide/v1/text_to_image?prompt=sunset%20over%20the%20sea%20with%20gentle%20waves%2C%20travel%20photography%2C%20soft%20golden%20light&image_size=landscape_4_3" alt="" /><span class="tag">4★</span></div>
+                        <div class="thumb"><img src="https://coresg-normal.trae.ai/api/ide/v1/text_to_image?prompt=neon%20city%20street%20at%20night%20with%20reflections%20on%20wet%20road%2C%20cinematic%20photo&image_size=landscape_4_3" alt="" /><span class="tag">4★</span></div>
+                      </div>
+                    </div>
+                  </div>
+                  <div class="foot-row"><span class="ghost"><svg class="i"><use href="#i-undo"/></svg>撤销</span><span class="ghost"><svg class="i"><use href="#i-copy"/></svg>复制</span><span class="ghost" style="margin-left:auto">820 tok</span></div>
+                </div>
+              </div>
+            </div>
+          </div>
+          <div class="composer">
+            <div class="chips"><span class="chip"><svg class="i"><use href="#i-grid"/></svg>图库 · 选中 3</span><span class="chip add"><svg class="i"><use href="#i-plus"/></svg>上下文</span></div>
+            <div class="inputbox">
+              <div class="ph" style="font-size:12px;padding-bottom:8px">问点什么，例如：把去年在上海的照片整理成相簿</div>
+              <div class="row">
+                <button class="tool-btn"><svg class="i"><use href="#i-photo"/></svg></button>
+                <button class="tool-btn"><svg class="i"><use href="#i-mic"/></svg></button>
+                <div class="seg"><button class="on">标准</button><button>快速</button><button>深度</button></div>
+                <button class="tool-btn"><svg class="i"><use href="#i-list"/></svg>计划</button>
+                <button class="send"><svg class="i"><use href="#i-up"/></svg></button>
+              </div>
+            </div>
+            <div class="status"><span class="dot"></span>DeepSeek · deepseek-chat<span class="sp"></span>标准</div>
+          </div>
+        </div>
+        <div class="vcap"><b>默认：</b>轨迹单行 + 结果四列；保留时间 / 步数 / token；快捷例句只在输入为空时出现，避免与上下文胶囊挤在一起。</div>
+      </div>
+
+      <!-- 980 -->
+      <div class="vwrap">
+        <div class="vlabel"><b>980 · 浮窗 / 工作台</b><span>深任务</span></div>
+        <div class="win ai w980" style="width:980px;height:560px">
+          <div class="ai-head">
+            <div class="ava"><svg class="i"><use href="#i-spark"/></svg></div>
+            <div class="who"><h3>助手 <span class="badge accent">DeepSeek</span> <span class="badge">标准</span> <span class="badge ok">在线</span></h3><div class="sub">本地影院 · 1,131 个视频 · 选中 0</div></div>
+            <div class="ops">
+              <button class="icon-btn"><svg class="i"><use href="#i-plus"/></svg></button>
+              <button class="icon-btn"><svg class="i"><use href="#i-sliders"/></svg></button>
+              <button class="icon-btn"><svg class="i"><use href="#i-expand"/></svg></button>
+              <button class="icon-btn"><svg class="i"><use href="#i-x"/></svg></button>
+            </div>
+          </div>
+          <div class="ai-body">
+            <div class="thread">
+              <div class="turn">
+                <span class="turn-rail"></span><span class="turn-idx">01</span>
+                <div class="msg user"><div class="ub">整理当前影院「115 网盘」，只写元数据与海报，不移动、不改名、不删除。</div></div>
+                <div class="trace">
+                  <div class="mark"><svg class="i"><use href="#i-check"/></svg></div>
+                  <div class="trace-card">
+                    <div class="trace-row"><span>执行轨迹</span><span class="sm">14 步</span><span class="sm">3 类</span><span class="sum">查看影院目录 · 按季集分组 214 个视频 · 匹配「神秘河」· 1 个视频 ×12</span><span class="chev"><svg class="i"><use href="#i-chev-d"/></svg></span></div>
+                  </div>
+                </div>
+                <div class="ans">
+                  <div class="ava sm"><svg class="i"><use href="#i-spark"/></svg></div>
+                  <div class="col">
+                    <div class="ans-head">智能助手 <span class="meta">21:08 · 21.8s · 14 步</span></div>
+                    <div class="bubble">
+                      <div class="body">
+                        <p><b>已实际执行完成，工具返回成功。</b></p>
+                        <p>忽略 20 个视频后，复查 <span class="kbd">cinema_tree(only_unmatched=true)</span>：未识别数归零，影院现在 <b>1,131 个视频全部已识别</b>。</p>
+                        <p style="color:var(--text2)">差异清单已保存到成果物，可逐条回看；没有移动或改名任何文件。</p>
+                      </div>
+                      <div class="res">
+                        <div class="res-head"><svg class="i" style="width:10px;height:10px"><use href="#i-grid"/></svg>结果 <span class="cnt">14 步 · 1 份差异清单</span><span class="more">打开差异清单</span></div>
+                        <div class="thumbs">
+                          <div class="thumb show"><img src="https://coresg-normal.trae.ai/api/ide/v1/text_to_image?prompt=cinematic%20science%20fiction%20movie%20poster%2C%20lone%20figure%20on%20a%20desert%20planet%2C%20dark%20blue%20and%20orange%2C%20highly%20detailed&image_size=portrait_16_9" alt="" /><span class="tag">已匹配</span></div>
+                          <div class="thumb"><img src="https://coresg-normal.trae.ai/api/ide/v1/text_to_image?prompt=moody%20crime%20drama%20movie%20poster%2C%20rainy%20neon%20city%20at%20night%2C%20cinematic&image_size=portrait_16_9" alt="" /><span class="tag">已匹配</span></div>
+                          <div class="thumb"><img src="https://coresg-normal.trae.ai/api/ide/v1/text_to_image?prompt=cinematic%20movie%20poster%20of%20a%20lighthouse%20in%20a%20storm%2C%20moody%20blue%20tones&image_size=portrait_16_9" alt="" /><span class="tag">待确认</span></div>
+                          <div class="thumb"><img src="https://coresg-normal.trae.ai/api/ide/v1/text_to_image?prompt=vintage%20road%20movie%20poster%2C%20desert%20highway%20at%20sunset%2C%20warm%20tones&image_size=portrait_16_9" alt="" /><span class="tag">已匹配</span></div>
+                        </div>
+                      </div>
+                    </div>
+                    <div class="choices">
+                      <div class="lbl"><svg class="i" style="width:10px;height:10px"><use href="#i-wand"/></svg>点一下继续</div>
+                      <button class="choice"><span class="idx">1</span>只列出待确认的 32 部，逐条校正<span class="arrow"><svg class="i" style="width:11px;height:11px"><use href="#i-chev-r"/></svg></span></button>
+                    </div>
+                    <div class="foot-row"><span class="ghost"><svg class="i"><use href="#i-undo"/></svg>撤销本次修改</span><span class="ghost"><svg class="i"><use href="#i-copy"/></svg>复制</span><span class="ghost" style="margin-left:auto">2,180 tok</span></div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+          <div class="composer">
+            <div class="chips"><span class="chip"><svg class="i"><use href="#i-film"/></svg>本地影院 · 1,131</span><span class="chip add"><svg class="i"><use href="#i-plus"/></svg>上下文</span></div>
+            <div class="inputbox">
+              <div class="ph" style="font-size:12.5px;padding-bottom:8px">问点什么，例如：只处理未识别的影片</div>
+              <div class="row">
+                <button class="tool-btn"><svg class="i"><use href="#i-photo"/></svg></button>
+                <button class="tool-btn"><svg class="i"><use href="#i-mic"/></svg></button>
+                <div class="seg"><button class="on">标准</button><button>快速</button><button>深度</button></div>
+                <button class="tool-btn"><svg class="i"><use href="#i-list"/></svg>计划</button>
+                <span style="margin-left:auto;font-size:10px;color:var(--text3)">↩ 发送</span>
+                <button class="send"><svg class="i"><use href="#i-up"/></svg></button>
+              </div>
+            </div>
+            <div class="status"><span class="dot"></span>DeepSeek · deepseek-chat<span class="sp"></span>标准 · 记忆 6 轮</div>
+          </div>
+        </div>
+        <div class="vcap"><b>宽屏：</b>正文列最大 760 居中，结果四列；显示轮次细轨与序号；多出「在线」状态与完整耗时、token。</div>
+      </div>
+
+    </div>
+
+    <div class="grid3" style="margin-top:14px">
+      <div class="panel"><h4>轮次与分组</h4><p>用户 → 执行轨迹 → 回答 → 结果算同一轮，轮内间距 8–10；轮与轮 20–24，并用日期或「继续」分隔。宽屏在左侧显示细轨与轮次序号，窄屏隐藏。</p></div>
+      <div class="panel"><h4>滑动与跟随</h4><p>距底小于 80px 时自动跟随；用户上滑立即暂停，新内容只更新「回到最新 · N 条」胶囊；点击胶囊或 <span class="kbd">⌘↓</span> 回到底部，切换会话从底部开始。</p></div>
+      <div class="panel"><h4>长会话与流式</h4><p>长会话只对最近 3 轮做完整渲染，向上滚动按需加载历史；流式期间保留已完成步骤与检查点，停止生成不会丢内容。</p></div>
+    </div>
+    <div class="caption"><b>适配原则：</b>宽度变窄时按「结果 → 动作 → 过程 → 辅助」的顺序逐级收起，字号不缩小到 11px 以下；消息列在宽屏最大 760，不把一段话拉成整行。</div>
+  </section>
+
+  <!-- 03 关键状态 -->
+  <section class="sec">
+    <div class="sec-head">
+      <h2><span class="num">03</span>三个关键状态</h2>
+      <div class="note">计划待批准、执行中、窄侧栏。三处都沿用同一套消息骨架，只替换中间的块。</div>
+    </div>
+
+    <div class="grid3" style="align-items:start">
+
+      <!-- 计划待批准 -->
+      <div class="win" style="height:470px">
+        <div class="win-bar"><div class="traffic"><i></i><i></i><i></i></div><span class="ttl">计划待批准</span></div>
+        <div style="padding:14px;display:flex;flex-direction:column;gap:10px;flex:1">
+          <div class="ans" style="gap:8px">
+            <div class="ava sm"><svg class="i"><use href="#i-spark"/></svg></div>
+            <div class="col" style="gap:7px">
+              <div class="ans-head" style="font-size:11px">智能助手 <span class="meta">计划模式</span></div>
+              <div class="bubble" style="border-color:rgba(47,107,255,.22);background:rgba(47,107,255,.05)">
+                <div style="padding:10px 11px;display:flex;flex-direction:column;gap:8px">
+                  <div style="display:flex;align-items:center;gap:6px;font-size:11px;font-weight:600">
+                    <svg class="i" style="width:11px;height:11px;color:var(--accent)"><use href="#i-list"/></svg>
+                    执行计划
+                    <span class="badge warn" style="margin-left:auto">待批准</span>
+                  </div>
+                  <div style="font-size:11.5px;font-weight:600">先分组，再批量匹配影院元数据</div>
+                  <div style="display:flex;flex-direction:column;gap:6px">
+                    <div class="tstep"><span style="width:15px;height:15px;border-radius:50%;background:var(--panel3);display:grid;place-items:center;font-size:8.5px;font-weight:700">1</span><span style="color:var(--text);font-size:10.5px">读取影院目录树（只读）</span><span class="badge ok" style="margin-left:auto;font-size:8px">低</span></div>
+                    <div class="tstep"><span style="width:15px;height:15px;border-radius:50%;background:var(--panel3);display:grid;place-items:center;font-size:8.5px;font-weight:700">2</span><span style="color:var(--text);font-size:10.5px">按文件名分组电影 / 剧集 / 多版本</span><span class="badge ok" style="margin-left:auto;font-size:8px">低</span></div>
+                    <div class="tstep"><span style="width:15px;height:15px;border-radius:50%;background:var(--panel3);display:grid;place-items:center;font-size:8.5px;font-weight:700">3</span><span style="color:var(--text);font-size:10.5px">批量写入元数据与海报（可撤销）</span><span class="badge warn" style="margin-left:auto;font-size:8px">中</span></div>
+                  </div>
+                  <div style="display:flex;gap:6px;align-items:center;margin-top:2px">
+                    <span class="btn" style="background:var(--panel)">调整计划</span>
+                    <span class="btn" style="background:var(--accent);color:#fff">批准执行</span>
+                    <span style="font-size:10px;color:var(--text3)">取消</span>
+                  </div>
+                </div>
+              </div>
+              <div class="hint" style="margin:0">批准后逐步执行，每步可撤销；删除与改名不在本计划内。</div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 执行中 -->
+      <div class="win" style="height:470px">
+        <div class="win-bar"><div class="traffic"><i></i><i></i><i></i></div><span class="ttl">执行中</span><span class="meta">12s</span></div>
+        <div style="padding:14px;display:flex;flex-direction:column;gap:10px;flex:1">
+          <div class="ans" style="gap:8px">
+            <div class="ava sm"><svg class="i"><use href="#i-spark"/></svg></div>
+            <div class="col" style="gap:7px">
+              <div class="ans-head" style="font-size:11px">智能助手
+                <span class="meta" style="display:flex;gap:5px;align-items:center"><span class="live-dots"><i></i><i></i><i></i></span>正在整理影院</span>
+              </div>
+              <div class="trace" style="padding:0">
+                <div class="mark" style="background:var(--accent-soft);color:var(--accent)"><span class="live-dots"><i></i><i></i><i></i></span></div>
+                <div class="trace-card" style="flex:1">
+                  <div class="trace-row"><span>执行中</span><span class="sm">4 / 9 步</span><span class="sum">已匹配「神秘河」· 1 个视频</span></div>
+                  <div class="trace-steps">
+                    <div class="tstep"><svg class="i"><use href="#i-check"/></svg>读取影院目录树<span class="n">1.2s</span></div>
+                    <div class="tstep"><svg class="i"><use href="#i-check"/></svg>按年份与集号分组 214 个视频<span class="n">0.8s</span></div>
+                    <div class="tstep"><svg class="i" style="color:var(--accent)"><use href="#i-search"/></svg>刮削匹配「神秘河」<span class="n">进行中</span></div>
+                    <div class="tstep" style="opacity:.5"><svg class="i"><use href="#i-clock"/></svg>队列：11 部电影 · 3 部剧集</div>
+                  </div>
+                </div>
+              </div>
+              <div class="bubble"><div class="body" style="font-size:12px">正在逐条比对片名与年份，写完会给出一份差异清单，确认后再回写文件。<span class="caret"></span></div></div>
+              <div class="hint" style="margin:0">可以关掉面板，任务在后台继续；完成后通知里能直接回到这份差异清单。</div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 窄侧栏 -->
+      <div class="win ai narrow" style="height:470px">
+        <div class="ai-head" style="padding:10px 12px">
+          <div class="ava sm"><svg class="i"><use href="#i-spark"/></svg></div>
+          <div class="who"><h3 style="font-size:12.5px">助手</h3><div class="sub" style="font-size:9.5px">图库 · 选中 3</div></div>
+          <div class="ops">
+            <button class="icon-btn" style="width:23px;height:23px"><svg class="i"><use href="#i-plus"/></svg></button>
+            <button class="icon-btn" style="width:23px;height:23px"><svg class="i"><use href="#i-sliders"/></svg></button>
+          </div>
+        </div>
+        <div class="ai-body">
+          <div class="msg user"><div class="ub" style="font-size:11.5px">把选中的 3 张设为 4 星，加绿色色标。</div></div>
+          <div class="trace">
+            <div class="mark" style="width:20px;height:20px"><svg class="i" style="width:9px;height:9px"><use href="#i-check"/></svg></div>
+            <div class="trace-card" style="padding:7px 9px">
+              <div class="trace-row" style="font-size:10.5px"><span>执行轨迹</span><span class="sm">2 步</span><span class="sum">星级 ×3 · 色标 ×3</span></div>
+            </div>
+          </div>
+          <div class="ans" style="gap:7px">
+            <div class="ava sm" style="width:21px;height:21px"><svg class="i"><use href="#i-spark"/></svg></div>
+            <div class="col">
+              <div class="ans-head" style="font-size:10.5px">智能助手 <span class="meta">1.6s</span></div>
+              <div class="bubble"><div class="body" style="font-size:11px;padding:9px 10px">3 张已设为 4 星并加绿色色标，可在网格里按星级筛选。</div></div>
+              <div class="foot-row"><span class="ghost" style="font-size:9px">撤销</span></div>
+            </div>
+          </div>
+          <div class="chips" style="margin-top:auto">
+            <span class="chip">图库 · 选中 3</span>
+            <span class="chip add">+</span>
+          </div>
+          <div class="inputbox" style="padding:8px 10px 7px">
+            <div class="ph" style="font-size:11px;padding-bottom:7px">问点什么…</div>
+            <div class="row"><button class="tool-btn"><svg class="i"><use href="#i-photo"/></svg></button><div class="seg"><button class="on">标准</button></div><button class="send" style="width:26px;height:26px"><svg class="i"><use href="#i-up"/></svg></button></div>
+          </div>
+        </div>
+      </div>
+
+    </div>
+    <div class="caption"><b>窄栏规则：</b>≤ 560pt 时结果缩略图两列，过程条换行，底栏隐藏模型徽标与「↩ 发送」；消息本体不缩小字号，保持 11–12.5px 可读。</div>
+  </section>
+
+  <!-- 03 内容渲染 -->
+  <section class="sec">
+    <div class="sec-head">
+      <h2><span class="num">04</span>内容渲染：每种结果都有自己的卡片</h2>
+      <div class="note">回答里的结果不是一段通用文本。照片、影片、剧集、搜索、统计、定时、直播与错误各有专用版式，操作直接长在卡片上，回到对应模块。</div>
+    </div>
+
+    <div class="renders">
+      <!-- 照片 -->
+      <div class="render">
+        <div class="render-head">
+          <span class="ri"><svg class="i"><use href="#i-photo"/></svg></span>
+          <b>上海 · 2025</b><span class="rmeta">326 张 · 8 个相簿</span>
+          <span class="rlink">在网格中查看 <svg class="i"><use href="#i-chev-r"/></svg></span>
+        </div>
+        <div class="render-photos">
+          <img src="https://coresg-normal.trae.ai/api/ide/v1/text_to_image?prompt=shanghai%20bund%20skyline%20at%20dusk%2C%20travel%20photography%2C%20warm%20city%20lights%2C%20high%20detail&image_size=landscape_4_3" alt="上海外滩" />
+          <img src="https://coresg-normal.trae.ai/api/ide/v1/text_to_image?prompt=rainy%20afternoon%20in%20an%20old%20shanghai%20alley%2C%20wet%20stone%20pavement%2C%20travel%20photo&image_size=landscape_4_3" alt="雨后弄堂" />
+          <img src="https://coresg-normal.trae.ai/api/ide/v1/text_to_image?prompt=sunset%20over%20the%20sea%20with%20gentle%20waves%2C%20travel%20photography%2C%20soft%20golden%20light&image_size=landscape_4_3" alt="海边日落" />
+          <img src="https://coresg-normal.trae.ai/api/ide/v1/text_to_image?prompt=neon%20city%20street%20at%20night%20with%20reflections%20on%20wet%20road%2C%20cinematic%20photo&image_size=landscape_4_3" alt="夜色街景" />
+        </div>
+        <div class="render-foot"><span class="ract">打开相簿</span><span class="ract ghost">播放回忆</span><span class="ract ghost">撤销</span></div>
+      </div>
+
+      <!-- 影片 -->
+      <div class="render">
+        <div class="render-head">
+          <span class="ri"><svg class="i"><use href="#i-film"/></svg></span>
+          <b>沙丘 2</b><span class="rmeta">2024 · 科幻</span>
+          <span class="rlink">详情 <svg class="i"><use href="#i-chev-r"/></svg></span>
+        </div>
+        <div class="render-movie">
+          <img src="https://coresg-normal.trae.ai/api/ide/v1/text_to_image?prompt=cinematic%20science%20fiction%20movie%20poster%2C%20lone%20figure%20on%20a%20desert%20planet%2C%20dark%20blue%20and%20orange%2C%20highly%20detailed&image_size=portrait_16_9" alt="影片海报" />
+          <div class="rlist">
+            <div class="rk"><span class="k">匹配</span><b class="ok">已匹配 · TMDB</b></div>
+            <div class="rk"><span class="k">片源</span><b>2160p · WEB-DL</b></div>
+            <div class="rk"><span class="k">位置</span><b>影院 / 科幻</b></div>
+            <div class="rk"><span class="k">状态</span><b class="warn">未看</b></div>
+          </div>
+        </div>
+        <div class="render-foot"><span class="ract">播放</span><span class="ract ghost">加入片单</span><span class="ract ghost">校正匹配</span></div>
+      </div>
+
+      <!-- 剧集 -->
+      <div class="render">
+        <div class="render-head">
+          <span class="ri"><svg class="i"><use href="#i-play"/></svg></span>
+          <b>神秘河</b><span class="rmeta">剧集 · 3 季 · 24 集</span>
+          <span class="rlink">季集 <svg class="i"><use href="#i-chev-r"/></svg></span>
+        </div>
+        <div class="rlist">
+          <div class="ep"><span class="en">S01</span><span class="bar"><i style="width:100%"></i></span><span class="ec">10/10</span></div>
+          <div class="ep"><span class="en">S02</span><span class="bar"><i style="width:38%"></i></span><span class="ec">3/8</span></div>
+          <div class="ep"><span class="en">S03</span><span class="bar"><i style="width:0%"></i></span><span class="ec">0/6</span></div>
+        </div>
+        <div class="render-foot"><span class="ract">继续 S02E04</span><span class="ract ghost">跳过片头 90s</span></div>
+      </div>
+
+      <!-- 搜索 -->
+      <div class="render">
+        <div class="render-head">
+          <span class="ri"><svg class="i"><use href="#i-search"/></svg></span>
+          <b>「海边」</b><span class="rmeta">42 个结果</span>
+          <span class="rlink">套用到网格 <svg class="i"><use href="#i-chev-r"/></svg></span>
+        </div>
+        <div class="rchips"><span class="rchip on">全部 42</span><span class="rchip">照片 38</span><span class="rchip">视频 4</span><span class="rchip">2025</span></div>
+        <div class="rrow">
+          <img src="https://coresg-normal.trae.ai/api/ide/v1/text_to_image?prompt=sunset%20over%20the%20sea%20with%20gentle%20waves%2C%20travel%20photography%2C%20soft%20golden%20light&image_size=landscape_4_3" alt="海边日落" />
+          <div><div class="rn">IMG_4821.HEIC</div><div class="rs">关键词「海边」· 地点 厦门</div></div>
+          <span class="rx">98%</span>
+        </div>
+        <div class="rrow">
+          <img src="https://coresg-normal.trae.ai/api/ide/v1/text_to_image?prompt=beach%20waves%20at%20golden%20hour%2C%20minimal%20composition%2C%20travel%20photo&image_size=landscape_4_3" alt="海浪" />
+          <div><div class="rn">DSC_0912.ARW</div><div class="rs">OCR「海边」· 2025-07</div></div>
+          <span class="rx">91%</span>
+        </div>
+        <div class="rrow">
+          <img src="https://coresg-normal.trae.ai/api/ide/v1/text_to_image?prompt=family%20walking%20on%20the%20beach%20at%20sunset%2C%20warm%20tones%2C%20travel%20photo&image_size=landscape_4_3" alt="海边散步" />
+          <div><div class="rn">VID_2043.MOV</div><div class="rs">视频 · 语义相似</div></div>
+          <span class="rx">87%</span>
+        </div>
+      </div>
+
+      <!-- 统计 / 差异 -->
+      <div class="render">
+        <div class="render-head">
+          <span class="ri"><svg class="i"><use href="#i-list"/></svg></span>
+          <b>影院整理建议</b><span class="rmeta">214 个视频</span>
+          <span class="rlink">差异清单 <svg class="i"><use href="#i-chev-r"/></svg></span>
+        </div>
+        <div class="rlist">
+          <div class="rbar"><span class="bk">已匹配</span><span class="bt"><i style="width:78%;background:var(--ok)"></i></span><span class="bv">168</span></div>
+          <div class="rbar"><span class="bk">待确认</span><span class="bt"><i style="width:15%;background:var(--warn)"></i></span><span class="bv">32</span></div>
+          <div class="rbar"><span class="bk">未识别</span><span class="bt"><i style="width:7%;background:var(--danger)"></i></span><span class="bv">14</span></div>
+        </div>
+        <div class="rnote">只写元数据与海报，不动视频文件；确认后一次性回写，可逐条撤销。</div>
+        <div class="render-foot"><span class="ract">查看差异</span><span class="ract ghost">仅看未识别</span></div>
+      </div>
+
+      <!-- 定时 -->
+      <div class="render">
+        <div class="render-head">
+          <span class="ri"><svg class="i"><use href="#i-clock"/></svg></span>
+          <b>明日 09:00 · 今日日报</b><span class="rmeta">只读</span>
+          <span class="rlink">编辑 <svg class="i"><use href="#i-chev-r"/></svg></span>
+        </div>
+        <div class="rlist">
+          <div class="rk"><span class="k">新资源</span><b>12 条</b></div>
+          <div class="rk"><span class="k">追更</span><b>3 部</b></div>
+          <div class="rk"><span class="k">未看完</span><b>2 部</b></div>
+          <div class="rk"><span class="k">今晚节目</span><b>6 个频道</b></div>
+        </div>
+        <div class="render-foot"><span class="ract">现在跑一次</span><span class="ract ghost">暂停计划</span></div>
+      </div>
+
+      <!-- 电视节目单 -->
+      <div class="render">
+        <div class="render-head">
+          <span class="ri"><svg class="i"><use href="#i-tv"/></svg></span>
+          <b>今晚 20:00</b><span class="rmeta">3 个频道</span>
+          <span class="rlink">完整节目单 <svg class="i"><use href="#i-chev-r"/></svg></span>
+        </div>
+        <div class="rrow"><div><div class="rn">新闻联播</div><div class="rs">CCTV-1 · 20:00–20:30</div></div><span class="rx">直播</span></div>
+        <div class="rrow"><div><div class="rn">歌手 2026</div><div class="rs">湖南卫视 · 20:30–22:00</div></div><span class="rx">直播</span></div>
+        <div class="rrow"><div><div class="rn">星际穿越</div><div class="rs">CCTV-6 · 21:10–23:40</div></div><span class="rx">电影</span></div>
+        <div class="render-foot"><span class="ract">播放第一个</span><span class="ract ghost">收藏频道</span></div>
+      </div>
+
+      <!-- 错误与恢复 -->
+      <div class="render rerr">
+        <div class="render-head">
+          <span class="ri"><svg class="i"><use href="#i-x"/></svg></span>
+          <b>请求超时</b><span class="rmeta">已完成 6 / 9 步</span>
+        </div>
+        <div class="rnote">已完成的 6 步结果保留，可直接重试；重试只补未完成的步骤，不会重复写入。</div>
+        <div class="rchips"><span class="rchip">网络错误</span><span class="rchip">可恢复</span><span class="rchip">检查点 6</span></div>
+        <div class="render-foot"><span class="ract danger">重试</span><span class="ract ghost">撤销已完成</span><span class="ract ghost">打开设置</span></div>
+      </div>
+    </div>
+
+    <div class="grid3" style="margin-top:14px">
+      <div class="panel"><h4>一卡一类</h4><p>照片用网格、影片用海报 + 元数据、剧集用季集进度、搜索用命中理由、统计用条、错误用可恢复卡片；不把所有结果塞进一张通用文本卡。</p></div>
+      <div class="panel"><h4>统一信息层级</h4><p>标题 12 / 正文 9.5–10.5 / 说明 8.5–9.5；数字用等宽，状态只用 ok / warn / danger 三色，不在卡片里再加装饰色。</p></div>
+      <div class="panel"><h4>动作贴着结果</h4><p>每卡最多 3 个主操作，次级操作 hover 才出现；「打开 / 播放 / 继续」永远在卡片底部，不回到聊天里再问一句。</p></div>
+    </div>
+    <div class="caption"><b>丝滑规则：</b>消息出现 180ms 轻微上移淡入；流式光标呼吸；轨迹步骤状态切换 120ms；缩略图 hover 1.03 倍 / 200ms；开启「减少动态」时只保留透明度。</div>
+  </section>
+
+  <!-- 04 助手设置窗口 -->
+  <section class="sec">
+    <div class="sec-head">
+      <h2><span class="num">05</span>助手自己的设置窗口 · 四组九项</h2>
+      <div class="note">与对话放在同一份设计稿里：左侧四组九项，工具 / 技能 / 连接器 / MCP 各自是独立入口；右侧卡片 + 磁贴。系统设置 › AI 助手 只保留接入与启用。</div>
+    </div>
+
+    <div class="stage">
+      <div class="win setwin">
+        <aside class="set-side">
+          <div class="set-traffic"><i></i><i></i><i></i></div>
+          <div class="set-who">
+            <div class="ava"><svg class="i"><use href="#i-spark"/></svg></div>
+            <div><b>助手设置</b><span>只作用于 AI 助手</span></div>
+          </div>
+          <nav class="set-nav">
+            <div class="set-nav-label">基础</div>
+            <button class="setnav-item on" data-spage="overview" data-stitle="概览" data-ssub="当前状态、默认行为与本周用量">
+              <svg class="i"><use href="#i-home"/></svg>概览
+            </button>
+            <button class="setnav-item" data-spage="chat" data-stitle="对话" data-ssub="角色提示词、回答深度、上下文与图片理解">
+              <svg class="i"><use href="#i-bubble"/></svg>对话
+            </button>
+
+            <div class="set-nav-label">能力</div>
+            <button class="setnav-item" data-spage="tools" data-stitle="工具" data-ssub="工具范围、领域开关与结果呈现">
+              <svg class="i"><use href="#i-cpu"/></svg>工具
+            </button>
+            <button class="setnav-item" data-spage="skills" data-stitle="技能" data-ssub="10 个内置，一键填入或直接执行">
+              <svg class="i"><use href="#i-wand"/></svg>技能
+            </button>
+            <button class="setnav-item" data-spage="connectors" data-stitle="连接器" data-ssub="4 个预设，添加后工具进入能力列表">
+              <svg class="i"><use href="#i-plug"/></svg>连接器
+            </button>
+            <button class="setnav-item" data-spage="mcp" data-stitle="MCP" data-ssub="服务器、工具与运行状态">
+              <svg class="i"><use href="#i-list"/></svg>MCP
+            </button>
+
+            <div class="set-nav-label">运行</div>
+            <button class="setnav-item" data-spage="safety" data-stitle="安全" data-ssub="审批、允许的写操作、审计与注入防护">
+              <svg class="i"><use href="#i-shield"/></svg>安全
+            </button>
+            <button class="setnav-item" data-spage="automation" data-stitle="自动化" data-ssub="定时任务、后台运行与通知">
+              <svg class="i"><use href="#i-clock"/></svg>自动化
+            </button>
+
+            <div class="set-nav-label">系统</div>
+            <button class="setnav-item" data-spage="appearance" data-stitle="外观与用量" data-ssub="窗口形态、消息密度、快捷键与成本">
+              <svg class="i"><use href="#i-rect"/></svg>外观与用量
+            </button>
+          </nav>
+          <div class="set-side-foot">
+            <div class="set-model"><span class="dot"></span>DeepSeek · 在线</div>
+            <span>与系统设置分开，只影响助手</span>
+          </div>
+        </aside>
+
+        <main class="set-main">
+          <header class="set-head">
+            <div>
+              <div class="set-eyebrow">AI 助手设置</div>
+              <h3 id="setTitle">概览</h3>
+              <p id="setSub">当前状态、默认行为与本周用量</p>
+            </div>
+            <div class="spacer"></div>
+            <label class="set-search"><svg class="i"><use href="#i-search"/></svg><span>搜索设置</span><kbd>⌘F</kbd></label>
+            <button class="set-done">完成</button>
+          </header>
+
+          <div class="set-scroll" id="setScroll">
+
+            <!-- 概览 -->
+            <section class="setpage on" id="spage-overview">
+              <div class="set-hero">
+                <div class="ava"><svg class="i"><use href="#i-spark"/></svg></div>
+                <div>
+                  <h4>DeepSeek · deepseek-chat</h4>
+                  <div class="chips">
+                    <span class="set-chip ok">模型已配置</span>
+                    <span class="set-chip ok">Key 已保存</span>
+                    <span class="set-chip accent">标准</span>
+                    <span class="set-chip">仅高风险审批</span>
+                    <span class="set-chip">侧栏</span>
+                  </div>
+                </div>
+                <div class="end"><span class="setbtn">打开助手</span></div>
+              </div>
+
+              <div class="setcard">
+                <div class="setcard-head"><h5>默认行为</h5><span class="note">新对话按这里开始</span></div>
+                <div class="settiles c3" data-sgroup="mode">
+                  <button class="settile"><svg class="i"><use href="#i-zap"/></svg><span class="t">快速</span><span class="d">少调工具，直接给结论</span></button>
+                  <button class="settile on"><svg class="i"><use href="#i-grid"/></svg><span class="t">标准</span><span class="d">按需检索，速度与完整度平衡</span></button>
+                  <button class="settile"><svg class="i"><use href="#i-brain"/></svg><span class="t">深度</span><span class="d">批量读取与核对</span></button>
+                </div>
+                <div class="setdivider"></div>
+                <div class="settiles c3" data-sgroup="approval">
+                  <button class="settile compact"><svg class="i"><use href="#i-shield"/></svg><span class="t">每次确认</span></button>
+                  <button class="settile compact on"><svg class="i"><use href="#i-lock"/></svg><span class="t">仅高风险</span></button>
+                  <button class="settile compact"><svg class="i"><use href="#i-zap"/></svg><span class="t">自动应用</span></button>
+                </div>
+              </div>
+
+              <div class="setcard">
+                <div class="setcard-head"><h5>本周</h5><span class="note">只统计助手自己发起的请求</span></div>
+                <div class="setstats">
+                  <div class="setstat"><div class="sl">对话</div><div class="sv">12</div><div class="sd">6 次整理任务</div></div>
+                  <div class="setstat"><div class="sl">tokens</div><div class="sv">18.2k</div><div class="sd">in 13.4k / out 4.8k</div></div>
+                  <div class="setstat"><div class="sl">首字中位</div><div class="sv">0.9s</div><div class="sd">最长 4.2s</div></div>
+                  <div class="setstat"><div class="sl">成功率</div><div class="sv">96%</div><div class="sd">1 次超时</div></div>
+                </div>
+                <div class="setrow">
+                  <div class="tx"><div class="tt">最近任务</div><div class="ts">影院整理 · 8/9 步 · 可回看差异清单</div></div>
+                  <div class="end"><span class="setbtn">打开任务中心</span></div>
+                </div>
+              </div>
+            </section>
+
+            <!-- 对话 -->
+            <section class="setpage" id="spage-chat">
+              <div class="setcard">
+                <div class="setcard-head"><h5>角色提示词</h5><span class="note">所有对话共用；留空即回到内置默认，不切换角色</span></div>
+                <div class="setinput" style="height:auto;min-height:84px;align-items:flex-start;padding:8px 9px;line-height:1.6;white-space:pre-line;font-size:11px;color:var(--text2)">你是「拾光」里的智能助手，和用户一起整理他的照片、视频与影视收藏。
+说话像一起干活的同伴：先给结论，再给必要细节；简体中文，简短，不寒暄、不夸饰。
+只依据工具返回、图库快照和用户原话行动；不知道就查或问，查不到就如实说，不编造数量、地点、id 或「已完成」。
+改动前先说明会改什么，按审批执行；失败、取消或被拒绝时直接说明，不承诺做不到的事。</div>
+                <div class="setrow" style="margin-top:6px">
+                  <div class="tx"><div class="ts">只写身份、语气与通用约束 · 内置默认 · 上限 800 字</div></div>
+                  <div class="end"><span class="btn" style="background:var(--panel);color:var(--text3)">恢复默认</span></div>
+                </div>
+              </div>
+
+              <div class="setcard">
+                <div class="setcard-head"><h5>会话模式</h5><span class="note">决定回答深度、工具轮数与上下文规模</span></div>
+                <div class="settiles c3" data-sgroup="mode2">
+                  <button class="settile"><svg class="i"><use href="#i-zap"/></svg><span class="t">快速</span><span class="d">少调工具，直接给结论</span></button>
+                  <button class="settile on"><svg class="i"><use href="#i-grid"/></svg><span class="t">标准</span><span class="d">按需检索，速度与完整度平衡</span></button>
+                  <button class="settile"><svg class="i"><use href="#i-brain"/></svg><span class="t">深度</span><span class="d">批量读取与核对</span></button>
+                </div>
+              </div>
+
+              <div class="setcard">
+                <div class="setcard-head"><h5>回复与上下文</h5><span class="note">控制速度、费用与记忆长度</span></div>
+                <div class="setrow">
+                  <div class="tx"><div class="tt">回复长度上限</div><div class="ts">太长会拖慢并增加费用</div></div>
+                  <div class="end"><span class="setseg"><button>800</button><button class="on">1200</button><button>2000</button></span></div>
+                </div>
+                <div class="setrow">
+                  <div class="tx"><div class="tt">携带历史轮数</div><div class="ts">深度模式内部会自动放大</div></div>
+                  <div class="end"><span class="setseg"><button>4</button><button class="on">6</button><button>10</button><button>20</button></span></div>
+                </div>
+                <div class="setrow">
+                  <div class="tx"><div class="tt">工具调用轮数上限</div><div class="ts">批量整理调高，日常调低省 token</div></div>
+                  <div class="end"><span class="setseg"><button>20</button><button class="on">80</button><button>150</button></span></div>
+                </div>
+                <div class="setrow">
+                  <div class="tx"><div class="tt">温度</div><div class="ts">默认 0.2；创作类任务可调高</div></div>
+                  <div class="end"><span class="setseg"><button class="on">0.2</button><button>0.5</button><button>0.7</button></span></div>
+                </div>
+                <div class="setrow">
+                  <div class="tx"><div class="tt">流式输出</div><div class="ts">关闭后整段回答一次性出现</div></div>
+                  <div class="end"><span class="setswitch on"></span></div>
+                </div>
+              </div>
+
+              <div class="setcard">
+                <div class="setcard-head"><h5>回答风格</h5><span class="note">影响措辞与信息密度，不影响工具调用</span></div>
+                <div class="settiles c3" data-sgroup="style">
+                  <button class="settile"><svg class="i"><use href="#i-zap"/></svg><span class="t">简洁</span><span class="d">先给结果，少解释</span></button>
+                  <button class="settile on"><svg class="i"><use href="#i-bubble"/></svg><span class="t">解释型</span><span class="d">结果 + 关键步骤与影响</span></button>
+                  <button class="settile"><svg class="i"><use href="#i-list"/></svg><span class="t">逐步</span><span class="d">边做边报，长任务适合</span></button>
+                </div>
+                <div class="setrow" style="margin-top:6px">
+                  <div class="tx"><div class="tt">主动追问</div><div class="ts">条件不足时先问一句再执行</div></div>
+                  <div class="end"><span class="setswitch on"></span></div>
+                </div>
+                <div class="setrow">
+                  <div class="tx"><div class="tt">多步任务先给计划</div><div class="ts">超过 3 步时先出计划再执行</div></div>
+                  <div class="end"><span class="setswitch on"></span></div>
+                </div>
+              </div>
+            </section>
+
+            <!-- 工具 -->
+            <section class="setpage" id="spage-tools">
+                <div class="setcard">
+                  <div class="setcard-head"><h5>工具范围</h5><span class="note">决定模型每轮能看到多少工具</span></div>
+                  <div class="settiles c3" data-sgroup="scope">
+                    <button class="settile on"><svg class="i"><use href="#i-zap"/></svg><span class="t">按意图路由</span><span class="d">只给相关工具，省 token</span></button>
+                    <button class="settile"><svg class="i"><use href="#i-grid"/></svg><span class="t">全量暴露</span><span class="d">旧工具全量给出，易选错</span></button>
+                    <button class="settile"><svg class="i"><use href="#i-lock"/></svg><span class="t">仅只读</span><span class="d">只检索，不改任何数据</span></button>
+                  </div>
+                  <p class="sethint"><svg class="i"><use href="#i-info"/></svg><span>路由按「领域 → 意图 → 工具组」逐层收窄；关掉后可用于对比单轮成本。</span></p>
+                </div>
+
+                <div class="setcard">
+                  <div class="setcard-head"><h5>领域开关</h5><span class="note">关掉的领域不会出现在工具列表里</span></div>
+                  <div class="setdomain"><span class="ic"><svg class="i"><use href="#i-photo"/></svg></span><span class="dn">图库与照片</span><span class="dc">44 项</span><span class="setswitch on"></span></div>
+                  <div class="setdomain"><span class="ic"><svg class="i"><use href="#i-film"/></svg></span><span class="dn">本地影院</span><span class="dc">21 项</span><span class="setswitch on"></span></div>
+                  <div class="setdomain"><span class="ic"><svg class="i"><use href="#i-play"/></svg></span><span class="dn">网络影院</span><span class="dc">9 项</span><span class="setswitch on"></span></div>
+                  <div class="setdomain"><span class="ic"><svg class="i"><use href="#i-search"/></svg></span><span class="dn">网络资源</span><span class="dc">5 项</span><span class="setswitch"></span></div>
+                  <div class="setdomain"><span class="ic"><svg class="i"><use href="#i-tv"/></svg></span><span class="dn">网络电视</span><span class="dc">7 项</span><span class="setswitch"></span></div>
+                </div>
+
+                <div class="setcard">
+                  <div class="setcard-head"><h5>结果呈现</h5><span class="note">回答里怎么给出照片与影片</span></div>
+                  <div class="setrow">
+                    <div class="tx"><div class="tt">结果卡缩略图</div><div class="ts">超过数量折叠为「全部 N 项」</div></div>
+                    <div class="end"><span class="setseg"><button>4</button><button class="on">8</button><button>12</button></span></div>
+                  </div>
+                  <div class="setrow">
+                    <div class="tx"><div class="tt">自动保存成果物</div><div class="ts">每次整理生成可回看的记录</div></div>
+                    <div class="end"><span class="setswitch on"></span></div>
+                  </div>
+                </div>
+            </section>
+
+            <!-- 技能 -->
+            <section class="setpage" id="spage-skills">
+                <div class="setcard">
+                  <div class="setcard-head"><h5>技能</h5><span class="note">一键填入或直接执行，不改动工具边界</span><span class="badge2">3 / 10 启用</span></div>
+                  <div class="setinput"><svg class="i"><use href="#i-search"/></svg><span>搜索技能</span></div>
+                  <div class="setgrid2">
+                    <div class="setitem">
+                      <div class="ih"><span class="ii"><svg class="i"><use href="#i-clock"/></svg></span><span class="it">今日日报</span></div>
+                      <div class="id">新资源、追更、未看完与今晚节目合成一份</div>
+                      <div class="if"><span class="set-chip ok">已启用</span><span class="setswitch on"></span></div>
+                    </div>
+                    <div class="setitem">
+                      <div class="ih"><span class="ii"><svg class="i"><use href="#i-photo"/></svg></span><span class="it">图库体检</span></div>
+                      <div class="id">重复、模糊、过大视频与未整理比例</div>
+                      <div class="if"><span class="set-chip ok">已启用</span><span class="setswitch on"></span></div>
+                    </div>
+                    <div class="setitem">
+                      <div class="ih"><span class="ii"><svg class="i"><use href="#i-grid"/></svg></span><span class="it">旅行回忆</span></div>
+                      <div class="id">按地点与连续日期识别旅行，生成回忆影片</div>
+                      <div class="if"><span class="set-chip ok">已启用</span><span class="setswitch on"></span></div>
+                    </div>
+                    <div class="setitem">
+                      <div class="ih"><span class="ii"><svg class="i"><use href="#i-film"/></svg></span><span class="it">影院体检</span></div>
+                      <div class="id">未识别视频、缺海报与季集对齐情况</div>
+                      <div class="if"><span class="set-chip">未启用</span><span class="setswitch"></span></div>
+                    </div>
+                  </div>
+                  <div class="setrow" style="border-top:0;padding-top:8px">
+                    <div class="tx"><div class="ts">技能只组合提示词与只读工具；执行写操作仍走审批。</div></div>
+                    <div class="end"><span class="setbtn">在市场里浏览更多</span></div>
+                  </div>
+                </div>
+            </section>
+
+            <!-- 连接器 -->
+            <section class="setpage" id="spage-connectors">
+                <div class="setcard">
+                  <div class="setcard-head"><h5>连接器</h5><span class="note">预设服务，添加后工具出现在能力列表</span><span class="badge2">2 / 4 已添加</span></div>
+                  <div class="setgrid2">
+                    <div class="setitem">
+                      <div class="ih"><span class="ii"><svg class="i"><use href="#i-folder"/></svg></span><span class="it">本地文件</span></div>
+                      <div class="id">读写指定目录，用于导入与整理清单</div>
+                      <div class="if"><span class="set-chip ok">已添加</span><span class="setbtn">配置</span></div>
+                    </div>
+                    <div class="setitem">
+                      <div class="ih"><span class="ii"><svg class="i"><use href="#i-brain"/></svg></span><span class="it">记忆库</span></div>
+                      <div class="id">把长期记忆存进本地 Markdown，可检索</div>
+                      <div class="if"><span class="set-chip ok">已添加</span><span class="setbtn">配置</span></div>
+                    </div>
+                    <div class="setitem">
+                      <div class="ih"><span class="ii"><svg class="i"><use href="#i-list"/></svg></span><span class="it">Git 仓库</span></div>
+                      <div class="id">读取提交与变更记录，用于整理说明</div>
+                      <div class="if"><span class="set-chip">未添加</span><span class="setbtn">添加</span></div>
+                    </div>
+                    <div class="setitem">
+                      <div class="ih"><span class="ii"><svg class="i"><use href="#i-search"/></svg></span><span class="it">网页抓取</span></div>
+                      <div class="id">按 URL 读取正文，外部内容先标注再使用</div>
+                      <div class="if"><span class="set-chip">未添加</span><span class="setbtn">添加</span></div>
+                    </div>
+                  </div>
+                  <div class="setrow" style="border-top:0;padding-top:8px">
+                    <div class="tx"><div class="ts">第三方连接器的工具逐次审批，只透传白名单环境变量。</div></div>
+                    <div class="end"><span class="setbtn">添加自定义服务…</span></div>
+                  </div>
+                </div>
+            </section>
+
+            <!-- MCP -->
+            <section class="setpage" id="spage-mcp">
+                <div class="setcard">
+                  <div class="setcard-head"><h5>MCP 服务</h5><span class="note">stdio 拉起，独立进程；可单独启停工具</span><span class="badge2">1 个运行中</span></div>
+                  <div class="setrow">
+                    <div class="tx"><div class="tt">filesystem</div><div class="ts">stdio · 运行中 · 6 个工具 · 工作目录已固定</div></div>
+                    <div class="end"><span class="set-chip ok">运行中</span><span class="setbtn">重载</span><span class="setbtn">停用</span></div>
+                  </div>
+                  <div class="setrow">
+                    <div class="tx"><div class="tt">memory</div><div class="ts">stdio · 未连接 · 0 个工具</div></div>
+                    <div class="end"><span class="set-chip">未连接</span><span class="setbtn">连接</span></div>
+                  </div>
+                  <div class="setrow" style="border-top:0;padding-top:8px">
+                    <div class="tx"><div class="ts">配置写进 ai/mcp.json；保存后按需重载，不用重启应用。</div></div>
+                    <div class="end"><span class="setbtn">添加服务器…</span><span class="setbtn">打开配置目录</span></div>
+                  </div>
+                  <p class="sethint"><svg class="i"><use href="#i-lock"/></svg><span>外部工具默认不可「始终允许」；连接失败不会影响本地工具。</span></p>
+                </div>
+            </section>
+
+            <!-- 安全 -->
+            <section class="setpage" id="spage-safety">
+              <div class="setcard">
+                <div class="setcard-head"><h5>写操作审批</h5><span class="note">不会永久删除原图，编辑始终保留原图</span></div>
+                <div class="settiles c3" data-sgroup="approval2">
+                  <button class="settile"><svg class="i"><use href="#i-shield"/></svg><span class="t">每次确认</span><span class="d">每个写操作都弹窗</span></button>
+                  <button class="settile on"><svg class="i"><use href="#i-lock"/></svg><span class="t">仅高风险</span><span class="d">删除、压缩、批量刮削才确认</span></button>
+                  <button class="settile"><svg class="i"><use href="#i-zap"/></svg><span class="t">自动应用</span><span class="d">不再弹窗，全部直接执行</span></button>
+                </div>
+              </div>
+
+              <div class="setcard">
+                <div class="setcard-head"><h5>允许的写操作</h5><span class="note">关掉后对应工具不会出现在列表里</span></div>
+                <div class="setrow"><div class="tx"><div class="tt">写入元数据（星级 / 关键词 / 标题）</div></div><div class="end"><span class="setswitch on"></span></div></div>
+                <div class="setrow"><div class="tx"><div class="tt">创建相簿与文件夹</div></div><div class="end"><span class="setswitch on"></span></div></div>
+                <div class="setrow"><div class="tx"><div class="tt">批量刮削与海报写入</div></div><div class="end"><span class="setswitch on"></span></div></div>
+                <div class="setrow"><div class="tx"><div class="tt">修改播放进度 / 跳过片头</div></div><div class="end"><span class="setswitch on"></span></div></div>
+                <div class="setrow"><div class="tx"><div class="tt">移动到最近删除</div><div class="ts">可恢复，但仍算高风险</div></div><div class="end"><span class="setswitch"></span></div></div>
+                <div class="setrow"><div class="tx"><div class="tt">永久删除文件</div><div class="ts">默认关闭，且不提供「始终允许」</div></div><div class="end"><span class="setswitch"></span></div></div>
+              </div>
+
+              <div class="setcard">
+                <div class="setcard-head"><h5>记住的允许</h5><span class="note">仅限可逆写；高风险与外部连接器永不记忆</span></div>
+                <div class="setrow">
+                  <div class="tx"><div class="tt">6 个工具已记住「始终允许」</div><div class="ts">set_rating · add_keywords · create_album · …</div></div>
+                  <div class="end"><span class="setbtn">清除</span></div>
+                </div>
+              </div>
+
+              <div class="setcard">
+                <div class="setcard-head"><h5>审计与防护</h5><span class="note">所有写操作都有检查点，可逐条撤销</span></div>
+                <div class="setrow">
+                  <div class="tx"><div class="tt">审计日志</div><div class="ts">记录工具名、参数摘要与结果</div></div>
+                  <div class="end"><span class="setbtn">查看</span><span class="setswitch on"></span></div>
+                </div>
+                <div class="setrow">
+                  <div class="tx"><div class="tt">日志保留</div></div>
+                  <div class="end"><span class="setseg"><button>7 天</button><button class="on">30 天</button><button>90 天</button></span></div>
+                </div>
+                <div class="setrow">
+                  <div class="tx"><div class="tt">外部内容注入提醒</div><div class="ts">站名、文件名出现可疑指令时先标注</div></div>
+                  <div class="end"><span class="setswitch on"></span></div>
+                </div>
+                <div class="setrow">
+                  <div class="tx"><div class="tt">外部连接器隔离</div><div class="ts">第三方工具逐次审批，只透传白名单环境变量</div></div>
+                  <div class="end"><span class="setswitch on"></span></div>
+                </div>
+              </div>
+            </section>
+
+            <!-- 自动化 -->
+            <section class="setpage" id="spage-automation">
+              <div class="setcard">
+                <div class="setcard-head"><h5>定时任务</h5><span class="note">到点自动跑只读任务</span><span class="badge2">1 条启用</span></div>
+                <div class="settask">
+                  <span class="ic"><svg class="i"><use href="#i-clock"/></svg></span>
+                  <div><div class="tn">每天 09:00 · 今日日报</div><div class="td">新资源、追更、未看完与今晚节目</div></div>
+                  <span class="setswitch on"></span>
+                </div>
+                <div class="settask">
+                  <span class="ic"><svg class="i"><use href="#i-photo"/></svg></span>
+                  <div><div class="tn">每周一 08:30 · 图库体检</div><div class="td">重复、模糊、过大视频与未整理比例</div></div>
+                  <span class="setswitch"></span>
+                </div>
+                <div class="setrow" style="border-top:0;padding-top:8px">
+                  <div class="tx"><div class="ts">定时任务只读；需要写操作的步骤会留在任务中心等待确认。</div></div>
+                  <div class="end"><span class="setbtn">新建任务</span><span class="setbtn">管理全部</span></div>
+                </div>
+              </div>
+
+              <div class="setcard">
+                <div class="setcard-head"><h5>后台运行</h5><span class="note">关闭面板不打断长任务</span></div>
+                <div class="setrow">
+                  <div class="tx"><div class="tt">关闭助手后继续执行</div><div class="ts">运行中关闭只收界面，任务在后台完成</div></div>
+                  <div class="end"><span class="setswitch on"></span></div>
+                </div>
+                <div class="setrow">
+                  <div class="tx"><div class="tt">完成时通知</div><div class="ts">通知里直接回到差异清单或结果</div></div>
+                  <div class="end"><span class="setswitch on"></span></div>
+                </div>
+                <div class="setrow">
+                  <div class="tx"><div class="tt">失败重试</div><div class="ts">写操作不自动重试</div></div>
+                  <div class="end"><span class="setseg"><button>不重试</button><button class="on">1 次</button><button>3 次</button></span></div>
+                </div>
+                <div class="setrow">
+                  <div class="tx"><div class="tt">单任务超时</div></div>
+                  <div class="end"><span class="setseg"><button>5 分钟</button><button class="on">10 分钟</button><button>30 分钟</button></span></div>
+                </div>
+              </div>
+
+              <div class="setcard">
+                <div class="setcard-head"><h5>主动建议</h5><span class="note">只提示，不自动动手</span></div>
+                <div class="setrow">
+                  <div class="tx"><div class="tt">导入完成后建议整理</div><div class="ts">新导入超过 50 张时提示一次</div></div>
+                  <div class="end"><span class="setswitch on"></span></div>
+                </div>
+                <div class="setrow">
+                  <div class="tx"><div class="tt">播放结束建议下一步</div><div class="ts">显示续集、同类片或加入稍后看</div></div>
+                  <div class="end"><span class="setswitch"></span></div>
+                </div>
+              </div>
+            </section>
+
+            <!-- 外观与用量 -->
+            <section class="setpage" id="spage-appearance">
+              <div class="setcard">
+                <div class="setcard-head"><h5>窗口与呈现</h5><span class="note">提问时助手从哪里出现</span></div>
+                <div class="settiles c4" data-sgroup="surface">
+                  <button class="settile on"><svg class="i"><use href="#i-rect"/></svg><span class="t">侧栏</span><span class="d">边看边问</span></button>
+                  <button class="settile"><svg class="i"><use href="#i-grid"/></svg><span class="t">叠放</span><span class="d">盖在页面上</span></button>
+                  <button class="settile"><svg class="i"><use href="#i-expand"/></svg><span class="t">浮窗</span><span class="d">可拖可缩</span></button>
+                  <button class="settile"><svg class="i"><use href="#i-window"/></svg><span class="t">独立窗口</span><span class="d">可拖到副屏</span></button>
+                </div>
+                <div class="setrow" style="margin-top:6px">
+                  <div class="tx"><div class="tt">沉浸内容时自动让位</div><div class="ts">看图、播放与编辑时先收起，退出后恢复</div></div>
+                  <div class="end"><span class="setswitch on"></span></div>
+                </div>
+                <div class="setrow">
+                  <div class="tx"><div class="tt">侧栏宽度</div><div class="ts">可拖左边缘调整，按设备记住</div></div>
+                  <div class="end"><span class="setseg"><button>窄</button><button class="on">默认</button><button>宽</button></span></div>
+                </div>
+                <div class="setrow">
+                  <div class="tx"><div class="tt">消息密度</div><div class="ts">紧凑会缩小间距，不缩小字号</div></div>
+                  <div class="end"><span class="setseg"><button class="on">舒适</button><button>紧凑</button></span></div>
+                </div>
+              </div>
+
+              <div class="setcard">
+                <div class="setcard-head"><h5>快捷键</h5><span class="note">与系统设置 › 快捷键同一份数据</span></div>
+                <div class="setrow"><div class="tx"><div class="tt">开关助手</div></div><div class="end"><span class="set-chip">⌘J</span></div></div>
+                <div class="setrow"><div class="tx"><div class="tt">切换浮窗</div></div><div class="end"><span class="set-chip">⇧⌘J</span></div></div>
+                <div class="setrow"><div class="tx"><div class="tt">独立窗口</div></div><div class="end"><span class="set-chip">⌥⌘J</span></div></div>
+                <div class="setrow"><div class="tx"><div class="tt">打开本设置</div></div><div class="end"><span class="set-chip">⌘,</span></div></div>
+              </div>
+
+              <div class="setcard">
+                <div class="setcard-head"><h5>本周用量</h5><span class="note">端点不返回 usage 时不估算</span></div>
+                <div class="setstats">
+                  <div class="setstat"><div class="sl">tokens</div><div class="sv">18.2k</div><div class="sd">in 13.4k / out 4.8k</div></div>
+                  <div class="setstat"><div class="sl">请求</div><div class="sv">12</div><div class="sd">失败 1 · 取消 0</div></div>
+                  <div class="setstat"><div class="sl">首字中位</div><div class="sv">0.9s</div><div class="sd">P90 2.6s</div></div>
+                  <div class="setstat"><div class="sl">成功率</div><div class="sv">96%</div><div class="sd">近 7 天</div></div>
+                </div>
+                <div class="setrow">
+                  <div class="tx"><div class="tt">每日上限</div><div class="ts">达到上限后只提示，不阻断读操作</div></div>
+                  <div class="end"><span class="setseg"><button class="on">不限</button><button>100 次</button><button>300 次</button></span></div>
+                </div>
+              </div>
+
+              <div class="setdanger">
+                <div class="t"><svg class="i"><use href="#i-undo"/></svg>重置与清理</div>
+                <p>清空对话只删聊天记录；重置设置会把九项全部恢复默认，但不删除成果物、记忆条目与定时任务。</p>
+                <div class="acts">
+                  <span class="setbtn">清空对话…</span>
+                  <span class="setbtn" style="color:var(--danger)">重置所有助手设置…</span>
+                </div>
+              </div>
+            </section>
+
+          </div>
+        </main>
+      </div>
+    </div>
+
+    <div class="grid2" style="margin-top:14px">
+      <div class="panel">
+        <h4>为什么这样分组</h4>
+        <p>按「它怎么答 → 它能做什么 / 改什么 / 何时跑 → 它长什么样、花了多少」排列；日常只动前两项，其余按需进入。</p>
+        <div class="layer" style="margin-top:8px">
+          <div class="l1">基础：概览 / 对话</div>
+          <div class="l2">能力：工具 / 技能 / 连接器 / MCP</div>
+          <div class="l2">运行：安全 / 自动化</div>
+          <div class="l3">系统：外观与用量</div>
+        </div>
+        <p style="margin-top:8px">工具、技能、连接器、MCP 拆成四个左侧入口，各自是一页管理面，不再挤在一张卡里用按钮跳来跳去。</p>
+      </div>
+      <div class="panel">
+        <h4>系统设置 › AI 助手：只做接入与启用</h4>
+        <p>提供商磁贴、模型、接口、API Key、工具栏入口与半隐藏；不再放回答风格、工具、审批、记忆与定时。页面顶部提供「打开助手设置…」。</p>
+        <div class="setrow" style="padding-top:9px">
+          <div class="tx"><div class="tt">接入</div><div class="ts">8 个提供商 · 模型 · 接口 · Key · 测试连接</div></div>
+          <div class="end"><span class="set-chip ok">已就绪</span></div>
+        </div>
+        <div class="setrow">
+          <div class="tx"><div class="tt">启用</div><div class="ts">工具栏按钮 · 右侧竖标签 · 默认模型</div></div>
+          <div class="end"><span class="setseg"><button class="on">开</button></span></div>
+        </div>
+        <div class="setrow">
+          <div class="tx"><div class="tt">数据与权限</div><div class="ts">Key 进钥匙串 · 照片与索引不上传</div></div>
+          <div class="end"><span class="setbtn">打开助手设置…</span></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 04 空状态 -->
+  <section class="sec">
+    <div class="sec-head">
+      <h2><span class="num">06</span>空状态 · 意图入口</h2>
+      <div class="note">不是能力目录，而是「今天可以做什么」：4 张可执行案例 + 一行领域胶囊 + 输入框。能力全景折叠成领域行，不再铺五张大卡。</div>
+    </div>
+
+    <div class="stage">
+      <div class="win ai" style="height:640px">
+        <div class="ai-head">
+          <div class="ava"><svg class="i"><use href="#i-spark"/></svg></div>
+          <div class="who">
+            <h3>助手</h3>
+            <div class="sub">图库 · 12,480 项 · 选中 0</div>
+          </div>
+          <div class="ops">
+            <button class="icon-btn"><svg class="i"><use href="#i-sliders"/></svg></button>
+            <button class="icon-btn"><svg class="i"><use href="#i-expand"/></svg></button>
+            <button class="icon-btn"><svg class="i"><use href="#i-x"/></svg></button>
+          </div>
+        </div>
+
+        <div class="welcome">
+          <div class="whero">
+            <div class="big"><svg class="i"><use href="#i-spark"/></svg></div>
+            <h2>把想法说出来，剩下的交给我。</h2>
+            <p>图库整理、影院刮削、跨源检索、电视直播与播放，一句话直接执行；修改数据前会先向你确认。</p>
+            <div class="wstats">
+              <div class="wstat"><svg class="i"><use href="#i-grid"/></svg><span><b>5 个领域</b>图库到电视</span></div>
+              <div class="wstat"><svg class="i"><use href="#i-wand"/></svg><span><b>86 项工具</b>真实可执行</span></div>
+              <div class="wstat"><svg class="i"><use href="#i-shield"/></svg><span><b>37 项写操作</b>默认需确认</span></div>
+            </div>
+          </div>
+
+          <div class="wsec">
+            <div class="wsec-head"><h4>上手试试</h4><span class="d">点一下填进输入框，按需再改</span></div>
+            <div class="cases">
+              <button class="case">
+                <div class="ch"><span class="ci"><svg class="i"><use href="#i-clock"/></svg></span><span class="ct">按时间地点建相簿</span></div>
+                <div class="cd">从拍摄时间与地点里找出去年在上海的照片，一次归组。</div>
+                <span class="q">把去年在上海拍的照片按月份整理成相簿</span>
+              </button>
+              <button class="case">
+                <div class="ch"><span class="ci"><svg class="i"><use href="#i-star"/></svg></span><span class="ct">批量评级与标记</span></div>
+                <div class="cd">给一组照片打星级、留用旗标与色标，方便后续筛选。</div>
+                <span class="q">把选中的照片设为 4 星，标记留用，并加绿色色标</span>
+              </button>
+              <button class="case">
+                <div class="ch"><span class="ci"><svg class="i"><use href="#i-tag"/></svg></span><span class="ct">关键词与标题</span></div>
+                <div class="cd">补齐关键词、删掉错词、批量改标题，让检索更准。</div>
+                <span class="q">给选中的照片加上「旅行」「海边」关键词</span>
+              </button>
+              <button class="case">
+                <div class="ch"><span class="ci"><svg class="i"><use href="#i-film"/></svg></span><span class="ct">影院体检</span></div>
+                <div class="cd">未识别视频、缺海报与剧集集数一目了然，再决定怎么整理。</div>
+                <span class="q">看看影院整理得怎么样，还有多少没识别</span>
+              </button>
+            </div>
+          </div>
+
+          <div class="wsec">
+            <div class="wsec-head"><h4>能力全景</h4><span class="d">当前页面排在前面</span></div>
+            <div class="domains">
+              <span class="domain cur"><svg class="i"><use href="#i-photo"/></svg><b>图库</b>· 44</span>
+              <span class="domain"><svg class="i"><use href="#i-film"/></svg><b>本地影院</b>· 21</span>
+              <span class="domain"><svg class="i"><use href="#i-rect"/></svg><b>网络影院</b>· 9</span>
+              <span class="domain"><svg class="i"><use href="#i-search"/></svg><b>网络资源</b>· 5</span>
+              <span class="domain"><svg class="i"><use href="#i-zap"/></svg><b>网络电视</b>· 7</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="composer">
+          <div class="chips">
+            <span class="chip">图库 · 12,480 项</span>
+            <span class="chip add"><svg class="i"><use href="#i-plus"/></svg>上下文</span>
+          </div>
+          <div class="inputbox focus">
+            <div class="ph">问点什么，例如：把去年在上海的照片整理成相簿</div>
+            <div class="row">
+              <button class="tool-btn"><svg class="i"><use href="#i-photo"/></svg></button>
+              <button class="tool-btn"><svg class="i"><use href="#i-mic"/></svg></button>
+              <div class="seg"><button class="on">标准</button><button>快速</button><button>深度</button></div>
+              <button class="send"><svg class="i"><use href="#i-up"/></svg></button>
+            </div>
+          </div>
+          <div class="status"><span class="dot"></span>DeepSeek · deepseek-chat<span class="sp"></span>标准<span style="margin-left:8px">记忆 6 轮</span></div>
+        </div>
+      </div>
+    </div>
+    <div class="caption"><b>空状态不展示长指令：</b>案例卡只放一句自然语言 + 一个可点的示例胶囊；领域收成一行胶囊，需要时再展开。</div>
+  </section>
+
+  <!-- 05 规则 -->
+  <section class="sec">
+    <div class="sec-head">
+      <h2><span class="num">07</span>组件规则与令牌</h2>
+      <div class="note">同一套骨架在四种形态、三种状态下复用；只换中间块，不换排版秩序。</div>
+    </div>
+
+    <div class="grid2">
+      <div class="panel">
+        <h4>回答的三层骨架</h4>
+        <div class="layer">
+          <div class="l1">过程 · 计划摘要 + 思考摘要（各一行，可展开）</div>
+          <div class="l2">回答 · 正文卡（文字 + 列表 + 行内 code）</div>
+          <div class="l3">结果 · 照片 / 预览 / 成果物（结果 N 项）</div>
+        </div>
+        <p style="margin-top:10px">动作按钮与撤销在骨架之外单独成行；错误回答替换正文卡底色与描边，不改变层级。</p>
+      </div>
+      <div class="panel">
+        <h4>折叠与截断规则</h4>
+        <table class="tb" style="margin-top:6px">
+          <thead><tr><th>对象</th><th>阈值</th><th>行为</th></tr></thead>
+          <tbody>
+            <tr><td>用户长指令</td><td>&gt; 180 字或 &gt; 4 行</td><td>折 4 行 + 渐隐，标「展开全文」</td></tr>
+            <tr><td>执行轨迹</td><td>&gt; 4 步</td><td>默认折叠，摘要与标题同排</td></tr>
+            <tr><td>计划</td><td>非待批准</td><td>折成一行，点开看步骤</td></tr>
+            <tr><td>思考过程</td><td>始终</td><td>默认折叠，仅端点返回时出现</td></tr>
+            <tr><td>结果缩略图</td><td>&gt; 8 项</td><td>显示前 8 项 + 「全部 N 项」</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="grid2" style="margin-top:14px">
+      <div class="panel">
+        <h4>字号与间距</h4>
+        <table class="tb" style="margin-top:6px">
+          <thead><tr><th>层级</th><th>字号</th><th>用途</th></tr></thead>
+          <tbody>
+            <tr><td>标题</td><td>14.5 / 13</td><td>面板标题 / 卡片标题</td></tr>
+            <tr><td>正文</td><td>12.5</td><td>回答、用户消息</td></tr>
+            <tr><td>辅助</td><td>11.5 / 11</td><td>轨迹标题、设置行</td></tr>
+            <tr><td>说明</td><td>10.5 / 10</td><td>胶囊、状态摘要</td></tr>
+            <tr><td>角标</td><td>9.5 / 9</td><td>meta、计数、token</td></tr>
+          </tbody>
+        </table>
+        <div class="swatches">
+          <span class="sw"><i style="background:var(--accent)"></i>accent</span>
+          <span class="sw"><i style="background:var(--ok)"></i>ok</span>
+          <span class="sw"><i style="background:var(--warn)"></i>warn</span>
+          <span class="sw"><i style="background:var(--danger)"></i>danger</span>
+          <span class="sw"><i style="background:var(--panel3)"></i>surface</span>
+        </div>
+        <p style="margin-top:8px">消息间距 14（窄栏 11）；面板内边距 24 / 13；卡片圆角 14，磁贴 10，胶囊 999。</p>
+      </div>
+      <div class="panel">
+        <h4>交互约定</h4>
+        <div class="calls">
+          <div class="call"><span class="k">1</span><div><b>结果即动作：</b>缩略图 hover 出现「打开 / 问这张」，不必先切回网格再找。</div></div>
+          <div class="call"><span class="k">2</span><div><b>审批不出对话：</b>待批准计划在原位展开步骤与按钮，不弹独立窗口；关闭面板前会先收尾。</div></div>
+          <div class="call"><span class="k">3</span><div><b>过程可追溯：</b>轨迹默认折叠但可点开，步骤与耗时逐条可见；失败结果回传模型继续推理。</div></div>
+          <div class="call"><span class="k">4</span><div><b>状态少而稳：</b>顶栏只留提供商、模式与「自动应用」提示；记忆、定时、工具数进助手设置。</div></div>
+          <div class="call"><span class="k">5</span><div><b>输入区三行以内：</b>上下文胶囊 / 指认胶囊 / 快捷例句不同时出现；例句仅在输入为空时显示。</div></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="sec">
+    <div class="sec-head">
+      <h2><span class="num">08</span>人在回路 · 三条出口</h2>
+      <div class="note">需要人时只出现一次，给编号、给退路；推荐可以学，但不画像、不自动执行。</div>
+    </div>
+
+    <div class="grid2">
+      <div class="panel">
+        <h4>三种入口，一套视觉</h4>
+        <table class="tb" style="margin-top:6px">
+          <thead><tr><th>入口</th><th>出现时机</th><th>形态</th></tr></thead>
+          <tbody>
+            <tr><td>追问卡</td><td>信息不足，必须由人决定</td><td>居中卡：渐变问号 + 眉标「人在回路 · 需要你决定」+ 编号选项 + 自由输入 + 保守继续</td></tr>
+            <tr><td>推荐下一步</td><td>回答里带「可选：① …；② …」</td><td>回答内嵌：编号整行，点一下直接把该句发给助手</td></tr>
+            <tr><td>接着可以</td><td>本轮回答结束且没有显式选项</td><td>回答后一行胶囊，横向滚动</td></tr>
+          </tbody>
+        </table>
+        <p style="margin-top:10px">追问、审批、计划三张卡共用同一套「渐变图标块 + 9.5 眉标 + 12.5 标题」；编号统一为 accent 实心圆，审批与计划底部按钮统一为「取消在左，次要操作与主操作在右」。</p>
+      </div>
+      <div class="panel">
+        <h4>推荐偏好</h4>
+        <div class="calls">
+          <div class="call"><span class="k">1</span><div><b>只记次数：</b>点一次「接着可以」加一，最多记到 9；不做画像、不记录内容。</div></div>
+          <div class="call"><span class="k">2</span><div><b>排序不换内容：</b>常点的排前面，≥ 2 次才在胶囊上标「常用」；没点过的保持原来的只读优先顺序。</div></div>
+          <div class="call"><span class="k">3</span><div><b>可撤回：</b>助手设置 › 安全 ›「推荐偏好」显示条数并可一键清除，恢复默认设置时一并清空。</div></div>
+          <div class="call"><span class="k">4</span><div><b>边界：</b>写操作仍走审批；「保守继续」只让助手在缺信息时选安全路径，不代替用户做决定。</div></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="grid2" style="margin-top:14px">
+      <div class="panel">
+        <h4>键盘与输入约定</h4>
+        <table class="tb" style="margin-top:6px">
+          <thead><tr><th>操作</th><th>行为</th></tr></thead>
+          <tbody>
+            <tr><td>↑（输入为空）</td><td>载入最近一条历史提问；继续 ↑ 往更早</td></tr>
+            <tr><td>↑（正在输入）</td><td>让给光标，不打断输入</td></tr>
+            <tr><td>↓</td><td>回到更新一条；越过最新一条时还原开始翻查前的输入</td></tr>
+            <tr><td>手动改字</td><td>与当前历史项不同即退出翻查</td></tr>
+            <tr><td>停止生成</td><td>保留已流出的半截回答，原提问放回空输入框</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="panel">
+        <h4>结果落地</h4>
+        <p style="margin:0">结果卡不是终点：影片 / 剧集卡点开直接进对应详情（单集折算到所在剧集，跨网盘自动切影院）；照片结果右侧有「在网格中查看」，整批选中并定位到第一张。只有条目已经不在索引里时才退回模块首页。</p>
+      </div>
+    </div>
+  </section>
+
+  <div class="footnote">
+    <span>拾光 Luma · AI 助手对话与设置重设计 · 2026-11 · 一份文档：对话 / 宽度适配 / 关键状态 / 内容渲染 / 设置窗口 / 空状态 / 组件规则 / 人在回路</span>
+    <span>v2.6 · 一份文档 · 四组九项</span>
+  </div>
+</div>
+
+<script>
+  document.getElementById('theme').addEventListener('click', function (e) {
+    var b = e.target.closest('button[data-t]');
+    if (!b) return;
+    var t = b.getAttribute('data-t');
+    document.documentElement.setAttribute('data-theme', t);
+    this.querySelectorAll('button').forEach(function (x) { x.classList.toggle('on', x === b); });
+  });
+
+  /* 助手设置窗口：左侧分类切页 */
+  var snav = document.querySelectorAll('.setnav-item');
+  snav.forEach(function (item) {
+    item.addEventListener('click', function () {
+      snav.forEach(function (x) { x.classList.toggle('on', x === item); });
+      document.querySelectorAll('.setpage').forEach(function (p) {
+        p.classList.toggle('on', p.id === 'spage-' + item.dataset.spage);
+      });
+      document.getElementById('setTitle').textContent = item.dataset.stitle;
+      document.getElementById('setSub').textContent = item.dataset.ssub;
+      document.getElementById('setScroll').scrollTop = 0;
+    });
+  });
+
+  /* 设置磁贴单选 */
+  document.querySelectorAll('[data-sgroup]').forEach(function (group) {
+    group.addEventListener('click', function (e) {
+      var b = e.target.closest('.settile');
+      if (!b) return;
+      group.querySelectorAll('.settile').forEach(function (x) { x.classList.toggle('on', x === b); });
+    });
+  });
+
+  /* 设置分段控件 */
+  document.querySelectorAll('.setseg').forEach(function (seg) {
+    seg.addEventListener('click', function (e) {
+      var b = e.target.closest('button');
+      if (!b) return;
+      seg.querySelectorAll('button').forEach(function (x) { x.classList.toggle('on', x === b); });
+    });
+  });
+
+  /* 设置开关 */
+  document.querySelectorAll('.setswitch').forEach(function (sw) {
+    sw.addEventListener('click', function (e) {
+      e.stopPropagation();
+      sw.classList.toggle('on');
+    });
+  });
+
+  /* 主对话：模拟滚动指示 */
+  var mainBody = document.querySelector('.ai-bodywrap .ai-body');
+  var scrollThumb = document.querySelector('.fake-scroll i');
+  if (mainBody && scrollThumb) {
+    mainBody.addEventListener('scroll', function () {
+      var max = mainBody.scrollHeight - mainBody.clientHeight;
+      var ratio = max > 0 ? mainBody.scrollTop / max : 0;
+      scrollThumb.style.top = (8 + ratio * 68) + '%';
+    });
+  }
+</script>
+</body>
+</html>

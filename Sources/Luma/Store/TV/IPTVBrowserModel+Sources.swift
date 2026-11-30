@@ -163,6 +163,17 @@ extension IPTVBrowserModel {
                     if !name.isEmpty { merged.name = name }
                     merged.region = playlist.region
                     merged.isEnabled = playlist.isEnabled
+                    // 分享包里带了新的内嵌列表或优选标记时以文件为准；
+                    // 文件没带的字段保留本机已有值，避免重新导入旧包把本地状态清掉。
+                    if let inline = playlist.inlinePlaylist, !inline.isEmpty,
+                       inline != merged.inlinePlaylist {
+                        merged.inlinePlaylist = inline
+                        merged.lastChannelCount = nil
+                        merged.lastError = nil
+                    }
+                    if let preferred = playlist.isPreferred {
+                        merged.isPreferred = preferred
+                    }
                     if let epg, !epg.isEmpty, merged.epgURLString != epg {
                         merged.epgURLString = epg
                         epgTouched = true
@@ -340,17 +351,15 @@ extension IPTVBrowserModel {
         failedPlaylistIDs = []
 
         var restored = database.loadPlaylists()
-        // 以前每个图库都会被自动塞进三条内置源：升级后统一移除，之后默认不再接入任何源。
-        // 只跑一次；用户自己重新加回来的源是新 id，不受影响。
-        if database.setting("builtInsRetired") != "1" {
-            let retired = TVPlaylist.retiredBuiltInIDs
-            let removed = restored.filter { retired.contains($0.id) }
-            if !removed.isEmpty {
-                restored.removeAll { retired.contains($0.id) }
-                for playlist in removed { database.deleteChannels(for: playlist.id) }
-                database.savePlaylists(restored)
-            }
-            database.setSetting("builtInsRetired", "1")
+        // 内置源（三条默认 + 更早的 11 条地区源）不再自动接入，网络电视默认一个源都没有。
+        // 以前用一次性开关，开关置位后旧版本又把内置源写回库里就清不掉了；这里改成每次加载都按
+        // 固定 id 比对：内置 id 是写死的 UUID，用户手动添加的源拿不到这些 id，不会被误删。
+        let retiredBuiltIns = TVPlaylist.retiredBuiltInIDs
+        let removedBuiltIns = restored.filter { retiredBuiltIns.contains($0.id) }
+        if !removedBuiltIns.isEmpty {
+            restored.removeAll { retiredBuiltIns.contains($0.id) }
+            for playlist in removedBuiltIns { database.deleteChannels(for: playlist.id) }
+            database.savePlaylists(restored)
         }
         // 测试源功能已下线：把之前通过「测试源」加入的三条公开列表一次性清掉。
         if database.setting("testSourcesRetired") != "1" {

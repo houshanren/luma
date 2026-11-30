@@ -433,20 +433,14 @@ extension GalleryView {
             // 收藏汇总维度页也要保留这一组：切维度时右侧工具栏不能突然少两块。
             galleryLayoutPill
         }
-        // 总览类页面（图库 / 网络资源 / 网络存储 / 影院 / 电视）没有单张照片动作：右侧只留智能助手，
-        // ⋯ / 信息 / 共享 / 收藏在这里无意义，与搜索一起在所有分页保持一致。
-        if isHubBarScope {
-            // 窄窗口只留一个会收缩的搜索按钮，避免把工具栏挤进溢出菜单。
-            if !toolbarCompact {
-                GalleryToolbarPill {
-                    assistantButton
-                }
-            }
-        } else {
+        // 总览类页面（图库 / 网络资源 / 网络存储 / 影院 / 电视）没有单张照片动作：
+        // 助手入口已经并进顶栏搜索框，这里不再单放星标。
+        if !isHubBarScope {
             galleryActionPill
         }
         // 这些模块的每个分页都保留同一个顶栏搜索，切换 tab 时右侧不会少一块。
-        if !isPlacesScope && !isRevisitScope && !isMapScope {
+        // 地点 / 地图有自己的搜索框，其余页面（含「值得重看」）统一用全局搜索 + 内嵌问 AI。
+        if !isPlacesScope && !isMapScope {
             gallerySearchField
         }
     }
@@ -571,6 +565,8 @@ extension GalleryView {
                 }
                 .buttonStyle(.plain)
             }
+
+            SearchAISegment(query: placesQuery)
         }
         .lumaPill(fill: LumaInk.fill(.quiet, scheme: scheme),
                   stroke: LumaInk.hairline(scheme),
@@ -579,37 +575,51 @@ extension GalleryView {
         .help("搜索地点")
     }
 
-    /// 顶栏搜索：宽度够时是一条固定宽的搜索框，窗口变窄后收成放大镜图标，点开才是输入框。
+    /// 顶栏搜索：宽度够时是一条固定宽的搜索框，窗口变窄后收成「搜索 + 问 AI」双键胶囊。
     @ViewBuilder
     var gallerySearchField: some View {
         if toolbarCompact {
             compactSearchButton
         } else {
-            searchPill(width: 280)
+            searchPill(width: 220)
         }
     }
 
     private var compactSearchButton: some View {
-        Button {
-            showSearchPopover = true
-        } label: {
-            Image(systemName: "magnifyingglass")
-                .font(.system(size: 12, weight: .semibold))
-                .foregroundStyle(store.searchText.isEmpty ? Color.secondary : Color.accentColor)
-                .frame(width: 30, height: 30)
-                .background(.ultraThinMaterial, in: Circle())
-                .overlay {
-                    Circle()
-                        .strokeBorder(store.searchText.isEmpty
-                                      ? Color.primary.opacity(0.10)
-                                      : Color.accentColor.opacity(0.45),
-                                      lineWidth: 0.6)
-                }
+        HStack(spacing: 0) {
+            Button {
+                showSearchPopover = true
+            } label: {
+                Image(systemName: "magnifyingglass")
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(store.searchText.isEmpty ? Color.secondary : Color.accentColor)
+                    .frame(width: 28, height: 30)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .help("搜索图库 / 网盘 / 影院 / 电视 / 资源（⌘F）")
+
+            SearchAISegment(query: store.searchText, compact: true)
         }
-        .buttonStyle(.plain)
-        .help("搜索图库 / 网盘 / 影院 / 电视 / 资源（⌘F）")
+        .padding(.horizontal, 4)
+        .frame(height: 30)
+        .background {
+            // 玻璃上再压一层半透明底色：去掉材质顶部那条高光白边，同时保留磨砂质感。
+            ZStack {
+                Capsule(style: .continuous).fill(.ultraThinMaterial)
+                Capsule(style: .continuous)
+                    .fill(Color(nsColor: .controlBackgroundColor).opacity(0.72))
+            }
+        }
+        .overlay {
+            Capsule(style: .continuous)
+                .strokeBorder(store.searchText.isEmpty
+                              ? Color.primary.opacity(0.10)
+                              : Color.accentColor.opacity(0.45),
+                              lineWidth: 0.6)
+        }
         .popover(isPresented: $showSearchPopover, arrowEdge: .bottom) {
-            searchPill(width: 320)
+            searchPill(width: 280)
                 .padding(10)
                 .onAppear { isSearchFieldFocused = true }
         }
@@ -619,7 +629,13 @@ extension GalleryView {
         searchFieldContent
             .padding(.horizontal, 11)
             .frame(width: width, height: 32)
-            .background(.ultraThinMaterial, in: Capsule(style: .continuous))
+            .background {
+                ZStack {
+                    Capsule(style: .continuous).fill(.ultraThinMaterial)
+                    Capsule(style: .continuous)
+                        .fill(Color(nsColor: .controlBackgroundColor).opacity(0.72))
+                }
+            }
             .overlay {
                 Capsule(style: .continuous)
                     .strokeBorder(isSearchFieldFocused
@@ -628,7 +644,7 @@ extension GalleryView {
                                   lineWidth: isSearchFieldFocused ? 1 : 0.5)
             }
             .contentShape(Capsule())
-            .help("统一搜索：图库 / 网盘 / 影院 / 电视 / 资源（⌘F，Esc 清除）")
+            .help("统一搜索：图库 / 网盘 / 影院 / 电视 / 资源（⌘F，Esc 清除）；右侧「问 AI」直接让助手接着处理")
             .accessibilityLabel("统一搜索")
     }
 
@@ -640,11 +656,12 @@ extension GalleryView {
                     store.searchScope = scope
                 } label: {
                     if store.searchScope == scope {
-                        SwiftUI.Label("\(scope.title) · \(scope.detail)", systemImage: "checkmark")
+                        SwiftUI.Label("\(scope.title) · \(searchScopeDetail(scope))", systemImage: "checkmark")
                     } else {
-                        Text("\(scope.title) · \(scope.detail)")
+                        Text("\(scope.title) · \(searchScopeDetail(scope))")
                     }
                 }
+                .disabled(!isSearchScopeEnabled(scope))
             }
         } label: {
             label()
@@ -669,9 +686,9 @@ extension GalleryView {
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .help("搜索照片（⌘F）")
+            .help("全库搜索（⌘F）")
 
-            TextField("搜索照片、影片、频道、资源", text: $store.searchText)
+            TextField("全库随你搜", text: $store.searchText)
                 .textFieldStyle(.plain)
                 .font(.system(size: 12))
                 .focused($isSearchFieldFocused)
@@ -708,7 +725,7 @@ extension GalleryView {
                     if aiAssist.searchRewriteLoading {
                         ProgressView().controlSize(.mini)
                     } else {
-                        Image(systemName: "sparkles")
+                        Image(systemName: "wand.and.stars")
                             .font(.system(size: 10.5))
                             .foregroundStyle(Color.accentColor)
                     }
@@ -727,6 +744,8 @@ extension GalleryView {
                     .padding(.vertical, 2)
                     .background(.quaternary, in: Capsule(style: .continuous))
             }
+
+            SearchAISegment(query: store.searchText, showsDivider: false)
         }
     }
 
@@ -755,7 +774,7 @@ extension GalleryView {
 
             ZStack(alignment: .leading) {
                 if store.searchText.isEmpty {
-                    Text("搜索名称、场景、图内文字")
+                    Text("搜索影片…")
                         .font(.system(size: 11))
                         .foregroundStyle(placeholder)
                         .allowsHitTesting(false)

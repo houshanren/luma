@@ -39,6 +39,12 @@ extension LibraryStore {
         }
     }
 
+    /// 读回最近的审计记录：从新到旧，只读文件，不改日志。
+    func loadAIAuditRecords(limit: Int = 300) -> [AIAuditRecord] {
+        guard let text = try? String(contentsOf: aiAuditLogURL, encoding: .utf8) else { return [] }
+        return AIAuditRecord.parse(text, limit: limit)
+    }
+
     /// 参数里可能带长数组或图片 data URL，审计只保留可读摘要。
     private func aiAuditArgumentDigest(_ args: [String: Any]) -> String {
         var parts: [String] = []

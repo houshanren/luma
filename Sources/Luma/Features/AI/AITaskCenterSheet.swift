@@ -200,7 +200,7 @@ struct AITaskCenterSheet: View {
                         Text("进行中")
                     }
                     if record.toolSteps > 0 {
-                        Text("\(record.toolSteps) 步")
+                        Text("工具 \(record.toolSteps) 次")
                     }
                     if record.approvalCount > 0 {
                         Text("审批 \(record.approvalCount)")

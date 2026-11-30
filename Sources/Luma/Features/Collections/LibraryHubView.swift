@@ -43,7 +43,6 @@ struct LibraryHubTabs: View {
         HubTabBar(items: LibraryHubTab.allCases,
                   active: tab,
                   title: \.title,
-                  symbol: \.symbol,
                   badge: badge(for:)) { item in
             withAnimation(.easeOut(duration: 0.18)) {
                 tabRaw = item.rawValue

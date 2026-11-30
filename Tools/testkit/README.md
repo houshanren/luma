@@ -2,7 +2,7 @@
 
 一套可复现的本地测试资产，覆盖 **图片、视频、图库、网盘、影院、网络资源、在线影院、电视直播** 八个方向：
 
-- **统一故事线**：一个中国家庭（爸爸、妈妈、姐姐、弟弟）2010–2026 年的生活记录——环球旅行、国内景点、上学上班、补课、婚礼、长隆、水世界、迪士尼、九寨沟、西藏……照片带真实 EXIF / GPS，视频画面取自这些照片并叠加拍摄地点角标。
+- **统一故事线**：一个中国家庭（爸爸、妈妈、姐姐、弟弟）2010–2026 年的生活记录——环球旅行、国内景点、上学上班、补课、婚礼、长隆、水世界、迪士尼、九寨沟、西藏……照片底图是真实实拍照片（picsum / Unsplash 授权），带真实 EXIF / GPS、手机与相机的机型 / 镜头 / 曝光三要素，以及 IPTC 关键词标签；视频画面取自这些照片并叠加拍摄地点角标。
 - **回归测试集**：固定样片 + 固定 mock 源，任何一次改动都能对着同一套数据复测。
 - **真实产品截图**：应用内 `TestKitHarness` 打开真实界面逐页截图，供官网 / 手册 / AI 文档直接引用。
 - **性能基线**：转封装、重编码、拖动、AVPlayer 可播性的量化报告。
@@ -18,8 +18,11 @@
 # 1) 生成测试集（约 1–3 分钟，首次会编译图片生成器）
 python3 Tools/testkit/testkit.py dataset
 
-# 1.1) 规模模式：生成 5000 张照片（按 2010–2026 分年相簿，用于图库压力 / 性能测试）
-python3 Tools/testkit/testkit.py dataset --photos 5000
+# 1.1) 规模模式：图片 + 视频一共 5000 个（视频占 4%，照片铺进故事线主题相簿）
+python3 Tools/testkit/testkit.py dataset --total 5000
+
+# 首次会从 picsum 下载一批真实实拍照片做底片（缓存在 ~/Movies/LumaTestKit/.cache/real）；
+# 只想调照片数量时用 --photos N，想改视频数量用 --total 5000 --videos 300。
 
 # 1.2) 真人素材：仓库已内置一套（四张透明背景 PNG）
 # 位置 Tools/testkit/fixtures/faces/{father,mother,elder,younger}.png，四张齐全才生效；
@@ -68,9 +71,11 @@ python3 Tools/testkit/testkit.py all
 
 | 方向 | 素材 | 能测什么 |
 | --- | --- | --- |
-| 图片 | 65 张带 EXIF / GPS 的家庭照片：10 个主题相簿（2010–2026 的旅行 / 日常 / 自拍 / 全景 / RAW / 动图）+ 6 张截屏 + 2 组实况照片；爸爸（深蓝衬衫）、妈妈（珊瑚色）、姐姐（姜黄）、弟弟（青绿）都有面孔、发型与固定配色；`--photos N` 可扩到 5000+ 张，按年份分相簿 | 导入、时间轴、地点、截屏识别、查重、体检、OCR / 场景标签；2010–2016 的老照片带数码相机日期水印 |
+| 图片 | 65 张带 EXIF / GPS 的家庭照片：真实实拍底图（picsum 照片池）+ 部分场景合成一家四口真人素材；10 个主题相簿（2010–2026 的旅行 / 日常 / 自拍 / 全景 / RAW / 动图）+ 6 张截屏 + 2 组实况照片；`--total 5000` 会把故事线铺成 5000 个图片 + 视频 | 导入、时间轴、地点、截屏识别、查重、体检、OCR / 场景标签；2010–2016 的老照片带数码相机日期水印 |
+| 拍摄设备 | 17 年 × 27 台真实机型（iPhone 4S→16 Pro Max、Canon EOS 600D→R5 II、Nikon D750 / Z 6_2、Sony NEX / A7M3 / A7M4、富士 X-T3 / X-T5、华为 P20 Pro / Mate 60 Pro、小米 12S Ultra、大疆无人机），带镜头、光圈、快门、ISO、焦距 | 相机信息、智能相簿、EXIF 详情、按设备筛选 |
+| 标签 | 每张照片写入 IPTC 关键词：`主题/…`、`年份/…`、`国家/…`、`省份/…`、`地点/…`、`活动/…`、`人物/…`、`季节/…`、`设备/…`、`镜头/…`，以及曝光三要素 `曝光三要素/光圈`、`曝光三要素/快门`、`曝光三要素/ISO` 与 `拍摄参数/焦距` | 关键词树、标签墙、智能相簿、搜索与筛选 |
 | 视频 | 17 个编码矩阵样片，画面统一取自旅行 / 日常照片并叠加「年月 + 地点」角标：H.264 / HEVC / HDR10 / 4K / 竖屏 / 隔行 TS / MKV / AVI / AC-3 / DTS / 双音轨 / 内嵌字幕 / 外挂 SRT+ASS / 章节 / 实况照片 / 损坏文件 | 原生直读、转封装、重编码、HDR 映射、音轨切换、字幕、拖动、错误恢复 |
-| 图库 | 65 张照片 + 17 个视频；导入后默认建好 4 个文件夹（旅行 / 家里与成长 / 国内山河 / 精选）与 14 个相簿，并给「个人收藏」写入跨年份的样本 | 时间轴（2010–2026 共 17 个年份）、文件夹层级、相簿、收藏、视频页、体检、值得重看、回收站 |
+| 图库 | 65 张照片 + 17 个视频（`--total 5000` 时约 4800 张照片 + 200 个视频）；导入后默认建好 4 个文件夹（旅行 / 家里与成长 / 国内山河 / 精选）与 14 个相簿，并给「个人收藏」写入跨年份的样本 | 时间轴（2010–2026 共 17 个年份）、文件夹层级、相簿、收藏、视频页、体检、值得重看、回收站 |
 | 媒体类型 | 自拍、实况照片、全景照片、截屏、动图（GIF）、RAW（.dng）、视频；收藏与星级同时有分布 | 侧边栏每个媒体类型入口都有内容，可测筛选、查看器与编辑 |
 | 来源导入 | `StreamSource/` 导出的网络资源 / 网络影院 / 网络电视 JSON，启动时直接导入 | 「创建 → 导入」链路、源排序、跨源搜索、聚合首页 |
 | 网盘 | `cloud/` 目录树 + WebDAV mock（PROPFIND / Range） | 接入、浏览、缩略图、视频拖动、网盘影院 |
@@ -161,6 +166,7 @@ python3 Tools/testkit/testkit.py screens --screens gallery.timeline,networkCinem
 | `LUMA_TESTKIT_TV_PLAYLIST` | 运行时 M3U 路径 |
 | `LUMA_TESTKIT_SOURCE_BUNDLE` | `StreamSource/` 目录：网络资源 / 网络影院 / 网络电视的导出 JSON，启动时直接导入 |
 | `LUMA_TESTKIT_SIDEBAR_EXPAND=1` | 截图前把侧边栏各层级展开（由 `screens.json` 的分区自动选择聚焦位置） |
+| `LUMA_TESTKIT_IMPORT_LIMIT` | 演示库最多导入 N 个媒体（默认 `1200` 抽样，视频全量保留；`0` = 全量 5000，导入约 15 分钟） |
 | `LUMA_TESTKIT_SCREEN` | 页面 id，逗号分隔或 `all` |
 | `LUMA_TESTKIT_SCREENS` | 页面清单 JSON（`screens/screens.json`），由 `testkit.py` 自动传入 |
 | `LUMA_TESTKIT_SHOTS` | PNG 输出目录 |
@@ -246,7 +252,7 @@ python3 Tools/testkit/testkit.py regression --with-ui
 
 依次执行：
 
-1. `validate`：媒体可解析、EXIF / GPS、损坏样本按预期失败、HLS、NFO、海报、WebDAV / 苹果CMS / EPG 自检。
+1. `validate`：媒体可解析、EXIF / GPS / IPTC 标签、拍摄设备矩阵（≥5 种）、损坏样本按预期失败、HLS、NFO、海报、WebDAV / 苹果CMS / EPG 自检。
 2. `swift run LumaCoreChecks` / `LumaContentChecks` / `LumaDataChecks`。
 3. 可选 `screens --screens all` 做界面冒烟。
 4. 汇总到 `reports/regression.json`，失败以非零码退出。
@@ -256,7 +262,9 @@ python3 Tools/testkit/testkit.py regression --with-ui
 ## 7. 已知边界
 
 - **网络资源（网页源）**：mock 只实现 Tuzac 一套图集站模板，用于验证导入、频道列表、标签墙与详情；其它网页源适配器仍依赖真实站点 HTML。
-- **素材风格**：人物默认使用 `fixtures/faces/` 里的四张真实人像（Pexels License），按身高贴进 CoreGraphics 绘制的场景；删除素材后退回插画人物。场景本身仍是程序化绘制，不是照片级风景；也可以直接替换 `dataset/photos/<相簿>/*.jpg` 并保留文件名 / EXIF。视频画面来自这些照片，替换照片后重跑 `dataset` 会按新照片重建视频。
+- **素材风格**：照片底图来自 picsum（Unsplash 授权）的真实实拍照片，下载一次后缓存在 `~/Movies/LumaTestKit/.cache/real`；同一批底片按日期做不同裁剪与调色复用到 5000 规模。家庭人物仍用 `fixtures/faces/` 的四张真人素材，只出现在约 1/5–1/10 的场景里，其余是纯实拍照片。删掉 `fixtures/faces/` 就只留风景 / 纪实照片。也可以直接替换 `dataset/photos/<相簿>/*.jpg` 并保留文件名 / EXIF；视频画面来自这些照片，替换照片后重跑 `dataset` 会按新照片重建视频。
+- **离线生成**：真实照片需要一次联网（picsum.photos）；已经下过缓存后可以完全离线重跑。没有网络且缓存为空时自动回退到程序化绘制。
+- **截图导入上限**：`screens` 默认抽样导入 1200 个媒体（视频全量保留），保证截图启动时间可控；需要截图里显示完整的 5000 项时用 `--import-limit 0`（导入约 15 分钟）。`validate` 始终校验完整测试集。
 - **视频时间线**：ffmpeg 生成的视频把拍摄时间写进 `creation_time`，MKV / TS / AVI 读不到时由 `dataset/.meta/video_dates.json` 兜底（应用内 `TestKitHarness` 会自动应用）。
 - **影院刮削**：本地 NFO 已就绪，但 TMDB / 豆瓣刮削需要用户自备网络与凭据；`screens` 默认只保证海报墙页面可截，不保证条目已刮削。
 - **录制 / 时移**：电视的 30 秒录制与缓冲时移依赖真实播放会话，本工具只提供 HLS 与 EPG 输入。

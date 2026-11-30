@@ -22,7 +22,8 @@ enum PhotoIntelligence {
         // 系统图库的缩略图缓存可能在后台被并发重建，Vision 直接持有映射内存时会出现 SIGBUS；
         // 这里始终给它一块已经解码完成的位图，避免分析线程读到失效的文件映射。
         guard !photo.isVideo,
-              let image = ImageLoader.gridThumbnail(for: photo, maxPixel: 1200),
+              let image = ImageLoader.gridThumbnail(for: photo,
+                                                    maxPixel: CGFloat(AppSettings.shared.visionAnalysisPixel)),
               let cgImage = image.cgImage(forProposedRect: nil, context: nil, hints: nil),
               cgImage.width > 0, cgImage.height > 0 else {
             return nil
@@ -57,10 +58,15 @@ enum PhotoIntelligence {
     static func analyze(cgImage input: CGImage) -> Result? {
         guard input.width > 0, input.height > 0,
               let cgImage = materialized(input) else { return nil }
+        let settings = AppSettings.shared
         let recognize = VNRecognizeTextRequest()
         recognize.recognitionLevel = .accurate
         recognize.usesLanguageCorrection = true
-        recognize.recognitionLanguages = ["zh-Hans", "en-US"]
+        let languages = settings.visionOCRLanguages
+            .split(separator: ",")
+            .map { $0.trimmingCharacters(in: .whitespaces) }
+            .filter { !$0.isEmpty }
+        recognize.recognitionLanguages = languages.isEmpty ? ["zh-Hans", "en-US"] : languages
         // 不指定 symbologies：默认扫描全部支持的条码（二维码、Code128、EAN、PDF417 等）。
         let barcodes = VNDetectBarcodesRequest()
         let faces = VNDetectFaceRectanglesRequest()
@@ -70,17 +76,35 @@ enum PhotoIntelligence {
         // 系统分类器：作为 SigLIP 的第二信号，专门补场景 / 文档 / 服饰这些欠触发概念。
         let classify = VNClassifyImageRequest()
 
+        var requests: [VNRequest] = []
+        if settings.visionOCR { requests.append(recognize) }
+        if settings.visionBarcode { requests.append(barcodes) }
+        if settings.visionPeople {
+            requests.append(faces)
+            requests.append(pose)
+        }
+        if settings.visionDocuments { requests.append(segmentation) }
+        if settings.visionScene { requests.append(classify) }
+
         let handler = VNImageRequestHandler(cgImage: cgImage, options: [:])
-        do {
-            try handler.perform([barcodes, faces, pose, segmentation, classify])
-        } catch {
-            return nil
+        if !requests.isEmpty {
+            do {
+                try handler.perform(requests)
+            } catch {
+                return nil
+            }
         }
 
-        let crop = documentCrop(from: cgImage, observations: segmentation.results ?? [])
-        let ocrHandler = crop.map { VNImageRequestHandler(cgImage: $0, options: [:]) } ?? handler
-        // OCR 失败不影响场景标签与特征向量，只是拿不到文字与码内容。
-        try? ocrHandler.perform([recognize])
+        if settings.visionOCR {
+            let crop = settings.visionDocuments
+                ? documentCrop(from: cgImage,
+                               observations: segmentation.results ?? [],
+                               minRatio: settings.visionDocumentMinRatio)
+                : nil
+            let ocrHandler = crop.map { VNImageRequestHandler(cgImage: $0, options: [:]) } ?? handler
+            // OCR 失败不影响场景标签与特征向量，只是拿不到文字与码内容。
+            try? ocrHandler.perform([recognize])
+        }
 
         let size = CGSize(width: cgImage.width, height: cgImage.height)
         var tags: [String] = []
@@ -90,37 +114,51 @@ enum PhotoIntelligence {
         var siglipTagCount = 0
 
         // 主识别：SigLIP 2 图文模型（中文标准标签 + 语义向量）。
-        if let siglip = SigLIPEngine.shared.imageResult(cgImage: cgImage) {
+        // 场景标签关闭但语义向量开启时仍然跑模型，只取向量。
+        if settings.visionScene || settings.visionEmbedding,
+           let siglip = SigLIPEngine.shared.imageResult(cgImage: cgImage) {
             usedSigLIP = true
-            tags.append(contentsOf: siglip.tags)
-            siglipTagCount = siglip.tags.count
-            feature = siglip.embedding
-        } else {
+            if settings.visionScene {
+                tags.append(contentsOf: siglip.tags)
+                siglipTagCount = siglip.tags.count
+            }
+            if settings.visionEmbedding {
+                feature = siglip.embedding
+            }
+        } else if settings.visionScene {
             // 模型不可用（例如旧系统）时回退到 Apple Vision 分类器与特征指纹。
             legacy = (classify.results ?? [])
-                .filter { $0.confidence >= 0.12 }
-                .prefix(20)
+                .filter { $0.confidence >= Float(settings.visionConfidence) }
+                .prefix(max(1, settings.visionMaxTags))
                 .map { $0.identifier.lowercased() }
-            let featureRequest = VNGenerateImageFeaturePrintRequest()
-            if (try? handler.perform([featureRequest])) != nil,
-               let observation = featureRequest.results?.first {
-                feature = normalizedVectorData(observation)
+            if settings.visionEmbedding {
+                let featureRequest = VNGenerateImageFeaturePrintRequest()
+                if (try? handler.perform([featureRequest])) != nil,
+                   let observation = featureRequest.results?.first {
+                    feature = normalizedVectorData(observation)
+                }
+            }
+        }
+
+        // 颜色走像素统计：图文模型对颜色不敏感（实测真彩照片余弦只有 0.07–0.08，
+        // 黑白灰更低），直接数主色更快也更准，低饱和画面同样能判出白 / 黑 / 灰。
+        if settings.visionColors {
+            for title in PhotoColorAnalyzer.titles(cgImage: cgImage) where !tags.contains(title) {
+                tags.append(title)
             }
         }
 
         // 物体检测按同一套门控：只在 SigLIP 标签 < 2 时补主体（猫 / 狗 / 汽车 / 披萨等）。
         // 39 张人工标注上，YOLO 命中的 22 个标签全部已被 SigLIP 覆盖，却新引入 12 个错误标签，
         // 把接受率从 0.840 拉到 0.769；门控后为 0.827。
-        if siglipTagCount < 2 {
+        if settings.visionObjects, siglipTagCount < 2 {
             for title in ObjectDetector.shared.detect(cgImage: cgImage) where !tags.contains(title) {
                 tags.append(title)
             }
         }
 
         // 第二信号门控：只有 SigLIP 给出不足 2 个标签时才用系统分类器补。
-        // 1,200 张回放：全量合入把 0 标签从 178 降到 25，但 39 张人工标注的接受率
-        // 也从 0.753 掉到 0.579；门控后 0 标签仍是 25，接受率回到 0.705。
-        if siglipTagCount < 2 {
+        if settings.visionScene, siglipTagCount < 2 {
             for title in AppleVisionTagMapper.titles(from: classify.results ?? [])
             where !tags.contains(title) {
                 tags.append(title)
@@ -162,6 +200,9 @@ enum PhotoIntelligence {
         var deduped: [String] = []
         for tag in tags + legacy where !tag.isEmpty && !deduped.contains(tag) {
             deduped.append(tag)
+        }
+        if deduped.count > settings.visionMaxTags {
+            deduped = Array(deduped.prefix(max(1, settings.visionMaxTags)))
         }
         // 只有真正跑过 SigLIP2 才写版本标记：模型未安装时用 Vision 回退，
         // 结果不写标记，安装模型后这些照片会被重新分析，不会永久停留在旧标签。
@@ -213,11 +254,12 @@ enum PhotoIntelligence {
         return context.makeImage()
     }
 
-    /// 文档分割结果里面积最大的四边形；占画面不足 15% 时不裁切，避免把整幅照片当成文档。
+    /// 文档分割结果里面积最大的四边形；占画面不足指定比例时不裁切，避免把整幅照片当成文档。
     private static func documentCrop(from image: CGImage,
-                                     observations: [VNRectangleObservation]) -> CGImage? {
+                                     observations: [VNRectangleObservation],
+                                     minRatio: Double) -> CGImage? {
         guard let best = observations.max(by: { boundingArea($0) < boundingArea($1) }),
-              boundingArea(best) >= 0.15 else { return nil }
+              boundingArea(best) >= CGFloat(min(max(0.05, minRatio), 0.6)) else { return nil }
         let corners = [best.topLeft, best.topRight, best.bottomRight, best.bottomLeft]
         let minX = corners.map(\.x).min() ?? 0
         let maxX = corners.map(\.x).max() ?? 1

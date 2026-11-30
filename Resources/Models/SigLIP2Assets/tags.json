@@ -1,5 +1,5 @@
 {
-  "version": 3,
+  "version": 6,
   "model": "siglip2-base-patch16-256",
   "embeddingDim": 768,
   "defaultThreshold": 0.085,
@@ -18,7 +18,9 @@
     "landmark": 2,
     "event": 2,
     "daily": 2,
-    "relationship": 2
+    "relationship": 2,
+    "color": 2,
+    "garment": 4
   },
   "tags": [
     {
@@ -3940,6 +3942,523 @@
         "local cuisine",
         "regional food"
       ]
+    },
+    {
+      "id": "color_red",
+      "title": "红色",
+      "group": "color",
+      "threshold": 0.1,
+      "prompts": [
+        "a photo with a lot of red color",
+        "a person wearing red clothes",
+        "a mostly red scene"
+      ],
+      "aliases": ["红", "红色", "大红", "red"]
+    },
+    {
+      "id": "color_orange",
+      "title": "橙色",
+      "group": "color",
+      "threshold": 0.1,
+      "prompts": [
+        "a photo with a lot of orange color",
+        "a person wearing orange clothes",
+        "a mostly orange scene"
+      ],
+      "aliases": ["橙", "橙色", "橘色", "orange"]
+    },
+    {
+      "id": "color_yellow",
+      "title": "黄色",
+      "group": "color",
+      "threshold": 0.1,
+      "prompts": [
+        "a photo with a lot of yellow color",
+        "a person wearing yellow clothes",
+        "a mostly yellow scene"
+      ],
+      "aliases": ["黄", "黄色", "yellow"]
+    },
+    {
+      "id": "color_green",
+      "title": "绿色",
+      "group": "color",
+      "threshold": 0.1,
+      "prompts": [
+        "a photo with a lot of green color",
+        "a person wearing green clothes",
+        "a mostly green scene"
+      ],
+      "aliases": ["绿", "绿色", "墨绿", "green"]
+    },
+    {
+      "id": "color_teal",
+      "title": "青色",
+      "group": "color",
+      "threshold": 0.1,
+      "prompts": [
+        "a photo with a lot of cyan or teal color",
+        "a person wearing teal clothes",
+        "a mostly turquoise scene"
+      ],
+      "aliases": ["青", "青色", "蓝绿", "天青", "cyan", "teal", "turquoise"]
+    },
+    {
+      "id": "color_blue",
+      "title": "蓝色",
+      "group": "color",
+      "threshold": 0.1,
+      "prompts": [
+        "a photo with a lot of blue color",
+        "a person wearing blue clothes",
+        "a mostly blue scene"
+      ],
+      "aliases": ["蓝", "蓝色", "深蓝", "宝蓝", "blue"]
+    },
+    {
+      "id": "color_purple",
+      "title": "紫色",
+      "group": "color",
+      "threshold": 0.1,
+      "prompts": [
+        "a photo with a lot of purple color",
+        "a person wearing purple clothes",
+        "a mostly purple scene"
+      ],
+      "aliases": ["紫", "紫色", "紫罗兰", "purple", "violet"]
+    },
+    {
+      "id": "color_pink",
+      "title": "粉色",
+      "group": "color",
+      "threshold": 0.1,
+      "prompts": [
+        "a photo with a lot of pink color",
+        "a person wearing pink clothes",
+        "a mostly pink scene"
+      ],
+      "aliases": ["粉", "粉色", "粉红", "桃红", "pink"]
+    },
+    {
+      "id": "color_white",
+      "title": "白色",
+      "group": "color",
+      "threshold": 0.12,
+      "prompts": [
+        "a photo dominated by white color",
+        "a person wearing white clothes",
+        "a bright white background"
+      ],
+      "aliases": ["白", "白色", "纯白", "white"]
+    },
+    {
+      "id": "color_black",
+      "title": "黑色",
+      "group": "color",
+      "threshold": 0.12,
+      "prompts": [
+        "a photo dominated by black color",
+        "a person wearing black clothes",
+        "a dark black background"
+      ],
+      "aliases": ["黑", "黑色", "纯黑", "black"]
+    },
+    {
+      "id": "color_gray",
+      "title": "灰色",
+      "group": "color",
+      "threshold": 0.12,
+      "prompts": [
+        "a photo dominated by gray color",
+        "a person wearing gray clothes",
+        "a gray monotone scene"
+      ],
+      "aliases": ["灰", "灰色", "高级灰", "gray", "grey"]
+    },
+    {
+      "id": "color_brown",
+      "title": "棕色",
+      "group": "color",
+      "threshold": 0.1,
+      "prompts": [
+        "a photo with a lot of brown color",
+        "a person wearing brown clothes",
+        "a mostly brown scene"
+      ],
+      "aliases": ["棕", "棕色", "褐色", "咖啡色", "brown"]
+    },
+    {
+      "id": "color_beige",
+      "title": "米色",
+      "group": "color",
+      "threshold": 0.11,
+      "prompts": [
+        "a photo with a lot of beige color",
+        "a person wearing beige clothes",
+        "a mostly cream or beige scene"
+      ],
+      "aliases": ["米色", "米白", "奶白", "杏色", "卡其", "beige", "cream"]
+    },
+    {
+      "id": "color_gold",
+      "title": "金色",
+      "group": "color",
+      "threshold": 0.11,
+      "prompts": [
+        "a photo with a lot of gold color",
+        "golden shiny objects",
+        "a person wearing golden clothes"
+      ],
+      "aliases": ["金", "金色", "香槟金", "gold", "golden"]
+    },
+    {
+      "id": "color_silver",
+      "title": "银色",
+      "group": "color",
+      "threshold": 0.11,
+      "prompts": [
+        "a photo with a lot of silver color",
+        "silver metallic objects",
+        "a person wearing silver clothes"
+      ],
+      "aliases": ["银", "银色", "金属银", "silver", "metallic"]
+    },
+    {
+      "id": "color_crimson",
+      "title": "朱红",
+      "group": "color",
+      "threshold": 0.11,
+      "prompts": ["a photo with a lot of vermilion red", "a bright scarlet object"],
+      "aliases": ["朱红", "正红", "scarlet", "vermilion"]
+    },
+    {
+      "id": "color_wine",
+      "title": "酒红",
+      "group": "color",
+      "threshold": 0.11,
+      "prompts": ["a photo with a lot of burgundy red", "a dark wine red dress"],
+      "aliases": ["酒红", "葡萄酒红", "勃艮第红", "暗红", "burgundy", "wine red", "maroon"]
+    },
+    {
+      "id": "color_rose_red",
+      "title": "玫红",
+      "group": "color",
+      "threshold": 0.11,
+      "prompts": ["a photo with a lot of rose red", "a magenta pink object"],
+      "aliases": ["玫红", "玫瑰红", "品红", "magenta", "rose red"]
+    },
+    {
+      "id": "color_coral",
+      "title": "珊瑚红",
+      "group": "color",
+      "threshold": 0.11,
+      "prompts": ["a photo with a lot of coral color", "a coral pink object"],
+      "aliases": ["珊瑚红", "珊瑚色", "coral"]
+    },
+    {
+      "id": "color_vermilion_orange",
+      "title": "橘红",
+      "group": "color",
+      "threshold": 0.11,
+      "prompts": ["a photo with a lot of orange red", "a tangerine orange object"],
+      "aliases": ["橘红", "橘色", "tangerine", "orange red"]
+    },
+    {
+      "id": "color_apricot",
+      "title": "杏色",
+      "group": "color",
+      "threshold": 0.11,
+      "prompts": ["a photo with a lot of apricot color", "a pale apricot clothing"],
+      "aliases": ["杏色", "杏黄", "apricot"]
+    },
+    {
+      "id": "color_camel",
+      "title": "驼色",
+      "group": "color",
+      "threshold": 0.11,
+      "prompts": ["a photo with a lot of camel color", "a camel wool coat"],
+      "aliases": ["驼色", "驼绒色", "camel"]
+    },
+    {
+      "id": "color_lemon",
+      "title": "柠檬黄",
+      "group": "color",
+      "threshold": 0.11,
+      "prompts": ["a photo with a lot of lemon yellow", "a bright lemon yellow object"],
+      "aliases": ["柠檬黄", "明黄", "lemon yellow"]
+    },
+    {
+      "id": "color_turmeric",
+      "title": "姜黄",
+      "group": "color",
+      "threshold": 0.11,
+      "prompts": ["a photo with a lot of turmeric yellow", "a mustard yellow object"],
+      "aliases": ["姜黄", "芥末黄", "土黄", "mustard", "turmeric"]
+    },
+    {
+      "id": "color_khaki",
+      "title": "卡其色",
+      "group": "color",
+      "threshold": 0.11,
+      "prompts": ["a photo with a lot of khaki color", "a khaki cotton clothing"],
+      "aliases": ["卡其", "卡其色", "khaki"]
+    },
+    {
+      "id": "color_coffee",
+      "title": "咖啡色",
+      "group": "color",
+      "threshold": 0.11,
+      "prompts": ["a photo with a lot of coffee brown", "a dark brown leather object"],
+      "aliases": ["咖啡色", "深棕", "巧克力色", "coffee brown", "chocolate"]
+    },
+    {
+      "id": "color_grass_green",
+      "title": "草绿",
+      "group": "color",
+      "threshold": 0.11,
+      "prompts": ["a photo with a lot of grass green", "a fresh green plant"],
+      "aliases": ["草绿", "青草绿", "grass green"]
+    },
+    {
+      "id": "color_olive",
+      "title": "橄榄绿",
+      "group": "color",
+      "threshold": 0.11,
+      "prompts": ["a photo with a lot of olive green", "an olive green fabric"],
+      "aliases": ["橄榄绿", "军绿", "olive green"]
+    },
+    {
+      "id": "color_forest_green",
+      "title": "墨绿",
+      "group": "color",
+      "threshold": 0.11,
+      "prompts": ["a photo with a lot of dark forest green", "a deep green object"],
+      "aliases": ["墨绿", "深绿", "森林绿", "forest green"]
+    },
+    {
+      "id": "color_mint",
+      "title": "薄荷绿",
+      "group": "color",
+      "threshold": 0.11,
+      "prompts": ["a photo with a lot of mint green", "a light mint green object"],
+      "aliases": ["薄荷绿", "薄荷色", "mint green"]
+    },
+    {
+      "id": "color_lake_blue",
+      "title": "湖蓝",
+      "group": "color",
+      "threshold": 0.11,
+      "prompts": ["a photo with a lot of lake blue", "a cyan blue water surface"],
+      "aliases": ["湖蓝", "水蓝", "lake blue"]
+    },
+    {
+      "id": "color_navy",
+      "title": "藏青",
+      "group": "color",
+      "threshold": 0.11,
+      "prompts": ["a photo with a lot of navy blue", "a dark navy blue suit"],
+      "aliases": ["藏青", "海军蓝", "深蓝", "navy blue"]
+    },
+    {
+      "id": "color_sapphire",
+      "title": "宝蓝",
+      "group": "color",
+      "threshold": 0.11,
+      "prompts": ["a photo with a lot of royal blue", "a sapphire blue object"],
+      "aliases": ["宝蓝", "宝石蓝", "royal blue", "sapphire"]
+    },
+    {
+      "id": "color_sky_blue",
+      "title": "天蓝",
+      "group": "color",
+      "threshold": 0.11,
+      "prompts": ["a photo with a lot of sky blue", "a light blue sky"],
+      "aliases": ["天蓝", "浅蓝", "sky blue"]
+    },
+    {
+      "id": "color_lavender",
+      "title": "薰衣草紫",
+      "group": "color",
+      "threshold": 0.11,
+      "prompts": ["a photo with a lot of lavender purple", "a light purple flower field"],
+      "aliases": ["薰衣草紫", "香芋紫", "浅紫", "lavender"]
+    },
+    {
+      "id": "color_lotus_pink",
+      "title": "藕粉",
+      "group": "color",
+      "threshold": 0.11,
+      "prompts": ["a photo with a lot of pale lotus pink", "a dusty rose pink fabric"],
+      "aliases": ["藕粉", "藕荷色", "裸粉", "dusty pink", "blush"]
+    },
+    {
+      "id": "color_ivory",
+      "title": "象牙白",
+      "group": "color",
+      "threshold": 0.12,
+      "prompts": ["a photo with a lot of ivory white", "a warm ivory colored object"],
+      "aliases": ["象牙白", "奶白", "奶油白", "ivory", "off white"]
+    },
+    {
+      "id": "color_light_gray",
+      "title": "浅灰",
+      "group": "color",
+      "threshold": 0.12,
+      "prompts": ["a photo with a lot of light gray", "a pale gray background"],
+      "aliases": ["浅灰", "银灰", "light gray", "light grey"]
+    },
+    {
+      "id": "color_dark_gray",
+      "title": "深灰",
+      "group": "color",
+      "threshold": 0.12,
+      "prompts": ["a photo with a lot of dark gray", "a charcoal gray object"],
+      "aliases": ["深灰", "炭灰", "dark gray", "dark grey", "charcoal"]
+    },
+    {
+      "id": "stockings",
+      "title": "丝袜",
+      "group": "garment",
+      "threshold": 0.05,
+      "prompts": [
+        "a photo of a woman wearing sheer stockings",
+        "close-up of nylon stockings on legs",
+        "a person wearing black pantyhose",
+        "a photo of legs in tights"
+      ],
+      "aliases": ["丝袜", "黑丝", "连裤袜", "长筒袜", "裤袜", "吊带袜", "网袜", "stockings", "pantyhose", "tights"]
+    },
+    {
+      "id": "bra",
+      "title": "胸罩",
+      "group": "garment",
+      "threshold": 0.05,
+      "prompts": [
+        "a photo of a woman wearing a bra",
+        "close-up of a bra as underwear",
+        "a bra on a bed"
+      ],
+      "aliases": ["胸罩", "文胸", "内衣", "bra", "brassiere"]
+    },
+    {
+      "id": "panties",
+      "title": "内裤",
+      "group": "garment",
+      "threshold": 0.05,
+      "prompts": [
+        "a photo of a woman wearing panties",
+        "close-up of underwear briefs",
+        "a pair of panties on a bed"
+      ],
+      "aliases": ["内裤", "底裤", "三角裤", "丁字裤", "panties", "underwear", "thong", "briefs"]
+    },
+    {
+      "id": "lace",
+      "title": "蕾丝",
+      "group": "garment",
+      "threshold": 0.055,
+      "prompts": [
+        "close-up of lace fabric with floral patterns",
+        "a person wearing lace lingerie",
+        "lace trim on clothing"
+      ],
+      "aliases": ["蕾丝", "花边", "lace", "lacy"]
+    },
+    {
+      "id": "camisole",
+      "title": "吊带",
+      "group": "garment",
+      "threshold": 0.055,
+      "prompts": [
+        "a person wearing a camisole",
+        "a spaghetti strap top",
+        "a slip dress with thin straps"
+      ],
+      "aliases": ["吊带", "吊带衫", "吊带背心", "小背心", "camisole", "slip", "tank top"]
+    },
+    {
+      "id": "sleepwear",
+      "title": "睡衣",
+      "group": "garment",
+      "threshold": 0.055,
+      "prompts": [
+        "a person wearing pajamas",
+        "a nightgown in a bedroom",
+        "silk sleepwear"
+      ],
+      "aliases": ["睡衣", "睡裙", "家居服", "晨袍", "pajamas", "nightgown", "sleepwear"]
+    },
+    {
+      "id": "swimwear",
+      "title": "泳装",
+      "group": "garment",
+      "threshold": 0.055,
+      "prompts": [
+        "a person wearing a swimsuit",
+        "a bikini at the beach",
+        "swimwear by the pool"
+      ],
+      "aliases": ["泳装", "泳衣", "比基尼", "连体泳衣", "swimsuit", "bikini", "swimwear"]
+    },
+    {
+      "id": "short_skirt",
+      "title": "短裙",
+      "group": "garment",
+      "threshold": 0.055,
+      "prompts": [
+        "a person wearing a short skirt",
+        "a miniskirt",
+        "a pleated short skirt"
+      ],
+      "aliases": ["短裙", "迷你裙", "超短裙", "百褶裙", "miniskirt", "short skirt"]
+    },
+    {
+      "id": "dress",
+      "title": "连衣裙",
+      "group": "garment",
+      "threshold": 0.055,
+      "prompts": [
+        "a person wearing a dress",
+        "a long summer dress",
+        "a woman in an evening gown"
+      ],
+      "aliases": ["连衣裙", "长裙", "裙子", "礼服裙", "dress", "gown"]
+    },
+    {
+      "id": "high_heels",
+      "title": "高跟鞋",
+      "group": "garment",
+      "threshold": 0.055,
+      "prompts": [
+        "a pair of high heels",
+        "high heeled shoes on feet",
+        "stiletto heels"
+      ],
+      "aliases": ["高跟鞋", "细高跟", "高跟", "heels", "high heels", "stiletto"]
+    },
+    {
+      "id": "tall_boots",
+      "title": "长靴",
+      "group": "garment",
+      "threshold": 0.055,
+      "prompts": [
+        "a person wearing over the knee boots",
+        "tall leather boots",
+        "thigh high boots"
+      ],
+      "aliases": ["长靴", "过膝靴", "高筒靴", "靴子", "boots", "knee high boots", "thigh high boots"]
+    },
+    {
+      "id": "uniform",
+      "title": "制服",
+      "group": "garment",
+      "threshold": 0.055,
+      "prompts": [
+        "a person wearing a school uniform",
+        "a nurse uniform",
+        "a police uniform"
+      ],
+      "aliases": ["制服", "校服", "护士服", "警服", "uniform", "school uniform"]
     }
   ]
 }

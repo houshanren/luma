@@ -177,7 +177,13 @@ struct SearchResultsPage<PhotoContent: View>: View {
 
     /// 全部来源都没有命中：保留跨模块兜底入口。
     private var emptyState: some View {
-        var actions: [LumaEmptyAction] = []
+        var actions: [LumaEmptyAction] = [
+            // 关键词没命中时最自然的下一步是交给助手理解：只把这句话写进输入框，不自动发送。
+            LumaEmptyAction(title: "让 AI 帮我找", symbol: "sparkles") {
+                store.aiInput = "帮我找「\(trimmedQuery)」"
+                store.presentAIWorkspace()
+            }
+        ]
         // 模块内搜索只属于这个模块：不再给出跨模块搜索入口，避免把别的域的内容带进来。
         if store.searchScope == .global {
             actions.append(LumaEmptyAction(title: "在影院搜", symbol: nil) {

@@ -135,7 +135,8 @@ enum ShortcutAction: String, CaseIterable, Identifiable {
         case .videoMute: return .init(keyCode: 46, characters: "m", modifiers: [])
         case .videoForward: return .init(keyCode: 37, characters: "l", modifiers: [])
         case .videoBackward: return .init(keyCode: 38, characters: "j", modifiers: [])
-        case .videoAspect: return .init(keyCode: 0, characters: "a", modifiers: [])
+        // A 固定用于切换音轨，画面填充 / 适应改用 V，避免同一个键触发两件事。
+        case .videoAspect: return .init(keyCode: 9, characters: "v", modifiers: [])
         case .videoRotate: return .init(keyCode: 15, characters: "r", modifiers: [])
         case .videoFullscreen: return .init(keyCode: 3, characters: "f", modifiers: [])
         case .slideshowToggle: return .init(keyCode: 49, characters: " ", modifiers: [])
@@ -144,20 +145,46 @@ enum ShortcutAction: String, CaseIterable, Identifiable {
         }
     }
 
-    /// 各场景下始终保留的固定按键，录制时直接拒绝。
-    static func isReserved(keyCode: UInt16, context: ShortcutContext) -> Bool {
-        if keyCode == 53 { return true } // Esc
+    /// 各场景下始终保留的固定按键；录制时直接拒绝，并把原因告诉用户。
+    static func reservedReason(keyCode: UInt16, context: ShortcutContext) -> String? {
+        if keyCode == 53 { return "Esc 保留给取消与退出" }
         switch context {
         case .gallery:
-            return [49, 123, 124, 125, 126].contains(keyCode)
+            switch keyCode {
+            case 49: return "空格保留给打开 / 快速查看"
+            case 36: return "回车保留给打开所选"
+            case 47: return "「.」保留给收藏"
+            case 123, 124, 125, 126: return "方向键保留给移动选择"
+            default: return nil
+            }
         case .viewer:
-            return [49, 123, 124, 125, 126].contains(keyCode)
+            switch keyCode {
+            case 49: return "空格保留给收起查看器"
+            case 35: return "P 保留给连拍播放"
+            case 123, 124, 125, 126: return "方向键保留给上一张 / 下一张"
+            default: return nil
+            }
         case .video:
-            // 回车保留为播放 / 暂停的备用键，避免录制后与固定键位混淆。
-            return [36, 49, 123, 124, 125, 126].contains(keyCode)
+            switch keyCode {
+            case 49: return "空格保留给收起查看器"
+            case 36: return "回车保留给播放 / 暂停"
+            case 0: return "A 保留给切换音轨"
+            case 1: return "S 保留给切换字幕"
+            case 34: return "I 保留给播放信息"
+            case 43: return "「,」保留给上一帧"
+            case 47: return "「.」保留给下一帧"
+            case 14: return "E 保留给电视节目单"
+            case 123, 124, 125, 126: return "方向键保留给快进 / 快退"
+            case 18, 19, 20, 21, 22, 23, 25, 26, 28, 29: return "数字键保留给切换电视频道"
+            default: return nil
+            }
         case .slideshow:
-            return false
+            return nil
         }
+    }
+
+    static func isReserved(keyCode: UInt16, context: ShortcutContext) -> Bool {
+        reservedReason(keyCode: keyCode, context: context) != nil
     }
 }
 

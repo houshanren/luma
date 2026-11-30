@@ -55,15 +55,16 @@ extension LibraryStore {
         AITaskMetricsSummary(records: aiTaskRecords)
     }
 
-    /// 全量工具数，用于展示「本轮暴露 N / M」。
-    var aiToolDefinitionCount: Int { AILibraryTools.definitions.count }
+    /// 能力数：模型每轮看到的固定入口（含 ask_user，read_url 是否可用由联网开关决定）。
+    var aiToolDefinitionCount: Int {
+        AICapabilityCatalog.capabilities.count
+    }
 
-    /// 「单任务成本」的确定性部分：本轮暴露的工具 schema 体积相对全量的比例。
-    /// 不含模型随机性，换模型也成立，用来证明路由确实在省 prompt。
+    /// 「单任务成本」的确定性部分：本轮暴露的能力 schema 体积相对 2.2 全量旧工具的比例。
+    /// 不含模型随机性，换模型也成立，用来证明能力面确实在省 prompt。
     var aiToolSchemaSaving: Double? {
-        let all = AILibraryTools.definitions
-        guard !all.isEmpty, aiLastToolCount > 0 else { return nil }
-        let full = Double(all.count)
-        return max(0, min(1, 1 - Double(aiLastToolCount) / full))
+        let full = AILibraryTools.legacyToolCount
+        guard full > 0, aiLastToolCount > 0 else { return nil }
+        return max(0, min(1, 1 - Double(aiLastToolCount) / Double(full)))
     }
 }

@@ -429,6 +429,9 @@ extension PhotoViewerView {
                     .buttonStyle(.borderedProminent)
                     .help("完成连拍选择")
                 } else {
+                    // 查看器没有搜索框：用同一套「✨ 问 AI」文案保留一个明确入口。
+                    AskAIButton(help: "问 AI：查找相似照片或继续整理（⌘J）")
+
                     // 视频规格与照片操作共用同一块操作胶囊：
                     // 播放选项 / 全屏排在信息、胶片条等照片操作之前，顺序与参考图一致。
                     if showsVideoToolbarControls {
@@ -469,8 +472,8 @@ extension PhotoViewerView {
                         }
                         .help("信息")
 
-                        // 连拍的帧条只在选择模式浮出，普通浏览时不提供胶片条开关。
-                        if burstMembers.isEmpty {
+                        // 连拍的帧条只在选择模式浮出；视频没有缩略图条，也不该出现这个开关。
+                        if burstMembers.isEmpty, !photo.isVideo {
                             Button {
                                 settings.viewerFilmstrip.toggle()
                             } label: {
@@ -480,7 +483,8 @@ extension PhotoViewerView {
                             .help(settings.viewerFilmstrip ? "隐藏底部缩略图" : "显示底部缩略图")
                         }
 
-                        if !isGalleryPhoto {
+                        // 共享 / 收藏都是照片向操作：播放视频时整组收起，只留播放器自己的工具。
+                        if !isGalleryPhoto, !photo.isVideo {
                             ShareLink(items: store.shareURLs) {
                                 Image(systemName: "square.and.arrow.up")
                             }
@@ -507,13 +511,16 @@ extension PhotoViewerView {
                             }
                         }
 
-                        Button {
-                            store.presentSlideshow()
-                        } label: {
-                            Image(systemName: "play.rectangle")
+                        // 幻灯片是照片浏览的玩法，视频播放时不给入口。
+                        if !photo.isVideo {
+                            Button {
+                                store.presentSlideshow()
+                            } label: {
+                                Image(systemName: "play.rectangle")
+                            }
+                            .disabled(!isGalleryPhoto && store.visibleCount == 0)
+                            .help("幻灯片播放")
                         }
-                        .disabled(!isGalleryPhoto && store.visibleCount == 0)
-                        .help("幻灯片播放")
 
                         if burstMembers.count > 1 {
                             Button {

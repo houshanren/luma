@@ -559,7 +559,7 @@ open Luma.app        # 运行</code></pre></div>
       </ul>
 
       <h3>工具一览</h3>
-      <p>模型通过 OpenAI function calling 调用下列本地工具，共 <b>55 个</b>，其中 <b>31 个写操作</b>。写操作统一先确认，再经 <code>LibraryStore</code> 落盘；失败或取消会如实回传。</p>
+      <p>模型通过 OpenAI function calling 调用 11 个基础能力，写操作统一进命令注册表，共 <b>41 个动作</b>，先确认再经 <code>LibraryStore</code> 落盘。下表是能力背后的旧工具实现，不直接暴露给模型。</p>
       <table class="doc-table">
         <thead><tr><th>类别</th><th>工具</th><th>说明</th></tr></thead>
         <tbody>
@@ -1067,7 +1067,7 @@ open Luma.app        # 运行</code></pre></div>
           <tr><th>接口与模型</th><td>可修改 Base URL 与模型名；豆包填写推理接入点 ID（<code>ep-...</code>）</td></tr>
           <tr><th>API Key</th><td>按提供商分别保存在 macOS 钥匙串（service <code>com.baymax.luma.ai</code>），支持保存、清除与测试连接</td></tr>
           <tr><th>图片理解</th><td>默认关闭；开启后把选中/候选照片压成长边约 1024 的 JPEG，单次最多 6 张</td></tr>
-          <tr><th>可执行操作</th><td>共 55 个工具（31 个写操作需确认）：检索与浏览 7、相簿 7、文件夹 3、图片与视频 5、压缩 1、美化 1、最近删除 2、影院 20、网络资源 9；不永久删除或编辑原图</td></tr>
+          <tr><th>可执行操作</th><td>11 个基础能力 / 41 个动作（写操作需确认）：检索 / 获取 / 理解 / 导航 / 播放 / 播放控制 / 操作 / 交付 / 帮助 / 追问 / 联网读取；不永久删除或编辑原图</td></tr>
           <tr><th>保存位置</th><td>模型配置与对话记录随当前图库保存；API Key 不属于图库，切换图库无需重填</td></tr>
         </tbody>
       </table>
@@ -1242,7 +1242,7 @@ open Luma.app        # 运行</code></pre></div>
           <tr><td>官方图库</td><td>本体</td><td>读取 + PhotoKit 写回（编辑 / 删除 / 相簿 / 收藏隐藏），关键词与标题走 sidecar；不改 <code>Photos.sqlite</code></td></tr>
           <tr><td>端侧索引</td><td>系统智能搜索</td><td>场景标签 + OCR + 特征向量落库，可浏览、可组合、可检查</td></tr>
           <tr><td>视频格式</td><td>系统可解码格式</td><td>30 种扩展名直接导入；内置 ffmpeg 转封装 + HDR 色调映射，外挂字幕 / 音轨、0.25–4×、连播、循环、画中画、旋转、存帧</td></tr>
-          <tr><td>智能助手</td><td>—</td><td>可选、自带 API Key；55 个工具 / 31 个写操作需确认；支持整理、原地压缩、自动美化与影院管理</td></tr>
+          <tr><td>智能助手</td><td>—</td><td>可选、自带 API Key；11 个基础能力 / 41 个动作需确认；支持整理、原地压缩、自动美化与影院管理</td></tr>
           <tr><td>图库体检</td><td>—</td><td>模糊 / 相似连拍 / 大视频 / 可腾出空间，一次扫描并缓存报告</td></tr>
           <tr><td>值得重看</td><td>—</td><td>今日重看 + 人物 / 地点 / 场景 / 年份主体 + 年份胶囊 + 时光碎片</td></tr>
           <tr><td>撤销 / 重做</td><td>部分操作</td><td>删除、收藏、关键词、批量更改、相簿 / 文件夹、合并重复均支持 ⌘Z / ⇧⌘Z</td></tr>

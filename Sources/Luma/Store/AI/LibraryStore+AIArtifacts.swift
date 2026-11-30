@@ -8,11 +8,15 @@ extension LibraryStore {
         var capsules: [AIContextCapsule] = []
 
         // 工作台整页时不能用「助手」当范围名：对话的上下文仍是进入前的那个页面。
-        let rangeTitle = aiSurfaceMode == .workspace ? aiWorkspaceOriginTitle : sidebarTitle
+        // 用户没有显式限定范围时按全局作答，胶囊上也要如实写「全局」。
+        let narrowed = aiScopeIsNarrowed
+        let rangeTitle = narrowed
+            ? (aiSurfaceMode == .workspace ? aiWorkspaceOriginTitle : sidebarTitle)
+            : "全局"
         capsules.append(AIContextCapsule(
             kind: .range,
             title: rangeTitle,
-            detail: "\(visibleCount.formatted()) 项",
+            detail: narrowed ? "\(visibleCount.formatted()) 项" : "全部来源",
             isEnabled: !aiMutedContextKinds.contains(AIContextKind.range.rawValue)
         ))
 
@@ -56,13 +60,17 @@ extension LibraryStore {
             ))
         }
 
-        if !aiMentionedPhotoIDs.isEmpty || aiMentionedTimecode != nil {
+        if !aiMentionedPhotoIDs.isEmpty || aiMentionedTimecode != nil
+            || !aiMentionedEntities.isEmpty {
             var details: [String] = []
             if !aiMentionedPhotoIDs.isEmpty {
                 details.append("\(aiMentionedPhotoIDs.count) 项")
             }
             if let timecode = aiMentionedTimecode {
                 details.append(Self.aiTimecodeText(timecode))
+            }
+            if !aiMentionedEntities.isEmpty {
+                details.append("\(aiMentionedEntities.count) 个实体")
             }
             capsules.append(AIContextCapsule(
                 kind: .mention,
@@ -249,6 +257,74 @@ extension LibraryStore {
     private func derivedAIArtifacts(for call: AIToolCall,
                                     args: [String: Any],
                                     result: AIToolExecution) -> [AIArtifact] {
+        // 能力面：operate / deliver / play 先按动作与类型归类。
+        if call.name == "operate" {
+            let id = LibraryStore.aiActionID(for: call)
+            let actionArgs = (args["args"] as? [String: Any]) ?? [:]
+            switch id {
+            case "album.create":
+                let name = AILibraryTools.string(actionArgs["name"]) ?? "新相簿"
+                let count = AILibraryTools.stringArray(args["targets"]).count
+                return [AIArtifact(kind: .album,
+                                   title: "已创建相簿",
+                                   detail: name,
+                                   count: count,
+                                   albumID: firstCreatedAlbumID(from: result.json))]
+            case "photo.trash":
+                let ids = AILibraryTools.stringArray(args["targets"])
+                    .compactMap { AIRef(rawValue: $0)?.primaryID }
+                    .compactMap { UUID(uuidString: $0) }
+                return [AIArtifact(kind: .cleanupList,
+                                   title: "清理清单",
+                                   detail: "已移入最近删除，可随时恢复",
+                                   count: ids.count,
+                                   photoIDs: ids)]
+            case "cinema.scrape", "cinema.match", "cinema.apply":
+                return [AIArtifact(kind: .cinemaReport,
+                                   title: "影院整理",
+                                   detail: result.summary ?? "匹配与刮削结果",
+                                   count: result.photoIDs.count)]
+            case "photo.compress", "photo.beautify":
+                return [AIArtifact(kind: .report,
+                                   title: id == "photo.compress" ? "压缩结果" : "美化结果",
+                                   detail: result.summary ?? "处理完成",
+                                   count: result.photoIDs.count,
+                                   photoIDs: result.photoIDs)]
+            default:
+                return []
+            }
+        }
+        if call.name == "deliver" {
+            let type = AILibraryTools.string(args["type"]) ?? ""
+            let title = AILibraryTools.string(args["title"]) ?? "成果物"
+            switch type {
+            case "report":
+                return [AIArtifact(kind: .report,
+                                   title: title,
+                                   detail: result.summary ?? "报告已生成",
+                                   count: 0)]
+            case "album", "smart_album":
+                return [AIArtifact(kind: .album,
+                                   title: title,
+                                   detail: result.summary ?? "已创建",
+                                   count: AILibraryTools.stringArray(args["refs"]).count,
+                                   albumID: firstCreatedAlbumID(from: result.json))]
+            default:
+                return []
+            }
+        }
+        if call.name == "play" {
+            let target = AILibraryTools.string(args["target"]) ?? ""
+            if let ref = AIRef(rawValue: target), ref.kind == .trip || ref.kind == .memory {
+                return [AIArtifact(kind: .memoryMovie,
+                                   title: "回忆影片",
+                                   detail: result.summary ?? "已开始播放",
+                                   count: result.photoIDs.count,
+                                   photoIDs: result.photoIDs)]
+            }
+            return []
+        }
+
         switch call.name {
         case "create_albums":
             let specs = AILibraryTools.objectArray(args["albums"])
@@ -310,12 +386,32 @@ extension LibraryStore {
 
     private func firstCreatedAlbumID(from json: String) -> UUID? {
         guard let data = json.data(using: .utf8),
-              let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-              let albums = root["albums"] as? [[String: Any]] else { return nil }
-        for album in albums {
-            if let raw = album["id"] as? String, let id = UUID(uuidString: raw) {
-                return id
+              let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
+            return nil
+        }
+        // operate / deliver 会把旧工具结果再包一层，这里逐层找 albums。
+        var queue: [Any] = [root]
+        var depth = 0
+        while !queue.isEmpty, depth < 4 {
+            var next: [Any] = []
+            for node in queue {
+                guard let object = node as? [String: Any] else { continue }
+                if let albums = object["albums"] as? [[String: Any]] {
+                    for album in albums {
+                        if let raw = album["id"] as? String, let id = UUID(uuidString: raw) {
+                            return id
+                        }
+                    }
+                }
+                if let first = object["album"] as? [String: Any],
+                   let raw = first["id"] as? String,
+                   let id = UUID(uuidString: raw) {
+                    return id
+                }
+                next.append(contentsOf: object.values)
             }
+            queue = next
+            depth += 1
         }
         return nil
     }

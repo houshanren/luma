@@ -48,10 +48,19 @@ extension LibraryStore {
             || cinemaSmartRecent
     }
 
+    /// 顶栏「窗口内」关键词：只在搜索范围为窗口内时生效，用来原地过滤当前影院的条目。
+    var cinemaWindowKeyword: String {
+        guard searchScope == .currentView else { return "" }
+        return searchText.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
     /// 影院筛选的单一判定：年代 / 类型 / 分辨率 / 观看状态可多选，组内 OR、组间 AND。
     func cinemaPassesFilters(_ entry: CinemaEntry) -> Bool {
         guard entry.matched else { return false }
         if cinemaIsRestricted(entry) { return false }
+        if !cinemaWindowKeyword.isEmpty,
+           !SearchFuzzyText.matchesAny([entry.title, entry.originalTitle, entry.file.filename],
+                                       keyword: cinemaWindowKeyword) { return false }
         if !cinemaYears.isEmpty,
            !(entry.year.map { cinemaYears.contains($0) } ?? false) { return false }
         if !cinemaGenres.isEmpty,
@@ -86,6 +95,8 @@ extension LibraryStore {
 
     func cinemaPassesFilters(_ series: CinemaSeries) -> Bool {
         if !series.episodes.contains(where: { !cinemaIsRestricted($0) }) { return false }
+        if !cinemaWindowKeyword.isEmpty,
+           !SearchFuzzyText.matches(series.title, keyword: cinemaWindowKeyword) { return false }
         if !cinemaYears.isEmpty,
            !series.episodes.contains(where: { $0.year.map { cinemaYears.contains($0) } ?? false }) {
             return false
@@ -278,7 +289,7 @@ extension LibraryStore {
         let day = Int(Date().timeIntervalSince1970 / 86_400)
         return "\(Self.cinemaScopeKey(scope))|\(cinemaDataRevision)|\(cinemaFilterRevision)|\(day)"
             + "|\(cinemaParentalLocked)|\(AppSettings.shared.cinemaParentalLevel.rawValue)"
-            + "|\(cinemaShuffleSeed)"
+            + "|\(cinemaShuffleSeed)|\(cinemaWindowKeyword)"
     }
 
     func buildCinemaAggregate(for scope: CinemaScope) -> CinemaAggregate {

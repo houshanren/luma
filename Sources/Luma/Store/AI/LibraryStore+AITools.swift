@@ -22,6 +22,16 @@ extension LibraryStore {
         case "list_folders": return listFoldersTool()
         case "list_videos": return listVideosTool(args)
         case "get_photo_info": return getPhotoInfoTool(args)
+        case "get": return getEntitiesTool(args)
+        case "understand": return await understandTool(args)
+        case "operate": return await operateTool(args)
+        // 能力面：search / play / playback / deliver / help 在适配器内部复用旧工具。
+        case "search": return await searchCapability(args)
+        case "play": return await playCapability(args)
+        case "playback": return playbackCapability(args)
+        case "deliver": return await deliverCapability(args)
+        case "help": return helpCapability(args)
+        case "read_url": return await readURLTool(args)
         case "list_keywords": return listKeywordsTool(args)
         case "list_people": return listPeopleTool(args)
         case "library_overview": return libraryOverviewTool()
@@ -59,6 +69,7 @@ extension LibraryStore {
         case "generate_share_copy": return await generateShareCopyTool(args)
         case "cleanup_tv_channels": return await cleanupTVChannelsTool(args)
         case "make_smart_album": return await makeSmartAlbumTool(args)
+        case "identify_events": return await identifyEventsTool(args)
         default:
             return failure("不支持的工具：\(call.name)")
         }
@@ -71,8 +82,10 @@ extension LibraryStore {
         guard !calls.isEmpty else { return [] }
         let allIDs = Set(calls.map(\.id))
         if aiAutoMatchCinema {
-            let cinemaWrites: Set<String> = ["scrape_cinema", "match_cinema", "apply_cinema_match"]
-            if calls.allSatisfy({ cinemaWrites.contains($0.name) }) { return allIDs }
+            let cinemaWrites: Set<String> = ["cinema.scrape", "cinema.match", "cinema.apply"]
+            if calls.allSatisfy({ call in
+                call.name == "operate" && cinemaWrites.contains(LibraryStore.aiActionID(for: call))
+            }) { return allIDs }
         }
         switch aiConfig.approval {
         case .automatic:

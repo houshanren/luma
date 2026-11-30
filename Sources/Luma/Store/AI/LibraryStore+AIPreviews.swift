@@ -10,40 +10,53 @@ extension LibraryStore {
     func aiResultPreviews(for call: AIToolCall,
                           args: [String: Any],
                           result: AIToolExecution) -> [AIResultPreview] {
-        let domain = Self.aiPreviewDomain(for: call.name)
+        let domain = Self.aiPreviewDomain(for: call, args: args)
         guard domain != .photo else { return [] }
         guard let data = result.json.data(using: .utf8),
               let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
             return []
         }
 
+        var previews: [AIResultPreview] = []
+        // 影院检索没有关键词时，先给一张匹配概览：已匹配 / 未匹配的占比。
+        let query = (args["query"] as? String)?
+            .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        if domain == .cinema, query.isEmpty, let stats = Self.cinemaMatchStats(root) {
+            previews.append(stats)
+        }
+
         var items: [[String: Any]] = []
         Self.collectPreviewItems(from: root, into: &items)
-        var previews: [AIResultPreview] = []
         var seen = Set<String>()
         for item in items {
             guard let title = Self.previewTitle(item), !title.isEmpty else { continue }
             let key = domain.rawValue + "|" + title
             guard seen.insert(key).inserted else { continue }
+            let kind = Self.previewKind(domain: domain, item: item)
             previews.append(AIResultPreview(domain: domain,
                                             title: title,
                                             subtitle: Self.previewSubtitle(item),
                                             imageURL: Self.previewImage(item),
-                                            targetID: Self.previewID(item)))
+                                            targetID: Self.previewID(item),
+                                            sourceID: Self.string(item["source_id"]),
+                                            kind: kind,
+                                            badge: Self.previewBadge(item, kind: kind),
+                                            metaRows: Self.previewMetaRows(kind: kind, item: item),
+                                            progress: Self.previewProgress(item)))
             if previews.count >= Self.previewLimit { break }
         }
         return previews
     }
 
-    /// 点击结果卡：跳到对应模块，让人接着用原来的界面。
+    /// 点击结果卡：跳到对应模块，能定位到具体条目时直接把详情带过去。
     func openAIPreview(_ preview: AIResultPreview) {
         switch preview.domain {
         case .cinema:
-            sidebarItem = .cinema
+            openCinemaPreview(preview)
         case .networkCinema:
-            sidebarItem = .networkCinema
+            openAINetworkCinemaPreview(preview)
         case .catalog:
-            sidebarItem = .catalogSources
+            openAICatalogPreview(preview)
         case .tv:
             sidebarItem = .iptv
         case .photo:
@@ -53,7 +66,180 @@ extension LibraryStore {
         }
     }
 
+    /// 网络资源结果卡：直接进入所属源的该条目详情，而不是只停在资源总览。
+    private func openAICatalogPreview(_ preview: AIResultPreview) {
+        guard let resolved = aiCatalogItem(for: preview) else {
+            sidebarItem = .catalogSources
+            return
+        }
+        // 进入频道页会重置内联详情，必须走「待打开条目」由页面自己消费。
+        catalogModel.pendingInlineItem = resolved.item
+        catalogModel.focus(resolved.sourceID)
+        navigate(to: .catalogSource(resolved.sourceID))
+    }
+
+    /// 网络影院结果卡：切到条目的源与电影 / 剧集分页，并带上详情。
+    private func openAINetworkCinemaPreview(_ preview: AIResultPreview) {
+        guard let resolved = aiCatalogItem(for: preview),
+              let source = catalogModel.cinemaSources.first(where: { $0.id == resolved.sourceID }) else {
+            sidebarItem = .networkCinema
+            return
+        }
+        let isTV = NetworkCinemaModel.guessIsTV(resolved.item)
+        networkCinemaSourceID = resolved.sourceID
+        networkCinemaTab = isTV ? .shows : .movies
+        networkCinemaPendingItem = NetworkCinemaItem(source: source,
+                                                    item: resolved.item,
+                                                    isTV: isTV)
+        navigate(to: .networkCinema)
+    }
+
+    /// 结果卡只带条目 id 与来源 UUID：回到 AI 检索缓存或当前列表里取完整条目。
+    private func aiCatalogItem(for preview: AIResultPreview) -> (sourceID: UUID, item: CatalogItem)? {
+        guard let sourceRaw = preview.sourceID,
+              let sourceID = UUID(uuidString: sourceRaw),
+              let itemID = preview.targetID else { return nil }
+        if let hit = aiCatalogCandidates["\(sourceRaw)|\(itemID)"] { return hit }
+        for hit in aiUnifiedSearchHits {
+            switch hit.payload {
+            case .catalogItem(let sid, let item) where item.id == itemID:
+                return (sid, item)
+            case .networkCinemaItem(let sid, let item, _) where item.id == itemID:
+                return (sid, item)
+            default:
+                continue
+            }
+        }
+        if let item = catalogModel.items.first(where: { $0.id == itemID }) {
+            return (sourceID, item)
+        }
+        if let item = catalogModel.inlineDetailItem, item.id == itemID {
+            return (sourceID, item)
+        }
+        return nil
+    }
+
+    /// 照片结果「在网格中查看」：回到照片所属图库的网格，选中这批结果并定位到第一张。
+    func revealAIPhotosInGrid(_ ids: [UUID]) {
+        guard let first = ids.first else { return }
+        if localPhoto(id: first) != nil {
+            navigate(to: .library)
+        } else if systemPhoto(id: first) != nil || isSystemPhotoID(first) {
+            navigate(to: .systemLibrary)
+        } else if cloudPhoto(id: first) != nil,
+                  let mount = currentCloudMountID ?? cloudMounts.first?.id {
+            navigate(to: .cloudMount(mount))
+        } else {
+            return
+        }
+        selection = Set(ids)
+        selectionAnchorID = first
+        // 页面刚切过去时照片窗口可能还在重建，下一拍再定位。
+        DispatchQueue.main.async { [weak self] in
+            self?.revealInWindow(first)
+        }
+    }
+
+    // MARK: - 落点
+
+    /// 影院结果卡：影片进影片详情、剧集进剧集详情，找不到条目才退回影院首页。
+    private func openCinemaPreview(_ preview: AIResultPreview) {
+        guard let raw = preview.targetID else {
+            navigate(to: .cinema)
+            return
+        }
+        if let uuid = UUID(uuidString: raw),
+           let (scope, entry) = cinemaEntryMatch(uuid) {
+            activateCinemaScope(scope)
+            navigate(to: cinemaSidebarItem(for: scope))
+            pendingCinemaDetail = .entry(entry)
+            return
+        }
+        if let (scope, series) = cinemaSeriesMatch(raw) {
+            activateCinemaScope(scope)
+            navigate(to: cinemaSidebarItem(for: scope))
+            pendingCinemaDetail = .series(series)
+            return
+        }
+        navigate(to: .cinema)
+    }
+
+    private func cinemaSidebarItem(for scope: CinemaScope) -> SidebarItem {
+        switch scope {
+        case .local: return .cinema
+        case .mount(let id): return .cloudCinema(id)
+        }
+    }
+
+    /// 先查当前影院，再查其它网盘影院：AI 检索可能跨作用域。
+    private func cinemaScopesForLookup() -> [CinemaScope] {
+        [cinemaActiveScope] + cinemaIndexes.keys.filter { $0 != cinemaActiveScope }
+    }
+
+    private func cinemaEntryMatch(_ id: UUID) -> (CinemaScope, CinemaEntry)? {
+        for scope in cinemaScopesForLookup() {
+            if let entry = cinemaEntries(for: scope)[id] { return (scope, entry) }
+        }
+        return nil
+    }
+
+    private func cinemaSeriesMatch(_ seriesID: String) -> (CinemaScope, CinemaSeries)? {
+        for scope in cinemaScopesForLookup() {
+            guard let sample = cinemaEntries(for: scope).values.first(where: {
+                $0.kind == .tv && cinemaSeriesKey(for: $0) == seriesID
+            }) else { continue }
+            // 未识别的剧单独聚合，按样本条目的匹配状态取对应那一套。
+            if let series = cinemaSeries(for: scope, matched: sample.matched)
+                .first(where: { $0.id == seriesID }) {
+                return (scope, series)
+            }
+        }
+        return nil
+    }
+
     // MARK: - 解析
+
+    /// 能力面：search / operate / play 先用参数判断归属模块，再退回旧工具名规则。
+    static func aiPreviewDomain(for call: AIToolCall, args: [String: Any]) -> AIResultDomain {
+        switch call.name {
+        case "search":
+            let sources = Set(AILibraryTools.stringArray(args["sources"]).map { $0.lowercased() })
+            let kinds = Set(AILibraryTools.stringArray(args["kinds"]).map { $0.lowercased() })
+            if sources.contains("tv") || kinds.contains("channel") || kinds.contains("program") {
+                return .tv
+            }
+            if sources.contains("network_cinema") || kinds.contains("network_cinema") {
+                return .networkCinema
+            }
+            if sources.contains("catalog") || kinds.contains("catalog_item") {
+                return .catalog
+            }
+            if sources.contains("cinema") || sources.contains("metadata")
+                || !kinds.isDisjoint(with: ["cinema", "movie", "series", "candidate"]) {
+                return .cinema
+            }
+            return .photo
+        case "operate":
+            let id = LibraryStore.aiActionID(for: call)
+            if id.hasPrefix("tv.") { return .tv }
+            if id.hasPrefix("network_cinema.") { return .networkCinema }
+            if id.hasPrefix("catalog.") { return .catalog }
+            if id.hasPrefix("cinema.") { return .cinema }
+            return .photo
+        case "play":
+            guard let target = AILibraryTools.string(args["target"]),
+                  let ref = AIRef(rawValue: target) else { return .photo }
+            switch ref.kind {
+            case .channel, .program, .tvSource: return .tv
+            case .cinema, .series: return .cinema
+            case .catalog: return .catalog
+            case .networkCinema, .networkCinemaSource: return .networkCinema
+            default: return .photo
+            }
+        default:
+            return aiPreviewDomain(for: call.name)
+        }
+    }
 
     static func aiPreviewDomain(for name: String) -> AIResultDomain {
         if name.contains("network_cinema") { return .networkCinema }
@@ -66,8 +252,11 @@ extension LibraryStore {
 
     private static let previewArrayKeys: Set<String> = [
         "items", "results", "list", "movies", "series", "channels",
-        "candidates", "videos", "entries", "matches", "records"
+        "candidates", "videos", "entries", "matches", "records", "programs"
     ]
+
+    /// 只装上下文、不属于结果本身的容器，递归时直接跳过，避免把影院名渲染成一张卡。
+    private static let ignoredContainerKeys: Set<String> = ["scope", "meta", "stats"]
 
     private static let titleKeys = [
         "title", "name", "display_name", "displayName", "filename",
@@ -83,10 +272,21 @@ extension LibraryStore {
                 items.append(dict)
             }
             for (key, value) in dict {
+                if ignoredContainerKeys.contains(key) { continue }
                 if let array = value as? [Any] {
                     if previewArrayKeys.contains(key) {
+                        // 节目单的频道名挂在父级，向下补进每条节目，卡片才能显示「频道 · 时段」。
+                        let parentChannel = string(dict["channel"])
                         for element in array {
-                            if let item = element as? [String: Any] { items.append(item) }
+                            guard var item = element as? [String: Any] else { continue }
+                            if key == "programs", item["channel_name"] == nil, let parentChannel {
+                                item["channel_name"] = parentChannel
+                            }
+                            if previewTitle(item) != nil {
+                                items.append(item)
+                            } else {
+                                collectPreviewItems(from: item, into: &items, depth: depth + 1)
+                            }
                         }
                     } else {
                         collectPreviewItems(from: value, into: &items, depth: depth + 1)
@@ -116,6 +316,34 @@ extension LibraryStore {
         }
     }
 
+    private static func int(_ any: Any?) -> Int? {
+        switch any {
+        case let value as Int:
+            return value
+        case let value as Double:
+            return Int(value)
+        case let value as NSNumber:
+            return value.intValue
+        case let value as String:
+            return Int(value)
+        default:
+            return nil
+        }
+    }
+
+    private static func bool(_ any: Any?) -> Bool? {
+        switch any {
+        case let value as Bool:
+            return value
+        case let value as NSNumber:
+            return value.boolValue
+        case let value as String:
+            return value == "true" || value == "1"
+        default:
+            return nil
+        }
+    }
+
     private static func previewTitle(_ item: [String: Any]) -> String? {
         for key in titleKeys {
             if let value = string(item[key]) { return value }
@@ -125,6 +353,14 @@ extension LibraryStore {
 
     private static func previewSubtitle(_ item: [String: Any]) -> String {
         var parts: [String] = []
+        if let start = string(item["start"]), let end = string(item["end"]) {
+            let time = "\(start)–\(end)"
+            if let channel = string(item["channel_name"]) ?? string(item["channel"]) {
+                parts.append("\(channel) · \(time)")
+            } else {
+                parts.append(time)
+            }
+        }
         if let year = string(item["year"]) {
             parts.append(year)
         }
@@ -141,7 +377,140 @@ extension LibraryStore {
         if parts.isEmpty, let kind = string(item["type"]) ?? string(item["kind"]) {
             parts.append(kind)
         }
+        if parts.isEmpty, let group = string(item["group"]) ?? string(item["source"]) {
+            parts.append(group)
+        }
         return parts.joined(separator: " · ")
+    }
+
+    // MARK: - 版式数据
+
+    private static func previewKind(domain: AIResultDomain,
+                                    item: [String: Any]) -> AIResultPreviewKind? {
+        if string(item["start"]) != nil || string(item["end"]) != nil { return .program }
+        if domain == .tv || domain == .catalog { return .channel }
+        // 只有带季 / 集总数的聚合结果才是剧集卡；单集仍按影片卡展示海报与元数据。
+        if item["season_count"] != nil || item["episode_count"] != nil { return .series }
+        if domain == .cinema || domain == .networkCinema { return .movie }
+        return nil
+    }
+
+    private static func previewBadge(_ item: [String: Any],
+                                     kind: AIResultPreviewKind?) -> String? {
+        switch kind {
+        case .program?:
+            if bool(item["live"]) == true { return "直播" }
+            return bool(item["catch_up"]) == true ? "回看" : "节目"
+        case .series?:
+            return "剧集"
+        case .movie?:
+            return string(item["kind"]) == "tv" ? "剧集" : "影片"
+        default:
+            return nil
+        }
+    }
+
+    private static func previewMetaRows(kind: AIResultPreviewKind?,
+                                        item: [String: Any]) -> [AIResultMetaRow]? {
+        var rows: [AIResultMetaRow] = []
+        switch kind {
+        case .movie?:
+            if let matched = bool(item["matched"]) {
+                rows.append(AIResultMetaRow(key: "匹配",
+                                            value: matched ? "已匹配" : "未匹配",
+                                            tone: matched ? .ok : .warn))
+            }
+            if let resolution = string(item["resolution"]) {
+                rows.append(AIResultMetaRow(key: "片源", value: resolution))
+            }
+            if let folder = string(item["folder"]) {
+                rows.append(AIResultMetaRow(key: "位置", value: folder))
+            }
+            if let state = string(item["watch_state"]) {
+                rows.append(AIResultMetaRow(key: "状态",
+                                            value: watchTitle(state),
+                                            tone: watchTone(state)))
+            }
+        case .series?:
+            var scale: [String] = []
+            if let seasons = int(item["season_count"]), seasons > 0 {
+                scale.append("\(seasons) 季")
+            }
+            if let episodes = int(item["episode_count"]), episodes > 0 {
+                scale.append("\(episodes) 集")
+            }
+            if !scale.isEmpty {
+                rows.append(AIResultMetaRow(key: "规模", value: scale.joined(separator: " · ")))
+            }
+            if let state = string(item["watch_state"]) {
+                rows.append(AIResultMetaRow(key: "状态",
+                                            value: watchTitle(state),
+                                            tone: watchTone(state)))
+            }
+        case .channel?:
+            if let group = string(item["group"]) {
+                rows.append(AIResultMetaRow(key: "分组", value: group))
+            }
+            if let quality = string(item["quality"]) {
+                rows.append(AIResultMetaRow(key: "清晰度", value: quality))
+            }
+            if let region = string(item["region"]) {
+                rows.append(AIResultMetaRow(key: "地区", value: region))
+            }
+            if let source = string(item["source"]) {
+                rows.append(AIResultMetaRow(key: "来源", value: source))
+            }
+        default:
+            break
+        }
+        return rows.isEmpty ? nil : Array(rows.prefix(4))
+    }
+
+    private static func previewProgress(_ item: [String: Any]) -> Double? {
+        if let percent = int(item["progress_percent"]), percent > 0 {
+            return min(1, Double(percent) / 100)
+        }
+        if let percent = int(item["percent"]), percent > 0 {
+            return min(1, Double(percent) / 100)
+        }
+        return nil
+    }
+
+    private static func watchTitle(_ raw: String) -> String {
+        switch raw {
+        case "finished": return "已看完"
+        case "inProgress": return "进行中"
+        default: return "未看"
+        }
+    }
+
+    private static func watchTone(_ raw: String) -> AIResultTone {
+        switch raw {
+        case "finished": return .normal
+        case "inProgress": return .ok
+        default: return .warn
+        }
+    }
+
+    /// 影院检索总览：总量、已匹配、未匹配。
+    private static func cinemaMatchStats(_ root: [String: Any]) -> AIResultPreview? {
+        guard let total = int(root["total"]), total > 0 else { return nil }
+        let matched = min(total, int(root["matched"]) ?? 0)
+        let unmatched = max(0, int(root["unmatched"]) ?? (total - matched))
+        guard unmatched > 0 else { return nil }
+        var stats = [AIResultStat(label: "已匹配",
+                                  value: "\(matched)",
+                                  fraction: Double(matched) / Double(total),
+                                  tone: .ok)]
+        stats.append(AIResultStat(label: "未匹配",
+                                  value: "\(unmatched)",
+                                  fraction: Double(unmatched) / Double(total),
+                                  tone: .warn))
+        return AIResultPreview(domain: .cinema,
+                               title: "影院匹配概览",
+                               subtitle: "共 \(total) 个视频",
+                               kind: .stats,
+                               stats: stats)
     }
 
     private static let imageKeys = [
@@ -163,7 +532,7 @@ extension LibraryStore {
     }
 
     private static func previewID(_ item: [String: Any]) -> String? {
-        for key in ["id", "uuid", "target_id", "channel_id", "photo_id"] {
+        for key in ["id", "item_id", "series_id", "uuid", "target_id", "channel_id", "photo_id"] {
             if let value = string(item[key]) { return value }
         }
         return nil

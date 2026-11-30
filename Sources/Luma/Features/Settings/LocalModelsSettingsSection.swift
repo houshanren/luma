@@ -4,7 +4,22 @@ import LumaContentCore
 
 /// 设置 › 本地模型：端侧能力与本地语言模型，逐个开关本机模型，默认全部关闭。
 struct LocalModelsSettingsSection: View {
+    enum Scope {
+        case all
+        case vision
+        case llm
+    }
+
+    let scope: Scope
+    let embedInScrollView: Bool
+
+    init(scope: Scope = .all, embedInScrollView: Bool = true) {
+        self.scope = scope
+        self.embedInScrollView = embedInScrollView
+    }
+
     @Environment(LibraryStore.self) private var store
+    @Environment(AppSettings.self) private var settings
     @ObservedObject private var installer = ModelInstaller.shared
     /// 本地语言模型的一键安装 / 启动流程（内置 Ollama 运行时 + Qwen / Gemma 模型）。
     @ObservedObject private var localLLM = LocalLLMRuntime.shared
@@ -17,6 +32,7 @@ struct LocalModelsSettingsSection: View {
     @State private var showImageInfo = false
     @State private var showAdvancedSource = false
     @State private var checkingManifest = false
+    @State private var applyingParameters = false
     @State private var runtimeCandidates: [LocalRuntimeCandidate] = []
     @State private var selectedModels: [String: String] = [:]
     @State private var scanningRuntime = false
@@ -27,29 +43,16 @@ struct LocalModelsSettingsSection: View {
     @State private var installJobSawBusy = false
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 12) {
-                heroCard
-                if let descriptor = ModelRegistry.descriptor(.siglip2) {
-                    imageCard(descriptor)
+        Group {
+            if embedInScrollView {
+                ScrollView {
+                    content
                 }
-                if let descriptor = ModelRegistry.descriptor(.localLLM) {
-                    localCard(descriptor)
-                }
-                runtimeCard
-                advancedCard
-                Text("模型存放在本机 \(ModelRegistry.modelsRoot.path)，不随图库迁移或备份；关闭开关只停用，不删文件。")
-                    .font(.system(size: 10))
-                    .foregroundStyle(.tertiary)
-                    .textSelection(.enabled)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .padding(.horizontal, 2)
+                .scrollIndicators(.never)
+            } else {
+                content
             }
-            .padding(.horizontal, 24)
-            .padding(.vertical, 20)
-            .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .scrollIndicators(.never)
         .alert("删除本地模型？", isPresented: removalBinding) {
             Button("取消", role: .cancel) { pendingRemoval = nil }
             Button("删除", role: .destructive) {
@@ -80,38 +83,74 @@ struct LocalModelsSettingsSection: View {
         .task { await localLLM.refresh() }
     }
 
+    private var content: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            if scope == .all {
+                heroCard
+            }
+            if scope != .llm, let descriptor = ModelRegistry.descriptor(.siglip2) {
+                imageCard(descriptor)
+            }
+            if scope == .vision {
+                Text("图像理解只在本机运行：自动标签、场景分类、相似照片与语义搜索都基于本地索引，照片不上传。")
+                    .font(.system(size: 10.5))
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.horizontal, 2)
+            }
+            if scope != .vision, let descriptor = ModelRegistry.descriptor(.localLLM) {
+                localCard(descriptor)
+            }
+            if scope != .vision {
+                runtimeCard
+                samplingCard
+                advancedCard
+            }
+            Text("模型存放在本机 \(ModelRegistry.modelsRoot.path)，不随图库迁移或备份；关闭开关只停用，不删文件。")
+                .font(.system(size: 10))
+                .foregroundStyle(.tertiary)
+                .textSelection(.enabled)
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.horizontal, 2)
+        }
+        .padding(.horizontal, 24)
+        .padding(.vertical, 20)
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
     // MARK: - 概览
 
     /// 首屏只回答一件事：本机现在能做什么、占了什么状态。
     private var heroCard: some View {
-        HStack(alignment: .top, spacing: 14) {
+        HStack(alignment: .center, spacing: 12) {
             ZStack {
-                RoundedRectangle(cornerRadius: 16, style: .continuous)
+                RoundedRectangle(cornerRadius: 14, style: .continuous)
                     .fill(LinearGradient(colors: [LumaBrand.violet,
                                                   LumaBrand.cyan.opacity(0.80)],
                                          startPoint: .topLeading,
                                          endPoint: .bottomTrailing))
                 Image(systemName: "cpu")
-                    .font(.system(size: 25, weight: .light))
+                    .font(.system(size: 22, weight: .light))
                     .foregroundStyle(.white)
             }
-            .frame(width: 58, height: 58)
-            .shadow(color: LumaBrand.violet.opacity(0.35), radius: 12, y: 5)
+            .frame(width: 52, height: 52)
+            .shadow(color: LumaBrand.violet.opacity(0.35), radius: 10, y: 4)
 
-            VStack(alignment: .leading, spacing: 6) {
-                Text("本机智能引擎")
-                    .font(.system(size: 17, weight: .bold))
+            VStack(alignment: .leading, spacing: 5) {
                 HStack(spacing: 6) {
+                    Text("本机智能引擎")
+                        .font(.system(size: 16, weight: .bold))
+                    Spacer(minLength: 8)
                     heroPill(imageStatus.text, tint: imageStatus.tint)
                     heroPill(localStatus.text, tint: localStatus.tint)
                 }
-                Text("看图、起名、整理、诊断都在这台 Mac 上完成，不联网。")
+                Text("图像理解负责自动标签、场景分类、相似照片与语义搜索；本地模型负责看图对话、起名写文案、整理关键词、补全地点与离线诊断。两者都在这台 Mac 上运行，照片不联网、不上传。")
                     .font(.system(size: 10.5))
                     .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
             }
-            Spacer(minLength: 0)
         }
-        .padding(14)
+        .padding(12)
         .background {
             RoundedRectangle(cornerRadius: 18, style: .continuous)
                 .fill(Color(nsColor: .controlBackgroundColor))
@@ -428,16 +467,25 @@ struct LocalModelsSettingsSection: View {
                     if option.supportsVision {
                         miniBadge("可看图", tint: Color.accentColor)
                     }
+                    if localLLM.installedModels.contains(option.id) {
+                        miniBadge("已下载", tint: Color.green)
+                    }
                 }
                 Text(option.detail)
                     .font(.system(size: 9.5))
                     .foregroundStyle(.secondary)
-                    .lineLimit(2)
+                    // 说明统一占两行：同一行的两张卡片等高，标题与体积不会一高一低。
+                    .lineLimit(2, reservesSpace: true)
                     .multilineTextAlignment(.leading)
+                if selected, localLLM.stage.isBusy {
+                    ProgressView(value: localLLM.progress)
+                        .progressViewStyle(.linear)
+                        .controlSize(.mini)
+                }
                 Spacer(minLength: 0)
             }
             .padding(8)
-            .frame(maxWidth: .infinity, minHeight: 66, alignment: .topLeading)
+            .frame(maxWidth: .infinity, minHeight: 80, alignment: .topLeading)
             .background(selected ? Color.accentColor.opacity(0.10)
                                  : Color.primary.opacity(0.04),
                         in: RoundedRectangle(cornerRadius: 9, style: .continuous))
@@ -658,6 +706,115 @@ struct LocalModelsSettingsSection: View {
             return "v\(manifest.version) · \(manifest.components.count) 个组件"
         }
         return "内置清单"
+    }
+
+    private var samplingCard: some View {
+        settingsCard {
+            VStack(alignment: .leading, spacing: 10) {
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    Text("采样与服务参数")
+                        .font(.system(size: 12.5, weight: .semibold))
+                    Text("改完点应用，按新参数重建模型，不重下文件")
+                        .font(.system(size: 10.5))
+                        .foregroundStyle(.tertiary)
+                    Spacer(minLength: 8)
+                    Button(applyingParameters ? "重建中…" : "应用参数") {
+                        applyParameters()
+                    }
+                    .controlSize(.small)
+                    .disabled(applyingParameters || localLLM.stage.isBusy)
+                }
+
+                samplingRow("上下文窗口 num_ctx", detail: "整库上下文 + 工具定义需要足够大") {
+                    Picker("", selection: Bindable(settings).llmNumCtx) {
+                        Text("8k").tag(8192)
+                        Text("16k").tag(16384)
+                        Text("32k").tag(32768)
+                        Text("64k").tag(65536)
+                    }
+                    .labelsHidden()
+                    .pickerStyle(.segmented)
+                    .frame(width: 190)
+                }
+
+                Rectangle().fill(Color.primary.opacity(0.06)).frame(height: 0.5)
+
+                samplingRow("最大输出 num_predict", detail: nil) {
+                    Picker("", selection: Bindable(settings).llmNumPredict) {
+                        Text("512").tag(512)
+                        Text("1024").tag(1024)
+                        Text("2048").tag(2048)
+                        Text("4096").tag(4096)
+                    }
+                    .labelsHidden()
+                    .pickerStyle(.segmented)
+                    .frame(width: 220)
+                }
+
+                Rectangle().fill(Color.primary.opacity(0.06)).frame(height: 0.5)
+
+                HStack(spacing: 10) {
+                    VStack(alignment: .leading, spacing: 1.5) {
+                        Text("温度")
+                            .font(.system(size: 12))
+                        Text("默认 0.7；整理类任务可调低")
+                            .font(.system(size: 10.5))
+                            .foregroundStyle(.secondary)
+                    }
+                    Spacer()
+                    Slider(value: Bindable(settings).llmTemperature, in: 0...1.5)
+                        .frame(width: 170)
+                    Text(String(format: "%.1f", settings.llmTemperature))
+                        .font(.system(size: 10.5, design: .monospaced))
+                        .foregroundStyle(.secondary)
+                        .frame(width: 30, alignment: .trailing)
+                }
+
+                Rectangle().fill(Color.primary.opacity(0.06)).frame(height: 0.5)
+
+                HStack(spacing: 10) {
+                    VStack(alignment: .leading, spacing: 1.5) {
+                        Text("服务端口")
+                            .font(.system(size: 12))
+                        Text("内置运行时固定在本机回环地址，不外网监听")
+                            .font(.system(size: 10.5))
+                            .foregroundStyle(.secondary)
+                    }
+                    Spacer()
+                    Text("127.0.0.1:11434")
+                        .font(.system(size: 10.5, design: .monospaced))
+                        .foregroundStyle(.secondary)
+                }
+            }
+            .padding(14)
+        }
+    }
+
+    private func samplingRow<Trailing: View>(_ title: String,
+                                             detail: String?,
+                                             @ViewBuilder trailing: () -> Trailing) -> some View {
+        HStack(spacing: 10) {
+            VStack(alignment: .leading, spacing: 1.5) {
+                Text(title)
+                    .font(.system(size: 12))
+                if let detail {
+                    Text(detail)
+                        .font(.system(size: 10.5))
+                        .foregroundStyle(.secondary)
+                }
+            }
+            Spacer(minLength: 8)
+            trailing()
+        }
+    }
+
+    private func applyParameters() {
+        guard !applyingParameters else { return }
+        applyingParameters = true
+        Task { @MainActor in
+            await localLLM.refresh()
+            applyingParameters = false
+        }
     }
 
     private var advancedCard: some View {

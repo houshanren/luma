@@ -438,6 +438,15 @@ struct TVOverviewView: View {
                         HStack(spacing: 6) {
                             Text(playlist.name)
                                 .font(.system(size: 12.5, weight: .semibold))
+                            if playlist.prefersSource {
+                                Text("优选")
+                                    .font(.system(size: 9, weight: .bold))
+                                    .foregroundStyle(TVBrand.gold)
+                                    .padding(.horizontal, 5)
+                                    .padding(.vertical, 1)
+                                    .background(TVBrand.gold.opacity(0.14),
+                                                in: Capsule(style: .continuous))
+                            }
                             // 导入时不再区分地区，默认按大陆处理；只有历史源还带上港台等标记时才显示。
                             if playlist.region != .mainland {
                                 Text(playlist.region.title)
@@ -496,6 +505,10 @@ struct TVOverviewView: View {
                 .disabled(tv.isChecking)
 
             Menu {
+                Button(playlist.prefersSource ? "取消优选源" : "设为优选源") {
+                    tv.setPreferredPlaylist(playlist.prefersSource ? nil : playlist.id)
+                }
+                Divider()
                 Button("重命名…") {
                     renameText = playlist.name
                     renamingID = playlist.id

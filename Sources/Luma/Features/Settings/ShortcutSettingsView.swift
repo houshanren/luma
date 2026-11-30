@@ -8,6 +8,8 @@ struct ShortcutSettingsView: View {
 
     @State private var query = ""
     @State private var recording: ShortcutAction?
+    /// 鼠标悬停的行：给出可点击录制的位置反馈。
+    @State private var hovered: ShortcutAction?
     @State private var message: String?
     @State private var keyMonitor: Any?
 
@@ -22,7 +24,9 @@ struct ShortcutSettingsView: View {
                     groupCard(context)
                 }
                 if query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                    fixedGroupsSection
                     menuReference
+                    reservedSection
                 }
                 footer
             }
@@ -122,14 +126,17 @@ struct ShortcutSettingsView: View {
                     .background(context.tint.opacity(0.14),
                                 in: RoundedRectangle(cornerRadius: 6, style: .continuous))
                 VStack(alignment: .leading, spacing: 1) {
-                    Text(context.title)
-                        .font(.system(size: 11.5, weight: .semibold))
-                    Text(context.subtitle)
-                        .font(.system(size: 9.5))
-                        .foregroundStyle(.tertiary)
+                    HStack(spacing: 6) {
+                        Text(context.title)
+                            .font(.system(size: 12, weight: .semibold))
+                        Text(context.subtitle)
+                            .font(.system(size: 10))
+                            .foregroundStyle(.tertiary)
+                            .lineLimit(1)
+                    }
                 }
                 Spacer(minLength: 0)
-                Text("\(actions.count) 项")
+                Text("\(actions.count) 项可改 · \(fixedRows(context).count) 项固定")
                     .font(.system(size: 9.5, design: .rounded))
                     .foregroundStyle(.tertiary)
             }
@@ -140,7 +147,15 @@ struct ShortcutSettingsView: View {
 
             ForEach(actions) { action in
                 row(action)
-                if action != actions.last {
+                Divider()
+                    .padding(.leading, 48)
+                    .opacity(0.28)
+            }
+
+            let fixed = fixedRows(context)
+            ForEach(Array(fixed.enumerated()), id: \.offset) { index, item in
+                fixedRow(item)
+                if index < fixed.count - 1 {
                     Divider()
                         .padding(.leading, 48)
                         .opacity(0.28)
@@ -165,14 +180,15 @@ struct ShortcutSettingsView: View {
                 .background(action.context.tint.opacity(0.12),
                             in: RoundedRectangle(cornerRadius: 7, style: .continuous))
 
-            VStack(alignment: .leading, spacing: 2) {
-                Text(action.title)
-                    .font(.system(size: 12, weight: .medium))
-                Text(action.detail)
-                    .font(.system(size: 10))
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
-            }
+            // 标题与说明同一行，按键列靠右对齐：每行一条，扫读更快。
+            Text(action.title)
+                .font(.system(size: 12.5, weight: .medium))
+                .fixedSize(horizontal: true, vertical: false)
+            Text(action.detail)
+                .font(.system(size: 10.5))
+                .foregroundStyle(.secondary)
+                .lineLimit(1)
+                .truncationMode(.tail)
 
             Spacer(minLength: 8)
 
@@ -205,8 +221,19 @@ struct ShortcutSettingsView: View {
             }
         }
         .padding(.horizontal, 12)
-        .padding(.vertical, 7)
-        .background(isRecording ? Color.accentColor.opacity(0.08) : Color.clear)
+        .padding(.vertical, 6)
+        .background(isRecording
+                    ? Color.accentColor.opacity(0.08)
+                    : (hovered == action ? Color.primary.opacity(0.045) : Color.clear))
+        .contentShape(Rectangle())
+        .onHover { inside in
+            if inside {
+                hovered = action
+            } else if hovered == action {
+                hovered = nil
+            }
+        }
+        .animation(.easeOut(duration: 0.12), value: hovered == action)
     }
 
     private var recordingPill: some View {
@@ -226,9 +253,119 @@ struct ShortcutSettingsView: View {
         }
     }
 
-    // MARK: - 固定菜单快捷键
+    // MARK: - 固定按键与只读清单
 
-    private var menuReference: some View {
+    private struct FixedRow {
+        let title: String
+        let keys: [String]
+    }
+
+    private struct FixedBlock {
+        let title: String?
+        let rows: [FixedRow]
+    }
+
+    private func fixedRows(_ context: ShortcutContext) -> [FixedRow] {
+        switch context {
+        case .gallery:
+            return [
+                FixedRow(title: "快速查看", keys: ["Space"]),
+                FixedRow(title: "移动选择", keys: ["←", "→", "↑", "↓"]),
+                FixedRow(title: "移到最近删除", keys: ["⌘⌫"])
+            ]
+        case .viewer:
+            return [
+                FixedRow(title: "收起查看器", keys: ["Space"]),
+                FixedRow(title: "连拍播放", keys: ["P"]),
+                FixedRow(title: "上一张 / 下一张", keys: ["←", "→"])
+            ]
+        case .video:
+            return [
+                FixedRow(title: "收起查看器", keys: ["Space"]),
+                FixedRow(title: "播放 / 暂停备用", keys: ["↩"]),
+                FixedRow(title: "切换字幕", keys: ["S"]),
+                FixedRow(title: "切换音轨", keys: ["A"]),
+                FixedRow(title: "播放信息", keys: ["I"]),
+                FixedRow(title: "上一帧 / 下一帧", keys: [",", "."])
+            ]
+        case .slideshow:
+            return [FixedRow(title: "退出", keys: ["Esc"])]
+        }
+    }
+
+    private func fixedRow(_ item: FixedRow) -> some View {
+        HStack(spacing: 11) {
+            Image(systemName: "lock")
+                .font(.system(size: 8.5, weight: .semibold))
+                .foregroundStyle(.quaternary)
+                .frame(width: 25)
+            Text(item.title)
+                .font(.system(size: 12))
+                .foregroundStyle(.secondary)
+            Spacer(minLength: 8)
+            HStack(spacing: 4) {
+                ForEach(Array(item.keys.enumerated()), id: \.offset) { _, key in
+                    KeycapView(text: key, subdued: true)
+                }
+            }
+            Color.clear.frame(width: 18, height: 18)
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 6)
+    }
+
+    /// 电视直播 / 影院与资源 / 整理工作室 / 编辑器：不开放录制，只做说明。
+    private var fixedGroupsSection: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            readonlyCard(title: "电视直播", note: "固定 · 不开放录制", blocks: [
+                FixedBlock(title: nil, rows: [
+                    FixedRow(title: "换台", keys: ["↑", "↓"]),
+                    FixedRow(title: "频道号", keys: ["0", "…", "9"]),
+                    FixedRow(title: "节目单", keys: ["E"]),
+                    FixedRow(title: "收藏频道", keys: ["S"]),
+                    FixedRow(title: "回到直播", keys: ["L"]),
+                    FixedRow(title: "时移步进 / 切换线路", keys: ["←", "→"]),
+                    FixedRow(title: "逐层退出", keys: ["Esc"])
+                ])
+            ], hint: "直播沿用遥控语义：S 是收藏，不是字幕；数字键连续输入会在设定时长后跳台。")
+
+            readonlyCard(title: "影院与资源", note: "固定 · 只读", blocks: [
+                FixedBlock(title: nil, rows: [
+                    FixedRow(title: "选择结果", keys: ["↑", "↓"]),
+                    FixedRow(title: "打开详情", keys: ["↩"]),
+                    FixedRow(title: "直接播放", keys: ["⌘", "↩"]),
+                    FixedRow(title: "搜索当前影院", keys: ["⌘", "F"]),
+                    FixedRow(title: "关闭详情 / 清空选择", keys: ["Esc"])
+                ])
+            ])
+
+            readonlyCard(title: "整理工作室", note: "固定 · 只读", blocks: [
+                FixedBlock(title: nil, rows: [
+                    FixedRow(title: "选择", keys: ["←", "→", "⌘A"]),
+                    FixedRow(title: "打开所选", keys: ["Space", "↩"]),
+                    FixedRow(title: "评分", keys: ["0", "…", "5"]),
+                    FixedRow(title: "旗标", keys: ["P", "X", "U"]),
+                    FixedRow(title: "色标", keys: ["6", "7", "8", "9"]),
+                    FixedRow(title: "切换维度", keys: ["⌘", "1", "…", "4"]),
+                    FixedRow(title: "缩略图大小", keys: ["⌘", "=", "⌘", "-"]),
+                    FixedRow(title: "取消选择", keys: ["Esc"])
+                ])
+            ])
+
+            readonlyCard(title: "编辑器", note: "固定 · 只读", blocks: [
+                FixedBlock(title: nil, rows: [
+                    FixedRow(title: "按住查看原图", keys: ["\\"]),
+                    FixedRow(title: "撤销 / 重做", keys: ["⌘", "Z", "⇧", "⌘", "Z"]),
+                    FixedRow(title: "关闭编辑器", keys: ["Esc"])
+                ])
+            ])
+        }
+    }
+
+    private func readonlyCard(title: String,
+                              note: String,
+                              blocks: [FixedBlock],
+                              hint: String? = nil) -> some View {
         VStack(spacing: 0) {
             HStack(spacing: 8) {
                 Image(systemName: "lock.fill")
@@ -237,10 +374,10 @@ struct ShortcutSettingsView: View {
                     .frame(width: 20, height: 20)
                     .background(Color.primary.opacity(0.06),
                                 in: RoundedRectangle(cornerRadius: 6, style: .continuous))
-                Text("菜单快捷键")
+                Text(title)
                     .font(.system(size: 11.5, weight: .semibold))
                 Spacer(minLength: 0)
-                Text("由系统菜单固定")
+                Text(note)
                     .font(.system(size: 9.5))
                     .foregroundStyle(.tertiary)
             }
@@ -249,35 +386,37 @@ struct ShortcutSettingsView: View {
 
             Divider().opacity(0.4)
 
-            let rows: [(String, String)] = [
-                ("⌘I", "导入照片"),
-                ("⌘E", "导出所选"),
-                ("⌘F", "搜索"),
-                ("⌘D", "复制照片"),
-                ("⌘⌫", "移到最近删除"),
-                ("⌘P", "打印"),
-                ("⌘J", "AI 助手侧边栏"),
-                ("⇧⌘J", "AI 助手大窗"),
-                ("⌘/", "打开快捷键面板")
-            ]
-            ForEach(Array(rows.enumerated()), id: \.offset) { index, row in
-                HStack(spacing: 11) {
-                    Image(systemName: "chevron.right")
-                        .font(.system(size: 9, weight: .semibold))
-                        .foregroundStyle(.quaternary)
-                        .frame(width: 25)
-                    Text(row.1)
-                        .font(.system(size: 12))
+            ForEach(Array(blocks.enumerated()), id: \.offset) { blockIndex, block in
+                if let blockTitle = block.title {
+                    Text(blockTitle)
+                        .font(.system(size: 10, weight: .semibold))
                         .foregroundStyle(.secondary)
-                    Spacer(minLength: 8)
-                    KeycapView(text: row.0, subdued: true)
-                    Color.clear.frame(width: 18, height: 18)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.horizontal, 12)
+                        .padding(.top, blockIndex == 0 ? 8 : 12)
+                        .padding(.bottom, 3)
                 }
+                ForEach(Array(block.rows.enumerated()), id: \.offset) { index, item in
+                    fixedRow(item)
+                    if index < block.rows.count - 1 {
+                        Divider().padding(.leading, 48).opacity(0.28)
+                    }
+                }
+            }
+
+            if let hint {
+                HStack(alignment: .top, spacing: 6) {
+                    Image(systemName: "info.circle")
+                        .font(.system(size: 9))
+                        .foregroundStyle(.tertiary)
+                    Text(hint)
+                        .font(.system(size: 10))
+                        .foregroundStyle(.tertiary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.horizontal, 12)
-                .padding(.vertical, 6)
-                if index < rows.count - 1 {
-                    Divider().padding(.leading, 48).opacity(0.28)
-                }
+                .padding(.vertical, 9)
             }
         }
         .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
@@ -287,9 +426,72 @@ struct ShortcutSettingsView: View {
         }
     }
 
+    // MARK: - 菜单快捷键
+
+    private var menuReference: some View {
+        readonlyCard(title: "菜单快捷键", note: "完整只读 · 由系统菜单固定", blocks: [
+            FixedBlock(title: "文件与图库", rows: [
+                FixedRow(title: "撤销 / 重做", keys: ["⌘", "Z", "⇧", "⌘", "Z"]),
+                FixedRow(title: "新建相簿 / 智能相簿", keys: ["⇧", "⌘", "N", "⌥", "⇧", "⌘", "N"]),
+                FixedRow(title: "导入照片 / 从「照片」导入", keys: ["⌘", "I", "⌥", "⌘", "I"]),
+                FixedRow(title: "新建图库", keys: ["⌥", "⌘", "N"]),
+                FixedRow(title: "其他图库 / 切换图库", keys: ["⌘", "O", "⌥", "⌘", "O"]),
+                FixedRow(title: "在「照片」中打开图库", keys: ["⇧", "⌘", "O"]),
+                FixedRow(title: "导出所选 / 压缩所选", keys: ["⌘", "E", "⇧", "⌘", "K"]),
+                FixedRow(title: "选择全部", keys: ["⌥", "⌘", "A"]),
+                FixedRow(title: "加载 / 更换星图资料库", keys: ["⇧", "⌘", "L"])
+            ]),
+            FixedBlock(title: "照片", rows: [
+                FixedRow(title: "返回上一级", keys: ["⌘", "["]),
+                FixedRow(title: "编辑", keys: ["⌥", "⌘", "E"]),
+                FixedRow(title: "收藏 / 隐藏", keys: ["⇧", "⌘", "F", "⇧", "⌘", "H"]),
+                FixedRow(title: "复制 / 粘贴编辑点", keys: ["⌥", "⌘", "C", "⌥", "⌘", "V"]),
+                FixedRow(title: "向右 / 向左旋转", keys: ["⌘", "R", "⌥", "⌘", "R"]),
+                FixedRow(title: "复制照片 / 粘贴", keys: ["⌘", "D", "⌘", "V"]),
+                FixedRow(title: "打印 / 幻灯片播放", keys: ["⌘", "P", "⌥", "⌘", "P"]),
+                FixedRow(title: "添加关键词 / 在访达中显示", keys: ["⌘", "K", "⇧", "⌘", "R"]),
+                FixedRow(title: "评分", keys: ["⌥", "0", "…", "⌥", "5"]),
+                FixedRow(title: "留用 / 排除旗标", keys: ["⌥", "P", "⌥", "X"]),
+                FixedRow(title: "色标", keys: ["⌥", "6", "…", "⌥", "9"]),
+                FixedRow(title: "批量更改", keys: ["⌥", "⌘", "B"]),
+                FixedRow(title: "移到最近删除 / 永久删除", keys: ["⌘", "⌫", "⌥", "⌘", "⌫"])
+            ]),
+            FixedBlock(title: "视频与显示", rows: [
+                FixedRow(title: "上一个 / 下一个视频", keys: ["⌘", "↑", "⌘", "↓"]),
+                FixedRow(title: "搜索 / 快捷键面板", keys: ["⌘", "F", "⌘", "/"]),
+                FixedRow(title: "助手侧栏 / 浮窗 / 工作台", keys: ["⌘", "J", "⇧", "⌘", "J", "⌥", "⌘", "J"]),
+                FixedRow(title: "信息面板 / 胶片条 / 边栏", keys: ["⇧", "⌘", "I", "⌥", "⌘", "T", "⌃", "⌘", "S"]),
+                FixedRow(title: "缩略图放大 / 缩小 / 默认", keys: ["⌘", "=", "⌘", "-", "⌘", "0"])
+            ]),
+            FixedBlock(title: "系统", rows: [
+                FixedRow(title: "设置", keys: ["⌘", ","]),
+                FixedRow(title: "关闭窗口 / 最小化 / 退出", keys: ["⌘", "W", "⌘", "M", "⌘", "Q"])
+            ])
+        ])
+    }
+
+    // MARK: - 保留键
+
+    private var reservedSection: some View {
+        readonlyCard(title: "保留键", note: "录制时直接拒绝并说明原因", blocks: [
+            FixedBlock(title: nil, rows: [
+                FixedRow(title: "打开 / 收起", keys: ["Space", "↩"]),
+                FixedRow(title: "移动、翻页与快进快退", keys: ["←", "→", "↑", "↓"]),
+                FixedRow(title: "取消、退出、逐层返回", keys: ["Esc"]),
+                FixedRow(title: "视频字幕 / 音轨（直播里 S 是收藏）", keys: ["S", "A"]),
+                FixedRow(title: "视频播放信息", keys: ["I"]),
+                FixedRow(title: "逐帧；图库里「.」是收藏", keys: [",", "."]),
+                FixedRow(title: "查看器连拍播放", keys: ["P"]),
+                FixedRow(title: "电视直播频道号", keys: ["0", "…", "9"]),
+                FixedRow(title: "编辑器按住看原图", keys: ["\\"]),
+                FixedRow(title: "系统菜单组合", keys: ["⌘"])
+            ])
+        ], hint: "录制时按到这些键，会直接提示它被哪个操作占用，不会写入冲突的组合。")
+    }
+
     private var footer: some View {
         HStack(spacing: 10) {
-            Text("同场景内不能重复；⌘ 组合与 Space、方向键已保留给固定操作。")
+            Text("同场景内不能重复；空格、方向键、Esc、A / S / I 等固定键在录制时会直接拒绝并说明原因。")
                 .font(.system(size: 10))
                 .foregroundStyle(.tertiary)
                 .fixedSize(horizontal: false, vertical: true)
@@ -338,8 +540,8 @@ struct ShortcutSettingsView: View {
                 message = "⌘ 组合留给系统菜单，请换一个组合"
                 return nil
             }
-            if ShortcutAction.isReserved(keyCode: event.keyCode, context: action.context) {
-                message = "Space、方向键与 Esc 已保留给固定操作"
+            if let reserved = ShortcutAction.reservedReason(keyCode: event.keyCode, context: action.context) {
+                message = reserved + "，请换一个按键"
                 return nil
             }
 

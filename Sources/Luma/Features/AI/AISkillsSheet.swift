@@ -194,7 +194,9 @@ struct AISkillsSheet: View {
     }
 
     private func skillCard(_ skill: AISkill) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
+        let denial = skill.moduleDenial
+        let moduleTitle = AppModules.module(forAIDomain: skill.domain)?.title
+        return VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 8) {
                 Image(systemName: skill.symbol)
                     .font(.system(size: 12, weight: .semibold))
@@ -212,7 +214,15 @@ struct AISkillsSheet: View {
                             .padding(.horizontal, 5)
                             .padding(.vertical, 1)
                             .background(Color.primary.opacity(0.06), in: Capsule())
-                        if skill.writes {
+                        if let moduleTitle, denial != nil {
+                            // 模块关闭：直接写清楚要开哪个模块，避免用户以为技能坏了。
+                            Text("需开启「\(moduleTitle)」")
+                                .font(.system(size: 8.5))
+                                .foregroundStyle(.red)
+                                .padding(.horizontal, 5)
+                                .padding(.vertical, 1)
+                                .background(Color.red.opacity(0.10), in: Capsule())
+                        } else if skill.writes {
                             Text("会修改")
                                 .font(.system(size: 8.5))
                                 .foregroundStyle(.orange)
@@ -236,12 +246,14 @@ struct AISkillsSheet: View {
                     dismiss()
                 }
                 .controlSize(.small)
+                .disabled(denial != nil)
                 Button("执行") {
                     store.runAISkill(skill)
                     dismiss()
                 }
                 .controlSize(.small)
                 .buttonStyle(.borderedProminent)
+                .disabled(denial != nil)
             }
         }
         .padding(12)
@@ -252,6 +264,8 @@ struct AISkillsSheet: View {
             RoundedRectangle(cornerRadius: 12, style: .continuous)
                 .stroke(Color.primary.opacity(0.06), lineWidth: 1)
         )
+        .opacity(denial == nil ? 1 : 0.55)
+        .help(denial ?? skill.summary)
     }
 
     // MARK: - 连接器

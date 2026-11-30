@@ -111,6 +111,23 @@ extension LibraryStore {
         }
     }
 
+    // MARK: - identify_events
+
+    func identifyEventsTool(_ args: [String: Any]) async -> AIToolExecution {
+        let albumName = AILibraryTools.string(args["album_name"])?
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        let folderName = AILibraryTools.string(args["folder_name"])?
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let summary = await identifyEventsForTool(albumName: albumName,
+                                                        folderName: folderName) else {
+            return failure("事件识别没有跑起来：确认本地模型在运行、且当前档位可看图")
+        }
+        let ids = AIAssistCenter.shared.eventGroups.flatMap(\.photoIDs)
+        return success(["summary": summary],
+                       summary: summary,
+                       photoIDs: ids)
+    }
+
     /// 模型给的字段必须能落到 SmartRule 上；非法规则直接丢弃，避免相簿「看起来有规则但永远不命中」。
     private static func validSmartRules(_ raw: [[String: Any]]) -> [SmartRule] {
         var rules: [SmartRule] = []

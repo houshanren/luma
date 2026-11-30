@@ -48,6 +48,13 @@ struct PhotoContextMenu: View {
             selectTargets()
             store.askAI("帮我看看选中的 \(actionIDs.count) 项：")
         }
+        if !photo.isVideo {
+            Button("AI 识别事件") {
+                selectTargets()
+                store.startEventTripleScan(photoIDs: actionIDs)
+            }
+            .help("本地看图模型逐张识别活动 / 参与者 / 地点，边识别边写入关键词")
+        }
         Divider()
         if photo.isSystem {
             Button("打开") {

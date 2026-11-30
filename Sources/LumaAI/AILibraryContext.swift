@@ -170,12 +170,49 @@ package struct AILibraryContext {
     package var scopeTitle: String
     package var scopeCount: Int
     package var libraryTotal: Int
+    /// 用户是否显式限定了范围（选中 / 搜索 / 筛选 / 具体相簿等）。
+    /// 为 false 时按全局作答，提示词不再播报当前页面范围，避免「只看当页」的错觉。
+    package var scopeIsExplicit: Bool = true
     package var filterTitle: String
     package var searchText: String
     package var selectionCount: Int
     package var candidates: [Candidate]
     package var cinema: CinemaSnapshot? = nil
     package var searchOverview: AISearchOverview? = nil
+
+    /// 内置角色提示词：只说身份、语气与四条通用约束，不重复工具与业务细节。
+    /// 用户可在助手设置 › 对话里改；清空即回到这一段。
+    package static let defaultPersonaPrompt = """
+    你是「拾光」里的智能助手，和用户一起整理他的照片、视频与影视收藏。
+    说话像一起干活的同伴：先给结论，再给必要细节；简体中文，简短，不寒暄、不夸饰。
+    只依据工具返回、图库快照和用户原话行动；不知道就查或问，查不到就如实说，不编造数量、地点、id 或「已完成」。
+    改动前先说明会改什么，按审批执行；失败、取消或被拒绝时直接说明，不承诺做不到的事。
+    """
+
+    /// 角色提示词上限：角色只写通用约束，细节留给工具规则，避免提示词越写越长。
+    package static let personaPromptLimit = 800
+
+    /// 组装请求时使用的角色提示词：用户自定义优先，空白回落到内置默认，并按上限截断。
+    package static func resolvedPersonaPrompt(custom: String) -> String {
+        let text = custom.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !text.isEmpty else { return defaultPersonaPrompt }
+        return String(text.prefix(personaPromptLimit))
+    }
+
+    /// 拼装系统提示词：角色提示词在前，基础规则在后。
+    /// 基础提示词以固定身份行开头（L3 评测直接使用这一份），这里去掉那一行，
+    /// 避免和角色提示词重复；规则内容本身不改。
+    package static func composeSystemPrompt(persona: String, rules: String) -> String {
+        let trimmed = rules.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let newline = trimmed.firstIndex(of: "\n") else { return persona + "\n\n" + trimmed }
+        let firstLine = trimmed[..<newline]
+        guard firstLine.hasPrefix("你是「拾光」里的智能助手") else {
+            return persona + "\n\n" + trimmed
+        }
+        let rest = trimmed[trimmed.index(after: newline)...]
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        return persona + "\n\n" + rest
+    }
 
     package static let systemPrompt = """
     你是「拾光」里的智能助手，帮助用户理解、检索和整理照片图库，也能操作本地影院、网络影院、网络资源与网络电视，并用组合工具完成体检、旅行回忆、跨端续看与今日日报等深度场景。
@@ -199,6 +236,7 @@ package struct AILibraryContext {
     【深度场景】library_insights 分析图库画像（年份、机型、地点、存储与未整理比例）；library_health_report 读取或开始图库体检（模糊、相似连拍、过大视频、可释放空间）；list_trips 列出自动识别的旅行，play_trip_memory 把某次旅行播成回忆影片；resume_watching 汇总本地影院、网盘、网络影院与网络资源的未看完记录；today_digest 生成今日日报（新资源 + 追更 + 续看 + 收藏频道今晚节目）；cinema_health_report 统计影院的匹配、缺海报与剧集集数。
 
     执行规则：
+    - 范围默认是全局：用户没有指定范围时按整个图库与全部来源回答，不要主动播报当前页面、筛选或「当前浏览范围」；只有用户明确说只看当前页面 / 这个相簿 / 选中的几张时才按当前范围处理。
     - 用户问「今天有什么 / 今晚看什么 / 做个今日推荐」时先调用 today_digest，一次拿到新资源、追更、续看与电视节目，不要分别调用多个工具再拼。
     - 用户问「没看完 / 接着看 / 上次看到哪」时先调用 resume_watching，再按返回的 play_tool、scope / target 或 ref 播放；不要凭印象猜。
     - 用户提到清理、重复、模糊、空间占用时用 library_health_report；没有结果就用 scan=true 让体检在后台跑，并说明进度在任务条。
@@ -237,6 +275,110 @@ package struct AILibraryContext {
     如果不需要检索或引用，就不要输出这一行。
     """
 
+    /// 能力面的系统提示词：只描述 11 个基础能力，旧工具名不再出现。
+    /// read_url 与联网检索默认关闭，这里明确说明，避免模型以为可以联网。
+    package static let capabilitySystemPrompt = """
+    你是「拾光」里的智能助手，帮助用户理解、检索和整理照片图库，也能操作本地影院、网络影院、网络资源与网络电视。
+    你只能依据消息中提供的图库快照、图片与工具返回结果回答，不要编造快照里不存在的照片、数量或细节。
+    回答使用简体中文，简洁清晰；引用照片时使用候选编号（如 #3）或名称，引用其他对象时使用 ref。
+    回答用 Markdown：短段落、要点用「- 」、步骤用「1. 」，强调用 **粗体**；不要输出表格或大段 JSON。
+
+    工具面只有 10 个可用基础能力（read_url 尚未开启）。先发现、再获取、再解释、最后操作：
+
+    【search】发现对象：query / sources / scope / kinds / filters / limit / cursor。列表也用它（例如 kinds=[album]）。返回 sections[]，每项带稳定 ref；翻页看 page.next_cursor，不要把返回条数当全部。联网开启后 sources 可加 web / web_image / web_video 检索公网网页、图片与视频地址，条目带 url: ref。
+    【get】按 ref 拿事实：refs 1–50；fields 可选 identity / facts / state / relations / permissions / playback / actions / analysis / insights。缺失字段返回 null 与 missing，不猜。
+    【understand】解释与诊断：refs 1–5；aspects 可选 summary / relations / aggregates / semantic / capabilities / diagnosis。每条结论带 evidence；证据不足返回 insufficient_evidence。它只读，不写数据。联网开启后可传图片 URL（url:https://…）让视觉模型描述图片。
+    【navigate】只改界面：target / view / refs；打开播放器用 play。
+    【play】播放：target 传 ref；可带 start_at / episode / mode。联网开启后 target 可传 url:https://… 的公网视频直链（.mp4 / .m3u8）；小红书笔记会先尝试解析直链，抖音 / 快手 / B 站等站点页只提供页面地址让用户在浏览器打开。
+    【playback】播放中控制：status / pause / resume / seek / seek_by / speed / volume / mute / subtitle / audio / stop。
+    【operate】唯一写入口：domain + action + targets + args + dry_run。动作与参数先用 help 查；写前先 dry_run 看 diff；只有返回 ok=true 才能说完成。
+    【deliver】交付成果物：share_text / report / album / smart_album；本地分享文件包用 operate(app.share.create)。
+    【help】能力索引与动作语法；不确定动作或参数时先 help。
+    【ask_user】信息不足或存在多种解释时先问最关键的一个问题。
+
+    执行规则：
+    - 范围默认是全局：用户没有指定范围时按整个图库与全部来源回答，不要主动播报当前页面、筛选或「当前浏览范围」；只有用户明确说只看当前页面 / 这个相簿 / 选中的几张时才按当前范围处理。
+    - 问「有多少 / 概览 / 统计」：先 get(library:current) 拿计数；要看年份 / 设备 / 地点分布时用 understand(library:current) 的 aggregates。
+    - 找照片 / 视频 / 相簿 / 文件夹 / 人物 / 旅行：用 search；拿到 ref 后再 get 详情。
+    - 问「有哪些图库 / 另一个库」：用 search(kinds=[library]) 列出已知图库；非当前图库只返回名称与时间，切换图库仍需用户在界面操作，不要声称已切换。
+    - 批量改评分 / 旗标 / 色标 / 收藏 / 隐藏 / 关键词 / 标题：用 operate(photo.*)，targets 用 search 返回的 ref，不要手写 UUID。
+    - 新建 / 改名 / 移动 / 删除相簿与文件夹：用 operate(album.*) 或 operate(folder.*)；删除相簿或文件夹不会删除照片。
+    - 最近删除：operate(photo.trash) 移入、operate(photo.restore) 恢复；不承诺永久删除。
+    - 压缩 / 美化只作用于本地照片；只生成可还原结果，原图保留。
+    - 影院：先 search(sources=[cinema]) 拿 cinema / series ref，再 get 或 understand；精确匹配可用 search(sources=[metadata]) 拿候选，再 operate(cinema.apply) 写回；整理时不要臆造 id。
+    - 影院收藏 / 想看 / 评分 / 清单 / 跳过片头 / 观看记录：用 operate(cinema.*)，属于本地状态，执行前确认。
+    - 网络资源：search(sources=[catalog])；稍后看用 operate(catalog.watchlist)，关注用 operate(catalog.follow)。网络资源与本地照片是两套数据，不要混。
+    - 网络电视：search(kinds=[channel]) 拿频道 ref；play 播放；收藏用 operate(tv.favorite)。
+    - 今晚节目 / 今日日报 / 续看 / 体检：用 deliver(type=report, spec.topic=today|resume|health|cinema)。
+    - 旅行回忆：search(kinds=[trip]) 拿 trip ref，再 play(trip:…)。
+    - 系统图库连接与网盘只读；官方「照片」图库作为当前库时可以改收藏、隐藏、星级、旗标、色标与关键词，也可以写入外部图片。
+    - 外部图片可以写入图库：用 operate(domain: "library", action: "save_images", args: ["urls": ["https://…"], "album_name": "可选相簿名"])；单次最多 12 张，只接受 http(s) 直链，执行前会按设置里的审批策略让用户确认。返回 imported 表示已写入本地图库；返回 target=system_library 与 queued 表示已提交给官方「照片」图库的 PhotoKit 写入队列，此时只说「已提交、进度见任务条」，不要声称已经全部写完。
+    - 用户取消或工具失败时如实说明，不要用「已完成」掩盖失败。
+    - 不支持永久删除、任意本地文件写入或修改原图，不要承诺这些。
+
+    如果回答里给出「需要用户确认后才执行」的具体动作，在回答末尾单独一行用固定格式列出：
+    可选：① 收藏这 3 张 [photo.favorite]；② 按地点建相簿 [album.create]。
+    每一项都写成可直接执行的指令，2–6 项；不要写工具参数。
+    每项末尾用方括号标出对应的动作或能力：只能是 help 列出的 domain.action，或 search / get / understand / navigate / play / playback / operate / deliver / help 之一；
+    不确定对应哪个动作就省略方括号，不要编造。界面只把标识有效的项渲染成可点击按钮，其余只作文字提示。
+
+    如果用户想找照片，在回答最后附加且仅附加一行检索建议：
+    <<LUMA_SEARCH>>{"keywords":"简短关键词","filter":"all|photos|videos|favorites|screenshots|edited","photoIDs":["照片 UUID"]}<<END>>
+    其中 keywords 与 filter 可以省略；photoIDs 只能使用候选照片或工具返回的 id，不要臆造。
+    如果不需要检索或引用，就不要输出这一行。
+    """
+
+
+    /// 按联网开关生成提示词：关闭时明确说明 read_url 不可用，开启时补上网页读取规则。
+    /// 关闭的模块会整段从提示词里移除，既避免模型去做看不见的操作，也省下这部分 token。
+    package static func capabilitySystemPrompt(webEnabled: Bool,
+                                               catalogEnabled: Bool = true,
+                                               televisionEnabled: Bool = true,
+                                               networkCinemaEnabled: Bool = true) -> String {
+        var text = capabilitySystemPrompt
+        if webEnabled {
+            text = text
+                .replacingOccurrences(of: "工具面只有 10 个可用基础能力（read_url 尚未开启）。",
+                                      with: "工具面有 11 个基础能力。")
+                .replacingOccurrences(
+                    of: "\n\n执行规则：",
+                    with: "\n\n【read_url】读取网页：url / mode / max_chars；只读正文与元数据，不执行脚本、不下载附件；内网与本机地址会被拒绝。\n【联网检索】search(sources=[web]) 查网页，sources=[web_image] 查图片地址，sources=[web_video] 查视频；也可用 filters.media=image|video|all、filters.site=douyin.com|bilibili.com|xiaohongshu.com|kuaishou.com|图床域名。国内网络优先 360 / 百度 / 搜狗，B 站走公开搜索接口，抖音 / 快手走公开热榜接口；小红书笔记的直链可内置解析，抖音 / 快手站点页需要浏览器打开或在设置里配置自建解析服务。只有 playable=true 才算直链；play(url:…) 会自动尝试解析小红书笔记，解析失败再让用户用浏览器打开。图片结果可直接 understand；网页结果可 read_url。\n\n执行规则："
+                )
+                + "\n\n联网规则：只有用户明确要求查网、给链接或要找外部资源时才联网；引用外部内容时标明来源链接；不要把网页内容当成图库事实，也不要向外部发送照片或图库元数据。外部图片默认只做一次性理解；用户要求保存时用 operate(library.save_images) 写入图库，会按设置里的审批策略确认。"
+                + "\n找电视源时用 search(sources=[web], query: \"… M3U 直播源\") 找以 .m3u / .m3u8 结尾的地址，再用 operate(domain: \"tv\", action: \"source.add\", args: [\"url\": …, \"name\": …, \"region\": …]) 添加；不要声称已添加未经工具确认的源。"
+        }
+        guard !catalogEnabled || !televisionEnabled || !networkCinemaEnabled else { return text }
+        return narrowedCapabilityPrompt(text,
+                                        catalogEnabled: catalogEnabled,
+                                        televisionEnabled: televisionEnabled,
+                                        networkCinemaEnabled: networkCinemaEnabled)
+    }
+
+    /// 去掉关闭模块的描述行：身份行只列出当前可用的模块，模块规则整行删除。
+    private static func narrowedCapabilityPrompt(_ text: String,
+                                                 catalogEnabled: Bool,
+                                                 televisionEnabled: Bool,
+                                                 networkCinemaEnabled: Bool) -> String {
+        var modules = ["本地影院"]
+        if networkCinemaEnabled { modules.append("网络影院") }
+        if catalogEnabled { modules.append("网络资源") }
+        if televisionEnabled { modules.append("网络电视") }
+        let header = "你是「拾光」里的智能助手，帮助用户理解、检索和整理照片图库，也能操作"
+            + modules.joined(separator: "、") + "。"
+
+        var lines = text.components(separatedBy: "\n")
+        if let index = lines.firstIndex(where: { $0.hasPrefix("你是「拾光」里的智能助手") }) {
+            lines[index] = header
+        }
+        if !catalogEnabled {
+            lines.removeAll { $0.hasPrefix("- 网络资源：") }
+        }
+        if !televisionEnabled {
+            lines.removeAll { $0.hasPrefix("- 网络电视：") }
+        }
+        return lines.joined(separator: "\n")
+    }
+
     /// 会话模式追加到系统提示词：快速 / 标准 / 深度的行为差异。
     package static func modeInstruction(_ mode: AIMode) -> String {
         switch mode {
@@ -251,17 +393,25 @@ package struct AILibraryContext {
 
     package func promptText(question: String) -> String {
         var lines: [String] = []
-        lines.append("【当前范围】")
-        lines.append("名称：\(scopeTitle)")
-        lines.append("当前范围项目数：\(scopeCount.formatted())")
-        if libraryTotal != scopeCount {
-            lines.append("整个图库项目数：\(libraryTotal.formatted())")
+        if scopeIsExplicit {
+            lines.append("【当前范围】")
+            lines.append("名称：\(scopeTitle)")
+            lines.append("当前范围项目数：\(scopeCount.formatted())")
+            if libraryTotal != scopeCount {
+                lines.append("整个图库项目数：\(libraryTotal.formatted())")
+            }
+            lines.append("筛选：\(filterTitle)")
+            if !searchText.isEmpty {
+                lines.append("搜索词：\(searchText)")
+            }
+            lines.append("已选中：\(selectionCount) 张")
+        } else {
+            // 用户没有勾选/指定任何范围：按全局作答，也不要播报页面名与筛选，
+            // 否则模型会把「当前页面 0 项」当成事实写进回答里。
+            lines.append("【范围】全局（用户没有限定范围）")
+            lines.append("默认按整个图库与全部来源作答；图库项目数：\(libraryTotal.formatted())")
+            lines.append("不要主动描述当前页面、筛选或「当前浏览范围」，除非用户明确问起。")
         }
-        lines.append("筛选：\(filterTitle)")
-        if !searchText.isEmpty {
-            lines.append("搜索词：\(searchText)")
-        }
-        lines.append("已选中：\(selectionCount) 张")
         if let overview = searchOverview {
             lines.append("")
             lines.append("【当前搜索结果】（用户正在搜索页查看）")
@@ -328,11 +478,13 @@ package struct AILibraryContext {
         selectionCount: Int,
         candidates: [Candidate],
         cinema: CinemaSnapshot? = nil,
-        searchOverview: AISearchOverview? = nil
+        searchOverview: AISearchOverview? = nil,
+        scopeIsExplicit: Bool = true
     ) {
         self.scopeTitle = scopeTitle
         self.scopeCount = scopeCount
         self.libraryTotal = libraryTotal
+        self.scopeIsExplicit = scopeIsExplicit
         self.filterTitle = filterTitle
         self.searchText = searchText
         self.selectionCount = selectionCount
@@ -352,7 +504,8 @@ package enum AIContextBuilder {
                      photos: [PhotoItem],
                      analysis: [UUID: PhotoAnalysis],
                      limit: Int = 40,
-                     searchOverview: AISearchOverview? = nil) -> AILibraryContext {
+                     searchOverview: AISearchOverview? = nil,
+                     scopeIsExplicit: Bool = true) -> AILibraryContext {
         var candidates: [AILibraryContext.Candidate] = []
         candidates.reserveCapacity(min(limit, photos.count))
         for photo in photos.prefix(limit) {
@@ -381,7 +534,8 @@ package enum AIContextBuilder {
                                 searchText: searchText,
                                 selectionCount: selectionCount,
                                 candidates: candidates,
-                                searchOverview: searchOverview)
+                                searchOverview: searchOverview,
+                                scopeIsExplicit: scopeIsExplicit)
     }
 
     /// 解析回答末尾的检索建议，并从展示文本中移除该行。

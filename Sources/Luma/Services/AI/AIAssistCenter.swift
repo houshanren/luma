@@ -135,6 +135,18 @@ final class AIAssistCenter: ObservableObject {
     @Published private(set) var cinemaGroupingBusy = false
     @Published private(set) var cinemaGroupingStatus: String?
 
+    // 事件三元组（活动 / 参与者 / 地点类型）批量识别
+    @Published private(set) var eventGroups: [PhotoEventGroup] = []
+    @Published private(set) var eventScopeTitle = ""
+    @Published private(set) var eventDone = 0
+    @Published private(set) var eventTotal = 0
+    @Published private(set) var eventStatus: String?
+    @Published private(set) var eventLoading = false
+    @Published private(set) var eventError: String?
+    /// 只读范围（系统图库 / 网盘）写不进关键词：三元组存进拾光自己的数据库。
+    @Published private(set) var eventStoredLocally = false
+    @Published var showEventSheet = false
+
     private var digestKey: String?
     private var storyLibraryKey: String?
 
@@ -146,6 +158,7 @@ final class AIAssistCenter: ObservableObject {
             || shareLoading || keywordLoading || searchRewriteLoading
             || channelCleanupLoading || helpLoading || diagnosticsLoading
             || keywordMergeLoading || placeLoading || tonightLoading || cinemaGroupingBusy
+            || eventLoading
     }
 
     // MARK: - 可用性
@@ -511,6 +524,80 @@ final class AIAssistCenter: ObservableObject {
     func finishCinemaGrouping(_ summary: String?) {
         cinemaGroupingBusy = false
         cinemaGroupingStatus = summary
+    }
+
+    // MARK: - 事件三元组
+
+    func beginEventScan(scopeTitle: String, total: Int, storedLocally: Bool) -> Bool {
+        guard !isBusy else { return false }
+        eventGroups = []
+        eventScopeTitle = scopeTitle
+        eventDone = 0
+        eventTotal = max(1, total)
+        eventStatus = "准备识别 \(total) 张"
+        eventError = nil
+        eventLoading = true
+        eventStoredLocally = storedLocally
+        showEventSheet = true
+        return true
+    }
+
+    func updateEventScan(done: Int, total: Int, status: String) {
+        eventDone = done
+        eventTotal = max(1, total)
+        eventStatus = status
+    }
+
+    /// 识别一张就长出一张：同一活动 + 地点的照片并进已有事件卡，界面即时可见。
+    /// 也避免把上千张全攒到最后一次性重排。
+    func appendEventTriple(_ triple: PhotoEventTriple, cover: PhotoItem?) {
+        let activity = triple.activity.isEmpty ? "未识别活动" : triple.activity
+        let count = eventGroups.firstIndex { $0.activity == activity && $0.setting == triple.setting }
+        if let index = count {
+            var group = eventGroups[index]
+            group.photoIDs.append(triple.photoID)
+            if triple.participants != "无人", !group.participants.contains(triple.participants) {
+                group.participants.append(triple.participants)
+            }
+            if group.cover == nil { group.cover = cover }
+            let total = Double(group.photoIDs.count)
+            group.averageConfidence = (group.averageConfidence * (total - 1) + triple.confidence) / total
+            eventGroups[index] = group
+        } else {
+            eventGroups.append(PhotoEventGroup(activity: activity,
+                                               setting: triple.setting,
+                                               participants: triple.participants == "无人"
+                                                   ? [] : [triple.participants],
+                                               photoIDs: [triple.photoID],
+                                               cover: cover,
+                                               averageConfidence: triple.confidence))
+            eventGroups.sort { $0.photoIDs.count > $1.photoIDs.count }
+        }
+    }
+
+    func finishEventScan(error: String? = nil) {
+        eventLoading = false
+        if let error {
+            eventError = error
+            eventStatus = nil
+        } else {
+            eventError = eventGroups.isEmpty ? "没有识别出可用的事件，换一组照片再试" : nil
+            eventStatus = eventError == nil ? "识别完成" : nil
+        }
+    }
+
+    func cancelEventScan() {
+        eventLoading = false
+        eventStatus = "已取消"
+    }
+
+    func clearEventScan() {
+        eventGroups = []
+        eventError = nil
+        eventStatus = nil
+        eventDone = 0
+        eventTotal = 0
+        eventStoredLocally = false
     }
 
     private static func describe(_ error: Error) -> String {

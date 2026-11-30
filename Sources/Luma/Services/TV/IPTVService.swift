@@ -55,8 +55,12 @@ enum IPTVService {
                                                           base: playlist.urlString))
     }
 
-    /// 拉取播放列表文本：本地导入的列表直接读图库里的副本，网络地址仍走统一传输层。
+    /// 拉取播放列表文本：分享包内嵌的直接用文本；本地导入的读图库副本；网络地址走统一传输层。
     private static func loadText(for playlist: TVPlaylist) async throws -> String {
+        if let inline = playlist.inlinePlaylist,
+           !inline.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            return inline
+        }
         let address = playlist.urlString.trimmingCharacters(in: .whitespacesAndNewlines)
         if let url = URL(string: address), url.isFileURL {
             return try readLocalPlaylist(at: url)

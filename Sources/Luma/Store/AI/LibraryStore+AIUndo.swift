@@ -47,6 +47,20 @@ extension LibraryStore {
 
     /// 执行写工具前建立检查点；返回 nil 表示这类操作暂不支持撤销。
     func makeAIUndoEntry(for call: AIToolCall, args: [String: Any]) -> AIUndoEntry? {
+        // `operate` 复用旧工具的检查点：翻译成等价调用后继续。
+        if call.name == "operate" {
+            guard let descriptor = AICommandRegistry.descriptor(
+                domain: AILibraryTools.string(args["domain"]) ?? "",
+                action: AILibraryTools.string(args["action"]) ?? ""
+            ),
+            let legacy = AICommandRegistry.legacyArguments(
+                descriptor,
+                targets: AILibraryTools.stringArray(args["targets"]),
+                args: (args["args"] as? [String: Any]) ?? [:]
+            ) else { return nil }
+            let legacyCall = AIToolCall(id: call.id, name: descriptor.toolName, arguments: "{}")
+            return makeAIUndoEntry(for: legacyCall, args: legacy)
+        }
         let taskID = aiCurrentTaskID ?? UUID()
         let title = AILibraryTools.describe(call)
 

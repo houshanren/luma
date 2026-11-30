@@ -12,6 +12,9 @@ struct AISkill: Identifiable {
     let prompt: String
     /// 是否包含写操作（界面给「会修改」提示）。
     let writes: Bool
+
+    /// 技能所属模块关闭时的提示；可用时返回 nil。
+    var moduleDenial: String? { AppModules.aiDomainDenial(domain) }
 }
 
 enum AISkillLibrary {
@@ -140,6 +143,11 @@ enum AIConnectorMarket {
 extension LibraryStore {
     /// 填入技能：只写输入框，不自动发送。
     func fillAISkill(_ skill: AISkill) {
+        // 技能归属模块关闭后整条不可用：先拦在入口，不让提示词带着助手去碰看不见的模块。
+        if let denial = skill.moduleDenial {
+            showToast(denial)
+            return
+        }
         aiInput = skill.prompt
         showAISkillsSheet = false
         presentAIWorkspace()
@@ -147,6 +155,10 @@ extension LibraryStore {
 
     /// 立即执行技能：填入并发送。
     func runAISkill(_ skill: AISkill) {
+        if let denial = skill.moduleDenial {
+            showToast(denial)
+            return
+        }
         aiInput = skill.prompt
         showAISkillsSheet = false
         presentAIWorkspace()

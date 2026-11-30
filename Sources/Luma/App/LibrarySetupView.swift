@@ -204,6 +204,16 @@ struct LibrarySetupView: View {
         }
     }
 
+    // MARK: - 系统「照片」图库入口
+
+    /// 直接用系统「照片」App 的真实图标，不画假 Logo。
+    private static let systemPhotosIcon: NSImage = {
+        if let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.apple.Photos") {
+            return NSWorkspace.shared.icon(forFile: url.path)
+        }
+        return NSImage(named: NSImage.applicationIconName) ?? NSApp.applicationIconImage
+    }()
+
     /// 品牌口号：把「每一段时光」做成品牌渐变，整句随 Logo 一起淡入。
     /// 渐变按当前外观取深浅两套色，浅色页面上不会发虚。
     private var slogan: some View {
@@ -1033,7 +1043,9 @@ struct LibrarySetupView: View {
             }
             .keyboardShortcut(.defaultAction)
 
-            SetupButton(title: "打开图库", systemImage: "folder", style: .ghost) {
+            SetupButton(title: "打开图库", systemImage: "folder", style: .ghost,
+                        subtitle: "支持 拾光库 / 系统「照片」库",
+                        subtitleIcon: Self.systemPhotosIcon) {
                 store.presentLibraryContainerPanel()
             }
         }
@@ -1110,7 +1122,7 @@ struct LibrarySetupView: View {
 
     private var footer: some View {
         VStack(spacing: 8) {
-            Text("新建拾光图库，或接入系统「照片」图库——每一段时光，都留在本机。")
+            Text("每一段时光，都留在本机。")
                 .font(.system(size: 12.5))
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
@@ -1146,6 +1158,10 @@ private struct SetupButton: View {
     let title: String
     let systemImage: String
     var style: Style = .ghost
+    /// 标题下的第二行提示（例如「拾光 · 系统「照片」」）。
+    var subtitle: String? = nil
+    /// 第二行前的小图标：直接用系统「照片」App 的真实图标。
+    var subtitleIcon: NSImage? = nil
     let action: () -> Void
 
     @State private var hovered = false
@@ -1154,11 +1170,26 @@ private struct SetupButton: View {
 
     var body: some View {
         Button(action: action) {
-            HStack(spacing: 8) {
-                Image(systemName: systemImage)
-                    .font(.system(size: 13, weight: .semibold))
-                Text(title)
-                    .font(.system(size: 13.5, weight: .semibold))
+            VStack(spacing: subtitle == nil ? 0 : 2) {
+                HStack(spacing: 8) {
+                    Image(systemName: systemImage)
+                        .font(.system(size: 13, weight: .semibold))
+                    Text(title)
+                        .font(.system(size: 13.5, weight: .semibold))
+                }
+                if let subtitle {
+                    HStack(spacing: 3.5) {
+                        if let subtitleIcon {
+                            Image(nsImage: subtitleIcon)
+                                .resizable()
+                                .frame(width: 10, height: 10)
+                        }
+                        Text(subtitle)
+                            .font(.system(size: 9, weight: .medium))
+                            .lineLimit(1)
+                    }
+                    .foregroundStyle(subtitleForeground)
+                }
             }
             .frame(maxWidth: .infinity, minHeight: 44)
             .foregroundStyle(foreground)
@@ -1169,6 +1200,13 @@ private struct SetupButton: View {
         .buttonStyle(.plain)
         .onHover { hovering in
             withAnimation(.easeOut(duration: 0.16)) { hovered = hovering }
+        }
+    }
+
+    private var subtitleForeground: Color {
+        switch style {
+        case .primary: return isDark ? Color.black.opacity(0.55) : Color.white.opacity(0.78)
+        case .ghost: return .secondary
         }
     }
 

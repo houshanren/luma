@@ -230,7 +230,7 @@ struct AIScheduleSheet: View {
             Image(systemName: "moon.zzz")
                 .font(.system(size: 10, weight: .semibold))
                 .foregroundStyle(.secondary)
-            Text("到点时若助手正忙，会顺延到下一次检查；后台任务不会自动执行写操作。")
+            Text("到点时若助手正忙，会顺延到下一次检查；App 关闭期间错过的任务，下次打开补跑一次并通知你；后台任务不会自动执行写操作。")
                 .font(.system(size: 10.5))
                 .foregroundStyle(.secondary)
             Spacer(minLength: 0)

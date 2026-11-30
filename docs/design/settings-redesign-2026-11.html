@@ -1,0 +1,2074 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>拾光 · 设置重设计稿</title>
+<style>
+  :root{
+    --bg:#eef0f4;
+    --stage:#e9ecf2;
+    --panel:#ffffff;
+    --panel2:#f6f7f9;
+    --panel3:#eef0f4;
+    --line:rgba(17,24,39,.08);
+    --line-strong:rgba(17,24,39,.14);
+    --text:#15181e;
+    --text2:#687080;
+    --text3:#98a0ad;
+    --accent:#2f6bff;
+    --accent-soft:rgba(47,107,255,.10);
+    --accent-line:rgba(47,107,255,.55);
+    --ok:#1f9d63;
+    --warn:#d98900;
+    --danger:#d24848;
+    --shadow:0 30px 80px rgba(16,24,40,.22);
+    --radius:14px;
+    --row:44px;
+  }
+  [data-theme="dark"]{
+    --bg:#0d0f13;
+    --stage:#0a0c10;
+    --panel:#161a20;
+    --panel2:#1c2129;
+    --panel3:#232932;
+    --line:rgba(255,255,255,.08);
+    --line-strong:rgba(255,255,255,.16);
+    --text:#f1f4f9;
+    --text2:#a2aab8;
+    --text3:#6d7684;
+    --accent:#5b8dff;
+    --accent-soft:rgba(91,141,255,.16);
+    --accent-line:rgba(91,141,255,.65);
+    --shadow:0 34px 90px rgba(0,0,0,.55);
+  }
+  *{box-sizing:border-box}
+  html,body{height:100%}
+  body{
+    margin:0;
+    font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","PingFang SC","Helvetica Neue",Arial,sans-serif;
+    background:
+      radial-gradient(1200px 700px at 18% -10%, rgba(47,107,255,.10), transparent 60%),
+      radial-gradient(900px 600px at 100% 0%, rgba(140,90,255,.10), transparent 55%),
+      var(--stage);
+    color:var(--text);
+    -webkit-font-smoothing:antialiased;
+    display:flex; align-items:center; justify-content:center;
+    padding:34px 24px 26px;
+  }
+  button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer}
+  svg.i{width:16px;height:16px;stroke:currentColor;fill:none;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;flex:none}
+
+  /* ---------- 窗口 ---------- */
+  .win{
+    width:min(1120px,100%);
+    height:min(760px,calc(100vh - 70px));
+    background:var(--panel);
+    border-radius:16px;
+    box-shadow:var(--shadow), 0 0 0 .5px var(--line-strong);
+    display:flex; overflow:hidden;
+  }
+  [data-theme="dark"] .win{box-shadow:var(--shadow),0 0 0 .5px rgba(255,255,255,.10)}
+
+  /* ---------- 侧边栏 ---------- */
+  .side{
+    width:216px;flex:none;
+    background:var(--panel2);
+    border-right:.5px solid var(--line);
+    display:flex;flex-direction:column;
+    padding:12px 10px 10px;
+  }
+  .traffic{display:flex;gap:7px;padding:2px 4px 12px}
+  .traffic i{width:11px;height:11px;border-radius:50%;display:block}
+  .traffic i:nth-child(1){background:#ff5f57}
+  .traffic i:nth-child(2){background:#febc2e}
+  .traffic i:nth-child(3){background:#28c840}
+  .brand{display:flex;align-items:center;gap:8px;padding:0 6px 14px}
+  .brand .logo{width:24px;height:24px;border-radius:7px;background:linear-gradient(140deg,#5b8dff,#8f5cff 60%,#ff9d5c);box-shadow:0 4px 10px rgba(80,110,255,.35)}
+  .brand b{font-size:12px;letter-spacing:.2px}
+  .brand span{font-size:9.5px;color:var(--text3);display:block;margin-top:1px}
+  .nav{overflow:auto;padding-bottom:6px}
+  .nav::-webkit-scrollbar{width:0}
+  .nav-label{font-size:9.5px;font-weight:600;letter-spacing:.8px;color:var(--text3);padding:12px 8px 5px;text-transform:uppercase}
+  .nav-item{
+    width:100%;display:flex;align-items:center;gap:9px;
+    padding:7px 8px;border-radius:8px;margin-bottom:1px;
+    font-size:12px;color:var(--text);text-align:left;
+    transition:background .14s ease,color .14s ease;
+  }
+  .nav-item svg{width:15px;height:15px;stroke-width:1.6;color:var(--text2)}
+  .nav-item:hover{background:var(--panel3)}
+  .nav-item.on{background:var(--accent-soft);color:var(--accent);font-weight:600}
+  .nav-item.on svg{color:var(--accent)}
+  .nav-item .dot{margin-left:auto;width:5px;height:5px;border-radius:50%;background:var(--accent);opacity:0}
+  .nav-item.on .dot{opacity:1}
+  .side-foot{margin-top:auto;padding:10px 6px 2px;font-size:9.5px;line-height:1.5;color:var(--text3);border-top:.5px solid var(--line)}
+
+  /* ---------- 内容 ---------- */
+  .main{flex:1;min-width:0;display:flex;flex-direction:column;background:var(--panel)}
+  .head{
+    display:flex;align-items:flex-start;gap:16px;
+    padding:18px 26px 14px;border-bottom:.5px solid var(--line);
+  }
+  .head h1{margin:0;font-size:17px;letter-spacing:.2px}
+  .head p{margin:4px 0 0;font-size:11px;color:var(--text2)}
+  .head-tools{margin-left:auto;display:flex;align-items:center;gap:8px;padding-top:2px}
+  .search{
+    display:flex;align-items:center;gap:6px;
+    height:28px;padding:0 9px;border-radius:7px;
+    background:var(--panel3);border:.5px solid var(--line);
+    color:var(--text3);font-size:11px;min-width:150px;
+  }
+  .search svg{width:12px;height:12px}
+  .search kbd{margin-left:auto}
+  kbd{
+    font:600 9.5px/1 -apple-system,"SF Mono",monospace;
+    color:var(--text3);background:var(--panel);
+    border:.5px solid var(--line-strong);border-radius:4px;
+    padding:2.5px 4px;white-space:nowrap;
+  }
+  .scroll{overflow:auto;padding:18px 26px 30px;scroll-behavior:smooth}
+  .scroll::-webkit-scrollbar{width:8px}
+  .scroll::-webkit-scrollbar-thumb{background:var(--line-strong);border-radius:4px}
+  .page{display:none;max-width:820px;animation:rise .22s ease both}
+  .page.on{display:block}
+  @keyframes rise{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
+
+  /* ---------- 卡片 ---------- */
+  .card{
+    background:var(--panel2);
+    border:.5px solid var(--line);
+    border-radius:var(--radius);
+    padding:14px 16px 15px;
+    margin-bottom:12px;
+  }
+  .card.flush{padding:4px 0 0}
+  .card-head{display:flex;align-items:center;gap:8px;margin-bottom:11px;flex-wrap:wrap}
+  .card-head h2{margin:0;font-size:12.5px;font-weight:600;letter-spacing:.1px}
+  .card-head .note{font-size:10.5px;color:var(--text3);margin-left:0}
+  .card-head .pill{
+    margin-left:auto;font-size:9.5px;font-weight:600;color:var(--ok);
+    background:rgba(31,157,99,.12);border-radius:20px;padding:3px 8px;
+  }
+  .card-head .pill.warn{color:var(--warn);background:rgba(217,137,0,.13)}
+  .card-head .pill.mute{color:var(--text2);background:var(--panel3)}
+  .hint{display:flex;gap:6px;align-items:flex-start;margin:10px 0 0;font-size:10.5px;line-height:1.5;color:var(--text3)}
+  .hint svg{width:12px;height:12px;margin-top:1px;stroke-width:1.8}
+  .hint a{color:var(--accent);text-decoration:none;font-weight:500}
+  .divider{height:.5px;background:var(--line);margin:11px 0}
+
+  /* ---------- 行 ---------- */
+  .rows{display:flex;flex-direction:column}
+  .row{display:flex;align-items:center;gap:11px;min-height:var(--row);padding:6px 0}
+  .row + .row{border-top:.5px solid var(--line)}
+  .row-ic{
+    width:28px;height:28px;border-radius:7px;flex:none;
+    background:var(--panel3);color:var(--text2);
+    display:grid;place-items:center;
+  }
+  .row-ic svg{width:14px;height:14px;stroke-width:1.7}
+  .row-tx{min-width:0;flex:1;display:flex;flex-wrap:wrap;align-items:baseline;column-gap:8px}
+  .row-t{display:flex;align-items:center;gap:6px;font-size:12px;font-weight:500}
+  .row-s{font-size:10.5px;color:var(--text2);margin-top:0;line-height:1.45}
+  .row-tx > .bar{flex:1 1 100%;width:100%}
+  .row-end{margin-left:auto;display:flex;align-items:center;gap:8px;flex:none}
+
+  /* ---------- 开关 ---------- */
+  .switch{
+    width:34px;height:20px;border-radius:20px;background:var(--line-strong);
+    position:relative;transition:background .16s ease;flex:none;
+  }
+  .switch::after{
+    content:"";position:absolute;top:2px;left:2px;width:16px;height:16px;
+    border-radius:50%;background:#fff;box-shadow:0 1px 2px rgba(0,0,0,.22);
+    transition:transform .16s ease;
+  }
+  .switch.on{background:var(--accent)}
+  .switch.on::after{transform:translateX(14px)}
+  [data-theme="dark"] .switch::after{background:#f3f5f9}
+
+  /* ---------- 分段 ---------- */
+  .seg{display:inline-flex;background:var(--panel3);border-radius:7px;padding:2px;gap:2px}
+  .seg button{font-size:10.5px;padding:4px 9px;border-radius:5px;color:var(--text2);white-space:nowrap}
+  .seg button.on{background:var(--panel);color:var(--text);font-weight:600;box-shadow:0 1px 2px rgba(0,0,0,.08)}
+  [data-theme="dark"] .seg button.on{background:#2b323c;box-shadow:none}
+
+  /* ---------- 平铺块 ---------- */
+  .tiles{display:grid;gap:8px}
+  .tiles.c2{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .tiles.c3{grid-template-columns:repeat(3,minmax(0,1fr))}
+  .tiles.c4{grid-template-columns:repeat(4,minmax(0,1fr))}
+  .tiles.auto{grid-template-columns:repeat(auto-fit,minmax(150px,1fr))}
+  .tile{
+    border-radius:10px;border:1px solid var(--line);
+    background:var(--panel);
+    padding:10px 10px 9px;text-align:left;
+    display:flex;flex-direction:column;gap:4px;
+    transition:border-color .14s ease,background .14s ease,transform .14s ease;
+    min-height:62px;
+  }
+  .tile:hover{border-color:var(--line-strong);transform:translateY(-1px)}
+  .tile svg{width:16px;height:16px;color:var(--text2);margin-bottom:2px}
+  .tile-t{font-size:11.5px;font-weight:600}
+  .tile-d{font-size:10px;color:var(--text3);line-height:1.4}
+  .tile.on{
+    border-color:var(--accent-line);
+    background:var(--accent-soft);
+    box-shadow:inset 0 0 0 .5px var(--accent-line);
+  }
+  .tile.on svg{color:var(--accent)}
+  .tile.on .tile-t{color:var(--accent)}
+  .tile .badge{align-self:flex-start;font-size:9px;font-weight:600;padding:2px 5px;border-radius:4px}
+  .badge.blue{color:var(--accent);background:rgb(47 107 255 / .12)}
+  .badge.gray{color:var(--text2);background:var(--panel3)}
+  .tile .num{position:absolute;top:8px;right:9px;font-size:9.5px;color:var(--text3)}
+  .tile{position:relative}
+  .tile.tog{cursor:pointer}
+  .tile.tog .tile-row{display:flex;align-items:center;gap:8px;width:100%}
+  .tile.tog .tile-row .tile-t{flex:1;min-width:0}
+  .tile.tog .switch{position:relative;flex:none;pointer-events:none}
+  /* 文字同行：图 / 示意留在上方，标题与小字接在同一行，放不下才换行 */
+  .tiles.txtrow .tile{display:block;min-height:0;padding:8px 10px 9px}
+  .tiles.txtrow .tile .vis{display:block;margin-bottom:6px}
+  .tiles.txtrow .tile > svg.i{display:block;margin-bottom:4px}
+  .tiles.txtrow .tile .tile-row{display:contents}
+  .tiles.txtrow .tile .tile-t{display:inline}
+  .tiles.txtrow .tile .tile-d{display:inline;margin-left:7px}
+  .tiles.txtrow .tile .switch{float:right;margin-top:2px}
+  .tiles.txtrow .tile .btn{float:right}
+
+  /* ---------- 开关卡示意 ---------- */
+  .vis{position:relative;width:100%;height:46px;border-radius:7px;background:var(--panel3);overflow:hidden;margin-bottom:2px}
+  .vis .photo{position:absolute;border-radius:4px;background:linear-gradient(135deg,var(--accent-soft),var(--panel3))}
+  .vis.info .photo{left:8px;top:7px;bottom:7px;width:44%}
+  .vis.info .lines{position:absolute;right:9px;top:9px;width:34%;height:3px;border-radius:2px;background:var(--line-strong);box-shadow:0 6px 0 var(--line-strong),0 12px 0 var(--line-strong),0 18px 0 var(--line-strong);opacity:.7}
+  .vis.film .photo{left:8px;right:8px;top:5px;height:17px}
+  .vis.film .strip{position:absolute;left:8px;right:8px;bottom:5px;height:7px;display:flex;gap:3px}
+  .vis.film .strip i{flex:1;border-radius:2px;background:var(--line-strong)}
+  .vis.film .strip i.on{background:var(--accent)}
+  .vis.blur{background:linear-gradient(120deg,rgba(47,107,255,.30),rgba(143,92,255,.26) 50%,rgba(255,157,92,.28))}
+  .vis.blur .photo{left:50%;top:50%;width:46px;height:29px;transform:translate(-50%,-50%);background:var(--panel);box-shadow:0 2px 8px rgba(0,0,0,.18)}
+  .vis.gesture .pad{position:absolute;left:50%;top:50%;width:58px;height:32px;border-radius:6px;border:1px solid var(--line-strong);background:var(--panel);transform:translate(-50%,-50%)}
+  .vis.gesture .pad::before{content:"";position:absolute;left:15px;top:11px;width:6px;height:6px;border-radius:50%;background:var(--accent);box-shadow:18px 0 0 var(--accent)}
+  .vis.gesture .pad::after{content:"";position:absolute;left:50%;bottom:7px;width:34px;height:1px;background:var(--line-strong);transform:translateX(-50%)}
+  .vis.seek .track{position:absolute;left:10px;right:10px;bottom:8px;height:3px;border-radius:3px;background:var(--line-strong)}
+  .vis.seek .track i{display:block;width:56%;height:100%;border-radius:3px;background:var(--accent)}
+  .vis.seek .knob{position:absolute;left:56%;bottom:6px;width:7px;height:7px;margin-left:-3.5px;border-radius:50%;background:var(--accent);box-shadow:0 0 0 2px var(--panel3)}
+  .vis.seek .thumb{position:absolute;left:56%;bottom:17px;width:38px;height:16px;margin-left:-19px;border-radius:4px;background:var(--panel);border:1px solid var(--accent-line);box-shadow:0 2px 6px rgba(0,0,0,.12)}
+  .vis.seek .thumb::after{content:"";position:absolute;left:50%;bottom:-4px;margin-left:-4px;border:4px solid transparent;border-top-color:var(--panel)}
+  .vis.pip .screen{position:absolute;inset:7px;border-radius:4px;border:1px solid var(--line-strong);background:var(--panel)}
+  .vis.pip .frame{position:absolute;right:9px;bottom:9px;width:30px;height:17px;border-radius:3px;background:var(--accent-soft);border:1px solid var(--accent-line)}
+  .vis.pip .frame::after{content:"";position:absolute;left:50%;top:50%;margin:-3.5px 0 0 -2px;border-left:5px solid var(--accent);border-top:3.5px solid transparent;border-bottom:3.5px solid transparent}
+  .vis.media .pill{position:absolute;left:9px;right:9px;top:16px;height:14px;border-radius:7px;background:var(--panel);border:1px solid var(--line-strong)}
+  .vis.media .pill::before{content:"";position:absolute;left:8px;top:5px;border-left:5px solid var(--accent);border-top:3px solid transparent;border-bottom:3px solid transparent}
+  .vis.media .pill::after{content:"";position:absolute;right:8px;top:4px;width:18px;height:4px;border-radius:2px;background:var(--line-strong);box-shadow:-20px 0 0 var(--line-strong)}
+  .vis.timeline .grid{position:absolute;left:8px;right:8px;top:5px;bottom:5px;display:flex;flex-direction:column;gap:3px}
+  .vis.timeline .grid b{display:block;height:5px;border-radius:2px;background:var(--line-strong)}
+  .vis.timeline .grid b:nth-child(1){width:62%;background:var(--accent)}
+  .vis.timeline .grid b:nth-child(2){width:84%}
+  .vis.timeline .grid b:nth-child(3){width:48%}
+  .vis.chtable .col{position:absolute;left:8px;top:5px;bottom:5px;width:16px;border-radius:3px;background:var(--line-strong)}
+  .vis.chtable .grid{position:absolute;left:30px;right:8px;top:5px;bottom:5px;display:flex;flex-direction:column;gap:3px}
+  .vis.chtable .grid b{height:5px;border-radius:2px;background:var(--line-strong)}
+  .vis.chtable .grid b:nth-child(1){width:52%;background:var(--accent)}
+  .vis.chtable .grid b:nth-child(3){width:64%}
+  .vis.epg .cells{position:absolute;left:8px;right:8px;top:8px;bottom:8px;display:grid;grid-template-columns:repeat(4,1fr);gap:3px}
+  .vis.epg .cells i{border-radius:2px;background:var(--line-strong)}
+  .vis.epg .cells i.more{background:var(--accent-soft);border:1px dashed var(--accent-line)}
+  .vis.alert .bubble{position:absolute;left:6px;right:12px;top:6px;height:24px;border-radius:6px;background:var(--panel);border:1px solid var(--line-strong);box-shadow:0 2px 6px rgba(0,0,0,.08)}
+  .vis.alert .bubble::before{content:"";position:absolute;left:7px;top:8px;width:14px;height:3px;border-radius:2px;background:var(--line-strong);box-shadow:0 6px 0 var(--line)}
+  .vis.alert .dot{position:absolute;right:6px;top:6px;width:7px;height:7px;border-radius:50%;background:#e8654f;box-shadow:0 0 0 2px var(--panel3)}
+  .vis.failover .l{position:absolute;left:10px;right:10px;height:4px;border-radius:2px;background:var(--line-strong)}
+  .vis.failover .l:nth-child(1){top:10px;width:56%;background:#e8654f;opacity:.45}
+  .vis.failover .l:nth-child(2){top:19px;background:var(--accent)}
+  .vis.failover .l:nth-child(3){top:28px;width:72%}
+  .vis.timeshift .track{position:absolute;left:10px;right:10px;bottom:9px;height:3px;border-radius:3px;background:var(--line-strong)}
+  .vis.timeshift .mark{position:absolute;left:46%;bottom:6px;width:4px;height:10px;border-radius:1px;background:var(--accent);box-shadow:7px 0 0 var(--accent)}
+  .vis.timeshift .live{position:absolute;right:9px;bottom:15px;font-size:7px;font-weight:700;letter-spacing:.4px;color:var(--accent)}
+  .vis.logos{display:flex;align-items:center;justify-content:center;gap:5px}
+  .vis.logos i{width:17px;height:17px;border-radius:4px;background:linear-gradient(135deg,#5b8dff,#8f5cff)}
+  .vis.logos.gray i{background:var(--line-strong)}
+  .vis.logos.text i{background:var(--panel);border:1px solid var(--line-strong);color:var(--text3);font-size:7px;font-weight:700;font-style:normal;display:grid;place-items:center}
+  .vis.pin .l{position:absolute;left:10px;right:10px;top:25px;height:5px;border-radius:3px;background:var(--line-strong)}
+  .vis.pin .l::before{content:"★";position:absolute;left:0;top:-6px;font-size:8px;color:#e8b53a}
+  .vis.pin .l::after{content:"";position:absolute;left:14px;top:1px;width:52%;height:3px;border-radius:2px;background:var(--accent)}
+  .vis.record .dot{position:absolute;left:50%;top:50%;width:12px;height:12px;margin:-6px 0 0 -18px;border-radius:50%;background:#e8654f}
+  .vis.record .txt{position:absolute;left:50%;top:50%;margin:-5px 0 0 0;font-size:8px;font-weight:700;letter-spacing:.6px;color:var(--text3)}
+  .vis.wall .grid{position:absolute;inset:8px;display:grid;grid-template-columns:repeat(4,1fr);gap:3px}
+  .vis.wall .grid i{border-radius:2px;background:var(--line-strong)}
+  .vis.wall .grid i.on{background:var(--accent-soft);border:1px solid var(--accent-line)}
+  .vis.tonight .moon{position:absolute;left:10px;top:14px;width:13px;height:13px;border-radius:50%;box-shadow:inset -3px -2px 0 0 var(--accent)}
+  .vis.tonight .bars{position:absolute;left:28px;right:6px;top:14px;height:3px;border-radius:2px;background:var(--line-strong);box-shadow:0 7px 0 var(--line-strong)}
+  .tiles.txtrow .vis.logos{display:flex}
+  .vis.signal{display:flex;align-items:flex-end;justify-content:center;gap:3px;padding-bottom:10px}
+  .vis.signal i{width:5px;border-radius:2px;background:var(--line-strong)}
+  .vis.signal i:nth-child(1){height:7px}
+  .vis.signal i:nth-child(2){height:12px}
+  .vis.signal i:nth-child(3){height:17px}
+  .vis.signal i:nth-child(4){height:22px}
+  .vis.signal.s1 i:nth-child(-n+1),
+  .vis.signal.s2 i:nth-child(-n+2),
+  .vis.signal.s3 i:nth-child(-n+3),
+  .vis.signal.s4 i{background:var(--accent)}
+
+  /* ---------- 拟物选项（带释义） ---------- */
+  .block{padding:10px 0}
+  .block + .block{border-top:.5px solid var(--line)}
+  .blk-head{display:flex;align-items:baseline;gap:8px;margin-bottom:8px;flex-wrap:wrap}
+  .blk-t{font-size:12px;font-weight:500}
+  .blk-s{font-size:10.5px;color:var(--text3)}
+  .opt{
+    border:1px solid var(--line);border-radius:10px;background:var(--panel);
+    padding:8px 10px 9px;text-align:left;display:flex;flex-direction:column;gap:4px;
+    transition:border-color .14s ease,background .14s ease,transform .14s ease;
+  }
+  .opt:hover{border-color:var(--line-strong);transform:translateY(-1px)}
+  .opt-t{font-size:11.5px;font-weight:600}
+  .opt-s{font-size:10px;color:var(--text3);line-height:1.45}
+  .opt.on{border-color:var(--accent-line);background:var(--accent-soft);box-shadow:inset 0 0 0 .5px var(--accent-line)}
+  .opt.on .opt-t{color:var(--accent)}
+  /* 速度：人形 + 速度线，走 / 跑 / 冲 */
+  .speed{height:46px;display:flex;align-items:center;gap:8px;margin-bottom:3px}
+  .speed .figure{width:26px;height:34px;color:var(--text2);flex:none}
+  .opt.on .speed .figure{color:var(--accent)}
+  .speed .trail{display:flex;flex-direction:column;gap:3px;flex:1;min-width:0;align-items:flex-end}
+  .speed .trail i{height:2px;border-radius:2px;background:var(--text3);opacity:.30;display:block}
+  .speed .trail i:nth-child(1){width:100%}
+  .speed .trail i:nth-child(2){width:68%}
+  .speed .trail i:nth-child(3){width:42%}
+  .opt.on .speed .trail i{background:var(--accent);opacity:.55}
+  .speed .trail.dense i{height:3px;opacity:.45}
+
+  /* 控制条示意：顶部融合 / 底部悬浮 */
+  .mini{
+    display:block;height:78px;border-radius:7px;overflow:hidden;position:relative;
+    margin-bottom:6px;border:.5px solid rgba(17,24,39,.10);background:#0d1118;
+  }
+  [data-theme="dark"] .mini{border-color:rgba(255,255,255,.13)}
+  .mini .video{
+    position:absolute;inset:0;
+    background:
+      radial-gradient(120% 90% at 22% 8%, rgba(110,140,200,.55), transparent 62%),
+      linear-gradient(165deg,#26314a,#0b0f16);
+  }
+  .mini .toolbar{
+    position:absolute;left:0;right:0;top:0;height:30px;display:flex;align-items:center;justify-content:center;
+    background:#f4f5f7;border-bottom:.5px solid rgba(17,24,39,.12);
+  }
+  [data-theme="dark"] .mini .toolbar{background:#1c2129;border-color:rgba(255,255,255,.10)}
+  .mini .pill{
+    display:flex;align-items:center;gap:5px;height:17px;padding:0 7px;max-width:86%;
+    border-radius:20px;background:#fff;border:.5px solid rgba(17,24,39,.12);
+    box-shadow:0 1px 2px rgba(17,24,39,.10);
+  }
+  [data-theme="dark"] .mini .pill{background:#2b323c;border-color:rgba(255,255,255,.12)}
+  .mini .pill .tri{
+    width:0;height:0;border-left:5px solid #1b1f27;
+    border-top:3.5px solid transparent;border-bottom:3.5px solid transparent;display:block;
+  }
+  [data-theme="dark"] .mini .pill .tri{border-left-color:#e8ecf3}
+  .mini .pill .name{font-size:7px;font-weight:600;color:#2a3040;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  [data-theme="dark"] .mini .pill .name{color:#e8ecf3}
+  .mini .pill .meta{font-size:6.5px;color:#8a93a3;white-space:nowrap}
+  .mini .pill .chev{font-size:9px;line-height:1;color:#2f6bff;font-weight:700}
+  .mini .sub{
+    position:absolute;left:8px;right:8px;bottom:47px;text-align:center;
+    font-size:9px;font-weight:600;color:#fff;letter-spacing:.5px;
+    text-shadow:0 1px 3px rgba(0,0,0,.85);
+  }
+  .mini .float{
+    position:absolute;left:12px;right:12px;bottom:7px;height:36px;border-radius:9px;
+    background:rgba(52,60,72,.82);border:.5px solid rgba(255,255,255,.14);
+    box-shadow:0 4px 12px rgba(0,0,0,.35);padding:6px 7px 5px;
+    display:flex;flex-direction:column;gap:6px;
+  }
+  .mini .handle{
+    position:absolute;left:50%;top:3px;width:16px;height:2px;border-radius:2px;
+    background:rgba(255,255,255,.38);transform:translateX(-50%);
+  }
+  .mini .prog{position:relative;height:2px;border-radius:2px;background:rgba(255,255,255,.28);margin-top:3px;display:block}
+  .mini .prog i{position:absolute;left:0;top:0;height:2px;width:56%;border-radius:2px;background:#fff;display:block}
+  .mini .prog b{position:absolute;left:56%;top:-2px;width:6px;height:6px;border-radius:50%;background:#fff;display:block}
+  .mini .btns{display:flex;align-items:center;gap:5px}
+  .mini .btns i{width:6px;height:6px;border-radius:2px;background:rgba(255,255,255,.72);display:block}
+  .mini .btns i.wide{width:13px;height:3px;border-radius:2px}
+  .mini .btns i.round{border-radius:50%}
+  .mini .btns i.gap{margin-left:auto}
+
+  /* ---------- 品牌图标（示意） ---------- */
+  .brand{
+    width:26px;height:26px;border-radius:7px;flex:none;display:grid;place-items:center;
+    color:#fff;font-size:8px;font-weight:800;letter-spacing:.2px;line-height:1;overflow:hidden;
+    box-shadow:inset 0 0 0 .5px rgba(0,0,0,.12),0 1px 2px rgba(0,0,0,.10);
+  }
+  .brand.lg{width:30px;height:30px;border-radius:8px;font-size:9px}
+  .brand svg{width:15px;height:15px}
+  .brand.tmdb{background:linear-gradient(135deg,#90cea1,#01b4e4);color:#06283d;font-size:6.5px;letter-spacing:.3px}
+  .brand.douban{background:linear-gradient(135deg,#3aa856,#1f7a35);font-size:10px}
+  .brand.tvdb{background:linear-gradient(135deg,#00a7e1,#0d3b66);font-size:6.5px;letter-spacing:.3px}
+  .brand.os{background:linear-gradient(135deg,#ffd84d,#f5b900);color:#1c1c1c;font-size:8px}
+  .brand.assrt{background:linear-gradient(135deg,#ff9a4d,#e04a2f);font-size:10px}
+  .brand.aliyun{background:linear-gradient(135deg,#5b8dff,#8f5cff)}
+  .brand.nas{background:linear-gradient(135deg,#2bb6c4,#1d7d94);font-size:7px;letter-spacing:.3px}
+  .brand.catalog{background:linear-gradient(135deg,#ff9d5c,#e265a8);font-size:10px}
+  .brand.tv{background:linear-gradient(135deg,#6f7785,#3b4250);font-size:7px;letter-spacing:.3px}
+  .brand.openai{background:#101318}
+  .brand.deepseek{background:linear-gradient(135deg,#4d6bfe,#2a3fe0);font-size:7.5px;letter-spacing:.2px}
+  .brand.kimi{background:#101318;font-size:11px}
+  .brand.qwen{background:linear-gradient(135deg,#7b5cff,#4a2ee0);font-size:11px}
+  .brand.doubao{background:linear-gradient(135deg,#3d8bff,#1e5bd8);font-size:10px}
+  .brand.claude{background:linear-gradient(135deg,#e08a68,#c85f3d);font-size:11px}
+  .brand.gemini{background:linear-gradient(135deg,#4285f4,#9b72cb)}
+  .brand.openrouter{background:#1f2430;font-size:7px;letter-spacing:.2px}
+  .brand.ollama{background:#26272b;font-size:11px}
+  .brand.lmstudio{background:linear-gradient(135deg,#4b3578,#2c1d4a);font-size:7px;letter-spacing:.2px}
+  .brand.hf{background:linear-gradient(135deg,#ffd21e,#ff9d00);color:#1b1b1b;font-size:7.5px;letter-spacing:.2px}
+  .order{width:10px;flex:none;text-align:center;font:700 9px/1 "SF Mono",monospace;color:var(--text3)}
+
+  /* 提供商选择块 */
+  .ptile{
+    display:flex;align-items:center;gap:8px;padding:6px 8px;border-radius:9px;
+    border:1px solid var(--line);background:var(--panel);text-align:left;
+    transition:border-color .14s ease,background .14s ease;
+  }
+  .ptile:hover{border-color:var(--line-strong)}
+  .ptile.on{border-color:var(--accent-line);background:var(--accent-soft)}
+  .ptile .brand{width:22px;height:22px;border-radius:6px;font-size:7px}
+  .ptile .brand svg{width:13px;height:13px}
+  .ptile .n{font-size:10.5px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .ptile.on .n{color:var(--accent)}
+
+  /* ---------- 布局示意卡（显示形式 / 总览 / 头像） ---------- */
+  .lps{display:flex;gap:6px}
+  .lp{
+    width:64px;padding:4px;border-radius:8px;border:1px solid var(--line);
+    background:var(--panel);display:flex;flex-direction:column;gap:3px;
+    transition:border-color .14s ease,background .14s ease;
+  }
+  .lp:hover{border-color:var(--line-strong)}
+  .lp.on{border-color:var(--accent-line);background:var(--accent-soft);box-shadow:inset 0 0 0 .5px var(--accent-line)}
+  .lp .n{font-size:8.5px;text-align:center;color:var(--text2);white-space:nowrap}
+  .lp.on .n{color:var(--accent);font-weight:600}
+  .lp .mini-grid{height:26px;display:grid;gap:2px}
+  .lp .mini-grid i{display:block;background:var(--text3);opacity:.32;border-radius:2px}
+  .lp.on .mini-grid i{background:var(--accent);opacity:.55}
+  .lp .mini-grid.aspect{grid-template-columns:repeat(3,1fr)}
+  .lp .mini-grid.aspect i{height:100%}
+  .lp .mini-grid.square{grid-template-columns:repeat(3,1fr);align-items:center}
+  .lp .mini-grid.square i{height:14px}
+  .lp .mini-grid.masonry{grid-template-columns:1fr 1fr;grid-template-rows:1fr 1fr}
+  .lp .mini-grid.masonry i{height:100%}
+  .lp .mini-grid.masonry i:nth-child(1){grid-row:1 / span 2}
+  .lp .mini-grid.list{grid-template-columns:1fr;align-content:center;gap:3px}
+  .lp .mini-grid.list i{height:4px}
+  .lp .mini-grid.albums{grid-template-columns:1fr 1fr;grid-template-rows:1fr 1fr;gap:3px}
+  .lp .mini-grid.collage{grid-template-columns:1fr 1fr;grid-template-rows:1fr 1fr;gap:0;border-radius:3px;overflow:hidden}
+  .lp .mini-list{height:26px;display:flex;flex-direction:column;gap:3px;justify-content:center}
+  .lp .mini-list b{display:block;height:5px;border-radius:2px;background:var(--text3);opacity:.32}
+  .lp.on .mini-list b{background:var(--accent);opacity:.55}
+  .lp .mini-people{height:26px;display:flex;align-items:center;justify-content:center;gap:4px}
+  .lp .mini-people i{width:11px;height:11px;border-radius:50%;background:var(--text3);opacity:.32;display:block}
+  .lp .mini-people.rounded i{border-radius:3px}
+  .lp.on .mini-people i{background:var(--accent);opacity:.55}
+
+  /* 数值输入（缓存上限） */
+  .numfield{
+    display:inline-flex;align-items:center;gap:4px;height:26px;padding:0 8px;
+    border-radius:6px;border:1px solid var(--line-strong);background:var(--panel);
+    font-size:10px;color:var(--text3);
+  }
+  .numfield input{
+    width:42px;border:0;background:none;outline:none;text-align:right;
+    font:600 11px/1 "SF Mono",monospace;color:var(--text);
+    -moz-appearance:textfield;
+  }
+  .numfield input::-webkit-outer-spin-button,
+  .numfield input::-webkit-inner-spin-button{-webkit-appearance:none;margin:0}
+
+  /* ---------- 密度 ---------- */
+  .density{display:flex;gap:7px}
+  .dchip{
+    flex:1;border:1px solid var(--line);border-radius:9px;background:var(--panel);
+    padding:7px 4px 6px;display:flex;flex-direction:column;align-items:center;gap:5px;
+    transition:border-color .14s ease,background .14s ease;
+  }
+  .dchip .bars{display:flex;gap:2px;align-items:center;height:11px}
+  .dchip .bars i{width:2.5px;height:10px;border-radius:1px;background:var(--text3);display:block}
+  .dchip .n{font-size:10px;color:var(--text2)}
+  .dchip:hover{border-color:var(--line-strong)}
+  .dchip.on{border-color:var(--accent-line);background:var(--accent-soft)}
+  .dchip.on .bars i{background:var(--accent)}
+  .dchip.on .n{color:var(--accent);font-weight:600}
+
+  /* ---------- 强调色 ---------- */
+  .swatches{display:flex;gap:8px;flex-wrap:wrap;padding-top:2px}
+  .sw{width:22px;height:22px;border-radius:50%;border:1px solid rgba(0,0,0,.10);position:relative}
+  .sw.on::after{
+    content:"";position:absolute;inset:0;border-radius:50%;
+    box-shadow:0 0 0 2px var(--panel),0 0 0 3.5px var(--accent-line);
+  }
+
+  /* ---------- 滑杆 ---------- */
+  .slider{display:flex;align-items:center;gap:10px}
+  .slider input[type=range]{
+    -webkit-appearance:none;height:4px;border-radius:4px;flex:1;
+    background:linear-gradient(to right,var(--accent) 0%,var(--accent) var(--p,50%),var(--line-strong) var(--p,50%));
+    outline:none;
+  }
+  .slider input[type=range]::-webkit-slider-thumb{
+    -webkit-appearance:none;width:14px;height:14px;border-radius:50%;background:#fff;
+    box-shadow:0 1px 3px rgba(0,0,0,.3),0 0 0 .5px rgba(0,0,0,.12);cursor:pointer;
+  }
+  .slider .val{font:600 10.5px/1 "SF Mono",monospace;color:var(--text2);width:38px;text-align:right}
+
+  /* ---------- 状态点 ---------- */
+  .dot-ok,.dot-warn,.dot-off{width:6px;height:6px;border-radius:50%;display:inline-block;margin-right:5px;vertical-align:1px}
+  .dot-ok{background:var(--ok);box-shadow:0 0 0 3px rgba(31,157,99,.12)}
+  .dot-warn{background:var(--warn);box-shadow:0 0 0 3px rgba(217,137,0,.14)}
+  .dot-off{background:var(--text3)}
+
+  /* ---------- 按钮 ---------- */
+  .btn{
+    font-size:10.5px;font-weight:500;padding:5px 10px;border-radius:6px;
+    background:var(--panel);border:1px solid var(--line-strong);color:var(--text);
+  }
+  .btn:hover{background:var(--panel3)}
+  .btn.primary{background:var(--accent);border-color:transparent;color:#fff}
+  .btn.primary:hover{filter:brightness(1.06)}
+  .btn.danger{color:var(--danger);border-color:rgba(210,72,72,.3);background:rgba(210,72,72,.06)}
+  .btn.link{border:0;background:none;color:var(--accent);padding:4px 2px}
+  .btn.sm{padding:3px 8px;font-size:10px}
+
+  /* ---------- 键帽 ---------- */
+  .keys{display:flex;gap:4px;flex-wrap:wrap;justify-content:flex-end}
+  .keys kbd{font-size:9.5px;padding:3px 5px;color:var(--text2)}
+  .shortcut-row{display:flex;align-items:center;gap:10px;min-height:34px;padding:4px 0}
+  .shortcut-row + .shortcut-row{border-top:.5px solid var(--line)}
+  .shortcut-row .t{font-size:11.5px}
+  .shortcut-row .keys{margin-left:auto}
+  .shortcut-row.fixed .t{color:var(--text2)}
+  .shortcut-row.fixed .keys kbd{opacity:.6}
+
+  /* ---------- 步骤条 ---------- */
+  .steps{display:flex;align-items:center;gap:6px;margin-bottom:11px;flex-wrap:wrap}
+  .step{display:flex;align-items:center;gap:5px;font-size:10px;color:var(--text2);background:var(--panel3);padding:3px 8px 3px 4px;border-radius:20px}
+  .step b{width:15px;height:15px;border-radius:50%;display:grid;place-items:center;font-size:9px;background:var(--panel);color:var(--text2)}
+  .step.now{background:var(--accent-soft);color:var(--accent);font-weight:600}
+  .step.now b{background:var(--accent);color:#fff}
+  .step.done b{background:rgba(31,157,99,.16);color:var(--ok)}
+  .steps .arrow{color:var(--text3);font-size:10px}
+
+  /* ---------- 模型卡 ---------- */
+  .mcard{
+    border:1px solid var(--line);border-radius:10px;background:var(--panel);
+    padding:10px 11px;display:flex;flex-direction:column;gap:5px;text-align:left;
+  }
+  .mcard:hover{border-color:var(--line-strong)}
+  .mcard.on{border-color:var(--accent-line);background:var(--accent-soft)}
+  .mcard .mt{font-size:11.5px;font-weight:600;display:flex;align-items:center;gap:6px}
+  .mcard .msize{font-size:9.5px;color:var(--text2);background:var(--panel3);border-radius:4px;padding:2px 5px}
+  .mcard .mdesc{font-size:10px;color:var(--text3);line-height:1.45}
+  .mcard.on .mt{color:var(--accent)}
+
+  /* ---------- 服务行 ---------- */
+  .svc{display:flex;align-items:center;gap:10px;padding:9px 0}
+  .svc + .svc{border-top:.5px solid var(--line)}
+  .svc .logo{
+    width:30px;height:30px;border-radius:8px;flex:none;display:grid;place-items:center;
+    font-size:11px;font-weight:700;color:#fff;
+  }
+  .svc .tx{min-width:0;flex:1}
+  .svc .t{font-size:11.5px;font-weight:600;display:flex;align-items:center;gap:6px}
+  .svc .s{font-size:10px;color:var(--text2);margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+
+  /* ---------- 存储条 ---------- */
+  .bar{height:4px;border-radius:4px;background:var(--line);overflow:hidden;margin-top:6px}
+  .bar i{display:block;height:100%;border-radius:4px;background:var(--accent)}
+  .bar i.g2{background:#8f5cff}
+  .bar i.g3{background:#ff9d5c}
+  .bar i.g4{background:#2ec4a6}
+  .bar i.g5{background:#9aa1ab}
+
+  .stat-tiles{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:12px}
+  .stat{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:9px 11px}
+  .stat .k{font-size:9.5px;color:var(--text3)}
+  .stat .v{font-size:14px;font-weight:600;margin-top:3px;letter-spacing:.2px}
+  .stat .v small{font-size:9.5px;font-weight:500;color:var(--text3);margin-left:3px}
+
+  .adv{border:1px dashed var(--line-strong);border-radius:10px;padding:2px 12px;margin-top:2px}
+  .adv summary{list-style:none;cursor:pointer;font-size:11px;color:var(--text2);padding:8px 0;display:flex;align-items:center;gap:6px}
+  .adv summary::-webkit-details-marker{display:none}
+  .adv summary svg{width:12px;height:12px;transition:transform .15s ease}
+  .adv[open] summary svg{transform:rotate(90deg)}
+
+  /* ---------- 舞台控制 ---------- */
+  .stage-ui{
+    position:fixed;right:22px;bottom:18px;display:flex;align-items:center;gap:8px;
+    background:var(--panel);border:.5px solid var(--line-strong);border-radius:20px;
+    padding:5px 10px;box-shadow:0 10px 30px rgba(16,24,40,.18);font-size:10.5px;color:var(--text2);
+    z-index:9;
+  }
+  .stage-ui button{font-size:10.5px;padding:2px 6px;border-radius:10px;color:var(--text2)}
+  .stage-ui button.on{background:var(--panel3);color:var(--text);font-weight:600}
+  .caption{position:fixed;left:22px;bottom:18px;font-size:10px;color:var(--text3);z-index:9}
+
+  @media (max-width:900px){
+    body{padding:12px}
+    .win{height:calc(100vh - 60px);border-radius:12px}
+    .side{width:180px}
+    .tiles.c4{grid-template-columns:repeat(2,minmax(0,1fr))}
+    .stat-tiles{grid-template-columns:1fr 1fr}
+    .row{flex-wrap:wrap}
+    .row-tx{min-width:150px}
+    .row-end{margin-left:auto;flex-wrap:wrap;justify-content:flex-end}
+  }
+</style>
+</head>
+<body data-theme="light">
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-gear" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.2"/><path d="M19.2 14.6a1.6 1.6 0 0 0 .32 1.77l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.6 1.6 0 0 0-1.77-.32 1.6 1.6 0 0 0-.97 1.47V21a2 2 0 1 1-4 0v-.1a1.6 1.6 0 0 0-1.05-1.47 1.6 1.6 0 0 0-1.77.32l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.6 1.6 0 0 0 .32-1.77 1.6 1.6 0 0 0-1.47-.97H3a2 2 0 1 1 0-4h.1A1.6 1.6 0 0 0 4.57 8.6a1.6 1.6 0 0 0-.32-1.77l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.6 1.6 0 0 0 1.77.32h.01A1.6 1.6 0 0 0 9.83 2.9V3a2 2 0 1 1 4 0v.1a1.6 1.6 0 0 0 .97 1.47 1.6 1.6 0 0 0 1.77-.32l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.6 1.6 0 0 0-.32 1.77v.01a1.6 1.6 0 0 0 1.47.97H21a2 2 0 1 1 0 4h-.1a1.6 1.6 0 0 0-1.47.97z"/></symbol>
+  <symbol id="i-palette" viewBox="0 0 24 24"><path d="M12 3a9 9 0 1 0 0 18h1.2a2.2 2.2 0 0 0 0-4.4h-.9a1.8 1.8 0 0 1 0-3.6H16a5 5 0 0 0 0-10h-4z"/><circle cx="7.6" cy="10" r=".9" fill="currentColor" stroke="none"/><circle cx="10.4" cy="6.9" r=".9" fill="currentColor" stroke="none"/><circle cx="15" cy="7.4" r=".9" fill="currentColor" stroke="none"/></symbol>
+  <symbol id="i-grid" viewBox="0 0 24 24"><rect x="3.5" y="3.5" width="7" height="7" rx="1.6"/><rect x="13.5" y="3.5" width="7" height="7" rx="1.6"/><rect x="3.5" y="13.5" width="7" height="7" rx="1.6"/><rect x="13.5" y="13.5" width="7" height="7" rx="1.6"/></symbol>
+  <symbol id="i-play" viewBox="0 0 24 24"><rect x="2.8" y="4.5" width="18.4" height="15" rx="3.2"/><path d="M10.2 9.2 14.6 12l-4.4 2.8z" fill="currentColor" stroke="none"/></symbol>
+  <symbol id="i-film" viewBox="0 0 24 24"><rect x="3" y="4.5" width="18" height="15" rx="2.4"/><path d="M7.4 4.5v15M16.6 4.5v15M3 9.6h4.4M3 14.4h4.4M16.6 9.6H21M16.6 14.4H21"/></symbol>
+  <symbol id="i-plug" viewBox="0 0 24 24"><path d="M9.4 14.6 6.8 17.2a3.4 3.4 0 0 1-4.8-4.8l2.6-2.6"/><path d="M14.6 9.4l2.6-2.6a3.4 3.4 0 1 1 4.8 4.8l-2.6 2.6"/><path d="M8.6 15.4l6.8-6.8"/></symbol>
+  <symbol id="i-spark" viewBox="0 0 24 24"><path d="M12 3.2l1.5 4.6a4 4 0 0 0 2.7 2.7l4.6 1.5-4.6 1.5a4 4 0 0 0-2.7 2.7L12 20.8l-1.5-4.6a4 4 0 0 0-2.7-2.7L3.2 12l4.6-1.5a4 4 0 0 0 2.7-2.7z"/><path d="M19 3.6v2.8M20.4 5h-2.8"/></symbol>
+  <symbol id="i-cpu" viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2.4"/><rect x="9.4" y="9.4" width="5.2" height="5.2" rx="1"/><path d="M9 3v3M15 3v3M9 18v3M15 18v3M3 9h3M3 15h3M18 9h3M18 15h3"/></symbol>
+  <symbol id="i-drive" viewBox="0 0 24 24"><rect x="2.8" y="5" width="18.4" height="6" rx="2"/><rect x="2.8" y="13" width="18.4" height="6" rx="2"/><path d="M6.2 8h.01M6.2 16h.01"/></symbol>
+  <symbol id="i-keyboard" viewBox="0 0 24 24"><rect x="2.6" y="6" width="18.8" height="12" rx="2.4"/><path d="M6.4 10h.01M9.7 10h.01M13 10h.01M16.3 10h.01M6.4 13.6h.01M9.7 13.6h.01M13 13.6h.01M16.3 13.6h.01M8 16.4h8"/></symbol>
+  <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v5.2M12 7.8h.01"/></symbol>
+  <symbol id="i-search" viewBox="0 0 24 24"><circle cx="10.8" cy="10.8" r="6.6"/><path d="m15.8 15.8 4 4"/></symbol>
+  <symbol id="i-eye" viewBox="0 0 24 24"><path d="M2.5 12S6 6.4 12 6.4 21.5 12 21.5 12 18 17.6 12 17.6 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="2.7"/></symbol>
+  <symbol id="i-sliders" viewBox="0 0 24 24"><path d="M5 4v6M5 14v6M12 4v2M12 10v10M19 4v10M19 18v2"/><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="8" r="1.8"/><circle cx="19" cy="16" r="1.8"/></symbol>
+  <symbol id="i-external" viewBox="0 0 24 24"><path d="M14 4h6v6M20 4l-8.5 8.5"/><path d="M19 14v4.4a1.6 1.6 0 0 1-1.6 1.6H5.6A1.6 1.6 0 0 1 4 18.4V5.6A1.6 1.6 0 0 1 5.6 4H10"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12.6 4.4 4.4L19 7.4"/></symbol>
+  <symbol id="i-chevron" viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></symbol>
+  <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2.6v2.2M12 19.2v2.2M2.6 12h2.2M19.2 12h2.2M5.3 5.3l1.6 1.6M17.1 17.1l1.6 1.6M18.7 5.3l-1.6 1.6M6.9 17.1l-1.6 1.6"/></symbol>
+  <symbol id="i-moon" viewBox="0 0 24 24"><path d="M20 14.2A8.2 8.2 0 0 1 9.8 4 8.4 8.4 0 1 0 20 14.2z"/></symbol>
+  <symbol id="i-key" viewBox="0 0 24 24"><circle cx="8" cy="15.6" r="4.4"/><path d="m11.2 12.4 8-8M17 6.6l2.4 2.4M14.6 9l2.2 2.2"/></symbol>
+  <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 2.8 4.8 5.6v5.6c0 4.6 3 8.2 7.2 10 4.2-1.8 7.2-5.4 7.2-10V5.6z"/><path d="m8.8 11.8 2.2 2.2 4.2-4.4"/></symbol>
+  <symbol id="i-bell" viewBox="0 0 24 24"><path d="M18 8.6a6 6 0 1 0-12 0c0 5-2 6.4-2 6.4h16s-2-1.4-2-6.4z"/><path d="M10.2 19a2 2 0 0 0 3.6 0"/></symbol>
+  <symbol id="i-image" viewBox="0 0 24 24"><rect x="3" y="4.5" width="18" height="15" rx="2.4"/><circle cx="8.4" cy="9.4" r="1.5"/><path d="m5.4 17 4.4-4.6 3.4 3.4 2.4-2.4 3 3.6"/></symbol>
+  <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4.5 6.6h15M9.4 6.6V4.8h5.2v1.8M6.6 6.6l.9 12.2a1.7 1.7 0 0 0 1.7 1.6h5.6a1.7 1.7 0 0 0 1.7-1.6l.9-12.2"/><path d="M10.2 10.4v6M13.8 10.4v6"/></symbol>
+  <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 3.8v10.4M7.6 10.6 12 15l4.4-4.4"/><path d="M4.6 18.4v1.2h14.8v-1.2"/></symbol>
+  <symbol id="i-arrow" viewBox="0 0 24 24"><path d="M4.5 12h15M13.5 6l6 6-6 6"/></symbol>
+</svg>
+
+<div class="win">
+  <aside class="side">
+    <div class="traffic"><i></i><i></i><i></i></div>
+    <div class="brand">
+      <div class="logo"></div>
+      <div><b>拾光</b><span>设置 · Luma</span></div>
+    </div>
+    <nav class="nav" id="nav">
+      <div class="nav-label">偏好</div>
+      <button class="nav-item on" data-page="general"><svg class="i"><use href="#i-gear"/></svg>常规<span class="dot"></span></button>
+      <button class="nav-item" data-page="appearance"><svg class="i"><use href="#i-palette"/></svg>外观<span class="dot"></span></button>
+      <button class="nav-item" data-page="browse"><svg class="i"><use href="#i-grid"/></svg>浏览<span class="dot"></span></button>
+      <button class="nav-item" data-page="playback"><svg class="i"><use href="#i-play"/></svg>播放<span class="dot"></span></button>
+
+      <div class="nav-label">内容与数据</div>
+      <button class="nav-item" data-page="cinema"><svg class="i"><use href="#i-film"/></svg>影院<span class="dot"></span></button>
+      <button class="nav-item" data-page="tv"><svg class="i"><use href="#i-play"/></svg>电视直播<span class="dot"></span></button>
+      <button class="nav-item" data-page="storage"><svg class="i"><use href="#i-drive"/></svg>数据与来源<span class="dot"></span></button>
+
+      <div class="nav-label">智能</div>
+      <button class="nav-item" data-page="vision"><svg class="i"><use href="#i-image"/></svg>图像理解<span class="dot"></span></button>
+      <button class="nav-item" data-page="llm"><svg class="i"><use href="#i-cpu"/></svg>本机语言模型<span class="dot"></span></button>
+      <button class="nav-item" data-page="assistant"><svg class="i"><use href="#i-spark"/></svg>AI 助手<span class="dot"></span></button>
+
+      <div class="nav-label">工具</div>
+      <button class="nav-item" data-page="shortcuts"><svg class="i"><use href="#i-keyboard"/></svg>快捷键<span class="dot"></span></button>
+      <button class="nav-item" data-page="about"><svg class="i"><use href="#i-info"/></svg>关于<span class="dot"></span></button>
+    </nav>
+    <div class="side-foot">凭据只存本机钥匙串<br>照片与索引不上传</div>
+  </aside>
+
+  <main class="main">
+    <header class="head">
+      <div>
+        <h1 id="pageTitle">常规</h1>
+        <p id="pageSub">打开方式、功能模块、启动与提醒</p>
+      </div>
+      <div class="head-tools">
+        <label class="search"><svg class="i"><use href="#i-search"/></svg><span>搜索设置</span><kbd>⌘F</kbd></label>
+      </div>
+    </header>
+
+    <div class="scroll" id="scroll">
+
+      <!-- ================= 常规 ================= -->
+      <section class="page on" id="p-general">
+        <div class="card">
+          <div class="card-head"><h2>打开方式</h2><span class="note">双击照片时</span></div>
+          <div class="tiles c3" data-group="openMode">
+            <button class="tile on"><svg class="i"><use href="#i-eye"/></svg><span class="tile-t">App 内查看</span><span class="tile-d">打开查看器，视频直接播放</span></button>
+            <button class="tile"><svg class="i"><use href="#i-sliders"/></svg><span class="tile-t">直接编辑</span><span class="tile-d">进入编辑，不经过查看器</span></button>
+            <button class="tile"><svg class="i"><use href="#i-external"/></svg><span class="tile-t">系统应用</span><span class="tile-d">交给默认 App 打开</span></button>
+          </div>
+          <p class="hint"><svg class="i"><use href="#i-info"/></svg><span>按住 ⌥ 双击，始终用系统应用打开，不改这里的选择。</span></p>
+        </div>
+
+        <div class="card">
+          <div class="card-head"><h2>功能模块</h2><span class="note">关闭后入口与搜索结果一起隐藏</span></div>
+          <div class="tiles c3" data-group="modules" data-multi="true">
+            <button class="tile on"><svg class="i"><use href="#i-image"/></svg><span class="tile-t">图库</span><span class="tile-d">基础模块 · 始终开启</span><span class="badge gray">已锁定</span></button>
+            <button class="tile on"><svg class="i"><use href="#i-drive"/></svg><span class="tile-t">网络存储</span><span class="tile-d">网盘与 NAS 直读</span></button>
+            <button class="tile on"><svg class="i"><use href="#i-grid"/></svg><span class="tile-t">网络资源</span><span class="tile-d">站点聚合 · 海报墙</span></button>
+            <button class="tile"><svg class="i"><use href="#i-play"/></svg><span class="tile-t">网络电视</span><span class="tile-d">直播 · 节目单 · 回看</span></button>
+            <button class="tile on"><svg class="i"><use href="#i-film"/></svg><span class="tile-t">网络影院</span><span class="tile-d">影视源 · 追剧</span></button>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-head"><h2>启动与提醒</h2></div>
+          <div class="rows">
+            <div class="row">
+              <div class="row-ic"><svg class="i"><use href="#i-arrow"/></svg></div>
+              <div class="row-tx"><div class="row-t">启动时</div><div class="row-s">决定打开后停在哪个页面</div></div>
+              <div class="row-end"><div class="seg" data-seg><button class="on">恢复上次页面</button><button>图库首页</button></div></div>
+            </div>
+            <div class="row">
+              <div class="row-ic"><svg class="i"><use href="#i-drive"/></svg></div>
+              <div class="row-tx"><div class="row-t">打开最近的图库</div><div class="row-s">跳过启动页，直接进入</div></div>
+              <div class="row-end"><button class="switch on" role="switch"></button></div>
+            </div>
+            <div class="row">
+              <div class="row-ic"><svg class="i"><use href="#i-bell"/></svg></div>
+              <div class="row-tx"><div class="row-t">任务完成提醒</div><div class="row-s">导入、刮削、识别结束各提醒一次</div></div>
+              <div class="row-end"><button class="switch on" role="switch"></button></div>
+            </div>
+            <div class="row">
+              <div class="row-ic"><svg class="i"><use href="#i-download"/></svg></div>
+              <div class="row-tx"><div class="row-t">自动检查更新</div><div class="row-s">只读取版本号，不上传任何内容</div></div>
+              <div class="row-end"><button class="switch on" role="switch"></button></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-head"><h2>权限与隐私</h2><span class="pill">已就绪</span></div>
+          <div class="rows">
+            <div class="row">
+              <div class="row-ic"><svg class="i"><use href="#i-image"/></svg></div>
+              <div class="row-tx"><div class="row-t">系统「照片」访问</div><div class="row-s">已授权 · 只读，不修改 Apple 原图</div></div>
+              <div class="row-end"><button class="btn">系统设置</button></div>
+            </div>
+            <div class="row">
+              <div class="row-ic"><svg class="i"><use href="#i-shield"/></svg></div>
+              <div class="row-tx"><div class="row-t">本地网络</div><div class="row-s">已允许 · 用于 NAS、WebDAV 与电视源</div></div>
+              <div class="row-end"><button class="btn">系统设置</button></div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ================= 外观 ================= -->
+      <section class="page" id="p-appearance">
+        <div class="card">
+          <div class="card-head"><h2>主题</h2><span class="note">跟随系统时随昼夜切换</span></div>
+          <div class="tiles c3" data-group="theme">
+            <button class="tile on"><svg class="i"><use href="#i-sun"/></svg><span class="tile-t">跟随系统</span><span class="tile-d">自动浅色 / 深色</span></button>
+            <button class="tile"><svg class="i"><use href="#i-sun"/></svg><span class="tile-t">浅色</span><span class="tile-d">始终使用浅色</span></button>
+            <button class="tile"><svg class="i"><use href="#i-moon"/></svg><span class="tile-t">深色</span><span class="tile-d">始终使用深色</span></button>
+          </div>
+          <div class="divider"></div>
+          <div class="row">
+            <div class="row-tx"><div class="row-t">强调色</div><div class="row-s">按钮、选中态与侧边栏高亮</div></div>
+          </div>
+          <div class="swatches" data-group="accent">
+            <button class="sw on" style="background:#2f6bff"></button>
+            <button class="sw" style="background:#3b46f2"></button>
+            <button class="sw" style="background:#8f5cff"></button>
+            <button class="sw" style="background:#e265a8"></button>
+            <button class="sw" style="background:#ff9d5c"></button>
+            <button class="sw" style="background:#e8c15a"></button>
+            <button class="sw" style="background:#4cc38a"></button>
+            <button class="sw" style="background:#2ec4a6"></button>
+            <button class="sw" style="background:#2bb6c4"></button>
+            <button class="sw" style="background:#6f7785"></button>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-head"><h2>动效</h2><span class="note">页面切换、查看器开合、卡片悬停</span></div>
+          <div class="tiles c4" data-group="motion">
+            <button class="tile on"><span class="tile-t">丝滑</span><span class="tile-d">弹性收尾</span></button>
+            <button class="tile"><span class="tile-t">标准</span><span class="tile-d">短而平滑</span></button>
+            <button class="tile"><span class="tile-t">轻快</span><span class="tile-d">几乎瞬时</span></button>
+            <button class="tile"><span class="tile-t">关闭</span><span class="tile-d">不做过渡</span></button>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-head"><h2>卡片与侧边栏</h2></div>
+          <div class="row">
+            <div class="row-tx"><div class="row-t">卡片圆角</div><div class="row-s">相簿、精选集、网盘文件夹与侧边栏封面同步</div></div>
+            <div class="row-end" style="width:220px">
+              <div class="slider" style="flex:1">
+                <input type="range" min="0" max="28" value="14" oninput="this.style.setProperty('--p',(this.value/28*100)+'%');this.parentElement.querySelector('.val').textContent=this.value+' pt'">
+                <span class="val">14 pt</span>
+              </div>
+            </div>
+          </div>
+          <div class="row">
+            <div class="row-tx"><div class="row-t">悬停轻微放大</div><div class="row-s">卡片与相簿封面在鼠标停留时抬起 1%</div></div>
+            <div class="row-end"><button class="switch on" role="switch"></button></div>
+          </div>
+          <div class="row">
+            <div class="row-ic"><svg class="i"><use href="#i-grid"/></svg></div>
+            <div class="row-tx"><div class="row-t">侧边栏密度</div><div class="row-s">紧凑模式一屏多放 4 行</div></div>
+            <div class="row-end"><div class="seg" data-seg><button class="on">舒适</button><button>紧凑</button></div></div>
+          </div>
+          <div class="row">
+            <div class="row-tx"><div class="row-t">侧边栏显示封面</div><div class="row-s">相簿与合集右侧显示小缩略图</div></div>
+            <div class="row-end"><button class="switch on" role="switch"></button></div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-head"><h2>界面语言</h2></div>
+          <div class="row">
+            <div class="row-tx"><div class="row-t">语言</div><div class="row-s">从影院页移到全局：影响整个 App</div></div>
+            <div class="row-end"><div class="seg" data-seg><button class="on">跟随系统</button><button>简体中文</button></div></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ================= 浏览 ================= -->
+      <section class="page" id="p-browse">
+        <div class="card">
+          <div class="card-head"><h2>图片列表</h2><span class="note">新页面默认</span><button class="btn link" style="margin-left:8px">应用到所有页面</button></div>
+          <div class="density" data-group="grid" data-values="4,5,6,8,10" data-selected="8"></div>
+          <div class="divider"></div>
+          <div class="row">
+            <div class="row-tx"><div class="row-t">显示形式</div><div class="row-s">张数按窗口宽度换算</div></div>
+            <div class="row-end">
+              <div class="lps" data-group="gridStyle">
+                <button class="lp on" title="完整宽高比"><span class="mini-grid aspect"><i></i><i></i><i></i></span><span class="n">完整</span></button>
+                <button class="lp" title="方形"><span class="mini-grid square"><i></i><i></i><i></i></span><span class="n">方形</span></button>
+                <button class="lp" title="瀑布流"><span class="mini-grid masonry"><i></i><i></i><i></i></span><span class="n">瀑布流</span></button>
+                <button class="lp" title="列表"><span class="mini-grid list"><i></i><i></i><i></i></span><span class="n">列表</span></button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-head"><h2>相簿与分类</h2><button class="btn link" style="margin-left:8px">应用到所有页面</button></div>
+          <div class="density" data-group="cards" data-values="3,4,5,6,8" data-selected="5"></div>
+          <div class="divider"></div>
+          <div class="row">
+            <div class="row-tx"><div class="row-t">相簿总览</div><div class="row-s">网格 / 列表 / 拼贴墙</div></div>
+            <div class="row-end">
+              <div class="lps" data-group="albumStyle">
+                <button class="lp on"><span class="mini-grid albums"><i></i><i></i><i></i><i></i></span><span class="n">网格</span></button>
+                <button class="lp"><span class="mini-list"><b></b><b></b><b></b></span><span class="n">列表</span></button>
+                <button class="lp"><span class="mini-grid collage"><i></i><i></i><i></i><i></i></span><span class="n">拼贴墙</span></button>
+              </div>
+            </div>
+          </div>
+          <div class="row">
+            <div class="row-tx"><div class="row-t">人物头像</div><div class="row-s">圆角大小跟随上面的卡片圆角</div></div>
+            <div class="row-end">
+              <div class="lps" data-group="peopleStyle">
+                <button class="lp on"><span class="mini-people"><i></i><i></i><i></i></span><span class="n">圆形</span></button>
+                <button class="lp"><span class="mini-people rounded"><i></i><i></i><i></i></span><span class="n">圆角方形</span></button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-head"><h2>排序与角标</h2></div>
+          <div class="row">
+            <div class="row-tx"><div class="row-t">分组方式</div></div>
+            <div class="row-end"><div class="seg" data-seg><button class="on">按日期</button><button>按文件夹</button><button>不分组</button></div></div>
+          </div>
+          <div class="row">
+            <div class="row-tx"><div class="row-t">排序方式</div></div>
+            <div class="row-end"><div class="seg" data-seg><button class="on">拍摄时间</button><button>文件名</button><button>评分</button></div></div>
+          </div>
+          <div class="row">
+            <div class="row-tx"><div class="row-t">升序排列</div></div>
+            <div class="row-end"><button class="switch" role="switch"></button></div>
+          </div>
+          <div class="divider"></div>
+          <div class="row">
+            <div class="row-tx"><div class="row-t">缩略图角标</div><div class="row-s">已开启 4 / 12 项</div></div>
+            <div class="row-end">
+              <div class="seg" data-seg><button class="on">简洁</button><button>标准</button><button>全部</button></div>
+            </div>
+          </div>
+          <div class="tiles c4" style="margin-top:2px">
+            <button class="tile on" style="min-height:auto;padding:6px 9px"><span class="tile-t" style="font-size:10.5px">标题</span></button>
+            <button class="tile on" style="min-height:auto;padding:6px 9px"><span class="tile-t" style="font-size:10.5px">拍摄日期</span></button>
+            <button class="tile" style="min-height:auto;padding:6px 9px"><span class="tile-t" style="font-size:10.5px">文件类型</span></button>
+            <button class="tile" style="min-height:auto;padding:6px 9px"><span class="tile-t" style="font-size:10.5px">个人收藏</span></button>
+            <button class="tile" style="min-height:auto;padding:6px 9px"><span class="tile-t" style="font-size:10.5px">已编辑</span></button>
+            <button class="tile" style="min-height:auto;padding:6px 9px"><span class="tile-t" style="font-size:10.5px">视频时长</span></button>
+            <button class="tile on" style="min-height:auto;padding:6px 9px"><span class="tile-t" style="font-size:10.5px">相机</span></button>
+            <button class="tile on" style="min-height:auto;padding:6px 9px"><span class="tile-t" style="font-size:10.5px">分辨率</span></button>
+            <button class="tile" style="min-height:auto;padding:6px 9px"><span class="tile-t" style="font-size:10.5px">文件大小</span></button>
+            <button class="tile" style="min-height:auto;padding:6px 9px"><span class="tile-t" style="font-size:10.5px">关键词</span></button>
+            <button class="tile" style="min-height:auto;padding:6px 9px"><span class="tile-t" style="font-size:10.5px">位置</span></button>
+            <button class="tile" style="min-height:auto;padding:6px 9px"><span class="tile-t" style="font-size:10.5px">来源</span></button>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-head"><h2>查看器与幻灯片</h2></div>
+          <div class="tiles c2" data-group="viewer">
+            <button class="tile on"><svg class="i"><use href="#i-image"/></svg><span class="tile-t">窗口内浏览</span><span class="tile-d">保留侧边栏，可边看边切</span></button>
+            <button class="tile"><svg class="i"><use href="#i-external"/></svg><span class="tile-t">全屏沉浸</span><span class="tile-d">隐藏侧边栏，只留照片</span></button>
+          </div>
+          <div class="tiles auto txtrow" style="margin-top:8px">
+            <button class="tile tog"><span class="vis info"><span class="photo"></span><span class="lines"></span></span><span class="tile-row"><span class="tile-t">信息面板</span><span class="switch" role="switch"></span></span><span class="tile-d">文件名、尺寸、相机参数</span></button>
+            <button class="tile tog on"><span class="vis film"><span class="photo"></span><span class="strip"><i class="on"></i><i></i><i></i><i></i></span></span><span class="tile-row"><span class="tile-t">胶片条</span><span class="switch on" role="switch"></span></span><span class="tile-d">底部缩略图，随时开关</span></button>
+            <button class="tile tog on"><span class="vis blur"><span class="photo"></span></span><span class="tile-row"><span class="tile-t">背景虚化</span><span class="switch on" role="switch"></span></span><span class="tile-d">照片铺满舞台，竖图不留白</span></button>
+            <button class="tile tog on"><span class="vis gesture"><span class="pad"></span></span><span class="tile-row"><span class="tile-t">手势</span><span class="switch on" role="switch"></span></span><span class="tile-d">捏合缩放、滑动翻页</span></button>
+          </div>
+          <div class="row" style="margin-top:8px">
+            <div class="row-tx"><div class="row-t">幻灯片停留</div><div class="row-s">1–10 秒，Ken Burns 缓慢推进</div></div>
+            <div class="row-end" style="width:220px">
+              <div class="slider" style="flex:1">
+                <input type="range" min="1" max="10" value="3" oninput="this.style.setProperty('--p',((this.value-1)/9*100)+'%');this.parentElement.querySelector('.val').textContent=this.value+' 秒'">
+                <span class="val">3 秒</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ================= 播放 ================= -->
+      <section class="page" id="p-playback">
+        <div class="card">
+          <div class="card-head"><h2>起播</h2><span class="note">对图库、影院与网络资源全部生效</span></div>
+          <div class="tiles c4" data-group="startup">
+            <button class="tile on"><span class="tile-t">自动播放</span><span class="tile-d">打开即开始</span></button>
+            <button class="tile on"><span class="tile-t">播完连播</span><span class="tile-d">自动跳下一个视频</span></button>
+            <button class="tile"><span class="tile-t">循环</span><span class="tile-d">单集循环播放</span></button>
+            <button class="tile"><span class="tile-t">默认静音</span><span class="tile-d">按 M 恢复</span></button>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-head"><h2>画面与解码</h2><span class="pill">杜比视界 P5 正常</span></div>
+          <div class="row">
+            <div class="row-tx"><div class="row-t">HDR 片源</div><div class="row-s">自动：HDR 屏保留，SDR 屏映射</div></div>
+            <div class="row-end"><div class="seg" data-seg><button class="on">自动</button><button>映射到 SDR</button><button>保持 HDR</button></div></div>
+          </div>
+          <div class="row">
+            <div class="row-tx"><div class="row-t">画面显示</div><div class="row-s">填充会裁掉边缘，适合竖屏内容</div></div>
+            <div class="row-end"><div class="seg" data-seg><button class="on">适应</button><button>填充</button><button>原始像素</button></div></div>
+          </div>
+          <div class="row">
+            <div class="row-tx"><div class="row-t">优先系统硬解</div><div class="row-s">个别显卡花屏时关闭</div></div>
+            <div class="row-end"><button class="switch on" role="switch"></button></div>
+          </div>
+          <div class="row">
+            <div class="row-tx"><div class="row-t">按片源帧率切刷新率</div><div class="row-s">24p → 24Hz，减少抖动</div></div>
+            <div class="row-end"><button class="switch on" role="switch"></button></div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-head"><h2>音频</h2></div>
+          <div class="row">
+            <div class="row-tx"><div class="row-t">多声道输出</div><div class="row-s">保留源声道，或强制立体声</div></div>
+            <div class="row-end"><div class="seg" data-seg><button class="on">保留源</button><button>立体声</button></div></div>
+          </div>
+          <div class="row">
+            <div class="row-tx"><div class="row-t">默认音轨</div><div class="row-s">没有匹配时回落到第一条</div></div>
+            <div class="row-end"><div class="seg" data-seg><button class="on">原声</button><button>国语</button><button>英语</button></div></div>
+          </div>
+          <div class="row"><div class="row-tx"><div class="row-t">高倍速保持音调</div><div class="row-s">2× 以上不出现快放失真</div></div><div class="row-end"><button class="switch on" role="switch"></button></div></div>
+          <div class="row"><div class="row-tx"><div class="row-t">音轨即时切换</div><div class="row-s">一次会话装好全部音轨，切换不重载</div></div><div class="row-end"><button class="switch on" role="switch"></button></div></div>
+        </div>
+
+        <div class="card">
+          <div class="card-head"><h2>网络与缓存</h2><span class="note">仅远端片源</span></div>
+          <div class="tiles c4" data-group="buffer">
+            <button class="tile"><span class="tile-t">自适应</span><span class="tile-d">弱网自动降档</span></button>
+            <button class="tile on"><span class="tile-t">流畅</span><span class="tile-d">优先不卡（默认）</span></button>
+            <button class="tile"><span class="tile-t">均衡</span><span class="tile-d">画质与流畅兼顾</span></button>
+            <button class="tile"><span class="tile-t">省流</span><span class="tile-d">最低带宽</span></button>
+          </div>
+          <div class="rows" style="margin-top:8px">
+            <div class="block">
+              <div class="blk-head"><span class="blk-t">快进 / 快退步长</span><span class="blk-s">从走到冲，按你习惯的节奏选；默认 5 秒</span></div>
+              <div class="tiles c4" data-group="seek">
+                <button class="opt">
+                  <span class="speed">
+                    <span class="trail"><i></i></span>
+                    <svg class="figure" viewBox="0 0 24 28" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12.6" cy="4.4" r="2.3"/><path d="M12.6 7.6v8.2M12.6 10.8 9.8 14M12.6 10.8 15.4 14M12.6 15.8 10.8 23M12.6 15.8 14.6 23"/></svg>
+                  </span>
+                  <span class="opt-t">慢走 · 2 秒</span>
+                  <span class="opt-s">听清一句台词</span>
+                </button>
+                <button class="opt">
+                  <span class="speed">
+                    <span class="trail"><i></i><i></i></span>
+                    <svg class="figure" viewBox="0 0 24 28" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12.6" cy="4.4" r="2.3"/><path d="M12.6 7.6v8.2M12.6 10.8 8.9 13.4M12.6 10.8 16.2 13.8M12.6 15.8 9.4 23M12.6 15.8 16.2 22.6"/></svg>
+                  </span>
+                  <span class="opt-t">快走 · 3 秒</span>
+                  <span class="opt-s">细看一个动作</span>
+                </button>
+                <button class="opt on">
+                  <span class="speed">
+                    <span class="trail"><i></i><i></i><i></i></span>
+                    <svg class="figure" viewBox="0 0 24 28" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="14.2" cy="4" r="2.3"/><path d="M14 7.2 12.4 14.8M13.8 9.6 10.2 11.8M13.8 9.6 17.2 10.4M12.4 14.8 16.4 18.6M12.4 14.8 9.6 22"/></svg>
+                  </span>
+                  <span class="opt-t">慢跑 · 5 秒</span>
+                  <span class="opt-s">日常回看（默认）</span>
+                </button>
+                <button class="opt">
+                  <span class="speed">
+                    <span class="trail dense"><i></i><i></i><i></i></span>
+                    <svg class="figure" viewBox="0 0 24 28" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="16" cy="3.6" r="2.3"/><path d="M15.6 6.8 12.8 13.8M14.6 9.2 10.6 10.4M14.6 9.2 17.6 12M12.8 13.8 17.8 17.2M12.8 13.8 9.4 21"/></svg>
+                  </span>
+                  <span class="opt-t">冲刺 · 10 秒</span>
+                  <span class="opt-s">快速跳过一段</span>
+                </button>
+              </div>
+            </div>
+            <div class="block">
+              <div class="blk-head"><span class="blk-t">控制条</span><span class="blk-s">播放控制出现在画面上的位置</span></div>
+              <div class="tiles c2" data-group="controlbar">
+                <button class="opt on">
+                  <span class="mini">
+                    <span class="video"></span>
+                    <span class="toolbar">
+                      <span class="pill">
+                        <span class="tri"></span>
+                        <span class="name">01 央视一套</span>
+                        <span class="meta">2/2</span>
+                        <span class="chev">⌄</span>
+                      </span>
+                    </span>
+                  </span>
+                  <span class="opt-t">顶栏融合</span>
+                  <span class="opt-s">并入窗口顶栏，画面完整，不遮挡字幕</span>
+                </button>
+                <button class="opt">
+                  <span class="mini">
+                    <span class="video"></span>
+                    <span class="sub">感觉反而会阻止他</span>
+                    <span class="float">
+                      <span class="handle"></span>
+                      <span class="prog"><i></i><b></b></span>
+                      <span class="btns"><i class="wide"></i><i></i><i></i><i class="round gap"></i><i class="wide"></i><i class="round"></i><i class="round"></i></span>
+                    </span>
+                  </span>
+                  <span class="opt-t">底部悬浮</span>
+                  <span class="opt-s">深色悬浮条贴在画面底部，可拖动，双击把手复位</span>
+                </button>
+              </div>
+            </div>
+            <div class="tiles auto txtrow" style="margin-top:8px">
+              <button class="tile tog on"><span class="vis seek"><span class="thumb"></span><span class="track"><i></i></span><span class="knob"></span></span><span class="tile-row"><span class="tile-t">进度条悬停预览</span><span class="switch on" role="switch"></span></span><span class="tile-d">指向进度条先看一帧</span></button>
+              <button class="tile tog on"><span class="vis pip"><span class="screen"></span><span class="frame"></span></span><span class="tile-row"><span class="tile-t">允许画中画</span><span class="switch on" role="switch"></span></span><span class="tile-d">跳出窗口继续播放</span></button>
+              <button class="tile tog on"><span class="vis media"><span class="pill"></span></span><span class="tile-row"><span class="tile-t">系统媒体集成</span><span class="switch on" role="switch"></span></span><span class="tile-d">控制中心与键盘媒体键</span></button>
+            </div>
+            <div class="row">
+              <div class="row-ic"><svg class="i"><use href="#i-drive"/></svg></div>
+              <div class="row-tx"><div class="row-t">转码与边下边播缓存</div><div class="row-s">当前占用 3.4 GB · 可直接输入 1–999 GB，超出按最久未用淘汰</div></div>
+              <div class="row-end">
+                <label class="numfield"><input type="number" value="50" min="1" max="999" step="1" aria-label="缓存上限 GB"><span>GB</span></label>
+                <button class="btn">清理</button>
+              </div>
+            </div>
+          </div>
+          <p class="hint"><svg class="i"><use href="#i-info"/></svg><span>字幕样式、自动挂载与字幕来源都在「影院 › 字幕」；影院专属的「跳过片头 / 片尾」「记忆倍速」在「影院 › 影院播放」，其余播放设置只在这里定义一次。</span></p>
+        </div>
+      </section>
+
+      <!-- ================= 影院 ================= -->
+      <section class="page" id="p-cinema">
+        <div class="card">
+          <div class="card-head"><h2>刮削源</h2><span class="note">从上到下依次尝试</span><span class="pill">2 / 3 已配置</span></div>
+          <div class="rows">
+            <div class="row">
+              <span class="order">1</span>
+              <span class="brand tmdb">TMDB</span>
+              <div class="row-tx"><div class="row-t"><span class="dot-ok"></span>TMDB <span class="badge blue">首选</span></div><div class="row-s">海报、评分、演职员与预告片</div></div>
+              <div class="row-end"><button class="btn sm">测试连接</button><button class="btn sm">配置</button></div>
+            </div>
+            <div class="row">
+              <span class="order">2</span>
+              <span class="brand douban">豆</span>
+              <div class="row-tx"><div class="row-t"><span class="dot-ok"></span>豆瓣</div><div class="row-s">免 Key · 中文片名与评分</div></div>
+              <div class="row-end"><button class="btn sm">测试连接</button><button class="btn sm">配置</button></div>
+            </div>
+            <div class="row">
+              <span class="order">3</span>
+              <span class="brand tvdb">TVDB</span>
+              <div class="row-tx"><div class="row-t"><span class="dot-off"></span>TheTVDB</div><div class="row-s">补基础资料与分集 · 未配置</div></div>
+              <div class="row-end"><button class="btn sm">配置</button></div>
+            </div>
+          </div>
+          <div class="divider"></div>
+          <div class="row"><div class="row-tx"><div class="row-t">扫描完自动刮削</div><div class="row-s">新视频进入影院后立刻补全资料</div></div><div class="row-end"><button class="switch on" role="switch"></button></div></div>
+          <div class="row">
+            <div class="row-tx"><div class="row-t">并发</div><div class="row-s">网络较弱时调低</div></div>
+            <div class="row-end"><div class="seg" data-seg><button>1</button><button>2</button><button class="on">3</button><button>4</button></div></div>
+          </div>
+          <div class="row">
+            <div class="row-tx"><div class="row-t">刮削语言</div></div>
+            <div class="row-end"><div class="seg" data-seg><button class="on">简体中文</button><button>English</button><button>日本語</button></div></div>
+          </div>
+          <div class="row"><div class="row-tx"><div class="row-t">导出 NFO</div><div class="row-s">只写本地 / SMB 同目录</div></div><div class="row-end"><button class="switch" role="switch"></button></div></div>
+          <p class="hint"><svg class="i"><use href="#i-info"/></svg><span>三方图标为品牌示意；正式版使用各服务官方标识，并标注「数据来自 TMDB / 豆瓣」。</span></p>
+        </div>
+
+        <div class="card">
+          <div class="card-head"><h2>字幕</h2><span class="note">影院、网盘与图库视频共用</span></div>
+          <div class="row">
+            <div class="row-tx"><div class="row-t">字号</div></div>
+            <div class="row-end"><div class="seg" data-seg><button>13</button><button class="on">15</button><button>18</button><button>21</button></div></div>
+          </div>
+          <div class="row">
+            <div class="row-tx"><div class="row-t">颜色 / 位置</div><div class="row-s">ASS / SSA 自带样式会覆盖这里</div></div>
+            <div class="row-end">
+              <div class="swatches" data-group="subColor" style="padding:0;margin-right:8px">
+                <button class="sw on" style="width:16px;height:16px;background:#ffffff"></button>
+                <button class="sw" style="width:16px;height:16px;background:#ffe066"></button>
+                <button class="sw" style="width:16px;height:16px;background:#7ce7ff"></button>
+                <button class="sw" style="width:16px;height:16px;background:#8ef0b0"></button>
+              </div>
+              <div class="seg" data-seg><button class="on">底部</button><button>偏上</button><button>中间</button></div>
+            </div>
+          </div>
+          <div class="row"><div class="row-tx"><div class="row-t">半透明底色</div><div class="row-s">亮画面上也看得清</div></div><div class="row-end"><button class="switch on" role="switch"></button></div></div>
+          <div class="divider"></div>
+          <div class="row"><div class="row-tx"><div class="row-t">自动挂载同目录外挂字幕</div></div><div class="row-end"><button class="switch" role="switch"></button></div></div>
+          <div class="row"><div class="row-tx"><div class="row-t">自动挂载内嵌中文字幕轨</div></div><div class="row-end"><button class="switch" role="switch"></button></div></div>
+          <div class="row"><div class="row-tx"><div class="row-t">在线匹配一条字幕</div><div class="row-s">需要下方任一来源已启用</div></div><div class="row-end"><button class="switch" role="switch"></button></div></div>
+          <div class="divider"></div>
+          <div class="row">
+            <span class="brand os">OS</span>
+            <div class="row-tx"><div class="row-t">OpenSubtitles</div><div class="row-s">已登录 · 每日配额 100 次</div></div>
+            <div class="row-end"><button class="switch on" role="switch"></button><button class="btn sm">配置</button></div>
+          </div>
+          <div class="row">
+            <span class="brand assrt">射</span>
+            <div class="row-tx"><div class="row-t">伪射手（Assrt）</div><div class="row-s">未配置 Token · 国内字幕源</div></div>
+            <div class="row-end"><button class="switch" role="switch"></button><button class="btn sm">配置</button></div>
+          </div>
+          <p class="hint"><svg class="i"><use href="#i-shield"/></svg><span>账号、Cookie 与 API Key 只写入本机钥匙串；字幕设置对其他视频同样生效，但入口只保留在这里。</span></p>
+        </div>
+
+        <div class="card">
+          <div class="card-head"><h2>影院界面</h2></div>
+          <div class="tiles c3" data-group="cinemaLayout">
+            <button class="tile on"><svg class="i"><use href="#i-grid"/></svg><span class="tile-t">海报墙</span></button>
+            <button class="tile"><svg class="i"><use href="#i-film"/></svg><span class="tile-t">列表</span></button>
+            <button class="tile"><svg class="i"><use href="#i-image"/></svg><span class="tile-t">卡片</span></button>
+          </div>
+          <div class="density" data-group="cinemaDensity" data-values="4,5,6,8" data-selected="6" style="margin-top:9px"></div>
+          <div class="rows" style="margin-top:6px">
+            <div class="row"><div class="row-tx"><div class="row-t">显示评分与规格角标</div></div><div class="row-end"><button class="switch on" role="switch"></button><button class="switch on" role="switch"></button></div></div>
+            <div class="row"><div class="row-tx"><div class="row-t">背景同人画</div><div class="row-s">页面背景使用影片背景图</div></div><div class="row-end"><button class="switch on" role="switch"></button></div></div>
+            <div class="row"><div class="row-tx"><div class="row-t">减弱动效</div><div class="row-s">大图库滚动更稳</div></div><div class="row-end"><button class="switch" role="switch"></button></div></div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-head"><h2>影院播放</h2><span class="note">只放影院专属项</span></div>
+          <div class="row">
+            <div class="row-tx"><div class="row-t">跳过片头</div><div class="row-s">剧集没有单独设置时用它兜底</div></div>
+            <div class="row-end"><div class="seg" data-seg><button class="on">关闭</button><button>15 秒</button><button>30 秒</button><button>60 秒</button></div></div>
+          </div>
+          <div class="row">
+            <div class="row-tx"><div class="row-t">跳过片尾</div></div>
+            <div class="row-end"><div class="seg" data-seg><button class="on">关闭</button><button>15 秒</button><button>30 秒</button></div></div>
+          </div>
+          <div class="row"><div class="row-tx"><div class="row-t">记住上次倍速</div></div><div class="row-end"><button class="switch" role="switch"></button></div></div>
+          <p class="hint"><svg class="i"><use href="#i-info"/></svg><span>起播、画面、音频与缓存统一在「播放」页设置，这一页不再重复；字幕就在上面。</span></p>
+        </div>
+
+        <div class="card">
+          <div class="card-head"><h2>家长控制</h2><span class="pill warn">已锁定 12 个条目</span></div>
+          <div class="row">
+            <div class="row-tx"><div class="row-t">分级上限</div><div class="row-s">超出分级的内容从影院、搜索与推荐中隐藏</div></div>
+            <div class="row-end"><div class="seg" data-seg><button class="on">关闭</button><button>儿童</button><button>青少年</button><button>成人</button></div></div>
+          </div>
+          <div class="row">
+            <div class="row-tx"><div class="row-t">PIN</div><div class="row-s">未设置 · 设置后可临时解锁</div></div>
+            <div class="row-end"><button class="btn">设置 PIN</button></div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-head"><h2>高级</h2><span class="note">改动前先确认网络可用</span></div>
+          <details class="adv">
+            <summary><svg class="i"><use href="#i-chevron"/></svg>接口、日志与维护</summary>
+            <div class="row">
+              <div class="row-tx"><div class="row-t">请求超时</div></div>
+              <div class="row-end"><div class="seg" data-seg><button>10 秒</button><button class="on">15 秒</button><button>30 秒</button></div></div>
+            </div>
+            <div class="row">
+              <div class="row-tx"><div class="row-t">日志等级</div><div class="row-s">排查问题时设为「详细」</div></div>
+              <div class="row-end"><div class="seg" data-seg><button>精简</button><button class="on">标准</button><button>详细</button></div></div>
+            </div>
+            <div class="row">
+              <div class="row-tx"><div class="row-t">TMDB 镜像</div><div class="row-s">api.themoviedb.org/3</div></div>
+              <div class="row-end"><button class="btn">编辑</button></div>
+            </div>
+            <div class="row">
+              <div class="row-tx"><div class="row-t">清理与重建</div><div class="row-s">缓存 860 MB · 索引 3.2 MB</div></div>
+              <div class="row-end"><button class="btn">清理缓存</button><button class="btn danger">重建索引</button></div>
+            </div>
+          </details>
+        </div>
+      </section>
+
+      <!-- ================= 电视直播 ================= -->
+      <section class="page" id="p-tv">
+        <div class="card">
+          <div class="card-head"><h2>节目单与回看</h2><span class="note">只影响电视，不改动影院刮削</span></div>
+          <div class="blk-head"><span class="blk-t">节目单视图</span><span class="blk-s">时间轴适合看今晚，频道表适合逐台翻</span></div>
+          <div class="tiles c2 txtrow" data-group="tvGuideStyle">
+            <button class="tile on"><span class="vis timeline"><span class="grid"><b></b><b></b><b></b></span></span><span class="tile-t">时间轴</span><span class="tile-d">一眼看到正在播</span></button>
+            <button class="tile"><span class="vis chtable"><span class="col"></span><span class="grid"><b></b><b></b><b></b></span></span><span class="tile-t">频道表</span><span class="tile-d">按频道往下翻</span></button>
+          </div>
+          <div class="tiles auto txtrow" style="margin-top:8px">
+            <button class="tile tog on"><span class="vis epg"><span class="cells"><i></i><i></i><i></i><i class="more"></i></span></span><span class="tile-row"><span class="tile-t">公共补充节目单</span><span class="switch on" role="switch"></span></span><span class="tile-d">缺 EPG 时补历史 3 天、未来 3 天</span></button>
+            <button class="tile tog on"><span class="vis alert"><span class="bubble"></span><span class="dot"></span></span><span class="tile-row"><span class="tile-t">开播提醒</span><span class="switch on" role="switch"></span></span><span class="tile-d">预约节目用系统通知提醒一次</span></button>
+          </div>
+          <div class="tiles c2 txtrow" style="margin-top:8px">
+            <div class="tile"><span class="vis pin"><span class="l"></span></span><span class="tile-t">我的追剧</span><span class="tile-d">未来 7 天自动排提醒</span><button class="btn link">管理 ›</button></div>
+            <div class="tile"><span class="vis record"><span class="dot"></span><span class="txt">REC</span></span><span class="tile-t">预约录制</span><span class="tile-d">开播后自动录进「电视录制」</span><button class="btn link">查看录制 ›</button></div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-head"><h2>电视播放</h2><span class="note">只放直播专属项</span></div>
+          <div class="row">
+            <div class="row-tx"><div class="row-t">数字键换台缓冲</div><div class="row-s">连续输入多位频道号时等这么久</div></div>
+            <div class="row-end"><div class="seg" data-seg><button>1 秒</button><button class="on">1.5 秒</button><button>2 秒</button></div></div>
+          </div>
+          <div class="tiles auto txtrow" style="margin-top:8px">
+            <button class="tile tog on"><span class="vis failover"><span class="l"></span><span class="l"></span><span class="l"></span></span><span class="tile-row"><span class="tile-t">换台自动顺延</span><span class="switch on" role="switch"></span></span><span class="tile-d">线路不通时按顺序试下一条</span></button>
+            <button class="tile tog on"><span class="vis timeshift"><span class="track"></span><span class="mark"></span><span class="live">LIVE</span></span><span class="tile-row"><span class="tile-t">暂停即进入时移</span><span class="switch on" role="switch"></span></span><span class="tile-d">回看刚过去的画面，按 L 回到直播</span></button>
+          </div>
+          <p class="hint"><svg class="i"><use href="#i-info"/></svg><span>画面、音频、缓冲档位与快进步长统一在「播放」页；直播换台与遥控按键固定，不开放录制。</span></p>
+        </div>
+
+        <div class="card">
+          <div class="card-head"><h2>直播缓存</h2><span class="note">清理不会删除电视源</span><button class="btn link" style="margin-left:8px">全部清理</button></div>
+          <div class="tiles c4">
+            <div class="stat"><div class="k">频道缓存</div><div class="v">18 <small>MB</small></div><div class="k">2,414 个频道</div></div>
+            <div class="stat"><div class="k">节目单</div><div class="v">8.6 <small>MB</small></div><div class="k">14 份 · 保留 7 天</div></div>
+            <div class="stat"><div class="k">台标</div><div class="v">96 <small>MB</small></div><div class="k">312 张 · 上限 200 MB</div></div>
+            <div class="stat"><div class="k">画面截帧</div><div class="v">42 <small>MB</small></div><div class="k">148 张 · 上限 100 MB</div></div>
+          </div>
+          <div class="rows" style="margin-top:10px">
+            <div class="row">
+              <div class="row-tx"><div class="row-t">节目单保留</div></div>
+              <div class="row-end"><div class="seg" data-seg><button>3 天</button><button class="on">7 天</button><button>30 天</button><button>不限</button></div><button class="btn sm">清理</button></div>
+            </div>
+            <div class="row">
+              <div class="row-tx"><div class="row-t">台标上限</div><div class="row-s">超出后淘汰最久未用的</div></div>
+              <div class="row-end"><div class="seg" data-seg><button>100</button><button class="on">200</button><button>500</button><button>不限</button></div><button class="btn sm">清理</button></div>
+            </div>
+            <div class="row">
+              <div class="row-tx"><div class="row-t">画面截帧上限</div></div>
+              <div class="row-end"><div class="seg" data-seg><button>50</button><button class="on">100</button><button>200</button><button>不限</button></div><button class="btn sm">清理</button></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-head"><h2>电视界面</h2><span class="note">直播源仍在网络电视页里管理</span></div>
+          <div class="blk-head"><span class="blk-t">打开时</span><span class="blk-s">进入网络电视先看到哪一页</span></div>
+          <div class="tiles c3 txtrow" data-group="tvHome">
+            <button class="tile on"><span class="vis tonight"><span class="moon"></span><span class="bars"></span></span><span class="tile-t">今晚</span><span class="tile-d">正在播与黄金时段</span></button>
+            <button class="tile"><span class="vis timeline"><span class="grid"><b></b><b></b><b></b></span></span><span class="tile-t">节目单</span><span class="tile-d">时间轴 / 频道表</span></button>
+            <button class="tile"><span class="vis wall"><span class="grid"><i class="on"></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span></span><span class="tile-t">频道墙</span><span class="tile-d">全部频道的海报墙</span></button>
+          </div>
+          <div class="divider"></div>
+          <div class="blk-head"><span class="blk-t">频道墙密度</span><span class="blk-s">每行显示几个频道</span></div>
+          <div class="density" data-group="tvDensity" data-values="4,5,6,8" data-selected="6"></div>
+          <div class="divider"></div>
+          <div class="blk-head"><span class="blk-t">台标样式</span><span class="blk-s">彩色保留品牌，单色更统一</span></div>
+          <div class="tiles c3 txtrow" data-group="tvLogo">
+            <button class="tile on"><span class="vis logos"><i></i><i></i><i></i></span><span class="tile-t">彩色</span><span class="tile-d">保留品牌色</span></button>
+            <button class="tile"><span class="vis logos gray"><i></i><i></i><i></i></span><span class="tile-t">单色</span><span class="tile-d">统一灰阶</span></button>
+            <button class="tile"><span class="vis logos text"><i>TV</i><i>TV</i><i>TV</i></span><span class="tile-t">文字</span><span class="tile-d">只显示台名</span></button>
+          </div>
+          <div class="tiles auto txtrow" style="margin-top:8px">
+            <button class="tile tog on"><span class="vis pin"><span class="l"></span></span><span class="tile-row"><span class="tile-t">收藏与追剧置顶</span><span class="switch on" role="switch"></span></span><span class="tile-d">频道墙与节目单里排在最前</span></button>
+          </div>
+        </div>
+      </section>
+
+      <!-- ================= 数据与来源 ================= -->
+      <section class="page" id="p-storage">
+        <div class="card">
+          <div class="card-head"><h2>已连接</h2><span class="pill">4 个来源正常</span></div>
+          <div class="svc">
+            <span class="brand lg aliyun"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M7.2 18h9.1a4.2 4.2 0 0 0 .5-8.4A5.6 5.6 0 0 0 6.2 8.9 4.6 4.6 0 0 0 7.2 18z"/></svg></span>
+            <div class="tx"><div class="t"><span class="dot-ok"></span>阿里云盘</div><div class="s">12,480 项 · 2 分钟前同步 · 缩略图已缓存</div></div>
+            <button class="btn sm">管理</button>
+          </div>
+          <div class="svc">
+            <span class="brand lg nas">NAS</span>
+            <div class="tx"><div class="t"><span class="dot-ok"></span>NAS · WebDAV</div><div class="s">8,210 项 · smb://studio.local/Photos · 只读</div></div>
+            <button class="btn sm">管理</button>
+          </div>
+          <div class="svc">
+            <span class="brand lg catalog">站</span>
+            <div class="tx"><div class="t"><span class="dot-ok"></span>网络资源 · 3 个站点</div><div class="s">142 个条目 · 海报缓存 860 MB</div></div>
+            <button class="btn sm">管理</button>
+          </div>
+          <div class="svc">
+            <span class="brand lg tv">TV</span>
+            <div class="tx"><div class="t"><span class="dot-warn"></span>网络电视 · 2 个源</div><div class="s">386 个频道 · 1 个源待更新节目单</div></div>
+            <button class="btn sm">管理</button>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-head"><h2>添加来源</h2></div>
+          <div class="tiles c4" data-group="addSource">
+            <button class="tile"><svg class="i"><use href="#i-drive"/></svg><span class="tile-t">网盘</span><span class="tile-d">阿里 / 百度 / 夸克 / 115</span></button>
+            <button class="tile"><svg class="i"><use href="#i-plug"/></svg><span class="tile-t">NAS / WebDAV</span><span class="tile-d">SMB 与 WebDAV</span></button>
+            <button class="tile"><svg class="i"><use href="#i-grid"/></svg><span class="tile-t">资源站</span><span class="tile-d">站点、片单与更新日历</span></button>
+            <button class="tile"><svg class="i"><use href="#i-play"/></svg><span class="tile-t">电视源</span><span class="tile-d">M3U 地址或本地播放列表</span></button>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-head"><h2>星图资料库</h2></div>
+          <div class="row">
+            <div class="row-ic"><svg class="i"><use href="#i-drive"/></svg></div>
+            <div class="row-tx"><div class="row-t">catalog.sqlite</div><div class="row-s">~/Documents/Luma/Atlas/catalog.sqlite · 4.2 GB</div></div>
+            <div class="row-end"><button class="btn">更换</button><button class="btn">重建索引</button></div>
+          </div>
+        </div>
+
+        <div class="stat-tiles">
+          <div class="stat"><div class="k">图库总占用</div><div class="v">128.4 <small>GB</small></div></div>
+          <div class="stat"><div class="k">本机缓存</div><div class="v">18.6 <small>GB</small></div></div>
+          <div class="stat"><div class="k">上次备份</div><div class="v" style="font-size:13px">昨天 22:40</div></div>
+        </div>
+
+        <div class="card">
+          <div class="card-head"><h2>空间总览</h2><span class="note">只清理本机派生文件</span><button class="btn link" style="margin-left:8px">全部清理</button></div>
+          <div class="row">
+            <div class="row-ic"><svg class="i"><use href="#i-image"/></svg></div>
+            <div class="row-tx"><div class="row-t">缩略图缓存</div><div class="row-s">系统照片与网盘缩略图 · 清理后自动重建</div><div class="bar"><i style="width:18%"></i></div></div>
+            <div class="row-end"><span class="row-s">1.2 GB</span><button class="btn sm">清理</button></div>
+          </div>
+          <div class="row">
+            <div class="row-ic"><svg class="i"><use href="#i-play"/></svg></div>
+            <div class="row-tx"><div class="row-t">视频转码缓存</div><div class="row-s">边下边播与完整转码的临时分片</div><div class="bar"><i class="g2" style="width:42%"></i></div></div>
+            <div class="row-end"><span class="row-s">3.4 GB</span><button class="btn sm">清理</button></div>
+          </div>
+          <div class="row">
+            <div class="row-ic"><svg class="i"><use href="#i-film"/></svg></div>
+            <div class="row-tx"><div class="row-t">海报与影院图</div><div class="row-s">网络资源与影院刮削图 · 按需重新下载</div><div class="bar"><i class="g3" style="width:11%"></i></div></div>
+            <div class="row-end"><span class="row-s">860 MB</span><button class="btn sm">清理</button></div>
+          </div>
+          <div class="row">
+            <div class="row-ic"><svg class="i"><use href="#i-spark"/></svg></div>
+            <div class="row-tx"><div class="row-t">本地模型</div><div class="row-s">SigLIP2 + Qwen3-VL 4B + 旧档位残留</div><div class="bar"><i class="g4" style="width:78%"></i></div></div>
+            <div class="row-end"><span class="row-s">12.4 GB</span><button class="btn sm">管理</button></div>
+          </div>
+          <div class="row">
+            <div class="row-ic"><svg class="i"><use href="#i-drive"/></svg></div>
+            <div class="row-tx"><div class="row-t">索引与快照</div><div class="row-s">图库索引、影院列表快照与 TMDB 补全</div><div class="bar"><i class="g5" style="width:8%"></i></div></div>
+            <div class="row-end"><span class="row-s">760 MB</span><button class="btn sm">清理</button></div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-head"><h2>当前图库</h2></div>
+          <div class="row">
+            <div class="row-ic"><svg class="i"><use href="#i-image"/></svg></div>
+            <div class="row-tx"><div class="row-t">拾光图库</div><div class="row-s">~/Pictures/Luma.library · 24,318 项 · 索引于 2 小时前</div></div>
+            <div class="row-end"><button class="btn">切换</button><button class="btn">新建</button><button class="btn">在访达显示</button></div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-head"><h2>导入与最近删除</h2></div>
+          <div class="row"><div class="row-tx"><div class="row-t">末级文件夹建为相簿</div></div><div class="row-end"><button class="switch on" role="switch"></button></div></div>
+          <div class="row"><div class="row-tx"><div class="row-t">保留上层文件夹结构</div><div class="row-s">关闭后只保留末级相簿</div></div><div class="row-end"><button class="switch on" role="switch"></button></div></div>
+          <div class="row"><div class="row-tx"><div class="row-t">跳过完全相同的文件</div></div><div class="row-end"><button class="switch on" role="switch"></button></div></div>
+          <div class="row"><div class="row-tx"><div class="row-t">导入后校验拷贝</div></div><div class="row-end"><button class="switch on" role="switch"></button></div></div>
+          <div class="row">
+            <div class="row-tx"><div class="row-t">最近删除保留</div><div class="row-s">超期在启动时自动永久删除</div></div>
+            <div class="row-end"><div class="seg" data-seg><button>7 天</button><button class="on">30 天</button><button>90 天</button><button>永不</button></div></div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-head"><h2>索引与备份</h2></div>
+          <div class="row">
+            <div class="row-ic"><svg class="i"><use href="#i-search"/></svg></div>
+            <div class="row-tx"><div class="row-t">重建索引</div><div class="row-s">搜索、人物、地点与重复检测会重新计算</div></div>
+            <div class="row-end"><button class="btn">重建…</button></div>
+          </div>
+          <div class="row">
+            <div class="row-ic"><svg class="i"><use href="#i-shield"/></svg></div>
+            <div class="row-tx"><div class="row-t">图库保险库</div><div class="row-s">备份到外置盘 / NAS · 恢复时只补缺失或损坏的文件</div></div>
+            <div class="row-end"><button class="btn">备份…</button><button class="btn">校验</button><button class="btn">恢复…</button></div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-head"><h2>诊断</h2></div>
+          <div class="row">
+            <div class="row-ic"><svg class="i"><use href="#i-download"/></svg></div>
+            <div class="row-tx"><div class="row-t">导出诊断报告</div><div class="row-s">只含版本、系统、图库路径与最近日志</div></div>
+            <div class="row-end"><button class="btn">导出</button></div>
+          </div>
+          <div class="row">
+            <div class="row-ic"><svg class="i"><use href="#i-spark"/></svg></div>
+            <div class="row-tx"><div class="row-t">AI 总结最近日志</div><div class="row-s">需要先在「智能」里配置模型</div></div>
+            <div class="row-end"><button class="btn">总结</button></div>
+          </div>
+          <div class="row">
+            <div class="row-ic"><svg class="i"><use href="#i-sliders"/></svg></div>
+            <div class="row-tx"><div class="row-t">大图库自查</div><div class="row-s">测量关键词、搜索与重复分组耗时</div></div>
+            <div class="row-end"><button class="btn">开始</button></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ================= 图像理解 ================= -->
+      <section class="page" id="p-vision">
+        <div class="card">
+          <div class="card-head"><h2>图像理解</h2><span class="pill">端侧运行 · 已安装</span></div>
+          <div class="row">
+            <div class="row-ic"><svg class="i"><use href="#i-image"/></svg></div>
+            <div class="row-tx"><div class="row-t">SigLIP2 图像模型</div><div class="row-s">370 MB · 249 个中文标签 · 自动标签与语义搜索</div></div>
+            <div class="row-end"><button class="switch on" role="switch"></button></div>
+          </div>
+          <div class="row">
+            <div class="row-ic"><svg class="i"><use href="#i-search"/></svg></div>
+            <div class="row-tx"><div class="row-t">语义索引</div><div class="row-s">24,318 张已建索引 · 12 分钟前更新</div></div>
+            <div class="row-end"><button class="btn">重建</button></div>
+          </div>
+          <p class="hint"><svg class="i"><use href="#i-info"/></svg><span>关闭后退回系统 Vision 粗标签：没有相似照片与语义扩展；重新开启会自动补扫。照片与索引始终留在本机。</span></p>
+        </div>
+
+        <div class="card">
+          <div class="card-head"><h2>识别能力</h2><span class="note">关掉后不再执行对应 Vision 请求</span></div>
+          <div class="tiles c4" data-group="caps" data-multi="true">
+            <button class="tile on"><svg class="i"><use href="#i-image"/></svg><span class="tile-t">场景标签</span><span class="tile-d">SigLIP2 主识别</span></button>
+            <button class="tile on"><svg class="i"><use href="#i-search"/></svg><span class="tile-t">文字 OCR</span><span class="tile-d">截图、票据、书页</span></button>
+            <button class="tile on"><svg class="i"><use href="#i-grid"/></svg><span class="tile-t">二维码 / 条码</span><span class="tile-d">内容并入搜索</span></button>
+            <button class="tile on"><svg class="i"><use href="#i-image"/></svg><span class="tile-t">人物与构图</span><span class="tile-d">特写 / 半身 / 全身</span></button>
+            <button class="tile"><svg class="i"><use href="#i-sliders"/></svg><span class="tile-t">物体检测</span><span class="tile-d">标签不足 2 个时补充</span></button>
+            <button class="tile on"><svg class="i"><use href="#i-info"/></svg><span class="tile-t">证件与票据</span><span class="tile-d">发票 / 身份证规则校验</span></button>
+            <button class="tile on"><svg class="i"><use href="#i-palette"/></svg><span class="tile-t">颜色</span><span class="tile-d">主色统计</span></button>
+            <button class="tile on"><svg class="i"><use href="#i-cpu"/></svg><span class="tile-t">特征向量</span><span class="tile-d">相似与语义检索</span></button>
+          </div>
+          <p class="hint"><svg class="i"><use href="#i-info"/></svg><span>物体检测默认关闭：只在标签不足时补充，开启会多出约 12% 的分析耗时。</span></p>
+        </div>
+
+        <div class="card">
+          <div class="card-head"><h2>识别质量与关键词</h2></div>
+          <div class="row">
+            <div class="row-tx"><div class="row-t">OCR 语言</div><div class="row-s">语言越多越慢，只勾常用</div></div>
+            <div class="row-end"><div class="seg" data-seg><button class="on">简中</button><button>繁中</button><button>英文</button><button>日文</button></div></div>
+          </div>
+          <div class="row">
+            <div class="row-tx"><div class="row-t">只识别文档区域</div><div class="row-s">先裁出文档再 OCR，小字命中更高</div></div>
+            <div class="row-end"><div class="seg" data-seg><button class="on">15%</button><button>25%</button><button>35%</button></div><button class="switch on" role="switch"></button></div>
+          </div>
+          <div class="row">
+            <div class="row-tx"><div class="row-t">分析图边长</div><div class="row-s">越大越准，也越慢</div></div>
+            <div class="row-end"><div class="seg" data-seg><button>800</button><button class="on">1200</button><button>1600</button></div></div>
+          </div>
+          <div class="row">
+            <div class="row-tx"><div class="row-t">分类置信度</div><div class="row-s">调高标签更准但更少</div></div>
+            <div class="row-end" style="width:220px">
+              <div class="slider" style="flex:1">
+                <input type="range" min="5" max="40" value="12" oninput="this.style.setProperty('--p',((this.value-5)/35*100)+'%');this.parentElement.querySelector('.val').textContent=(this.value/100).toFixed(2)">
+                <span class="val">0.12</span>
+              </div>
+            </div>
+          </div>
+          <div class="row">
+            <div class="row-tx"><div class="row-t">每张标签上限</div><div class="row-s">影响关键词噪声</div></div>
+            <div class="row-end"><div class="seg" data-seg><button>10</button><button class="on">20</button><button>30</button></div></div>
+          </div>
+          <div class="divider"></div>
+          <div class="row"><div class="row-tx"><div class="row-t">自动写入关键词</div><div class="row-s">从白名单标签里挑，不是所有标签都写</div></div><div class="row-end"><button class="switch on" role="switch"></button></div></div>
+          <div class="row"><div class="row-tx"><div class="row-t">每张自动关键词上限</div></div><div class="row-end"><div class="seg" data-seg><button>1</button><button class="on">3</button><button>5</button></div></div></div>
+          <div class="row"><div class="row-tx"><div class="row-t">把 OCR 文本也写入关键词</div><div class="row-s">搜索发票号、门票编码时更直接</div></div><div class="row-end"><button class="switch" role="switch"></button></div></div>
+          <div class="row"><div class="row-tx"><div class="row-t">只补未标注照片</div><div class="row-s">关闭后重跑会覆盖已有自动标签</div></div><div class="row-end"><button class="switch on" role="switch"></button></div></div>
+          <div class="row">
+            <div class="row-ic"><svg class="i"><use href="#i-grid"/></svg></div>
+            <div class="row-tx"><div class="row-t">白名单词表</div><div class="row-s">249 个可写标签 · 可增删</div></div>
+            <div class="row-end"><button class="btn">编辑</button></div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-head"><h2>性能与相似</h2></div>
+          <div class="row">
+            <div class="row-tx"><div class="row-t">分析并发</div><div class="row-s">建库时滚动发卡就降到 2</div></div>
+            <div class="row-end"><div class="seg" data-seg><button>2</button><button class="on">4</button><button>8</button></div></div>
+          </div>
+          <div class="row">
+            <div class="row-tx"><div class="row-t">电量策略</div><div class="row-s">笔记本长时间建库时省电</div></div>
+            <div class="row-end"><div class="seg" data-seg><button class="on">始终</button><button>仅充电</button><button>低于 20% 暂停</button></div></div>
+          </div>
+          <div class="row">
+            <div class="row-tx"><div class="row-t">后台限速</div></div>
+            <div class="row-end"><div class="seg" data-seg><button class="on">前台优先</button><button>平衡</button><button>尽快</button></div></div>
+          </div>
+          <div class="divider"></div>
+          <div class="row">
+            <div class="row-tx"><div class="row-t">相似照片阈值</div><div class="row-s">越高越严格，只在分组预览里生效</div></div>
+            <div class="row-end" style="width:220px">
+              <div class="slider" style="flex:1">
+                <input type="range" min="80" max="98" value="92" oninput="this.style.setProperty('--p',((this.value-80)/18*100)+'%');this.parentElement.querySelector('.val').textContent=(this.value/100).toFixed(2)">
+                <span class="val">0.92</span>
+              </div>
+            </div>
+          </div>
+          <div class="row">
+            <div class="row-tx"><div class="row-t">相似返回数量</div></div>
+            <div class="row-end"><div class="seg" data-seg><button>12</button><button class="on">24</button><button>48</button></div></div>
+          </div>
+          <div class="row"><div class="row-tx"><div class="row-t">语义结果参与统一搜索</div><div class="row-s">关闭后只能用关键词与元数据</div></div><div class="row-end"><button class="switch on" role="switch"></button></div></div>
+          <p class="hint"><svg class="i"><use href="#i-info"/></svg><span>这一页只影响端侧识别与索引；本地对话模型在「本机语言模型」，在线能力在「AI 助手」。</span></p>
+        </div>
+      </section>
+
+      <!-- ================= 本机语言模型 ================= -->
+      <section class="page" id="p-llm">
+        <div class="card">
+          <div class="card-head"><h2>本地语言模型</h2><span class="note">默认关闭 · 开启后自动下载所选档位</span><button class="switch" role="switch" style="margin-left:auto"></button></div>
+          <div class="steps">
+            <div class="step now"><b>1</b>打开开关</div><span class="arrow">›</span>
+            <div class="step"><b>2</b>选档位</div><span class="arrow">›</span>
+            <div class="step"><b>3</b>各页可用</div>
+          </div>
+          <div class="tiles c2" data-group="llm">
+            <button class="mcard"><div class="mt">Qwen2.5 1.5B</div><div><span class="msize">1.12 GB</span> <span class="badge gray">未下载</span></div><div class="mdesc">轻量：纯对话，占用最小</div></button>
+            <button class="mcard"><div class="mt">Qwen2.5-VL 3B</div><div><span class="msize">2.77 GB</span> <span class="badge blue">可看图</span> <span class="badge gray">未下载</span></div><div class="mdesc">事件抽取：比 4B 更轻，适合按需解析</div></button>
+            <button class="mcard on"><div class="mt">Qwen3-VL 4B</div><div><span class="msize">3.33 GB</span> <span class="badge blue">可看图</span> <span class="badge gray">未下载</span></div><div class="mdesc">推荐：能看图，中文对话明显更强</div></button>
+            <button class="mcard"><div class="mt">Qwen3-VL 8B</div><div><span class="msize">6.19 GB</span> <span class="badge blue">可看图</span> <span class="badge gray">未下载</span></div><div class="mdesc">最强：回答更好，需要 16 GB 以上内存</div></button>
+          </div>
+          <details class="adv" style="margin-top:10px">
+            <summary><svg class="i"><use href="#i-chevron"/></svg>采样与服务参数（高级）</summary>
+            <div class="row">
+              <div class="row-tx"><div class="row-t">上下文窗口 num_ctx</div><div class="row-s">整库上下文 + 工具定义需要足够大</div></div>
+              <div class="row-end"><div class="seg" data-seg><button>8k</button><button>16k</button><button class="on">32k</button><button>64k</button></div></div>
+            </div>
+            <div class="row">
+              <div class="row-tx"><div class="row-t">最大输出 num_predict</div></div>
+              <div class="row-end"><div class="seg" data-seg><button>512</button><button>1024</button><button class="on">2048</button><button>4096</button></div></div>
+            </div>
+            <div class="row">
+              <div class="row-tx"><div class="row-t">温度 / top_p</div><div class="row-s">默认 0.7 / 0.8，一般不用改</div></div>
+              <div class="row-end" style="width:200px">
+                <div class="slider" style="flex:1">
+                  <input type="range" min="0" max="15" value="7" oninput="this.style.setProperty('--p',(this.value/15*100)+'%');this.parentElement.querySelector('.val').textContent=(this.value/10).toFixed(1)">
+                  <span class="val">0.7</span>
+                </div>
+              </div>
+            </div>
+            <div class="row">
+              <div class="row-tx"><div class="row-t">服务端口</div><div class="row-s">与外置 Ollama 冲突时可改</div></div>
+              <div class="row-end"><span class="row-s" style="margin:0">127.0.0.1:11434</span><button class="btn">修改</button></div>
+            </div>
+            <div class="row">
+              <div class="row-tx"><div class="row-t">模型常驻</div></div>
+              <div class="row-end"><div class="seg" data-seg><button>5 分钟</button><button class="on">30 分钟</button><button>常驻</button></div></div>
+            </div>
+            <div class="row"><div class="row-tx"><div class="row-t">换档后自动删除旧档位</div></div><div class="row-end"><button class="switch" role="switch"></button></div></div>
+          </details>
+          <p class="hint"><svg class="i"><use href="#i-info"/></svg><span>默认关闭；打开上方开关后自动下载所选档位，下载完成即可在各页使用。内存不足时优先选 3B / 4B；旧档位文件也可在「存储 › 空间总览」里清理。</span></p>
+        </div>
+
+        <div class="card">
+          <div class="card-head"><h2>模型来源与下载</h2></div>
+          <div class="row">
+            <div class="row-ic"><svg class="i"><use href="#i-cpu"/></svg></div>
+            <div class="row-tx"><div class="row-t">内置运行时（Luma 自带）</div><div class="row-s">默认关闭 · 开启后自动下载所选档位</div></div>
+            <div class="row-end"><span class="dot-off"></span></div>
+          </div>
+          <div class="row">
+            <span class="brand ollama">O</span>
+            <div class="row-tx"><div class="row-t">外部运行时 · Ollama</div><div class="row-s">127.0.0.1:11434 · 可复用已有模型</div></div>
+            <div class="row-end"><button class="btn sm">使用</button></div>
+          </div>
+          <div class="row">
+            <span class="brand lmstudio">LM</span>
+            <div class="row-tx"><div class="row-t">外部运行时 · LM Studio</div><div class="row-s">127.0.0.1:1234 · 未检测到</div></div>
+            <div class="row-end"><button class="btn sm">检测</button></div>
+          </div>
+          <div class="row">
+            <div class="row-tx"><div class="row-t">添加运行时地址</div><div class="row-s">自定义 Base URL 与模型名</div></div>
+            <div class="row-end"><button class="btn">添加…</button></div>
+          </div>
+          <div class="divider"></div>
+          <div class="row"><div class="row-tx"><div class="row-t">供 AI 助手使用</div><div class="row-s">只把 baseURL 与模型名写进助手；API Key 与上下文参数在「AI 助手」页</div></div><div class="row-end"><button class="switch" role="switch"></button></div></div>
+          <div class="row">
+            <span class="brand hf">HF</span>
+            <div class="row-tx"><div class="row-t">下载源</div><div class="row-s">Hugging Face 镜像 · 内置清单 v3 · 4 个组件</div></div>
+            <div class="row-end"><button class="btn">编辑</button><button class="btn">检查更新</button></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ================= AI 助手 ================= -->
+      <section class="page" id="p-assistant">
+        <div class="card">
+          <div class="card-head"><h2>接入</h2><span class="pill">已就绪</span></div>
+          <div class="blk-head" style="margin-top:0"><span class="blk-t">提供商</span><span class="blk-s">常用在线服务，统一走 OpenAI 兼容协议</span></div>
+          <div class="tiles c4" data-group="aiprovider">
+            <button class="ptile on" data-model="gpt-4.1-mini" data-base="https://api.openai.com/v1" data-key="已保存到本机钥匙串"><span class="brand openai"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"><path d="M12 2.9 20 7.5v9L12 21.1 4 16.5v-9z"/><path d="M12 2.9v18.2M4 7.5l16 9M20 7.5l-16 9"/></svg></span><span class="n">OpenAI</span></button>
+            <button class="ptile" data-model="deepseek-chat" data-base="https://api.deepseek.com/v1" data-key="未配置 · 可粘贴 Key"><span class="brand deepseek">DS</span><span class="n">DeepSeek</span></button>
+            <button class="ptile" data-model="moonshot-v1-8k" data-base="https://api.moonshot.cn/v1" data-key="未配置 · 可粘贴 Key"><span class="brand kimi">K</span><span class="n">Kimi</span></button>
+            <button class="ptile" data-model="qwen-plus" data-base="https://dashscope.aliyuncs.com/compatible-mode/v1" data-key="未配置 · 可粘贴 Key"><span class="brand qwen">Q</span><span class="n">通义千问</span></button>
+            <button class="ptile" data-model="ep-xxxxxxxx" data-base="https://ark.cn-beijing.volces.com/api/v3" data-key="未配置 · 需填推理接入点"><span class="brand doubao">豆</span><span class="n">豆包</span></button>
+            <button class="ptile" data-model="claude-sonnet-4-6" data-base="https://api.anthropic.com/v1" data-key="未配置 · 可粘贴 Key"><span class="brand claude">C</span><span class="n">Claude</span></button>
+            <button class="ptile" data-model="gemini-2.5-flash" data-base="https://generativelanguage.googleapis.com/v1beta/openai" data-key="未配置 · 可粘贴 Key"><span class="brand gemini"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2.8c.7 3.6 2.3 6.4 4.4 8.5 2.1 2.1 4.9 3.7 8.5 4.4-3.6.7-6.4 2.3-8.5 4.4-2.1 2.1-3.7 4.9-4.4 8.5-.7-3.6-2.3-6.4-4.4-8.5-2.1-2.1-4.9-3.7-8.5-4.4 3.6-.7 6.4-2.3 8.5-4.4 2.1-2.1 3.7-4.9 4.4-8.5z"/></svg></span><span class="n">Gemini</span></button>
+            <button class="ptile" data-model="openai/gpt-4o-mini" data-base="https://openrouter.ai/api/v1" data-key="未配置 · 可粘贴 Key"><span class="brand openrouter">OR</span><span class="n">OpenRouter</span></button>
+          </div>
+          <div class="divider"></div>
+          <div class="row">
+            <div class="row-ic"><svg class="i"><use href="#i-cpu"/></svg></div>
+            <div class="row-tx"><div class="row-t">模型</div><div class="row-s" id="aiModelSub">gpt-4.1-mini · 支持图片理解</div></div>
+            <div class="row-end"><button class="btn">更换</button></div>
+          </div>
+          <div class="row">
+            <div class="row-ic"><svg class="i"><use href="#i-plug"/></svg></div>
+            <div class="row-tx"><div class="row-t">接口地址</div><div class="row-s" id="aiBaseSub">已自动填好 · https://api.openai.com/v1</div></div>
+            <div class="row-end"><button class="btn">高级</button></div>
+          </div>
+          <div class="row">
+            <div class="row-ic"><svg class="i"><use href="#i-key"/></svg></div>
+            <div class="row-tx"><div class="row-t">API Key</div><div class="row-s" id="aiKeySub"><span class="dot-ok"></span>已保存到本机钥匙串</div></div>
+            <div class="row-end"><button class="btn">更换</button><button class="btn">测试连接</button></div>
+          </div>
+          <p class="hint"><svg class="i"><use href="#i-shield"/></svg><span>品牌图标为示意；这一页只配置在线模型，本机模型在「本机智能」里安装与切换，不会出现文件体积。</span></p>
+        </div>
+
+        <div class="card">
+          <div class="card-head"><h2>会话模式</h2><span class="note">决定回答深度、工具轮数与上下文规模</span></div>
+          <div class="tiles c3" data-group="aimode">
+            <button class="tile"><svg class="i"><use href="#i-play"/></svg><span class="tile-t">快速</span><span class="tile-d">少调工具，直接给结论</span></button>
+            <button class="tile on"><svg class="i"><use href="#i-grid"/></svg><span class="tile-t">标准</span><span class="tile-d">按需检索，速度与完整度平衡</span></button>
+            <button class="tile"><svg class="i"><use href="#i-spark"/></svg><span class="tile-t">深度</span><span class="tile-d">批量读取与核对，适合整库整理</span></button>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-head"><h2>会话与工具</h2><span class="note">这三个上限已经存在，只是原来没有露出</span></div>
+          <div class="row">
+            <div class="row-tx"><div class="row-t">回复长度上限</div><div class="row-s">太长会拖慢并增加费用</div></div>
+            <div class="row-end"><div class="seg" data-seg><button>800</button><button class="on">1200</button><button>2000</button><button>4000</button></div></div>
+          </div>
+          <div class="row">
+            <div class="row-tx"><div class="row-t">携带历史轮数</div><div class="row-s">深度模式内部会自动放大</div></div>
+            <div class="row-end"><div class="seg" data-seg><button>4</button><button class="on">6</button><button>10</button><button>20</button></div></div>
+          </div>
+          <div class="row">
+            <div class="row-tx"><div class="row-t">工具调用轮数上限</div><div class="row-s">批量整理调高，日常调低省 token</div></div>
+            <div class="row-end"><div class="seg" data-seg><button>20</button><button class="on">80</button><button>150</button></div></div>
+          </div>
+          <div class="row">
+            <div class="row-tx"><div class="row-t">温度</div><div class="row-s">默认 0.2；创作类任务可调到 0.7</div></div>
+            <div class="row-end" style="width:200px">
+              <div class="slider" style="flex:1">
+                <input type="range" min="0" max="10" value="2" oninput="this.style.setProperty('--p',(this.value/10*100)+'%');this.parentElement.querySelector('.val').textContent=(this.value/10).toFixed(1)">
+                <span class="val">0.2</span>
+              </div>
+            </div>
+          </div>
+          <div class="row">
+            <div class="row-tx"><div class="row-t">请求超时</div><div class="row-s">弱网或推理模型可调高</div></div>
+            <div class="row-end"><div class="seg" data-seg><button>60 秒</button><button class="on">120 秒</button><button>300 秒</button></div></div>
+          </div>
+          <div class="row">
+            <div class="row-tx"><div class="row-t">推理强度</div><div class="row-s">仅 o 系列与 GPT-5 生效</div></div>
+            <div class="row-end"><div class="seg" data-seg><button class="on">自动</button><button>低</button><button>中</button><button>高</button></div></div>
+          </div>
+          <div class="row"><div class="row-tx"><div class="row-t">流式输出</div><div class="row-s">关闭后整段回答一次性出现</div></div><div class="row-end"><button class="switch on" role="switch"></button></div></div>
+        </div>
+
+        <div class="card">
+          <div class="card-head"><h2>隐私、审批与用量</h2></div>
+          <div class="row">
+            <div class="row-tx"><div class="row-t">随问题发送压缩缩略图</div><div class="row-s">关闭后只发送文字、标签与元数据</div></div>
+            <div class="row-end"><button class="switch on" role="switch"></button></div>
+          </div>
+          <div class="row">
+            <div class="row-tx"><div class="row-t">最多发送图片</div></div>
+            <div class="row-end"><div class="seg" data-seg><button>2</button><button class="on">4</button><button>6</button></div></div>
+          </div>
+          <div class="row">
+            <div class="row-tx"><div class="row-t">可发送的附加信息</div><div class="row-s">照片本身永远按需压缩，不发送原图</div></div>
+            <div class="row-end"><div class="seg" data-seg><button class="on">标签与 OCR</button><button>+ 文件名</button><button>+ 地点</button></div></div>
+          </div>
+          <div class="row">
+            <div class="row-tx"><div class="row-t">写操作审批</div><div class="row-s">不会永久删除原图，编辑始终保留原图</div></div>
+            <div class="row-end"><div class="seg" data-seg><button class="on">每次确认</button><button>仅高风险</button><button>自动应用</button></div></div>
+          </div>
+          <div class="row">
+            <div class="row-ic"><svg class="i"><use href="#i-shield"/></svg></div>
+            <div class="row-tx"><div class="row-t">允许的写操作</div><div class="row-s">删除、移动、批量刮削可单独关闭</div></div>
+            <div class="row-end"><button class="btn">管理</button></div>
+          </div>
+          <div class="divider"></div>
+          <div class="row">
+            <div class="row-tx"><div class="row-t">今日用量</div><div class="row-s">18.2k tokens · 12 次请求</div></div>
+            <div class="row-end"><div class="seg" data-seg><button class="on">不限</button><button>100 次/天</button><button>300 次/天</button></div></div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-head"><h2>体验与自动化</h2></div>
+          <div class="row">
+            <div class="row-tx"><div class="row-t">默认落位</div><div class="row-s">在任意页面提问时如何出现</div></div>
+            <div class="row-end"><div class="seg" data-seg><button class="on">并排</button><button>叠放</button><button>浮窗</button></div></div>
+          </div>
+          <div class="row"><div class="row-tx"><div class="row-t">沉浸内容时自动让位</div><div class="row-s">看图或播放时收起助手</div></div><div class="row-end"><button class="switch on" role="switch"></button></div></div>
+          <div class="row">
+            <div class="row-tx"><div class="row-t">对话记忆</div><div class="row-s">超过后自动摘要，控制上下文</div></div>
+            <div class="row-end"><div class="seg" data-seg><button class="on">6 轮</button><button>12 轮</button><button>自动摘要</button></div></div>
+          </div>
+          <div class="row"><div class="row-tx"><div class="row-t">工具路由</div><div class="row-s">按意图选择检索、整理或播放工具</div></div><div class="row-end"><button class="switch on" role="switch"></button></div></div>
+          <div class="row"><div class="row-tx"><div class="row-t">MCP 服务</div><div class="row-s">已连接 2 个 · 可单独启用工具</div></div><div class="row-end"><button class="btn">配置</button></div></div>
+          <div class="row"><div class="row-tx"><div class="row-t">定时任务</div><div class="row-s">3 条计划 · 失败重试 1 次</div></div><div class="row-end"><button class="btn">管理</button></div></div>
+          <div class="row"><div class="row-tx"><div class="row-t">自定义系统提示</div><div class="row-s">固定语气或风格，留空使用默认</div></div><div class="row-end"><button class="btn">编辑</button></div></div>
+          <div class="row"><div class="row-tx"><div class="row-t">对话记录</div><div class="row-s">18 条 · 只删除对话，不影响照片</div></div><div class="row-end"><button class="btn danger">清空…</button></div></div>
+        </div>
+      </section>
+
+
+      <!-- ================= 快捷键 ================= -->
+      <section class="page" id="p-shortcuts">
+        <div class="card">
+          <div class="search" style="width:100%;height:30px"><svg class="i"><use href="#i-search"/></svg><span>搜索动作或按键</span><kbd>⌘K</kbd></div>
+        </div>
+
+        <div class="card">
+          <div class="card-head"><h2>图库网格</h2><span class="note">2 项可改 · 3 项固定</span></div>
+          <div class="shortcut-row"><span class="t">打开查看器</span><div class="keys"><kbd>↩</kbd></div></div>
+          <div class="shortcut-row"><span class="t">收藏 / 取消</span><div class="keys"><kbd>.</kbd></div></div>
+          <div class="shortcut-row fixed"><span class="t">快速查看</span><div class="keys"><kbd>Space</kbd></div></div>
+          <div class="shortcut-row fixed"><span class="t">移动选择</span><div class="keys"><kbd>←</kbd><kbd>→</kbd><kbd>↑</kbd><kbd>↓</kbd></div></div>
+          <div class="shortcut-row fixed"><span class="t">移到最近删除</span><div class="keys"><kbd>⌘⌫</kbd></div></div>
+        </div>
+
+        <div class="card">
+          <div class="card-head"><h2>照片查看器</h2><span class="note">8 项可改 · 3 项固定</span></div>
+          <div class="shortcut-row"><span class="t">收藏 / 取消</span><div class="keys"><kbd>.</kbd></div></div>
+          <div class="shortcut-row"><span class="t">信息面板</span><div class="keys"><kbd>I</kbd></div></div>
+          <div class="shortcut-row"><span class="t">进入编辑</span><div class="keys"><kbd>E</kbd></div></div>
+          <div class="shortcut-row"><span class="t">播放实况照片</span><div class="keys"><kbd>L</kbd></div></div>
+          <div class="shortcut-row"><span class="t">全屏查看</span><div class="keys"><kbd>F</kbd></div></div>
+          <div class="shortcut-row"><span class="t">放大 / 缩小 / 适应</span><div class="keys"><kbd>=</kbd><kbd>-</kbd><kbd>0</kbd></div></div>
+          <div class="shortcut-row fixed"><span class="t">收起查看器</span><div class="keys"><kbd>Space</kbd></div></div>
+          <div class="shortcut-row fixed"><span class="t">连拍播放</span><div class="keys"><kbd>P</kbd></div></div>
+          <div class="shortcut-row fixed"><span class="t">上一张 / 下一张</span><div class="keys"><kbd>←</kbd><kbd>→</kbd></div></div>
+        </div>
+
+        <div class="card">
+          <div class="card-head"><h2>视频播放</h2><span class="note">7 项可改 · 6 项固定</span></div>
+          <div class="shortcut-row"><span class="t">播放 / 暂停</span><div class="keys"><kbd>K</kbd></div></div>
+          <div class="shortcut-row"><span class="t">静音</span><div class="keys"><kbd>M</kbd></div></div>
+          <div class="shortcut-row"><span class="t">快退 / 快进</span><div class="keys"><kbd>J</kbd><kbd>L</kbd></div></div>
+          <div class="shortcut-row"><span class="t">填充 / 适应画面</span><div class="keys"><kbd>V</kbd></div></div>
+          <div class="shortcut-row"><span class="t">旋转 90°</span><div class="keys"><kbd>R</kbd></div></div>
+          <div class="shortcut-row"><span class="t">全屏播放</span><div class="keys"><kbd>F</kbd></div></div>
+          <div class="shortcut-row fixed"><span class="t">收起查看器</span><div class="keys"><kbd>Space</kbd></div></div>
+          <div class="shortcut-row fixed"><span class="t">播放 / 暂停备用</span><div class="keys"><kbd>↩</kbd></div></div>
+          <div class="shortcut-row fixed"><span class="t">切换字幕</span><div class="keys"><kbd>S</kbd></div></div>
+          <div class="shortcut-row fixed"><span class="t">切换音轨</span><div class="keys"><kbd>A</kbd></div></div>
+          <div class="shortcut-row fixed"><span class="t">播放信息</span><div class="keys"><kbd>I</kbd></div></div>
+          <div class="shortcut-row fixed"><span class="t">上一帧 / 下一帧</span><div class="keys"><kbd>,</kbd><kbd>.</kbd></div></div>
+        </div>
+
+        <div class="card">
+          <div class="card-head"><h2>电视直播</h2><span class="note">固定 · 不开放录制</span></div>
+          <div class="shortcut-row fixed"><span class="t">换台</span><div class="keys"><kbd>↑</kbd><kbd>↓</kbd></div></div>
+          <div class="shortcut-row fixed"><span class="t">频道号</span><div class="keys"><kbd>0</kbd><kbd>…</kbd><kbd>9</kbd></div></div>
+          <div class="shortcut-row fixed"><span class="t">节目单</span><div class="keys"><kbd>E</kbd></div></div>
+          <div class="shortcut-row fixed"><span class="t">收藏频道</span><div class="keys"><kbd>S</kbd></div></div>
+          <div class="shortcut-row fixed"><span class="t">回到直播</span><div class="keys"><kbd>L</kbd></div></div>
+          <div class="shortcut-row fixed"><span class="t">时移步进 / 切换线路</span><div class="keys"><kbd>←</kbd><kbd>→</kbd></div></div>
+          <div class="shortcut-row fixed"><span class="t">逐层退出</span><div class="keys"><kbd>Esc</kbd></div></div>
+          <p class="hint" style="margin:8px 0 0"><svg class="i"><use href="#i-info"/></svg><span>直播沿用遥控语义：S 是收藏，不是字幕；数字键连续输入会在 1.5 秒后跳台。</span></p>
+        </div>
+
+        <div class="card">
+          <div class="card-head"><h2>影院与资源</h2><span class="note">固定 · 只读</span></div>
+          <div class="shortcut-row fixed"><span class="t">选择结果</span><div class="keys"><kbd>↑</kbd><kbd>↓</kbd></div></div>
+          <div class="shortcut-row fixed"><span class="t">打开详情</span><div class="keys"><kbd>↩</kbd></div></div>
+          <div class="shortcut-row fixed"><span class="t">直接播放</span><div class="keys"><kbd>⌘</kbd><kbd>↩</kbd></div></div>
+          <div class="shortcut-row fixed"><span class="t">搜索当前影院</span><div class="keys"><kbd>⌘</kbd><kbd>F</kbd></div></div>
+          <div class="shortcut-row fixed"><span class="t">关闭详情 / 清空选择</span><div class="keys"><kbd>Esc</kbd></div></div>
+        </div>
+
+        <div class="card">
+          <div class="card-head"><h2>整理工作室</h2><span class="note">固定 · 只读</span></div>
+          <div class="shortcut-row fixed"><span class="t">选择</span><div class="keys"><kbd>←</kbd><kbd>→</kbd><kbd>⌘A</kbd></div></div>
+          <div class="shortcut-row fixed"><span class="t">打开所选</span><div class="keys"><kbd>Space</kbd><kbd>↩</kbd></div></div>
+          <div class="shortcut-row fixed"><span class="t">评分</span><div class="keys"><kbd>0</kbd><kbd>…</kbd><kbd>5</kbd></div></div>
+          <div class="shortcut-row fixed"><span class="t">旗标</span><div class="keys"><kbd>P</kbd><kbd>X</kbd><kbd>U</kbd></div></div>
+          <div class="shortcut-row fixed"><span class="t">色标</span><div class="keys"><kbd>6</kbd><kbd>7</kbd><kbd>8</kbd><kbd>9</kbd></div></div>
+          <div class="shortcut-row fixed"><span class="t">切换维度</span><div class="keys"><kbd>⌘</kbd><kbd>1</kbd><kbd>…</kbd><kbd>4</kbd></div></div>
+          <div class="shortcut-row fixed"><span class="t">缩略图大小</span><div class="keys"><kbd>⌘</kbd><kbd>=</kbd><kbd>⌘</kbd><kbd>-</kbd></div></div>
+          <div class="shortcut-row fixed"><span class="t">取消选择</span><div class="keys"><kbd>Esc</kbd></div></div>
+        </div>
+
+        <div class="card">
+          <div class="card-head"><h2>编辑器</h2><span class="note">固定 · 只读</span></div>
+          <div class="shortcut-row fixed"><span class="t">按住查看原图</span><div class="keys"><kbd>\</kbd></div></div>
+          <div class="shortcut-row fixed"><span class="t">撤销 / 重做</span><div class="keys"><kbd>⌘</kbd><kbd>Z</kbd><kbd>⇧</kbd><kbd>⌘</kbd><kbd>Z</kbd></div></div>
+          <div class="shortcut-row fixed"><span class="t">关闭编辑器</span><div class="keys"><kbd>Esc</kbd></div></div>
+        </div>
+
+        <div class="card">
+          <div class="card-head"><h2>幻灯片</h2><span class="note">3 项可改 + Esc</span></div>
+          <div class="shortcut-row"><span class="t">暂停 / 继续</span><div class="keys"><kbd>Space</kbd></div></div>
+          <div class="shortcut-row"><span class="t">上一张</span><div class="keys"><kbd>←</kbd></div></div>
+          <div class="shortcut-row"><span class="t">下一张</span><div class="keys"><kbd>→</kbd></div></div>
+          <div class="shortcut-row fixed"><span class="t">退出</span><div class="keys"><kbd>Esc</kbd></div></div>
+        </div>
+
+        <div class="card">
+          <div class="card-head"><h2>菜单快捷键</h2><span class="note">完整只读 · 由系统菜单固定</span></div>
+          <div class="blk-head"><span class="blk-t">文件与图库</span></div>
+          <div class="shortcut-row fixed"><span class="t">撤销 / 重做</span><div class="keys"><kbd>⌘</kbd><kbd>Z</kbd><kbd>⇧</kbd><kbd>⌘</kbd><kbd>Z</kbd></div></div>
+          <div class="shortcut-row fixed"><span class="t">新建相簿 / 智能相簿</span><div class="keys"><kbd>⇧</kbd><kbd>⌘</kbd><kbd>N</kbd><kbd>⌥</kbd><kbd>⇧</kbd><kbd>⌘</kbd><kbd>N</kbd></div></div>
+          <div class="shortcut-row fixed"><span class="t">导入照片 / 从「照片」导入</span><div class="keys"><kbd>⌘</kbd><kbd>I</kbd><kbd>⌥</kbd><kbd>⌘</kbd><kbd>I</kbd></div></div>
+          <div class="shortcut-row fixed"><span class="t">新建图库</span><div class="keys"><kbd>⌥</kbd><kbd>⌘</kbd><kbd>N</kbd></div></div>
+          <div class="shortcut-row fixed"><span class="t">其他图库 / 切换图库</span><div class="keys"><kbd>⌘</kbd><kbd>O</kbd><kbd>⌥</kbd><kbd>⌘</kbd><kbd>O</kbd></div></div>
+          <div class="shortcut-row fixed"><span class="t">在「照片」中打开图库</span><div class="keys"><kbd>⇧</kbd><kbd>⌘</kbd><kbd>O</kbd></div></div>
+          <div class="shortcut-row fixed"><span class="t">导出所选 / 压缩所选</span><div class="keys"><kbd>⌘</kbd><kbd>E</kbd><kbd>⇧</kbd><kbd>⌘</kbd><kbd>K</kbd></div></div>
+          <div class="shortcut-row fixed"><span class="t">选择全部</span><div class="keys"><kbd>⌥</kbd><kbd>⌘</kbd><kbd>A</kbd></div></div>
+          <div class="shortcut-row fixed"><span class="t">加载 / 更换星图资料库</span><div class="keys"><kbd>⇧</kbd><kbd>⌘</kbd><kbd>L</kbd></div></div>
+
+          <div class="blk-head"><span class="blk-t">照片</span></div>
+          <div class="shortcut-row fixed"><span class="t">返回上一级</span><div class="keys"><kbd>⌘</kbd><kbd>[</kbd></div></div>
+          <div class="shortcut-row fixed"><span class="t">编辑</span><div class="keys"><kbd>⌥</kbd><kbd>⌘</kbd><kbd>E</kbd></div></div>
+          <div class="shortcut-row fixed"><span class="t">收藏 / 隐藏</span><div class="keys"><kbd>⇧</kbd><kbd>⌘</kbd><kbd>F</kbd><kbd>⇧</kbd><kbd>⌘</kbd><kbd>H</kbd></div></div>
+          <div class="shortcut-row fixed"><span class="t">复制 / 粘贴编辑点</span><div class="keys"><kbd>⌥</kbd><kbd>⌘</kbd><kbd>C</kbd><kbd>⌥</kbd><kbd>⌘</kbd><kbd>V</kbd></div></div>
+          <div class="shortcut-row fixed"><span class="t">向右 / 向左旋转</span><div class="keys"><kbd>⌘</kbd><kbd>R</kbd><kbd>⌥</kbd><kbd>⌘</kbd><kbd>R</kbd></div></div>
+          <div class="shortcut-row fixed"><span class="t">复制照片 / 粘贴</span><div class="keys"><kbd>⌘</kbd><kbd>D</kbd><kbd>⌘</kbd><kbd>V</kbd></div></div>
+          <div class="shortcut-row fixed"><span class="t">打印 / 幻灯片播放</span><div class="keys"><kbd>⌘</kbd><kbd>P</kbd><kbd>⌥</kbd><kbd>⌘</kbd><kbd>P</kbd></div></div>
+          <div class="shortcut-row fixed"><span class="t">添加关键词 / 在访达中显示</span><div class="keys"><kbd>⌘</kbd><kbd>K</kbd><kbd>⇧</kbd><kbd>⌘</kbd><kbd>R</kbd></div></div>
+          <div class="shortcut-row fixed"><span class="t">评分</span><div class="keys"><kbd>⌥</kbd><kbd>0</kbd><kbd>…</kbd><kbd>⌥</kbd><kbd>5</kbd></div></div>
+          <div class="shortcut-row fixed"><span class="t">留用 / 排除旗标</span><div class="keys"><kbd>⌥</kbd><kbd>P</kbd><kbd>⌥</kbd><kbd>X</kbd></div></div>
+          <div class="shortcut-row fixed"><span class="t">色标</span><div class="keys"><kbd>⌥</kbd><kbd>6</kbd><kbd>…</kbd><kbd>⌥</kbd><kbd>9</kbd></div></div>
+          <div class="shortcut-row fixed"><span class="t">批量更改</span><div class="keys"><kbd>⌥</kbd><kbd>⌘</kbd><kbd>B</kbd></div></div>
+          <div class="shortcut-row fixed"><span class="t">移到最近删除 / 永久删除</span><div class="keys"><kbd>⌘</kbd><kbd>⌫</kbd><kbd>⌥</kbd><kbd>⌘</kbd><kbd>⌫</kbd></div></div>
+
+          <div class="blk-head"><span class="blk-t">视频与显示</span></div>
+          <div class="shortcut-row fixed"><span class="t">上一个 / 下一个视频</span><div class="keys"><kbd>⌘</kbd><kbd>↑</kbd><kbd>⌘</kbd><kbd>↓</kbd></div></div>
+          <div class="shortcut-row fixed"><span class="t">搜索 / 快捷键面板</span><div class="keys"><kbd>⌘</kbd><kbd>F</kbd><kbd>⌘</kbd><kbd>/</kbd></div></div>
+          <div class="shortcut-row fixed"><span class="t">助手侧栏 / 浮窗 / 工作台</span><div class="keys"><kbd>⌘</kbd><kbd>J</kbd><kbd>⇧</kbd><kbd>⌘</kbd><kbd>J</kbd><kbd>⌥</kbd><kbd>⌘</kbd><kbd>J</kbd></div></div>
+          <div class="shortcut-row fixed"><span class="t">信息面板 / 胶片条 / 边栏</span><div class="keys"><kbd>⇧</kbd><kbd>⌘</kbd><kbd>I</kbd><kbd>⌥</kbd><kbd>⌘</kbd><kbd>T</kbd><kbd>⌃</kbd><kbd>⌘</kbd><kbd>S</kbd></div></div>
+          <div class="shortcut-row fixed"><span class="t">缩略图放大 / 缩小 / 默认</span><div class="keys"><kbd>⌘</kbd><kbd>=</kbd><kbd>⌘</kbd><kbd>-</kbd><kbd>⌘</kbd><kbd>0</kbd></div></div>
+
+          <div class="blk-head"><span class="blk-t">系统</span></div>
+          <div class="shortcut-row fixed"><span class="t">设置</span><div class="keys"><kbd>⌘</kbd><kbd>,</kbd></div></div>
+          <div class="shortcut-row fixed"><span class="t">关闭窗口 / 最小化 / 退出</span><div class="keys"><kbd>⌘</kbd><kbd>W</kbd><kbd>⌘</kbd><kbd>M</kbd><kbd>⌘</kbd><kbd>Q</kbd></div></div>
+        </div>
+
+        <div class="card">
+          <div class="card-head"><h2>保留键</h2><span class="note">录制时直接拒绝并说明原因</span></div>
+          <div class="shortcut-row fixed"><span class="t">打开 / 收起</span><div class="keys"><kbd>Space</kbd><kbd>↩</kbd></div></div>
+          <div class="shortcut-row fixed"><span class="t">移动、翻页与快进快退</span><div class="keys"><kbd>←</kbd><kbd>→</kbd><kbd>↑</kbd><kbd>↓</kbd></div></div>
+          <div class="shortcut-row fixed"><span class="t">取消、退出、逐层返回</span><div class="keys"><kbd>Esc</kbd></div></div>
+          <div class="shortcut-row fixed"><span class="t">视频字幕 / 音轨（直播里 S 是收藏）</span><div class="keys"><kbd>S</kbd><kbd>A</kbd></div></div>
+          <div class="shortcut-row fixed"><span class="t">视频播放信息</span><div class="keys"><kbd>I</kbd></div></div>
+          <div class="shortcut-row fixed"><span class="t">逐帧；图库里「.」是收藏</span><div class="keys"><kbd>,</kbd><kbd>.</kbd></div></div>
+          <div class="shortcut-row fixed"><span class="t">查看器连拍播放</span><div class="keys"><kbd>P</kbd></div></div>
+          <div class="shortcut-row fixed"><span class="t">电视直播频道号</span><div class="keys"><kbd>0</kbd><kbd>…</kbd><kbd>9</kbd></div></div>
+          <div class="shortcut-row fixed"><span class="t">编辑器按住看原图</span><div class="keys"><kbd>\</kbd></div></div>
+          <div class="shortcut-row fixed"><span class="t">系统菜单组合</span><div class="keys"><kbd>⌘</kbd></div></div>
+          <p class="hint" style="margin:8px 0 0"><svg class="i"><use href="#i-shield"/></svg><span>录制时按到这些键，会直接提示它被哪个操作占用，不会写入冲突的组合。</span></p>
+        </div>
+
+        <div class="card">
+          <div class="row" style="padding:0">
+            <div class="row-tx"><div class="row-s">点击任意键帽即可重新录制；Delete 恢复当前项，Esc 取消录制。</div></div>
+            <div class="row-end"><button class="btn">恢复全部默认</button></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ================= 关于 ================= -->
+      <section class="page" id="p-about">
+        <div class="card" style="padding:18px 18px 16px">
+          <div class="row" style="padding:0">
+            <div class="logo" style="width:54px;height:54px;border-radius:14px;background:linear-gradient(140deg,#5b8dff,#8f5cff 55%,#ff9d5c);box-shadow:0 10px 24px rgba(80,110,255,.35);flex:none"></div>
+            <div class="row-tx" style="margin-left:4px">
+              <div class="row-t" style="font-size:15px">拾光 Luma <span class="pill">已是最新</span></div>
+              <div class="row-s" style="margin-top:4px">版本 1.6.0 (2026.11) · 本地优先的照片管理</div>
+              <div class="row-s">更新只读取版本信息，不上传图库内容</div>
+            </div>
+            <div class="row-end"><button class="btn">检查更新</button><button class="btn primary">发布页</button></div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-head"><h2>许可与隐私</h2></div>
+          <div class="row">
+            <div class="row-ic"><svg class="i"><use href="#i-shield"/></svg></div>
+            <div class="row-tx"><div class="row-t">隐私说明</div><div class="row-s">照片、索引与标签都留在本机；所有密钥写入系统钥匙串</div></div>
+            <div class="row-end"><button class="btn">查看</button></div>
+          </div>
+          <div class="row">
+            <div class="row-ic"><svg class="i"><use href="#i-info"/></svg></div>
+            <div class="row-tx"><div class="row-t">开源许可</div><div class="row-s">FFmpeg（GPL）、libplacebo（LGPL）与其他依赖</div></div>
+            <div class="row-end"><button class="btn">查看</button></div>
+          </div>
+        </div>
+
+        <p class="hint" style="padding:0 4px"><svg class="i"><use href="#i-info"/></svg><span>设计稿：设置窗口从 580×500 的顶部图标分页改为左侧栏 + 场景分页；同一设置不再出现在两页。</span></p>
+      </section>
+
+    </div>
+  </main>
+</div>
+
+<div class="caption">设置重设计稿 · 2026.11</div>
+<div class="stage-ui">
+  <span>预览</span>
+  <button class="on" data-theme-btn="light">浅色</button>
+  <button data-theme-btn="dark">深色</button>
+</div>
+
+<script>
+  // 页面切换
+  const titles = {
+    general:["常规","打开方式、功能模块、启动与提醒"],
+    appearance:["外观","主题、强调色、动效、卡片与侧边栏"],
+    browse:["浏览","网格与卡片、总览、排序、角标、查看器"],
+    playback:["播放","起播、画面与解码、音频、网络与缓存（只在这里定义）"],
+    cinema:["影院","刮削源、字幕、影院界面、影院专属播放、家长控制"],
+    tv:["电视直播","节目单与回看、电视播放、直播缓存、电视界面"],
+    vision:["图像理解","端侧识别、SigLIP2、识别质量、相似与语义索引"],
+    llm:["本机语言模型","本地模型档位、采样参数、运行时与下载"],
+    assistant:["AI 助手","在线提供商、会话与工具、隐私与审批、自动化"],
+    storage:["数据与来源","连接与添加来源、空间与缓存、当前图库、导入、索引与备份、诊断"],
+    shortcuts:["快捷键","8 个场景、完整菜单清单与保留键"],
+    about:["关于","版本、更新、许可与隐私"]
+  };
+  const navItems = [...document.querySelectorAll('.nav-item')];
+  const pages = [...document.querySelectorAll('.page')];
+  const titleEl = document.getElementById('pageTitle');
+  const subEl = document.getElementById('pageSub');
+  const scroll = document.getElementById('scroll');
+
+  navItems.forEach(btn=>{
+    btn.addEventListener('click',()=>{
+      const key = btn.dataset.page;
+      navItems.forEach(b=>b.classList.toggle('on', b===btn));
+      pages.forEach(p=>p.classList.toggle('on', p.id === 'p-'+key));
+      const t = titles[key] || ["设置",""];
+      titleEl.textContent = t[0];
+      subEl.textContent = t[1];
+      scroll.scrollTop = 0;
+    });
+  });
+
+  // 开关
+  document.querySelectorAll('.switch').forEach(el=>{
+    el.addEventListener('click',()=>el.classList.toggle('on'));
+  });
+
+  // 形象化开关卡：整卡可点，内部开关只做状态显示
+  document.querySelectorAll('.tile.tog').forEach(tile=>{
+    tile.addEventListener('click',()=>{
+      tile.classList.toggle('on');
+      tile.querySelector('.switch')?.classList.toggle('on');
+    });
+  });
+
+  // 分段（组内单选）
+  document.querySelectorAll('.seg').forEach(seg=>{
+    seg.addEventListener('click',e=>{
+      const b = e.target.closest('button');
+      if(!b || !seg.contains(b)) return;
+      [...seg.querySelectorAll('button')].forEach(x=>x.classList.toggle('on', x===b));
+    });
+  });
+
+  // 平铺块（data-group 内单选；data-multi="true" 时多选）
+  const groups = {};
+  document.querySelectorAll('[data-group]').forEach(box=>{
+    const name = box.dataset.group;
+    const items = [...box.querySelectorAll('.tile,.sw,.mcard,.opt,.ptile,.lp')];
+    const isMulti = box.dataset.multi === 'true';
+    const isOpening = name === 'addSource';
+    items.forEach(item=>{
+      item.addEventListener('click',()=>{
+        if(isOpening) return;              // 添加来源是动作，不是选择
+        if(isMulti){ item.classList.toggle('on'); return; }
+        items.forEach(x=>x.classList.toggle('on', x===item));
+      });
+    });
+    groups[name] = items;
+  });
+
+  // 密度条
+  document.querySelectorAll('.density').forEach(box=>{
+    const values = (box.dataset.values || '4,5,6,8,10').split(',').map(Number);
+    const selected = Number(box.dataset.selected || values[Math.floor(values.length/2)]);
+    box.innerHTML = '';
+    values.forEach(v=>{
+      const b = document.createElement('button');
+      b.className = 'dchip' + (v===selected ? ' on' : '');
+      const bars = Array.from({length:Math.min(v,10)}).map(()=>'<i></i>').join('');
+      b.innerHTML = `<span class="bars">${bars}</span><span class="n">${v} 张</span>`;
+      b.addEventListener('click',()=>{
+        [...box.children].forEach(x=>x.classList.toggle('on', x===b));
+      });
+      box.appendChild(b);
+    });
+  });
+
+  // 切换提供商时同步模型 / 接口 / Key 状态（演示联动）
+  const providerBox = document.querySelector('[data-group="aiprovider"]');
+  if (providerBox) {
+    providerBox.addEventListener('click', e => {
+      const b = e.target.closest('.ptile');
+      if (!b) return;
+      const model = b.dataset.model || '';
+      const base = b.dataset.base || '';
+      const key = b.dataset.key || '未配置';
+      const modelEl = document.getElementById('aiModelSub');
+      const baseEl = document.getElementById('aiBaseSub');
+      const keyEl = document.getElementById('aiKeySub');
+      if (modelEl) modelEl.textContent = model ? `${model} · 支持图片理解` : '请填写模型名';
+      if (baseEl) baseEl.textContent = `已自动填好 · ${base}`;
+      if (keyEl) {
+        keyEl.innerHTML = (key.startsWith('已') ? '<span class="dot-ok"></span>' : '<span class="dot-off"></span>') + key;
+      }
+    });
+  }
+
+  // 主题
+  document.querySelectorAll('[data-theme-btn]').forEach(btn=>{
+    btn.addEventListener('click',()=>{
+      document.body.dataset.theme = btn.dataset.themeBtn;
+      document.querySelectorAll('[data-theme-btn]').forEach(b=>b.classList.toggle('on', b===btn));
+    });
+  });
+
+  // 滑杆初始填充
+  document.querySelectorAll('.slider input[type=range]').forEach(input=>{
+    const min = Number(input.min), max = Number(input.max), v = Number(input.value);
+    input.style.setProperty('--p', ((v-min)/(max-min)*100)+'%');
+  });
+</script>
+</body>
+</html>

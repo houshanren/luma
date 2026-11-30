@@ -25,6 +25,9 @@ struct AIAssistantView: View {
     @Environment(LibraryStore.self) private var store
     @Environment(AppSettings.self) private var settings
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.openWindow) private var openWindow
+    /// 未配置模型 / Key 失效时，直接把用户送到设置里的「AI 助手」页。
+    @Environment(\.openSettings) private var openSettings
     /// 本地模型状态：服务被关掉或重启后没起来时，底栏直接给一键启动。
     @ObservedObject private var localLLM = LocalLLMRuntime.shared
     /// 语音输入：系统 Speech 转文字，优先端侧。
@@ -36,10 +39,14 @@ struct AIAssistantView: View {
     @State private var voiceBase = ""
     /// 输入 @ 时的候选查询：nil 表示选择器收起。
     @State private var mentionQuery: String?
+    /// 输入框历史提问翻查：规则在 `AIInputHistory`，这里只存翻查状态。
+    @State private var inputHistory = AIInputHistory()
 
     @FocusState private var inputFocused: Bool
     /// 主动追问卡的自由输入。
     @State private var questionDraft = ""
+    /// 追问选项的悬停态：只影响高亮，不改变选择。
+    @State private var hoveredQuestionOption: String?
     @FocusState private var questionFocused: Bool
     @State private var showClearConfirm = false
     @State private var hoveredID: String?
@@ -52,22 +59,35 @@ struct AIAssistantView: View {
     @State private var collapsedActionGroups: Set<String> = []
     /// 手动展开的执行轨迹：默认超过 4 步先折叠，点开才展开。
     @State private var expandedActionGroups: Set<String> = []
+    /// 展开全文的长指令：默认折成前几行，避免一条消息占满整屏。
+    @State private var expandedUserMessages: Set<UUID> = []
+    /// 展开某条回答里的计划摘要。
+    @State private var expandedPlans: Set<UUID> = []
+    /// 滚动位置：底部锚点在滚动坐标系里的 maxY，以及对话区可视高度。
+    @State private var aiBottomY: CGFloat = 0
+    @State private var aiViewportHeight: CGFloat = 0
+    /// 上一次贴底时看到的最后一条消息数：用来算「回到最新 · N 条」。
+    @State private var aiSeenMessageCount = 0
+    /// 长会话只完整渲染最近 3 轮；点「更早」再展开。
+    @State private var showAllTurns = false
     /// 本轮开始的时刻：运行状态里显示已用时。
     @State private var thinkingStartedAt = Date()
     /// 面板尺寸：默认更大，支持拖右下角缩放，并随图库/设备记住上次大小。
     @AppStorage("ai.panel.width") private var panelWidth = 960.0
     @AppStorage("ai.panel.height") private var panelHeight = 820.0
+    /// 实际可用宽度：叠放 / 并排 / 浮窗都按容器真实宽度排版，避免窄栏误用浮窗宽度。
+    @State private var containerWidth: CGFloat = 0
     /// 拖动缩放时的起始尺寸，保证跟手。
     @State private var resizeBase: CGSize?
 
-    /// 能力领域：与真实注册的工具体系一一对应，首页按领域展示，当前页面排在最前。
+    /// 能力领域：与 45 个动作的 domain 对齐，首页按领域展示，当前页面排在最前。
     private struct CapabilityDomain: Identifiable {
         let id: String
         let icon: String
         let title: String
         let tagline: String
-        /// 这一域实际注册的工具数：直接取 AILibraryTools 的定义数量，不手写。
-        let toolCount: Int
+        /// 这一域的动作数：直接取动作注册表，不手写；只读领域为 nil。
+        let actionCount: Int?
         /// 面向用户的能力名，不暴露工具名。
         let abilities: [String]
         /// 点一下就能填进输入框的示例。
@@ -89,6 +109,14 @@ struct AIAssistantView: View {
         let icon: String
         let title: String
         let detail: String
+        let prompt: String
+    }
+
+    /// 回答后的轻量推荐：只给只读或可回退的下一步。
+    private struct FollowUp: Identifiable {
+        let id: String
+        let icon: String
+        let title: String
         let prompt: String
     }
 
@@ -224,12 +252,22 @@ struct AIAssistantView: View {
                      prompt: "看看影院整理得怎么样，还有多少没识别、哪些缺海报")
     ]
 
+    /// 某一批 domain 在动作注册表里的动作数。
+    private func actionCount(_ domains: [String]) -> Int {
+        AICommandRegistry.actions.filter { domains.contains($0.domain) }.count
+    }
+
+    /// 当前可执行的动作数：关闭模块的动作既不下发也不计数。
+    private var enabledActionCount: Int {
+        AICommandRegistry.actions.filter { AppModules.isAIDomainEnabled($0.domain) }.count
+    }
+
     private var libraryDomain: CapabilityDomain {
         CapabilityDomain(
             id: "library", icon: "photo.stack",
             title: "图库与照片",
             tagline: "检索 · 相簿 · 标记 · 压缩与美化",
-            toolCount: AILibraryTools.definitions.count,
+            actionCount: actionCount(["photo", "album", "folder"]),
             abilities: ["多条件检索", "统一搜索", "相簿与文件夹", "星级 / 旗标 / 色标",
                         "关键词与标题", "压缩与美化", "图库画像与体检", "旅行与回忆"],
             examples: ["把去年在上海的照片按月份整理成相簿",
@@ -241,7 +279,7 @@ struct AIAssistantView: View {
             id: "cinema", icon: "film.stack",
             title: "本地影院",
             tagline: "目录树 · 刮削匹配 · 片单 · 续看",
-            toolCount: AILibraryTools.cinemaToolDefinitions.count,
+            actionCount: actionCount(["cinema"]),
             abilities: ["目录树盘点", "批量刮削匹配", "季集对齐", "多版本合并",
                         "片单与范围", "续看与进度", "跳过片头", "影院体检"],
             examples: ["整理当前影院里未识别的影片，先按季集分组再匹配",
@@ -253,7 +291,7 @@ struct AIAssistantView: View {
             id: "networkCinema", icon: "play.rectangle.on.rectangle",
             title: "网络影院",
             tagline: "聚合各影视源 · 跨源搜索 · 续看",
-            toolCount: AILibraryTools.networkCinemaToolDefinitions.count,
+            actionCount: nil,
             abilities: ["影视源清单", "聚合片库", "跨源搜索", "同名多源聚合",
                         "续看记录", "直接播放"],
             examples: ["播放网络影院里上次没看完的那部",
@@ -265,7 +303,7 @@ struct AIAssistantView: View {
             id: "catalog", icon: "sparkles.tv",
             title: "网络资源",
             tagline: "站点分类 · 今日更新 · 稍后看 · 追更",
-            toolCount: AILibraryTools.catalogToolDefinitions.count,
+            actionCount: actionCount(["catalog"]),
             abilities: ["已接入站点", "分类浏览", "跨源搜索", "今日更新",
                         "稍后看", "人物追更", "图集与图文"],
             examples: ["今天网络资源有什么更新？把前三个加入稍后看",
@@ -277,7 +315,7 @@ struct AIAssistantView: View {
             id: "tv", icon: "tv",
             title: "网络电视",
             tagline: "频道 · 节目单 · 直播 · 收藏",
-            toolCount: AILibraryTools.tvToolDefinitions.count,
+            actionCount: actionCount(["tv"]),
             abilities: ["直播源", "频道清单", "节目单查询", "今晚节目", "直播播放",
                         "频道收藏", "页面导航"],
             examples: ["今晚有什么好看的？帮我挑几个频道",
@@ -294,10 +332,20 @@ struct AIAssistantView: View {
     }
 
     /// 能力全景：当前领域排第一，其余保持固定顺序，避免面板里跳动。
+    /// 关闭的模块不再出现，也不再进入提示词，避免模型去做看不见的操作。
     private var domains: [CapabilityDomain] {
         let all = [libraryDomain, cinemaDomain, networkCinemaDomain, catalogDomain, tvDomain]
+            .filter { domain in
+                switch domain.id {
+                case "networkCinema": return AppModules.isEnabled(AppModule.cinema)
+                case "catalog": return AppModules.isEnabled(AppModule.catalog)
+                case "tv": return AppModules.isEnabled(AppModule.television)
+                default: return true
+                }
+            }
         guard let index = all.firstIndex(where: { $0.id == currentDomainID }) else { return all }
-        return [all[index]] + all.enumerated().filter { $0.offset != index }.map(\.element)
+        let rest = all.enumerated().filter { $0.offset != index }.map { $0.element }
+        return [all[index]] + rest
     }
 
     private var quickExamples: [String] {
@@ -344,7 +392,12 @@ struct AIAssistantView: View {
     private var contextAreaTitle: String {
         store.aiSurfaceMode == .workspace ? store.aiWorkspaceOriginTitle : store.sidebarTitle
     }
-    private var effectiveWidth: CGFloat { isInspector ? 380 : CGFloat(panelWidth) }
+    /// 窄栏（并排侧栏、叠放卡、小窗口浮窗）：只保留图标与核心操作。
+    private var isCompact: Bool { effectiveWidth < 660 }
+    private var effectiveWidth: CGFloat {
+        if (fillContainer || isInspector), containerWidth > 0 { return containerWidth }
+        return CGFloat(panelWidth)
+    }
 
     var body: some View {
         @Bindable var store = store
@@ -362,6 +415,15 @@ struct AIAssistantView: View {
                height: (isInspector || fillContainer) ? nil : CGFloat(panelHeight))
         .frame(maxWidth: (isInspector || fillContainer) ? .infinity : nil,
                maxHeight: (isInspector || fillContainer) ? .infinity : nil)
+        .background {
+            GeometryReader { proxy in
+                Color.clear
+                    .onAppear { containerWidth = proxy.size.width }
+                    .onChange(of: proxy.size.width) { _, width in
+                        containerWidth = width
+                    }
+            }
+        }
         .overlay(alignment: .bottomTrailing) {
             if !isInspector, !fillContainer {
                 resizeHandle
@@ -394,11 +456,6 @@ struct AIAssistantView: View {
         }
         .sheet(isPresented: $store.showAIScheduleSheet) {
             AIScheduleSheet()
-                .environment(store)
-                .environment(settings)
-        }
-        .sheet(isPresented: $store.showAIControlCenter) {
-            AIControlCenterSheet()
                 .environment(store)
                 .environment(settings)
         }
@@ -496,16 +553,13 @@ struct AIAssistantView: View {
                 HStack(spacing: 7) {
                     Text(isInspector ? "助手" : "智能助手")
                         .font(.system(size: 15, weight: .semibold))
-                    if effectiveWidth >= 700 {
+                        .lineLimit(1)
+                    if effectiveWidth >= 520 {
                         badge(store.aiConfig.provider.title)
                         badge(store.aiConfig.mode.title, icon: store.aiConfig.mode.symbol)
                             .help("当前模式：\(store.aiConfig.mode.detail)；可在输入框左侧切换")
                     }
-                    if effectiveWidth >= 620 {
-                        badge("\(domains.count) 个领域 · \(AILibraryTools.count) 项能力", accent: true)
-                            .help("共 \(AILibraryTools.count) 项本地工具，分为图库、影院、网络影院、网络资源与网络电视 5 个领域；修改前会弹窗确认")
-                    }
-                    if store.aiConfig.approval == .automatic, effectiveWidth >= 620 {
+                    if store.aiConfig.approval == .automatic {
                         HStack(spacing: 4) {
                             Image(systemName: "bolt.badge.automatic.fill")
                                 .font(.system(size: 9, weight: .medium))
@@ -516,23 +570,7 @@ struct AIAssistantView: View {
                         .padding(.horizontal, 7)
                         .padding(.vertical, 2.5)
                         .background(Color.orange.opacity(0.12), in: Capsule())
-                        .help("当前为自动应用：AI 写操作不再弹窗，可在控制台 › 角色与审批调整")
-                    }
-                    if store.aiConfig.includeImages, effectiveWidth >= 620 {
-                        badge("图片理解", icon: "photo")
-                    }
-                    if effectiveWidth >= 620,
-                       !store.aiMemories.filter(\.isEnabled).isEmpty {
-                        badge("记忆 \(store.aiMemories.filter(\.isEnabled).count)", icon: "brain")
-                    }
-                    if effectiveWidth >= 620,
-                       !store.aiSchedules.filter(\.isEnabled).isEmpty {
-                        badge("定时 \(store.aiSchedules.filter(\.isEnabled).count)",
-                              icon: "clock.arrow.circlepath")
-                    }
-                    if effectiveWidth >= 620, store.aiConfig.agentRole != .auto {
-                        badge(store.aiConfig.agentRole.title,
-                              icon: store.aiConfig.agentRole.symbol)
+                        .help("当前为自动应用：AI 写操作不再弹窗，可在助手设置 › 安全调整")
                     }
                 }
                 HStack(spacing: 6) {
@@ -550,6 +588,7 @@ struct AIAssistantView: View {
                 .lineLimit(1)
                 .help("当前位置：\(contextAreaTitle)")
             }
+            .layoutPriority(1)
 
             Spacer(minLength: 8)
 
@@ -567,7 +606,7 @@ struct AIAssistantView: View {
             .help("新对话（清空当前对话）")
 
             Button {
-                store.showAIControlCenter = true
+                openWindow(id: "ai-settings")
             } label: {
                 Image(systemName: "slider.horizontal.3")
                     .font(.system(size: 11.5, weight: .semibold))
@@ -576,7 +615,7 @@ struct AIAssistantView: View {
                     .background(Color.primary.opacity(0.06), in: Circle())
             }
             .buttonStyle(.plain)
-            .help("助手控制台：模型、角色、记忆、技能与定时任务")
+            .help("助手设置：模型、对话、工具、技能、连接器、MCP、安全与自动化")
 
             if presentation.showsExpandAction {
                 Button {
@@ -632,8 +671,8 @@ struct AIAssistantView: View {
             .buttonStyle(.plain)
             .help(isInspector ? "收起侧边栏" : "关闭")
         }
-        .padding(.horizontal, isInspector ? 14 : 20)
-        .padding(.vertical, isInspector ? 12 : 15)
+        .padding(.horizontal, isCompact ? 14 : 20)
+        .padding(.vertical, isCompact ? 12 : 15)
     }
 
     private func badge(_ text: String, icon: String? = nil, accent: Bool = false) -> some View {
@@ -653,50 +692,298 @@ struct AIAssistantView: View {
     // MARK: - 消息
 
     private var messageList: some View {
-        ScrollViewReader { proxy in
-            ScrollView {
-                LazyVStack(alignment: .leading, spacing: isInspector ? 14 : 18) {
-                    if store.aiMessages.isEmpty {
-                        welcome
+        let turns = chatTurns
+        let hiddenCount = (!showAllTurns && turns.count > 4) ? turns.count - 3 : 0
+        return GeometryReader { outer in
+            ScrollViewReader { proxy in
+                ScrollView {
+                    VStack(alignment: .leading, spacing: isInspector ? 18 : 24) {
+                        if store.aiMessages.isEmpty {
+                            welcome
+                                .id("ai.top")
+                        }
+                        if hiddenCount > 0 {
+                            earlierTurnsButton(hiddenCount)
+                        }
+                        ForEach(Array(turns.enumerated()).suffix(from: hiddenCount),
+                                id: \.element.id) { offset, turn in
+                            conversationTurn(
+                                turn,
+                                showDay: offset == hiddenCount
+                                    || offset == 0
+                                    || !Calendar.current.isDate(turn.dayStart,
+                                                                inSameDayAs: turns[offset - 1].dayStart)
+                            )
+                            .id(turn.id)
+                        }
+                        if store.aiIsResponding {
+                            if store.aiStreamingText.isEmpty {
+                                thinkingRow
+                            } else {
+                                liveStreamingRow
+                            }
+                        }
+                        // 滚到底用的锚点：执行轨迹与回复交错时也能稳定滚到最新内容。
+                        Color.clear
+                            .frame(height: 1)
+                            .background(
+                                GeometryReader { geometry in
+                                    Color.clear.preference(
+                                        key: AIBottomPreferenceKey.self,
+                                        value: geometry.frame(in: .named("aiScroll")).maxY
+                                    )
+                                }
+                            )
+                            .id("ai.bottom")
                     }
-                    ForEach(chatItems) { item in
+                    .frame(maxWidth: contentColumnWidth, alignment: .leading)
+                    .padding(.horizontal, isCompact ? 12 : 22)
+                    .padding(.vertical, isCompact ? 14 : 20)
+                    .frame(maxWidth: .infinity)
+                }
+                // 空对话 ↔ 对话切换时重建滚动视图：新对话从欢迎页顶部开始，不继承上一段的滚动位置。
+                .id(store.aiMessages.isEmpty ? "ai.scroll.empty" : "ai.scroll.chat")
+                .coordinateSpace(name: "aiScroll")
+                .onPreferenceChange(AIBottomPreferenceKey.self) { value in
+                    aiBottomY = value
+                    if value - aiViewportHeight < 80 {
+                        aiSeenMessageCount = store.aiMessages.count
+                    }
+                }
+                .onChange(of: store.aiMessages.count) { _, _ in
+                    // 贴底才跟随；用户已经上滑时不抢滚动，只把差值留给「回到最新」。
+                    // 空对话是欢迎页，必须留在顶部，不能被当成「滚到底」。
+                    guard !store.aiMessages.isEmpty else { return }
+                    if aiIsNearBottom {
+                        scrollToBottom(proxy)
+                    }
+                }
+                .onChange(of: store.aiMessages.first?.id) { _, _ in
+                    // 切换会话 / 新对话：从底部开始，并清掉未读；新对话回到欢迎页顶部。
+                    showAllTurns = false
+                    aiSeenMessageCount = store.aiMessages.count
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) {
+                        if store.aiMessages.isEmpty {
+                            proxy.scrollTo("ai.top", anchor: .top)
+                        } else {
+                            scrollToBottom(proxy, animated: false)
+                        }
+                    }
+                }
+                .onChange(of: store.aiIsResponding) { _, responding in
+                    if responding, aiIsNearBottom { scrollToBottom(proxy) }
+                }
+                .onChange(of: store.aiActivity) { _, _ in
+                    if store.aiIsResponding, aiIsNearBottom { scrollToBottom(proxy) }
+                }
+                .onChange(of: store.aiStreamingText) { _, _ in
+                    if store.aiIsResponding, aiIsNearBottom {
+                        scrollToBottom(proxy, animated: false)
+                    }
+                }
+                .onAppear {
+                    aiSeenMessageCount = store.aiMessages.count
+                    // 欢迎页从顶部开始，不做「滚到底」。
+                    guard !store.aiMessages.isEmpty else { return }
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) {
+                        guard !store.aiMessages.isEmpty else { return }
+                        scrollToBottom(proxy, animated: false)
+                    }
+                }
+                .overlay(alignment: .bottom) {
+                    if aiShowsJumpPill {
+                        jumpToLatestPill(proxy)
+                            .transition(.opacity.combined(with: .move(edge: .bottom)))
+                    }
+                }
+                .animation(settings.motion.hover, value: aiShowsJumpPill)
+            }
+            .onAppear { aiViewportHeight = outer.size.height }
+            .onChange(of: outer.size.height) { _, height in
+                aiViewportHeight = height
+            }
+        }
+    }
+
+    /// 距离底部不到 80pt 视为贴底：新内容继续跟随。
+    private var aiIsNearBottom: Bool {
+        aiBottomY - aiViewportHeight < 80
+    }
+
+    private var aiUnreadCount: Int {
+        max(0, store.aiMessages.count - aiSeenMessageCount)
+    }
+
+    private var aiShowsJumpPill: Bool {
+        !store.aiMessages.isEmpty && aiBottomY > aiViewportHeight + 80
+    }
+
+    private func jumpToLatestPill(_ proxy: ScrollViewProxy) -> some View {
+        Button {
+            aiSeenMessageCount = store.aiMessages.count
+            scrollToBottom(proxy)
+        } label: {
+            HStack(spacing: 5) {
+                Image(systemName: "chevron.down")
+                    .font(.system(size: 8, weight: .bold))
+                Text(aiUnreadCount > 0 ? "回到最新 · \(aiUnreadCount) 条" : "回到最新")
+                    .font(.system(size: 10, weight: .semibold))
+            }
+            .foregroundStyle(Color.accentColor)
+            .padding(.horizontal, 10)
+            .padding(.vertical, 5)
+            .background(.regularMaterial, in: Capsule())
+            .overlay(
+                Capsule()
+                    .stroke(Color.accentColor.opacity(0.28), lineWidth: 1)
+            )
+            .shadow(color: .black.opacity(0.10), radius: 8, y: 3)
+        }
+        .buttonStyle(.plain)
+        .keyboardShortcut(.downArrow, modifiers: .command)
+        .padding(.bottom, 8)
+        .help("回到最新（⌘↓）")
+    }
+
+    private func earlierTurnsButton(_ count: Int) -> some View {
+        Button {
+            withAnimation(settings.motion.layout) {
+                showAllTurns = true
+            }
+        } label: {
+            HStack(spacing: 6) {
+                Image(systemName: "clock.arrow.circlepath")
+                    .font(.system(size: 9.5, weight: .medium))
+                Text("更早的 \(count) 轮对话")
+                    .font(.system(size: 10.5, weight: .medium))
+                Spacer(minLength: 0)
+                Text("展开")
+                    .font(.system(size: 10, weight: .semibold))
+                    .foregroundStyle(Color.accentColor)
+            }
+            .foregroundStyle(.secondary)
+            .padding(.horizontal, 10)
+            .padding(.vertical, 8)
+            .background(Color.primary.opacity(0.04),
+                        in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+        }
+        .buttonStyle(.plain)
+    }
+
+    /// 宽度适配：窄栏铺满；宽屏把正文列收在 780，不把一句话拉成整行。
+    private var contentColumnWidth: CGFloat? {
+        if isCompact { return nil }
+        return effectiveWidth >= 900 ? 780 : 860
+    }
+
+    private var isNarrow: Bool { effectiveWidth < 520 }
+
+    /// 一轮对话：从一条用户消息开始，到下一轮用户消息之前。
+    private struct ChatTurn: Identifiable {
+        let id: String
+        let index: Int
+        let dayStart: Date
+        let items: [ChatItem]
+    }
+
+    /// 底部锚点在滚动坐标系里的位置：用来判断是否贴底。
+    private struct AIBottomPreferenceKey: PreferenceKey {
+        static var defaultValue: CGFloat = 0
+        static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) {
+            value = nextValue()
+        }
+    }
+
+    @ViewBuilder
+    private func conversationTurn(_ turn: ChatTurn, showDay: Bool) -> some View {
+        VStack(alignment: .leading, spacing: 9) {
+            if showDay {
+                dayDivider(turn.dayStart)
+            }
+            HStack(alignment: .top, spacing: 12) {
+                if effectiveWidth >= 900 {
+                    turnMarker(turn.index)
+                }
+                VStack(alignment: .leading, spacing: 8) {
+                    ForEach(turn.items) { item in
                         switch item {
                         case .message(let message):
                             messageRow(message)
-                                .id(message.id)
                         case .actionGroup(let key, let items):
                             actionGroupRow(key: key, items: items)
-                                .id(key)
                         }
                     }
-                    if store.aiIsResponding {
-                        if store.aiStreamingText.isEmpty {
-                            thinkingRow
-                        } else {
-                            liveStreamingRow
-                        }
-                    }
-                    // 滚到底用的锚点：执行轨迹与回复交错时也能稳定滚到最新内容。
-                    Color.clear.frame(height: 1).id("ai.bottom")
                 }
-                .frame(maxWidth: isInspector ? .infinity : 860, alignment: .leading)
-                .padding(.horizontal, isInspector ? 12 : 22)
-                .padding(.vertical, isInspector ? 14 : 20)
-                .frame(maxWidth: .infinity)
-            }
-            .onChange(of: store.aiMessages.count) { _, _ in
-                scrollToBottom(proxy)
-            }
-            .onChange(of: store.aiIsResponding) { _, responding in
-                if responding { scrollToBottom(proxy) }
-            }
-            .onChange(of: store.aiActivity) { _, _ in
-                if store.aiIsResponding { scrollToBottom(proxy) }
-            }
-            .onChange(of: store.aiStreamingText) { _, _ in
-                if store.aiIsResponding { scrollToBottom(proxy) }
+                .frame(maxWidth: .infinity, alignment: .leading)
             }
         }
+    }
+
+    private func turnMarker(_ index: Int) -> some View {
+        VStack(spacing: 6) {
+            Text(String(format: "%02d", index))
+                .font(.system(size: 9, weight: .semibold, design: .monospaced))
+                .foregroundStyle(.tertiary)
+            Capsule()
+                .fill(
+                    LinearGradient(colors: [Color.accentColor.opacity(0.30),
+                                            Color.primary.opacity(0.04)],
+                                   startPoint: .top, endPoint: .bottom)
+                )
+                .frame(width: 2, height: 32)
+            Spacer(minLength: 0)
+        }
+        .frame(width: 22)
+        .padding(.top, 2)
+    }
+
+    private func dayDivider(_ date: Date) -> some View {
+        HStack(spacing: 10) {
+            Rectangle()
+                .fill(Color.primary.opacity(0.06))
+                .frame(height: 1)
+            Text(dayLabel(date))
+                .font(.system(size: 9.5, weight: .medium))
+                .foregroundStyle(.tertiary)
+                .fixedSize()
+            Rectangle()
+                .fill(Color.primary.opacity(0.06))
+                .frame(height: 1)
+        }
+        .padding(.vertical, 1)
+    }
+
+    private func dayLabel(_ date: Date) -> String {
+        let calendar = Calendar.current
+        if calendar.isDateInToday(date) { return "今天" }
+        if calendar.isDateInYesterday(date) { return "昨天" }
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "zh_CN")
+        formatter.dateFormat = "M月d日"
+        return formatter.string(from: date)
+    }
+
+    private var chatTurns: [ChatTurn] {
+        var turns: [ChatTurn] = []
+        var current: [AIChatMessage] = []
+        var index = 0
+        func flush() {
+            guard let first = current.first else { return }
+            index += 1
+            turns.append(
+                ChatTurn(id: first.id.uuidString,
+                         index: index,
+                         dayStart: Calendar.current.startOfDay(for: first.createdAt),
+                         items: groupedItems(current))
+            )
+            current.removeAll()
+        }
+        for message in store.aiMessages {
+            if message.role == .user { flush() }
+            current.append(message)
+        }
+        flush()
+        return turns
     }
 
     /// 对话流里的单元：连续的工具回执合并成一张「执行轨迹」卡。
@@ -712,7 +999,7 @@ struct AIAssistantView: View {
         }
     }
 
-    private var chatItems: [ChatItem] {
+    private func groupedItems(_ messages: [AIChatMessage]) -> [ChatItem] {
         var result: [ChatItem] = []
         var pending: [AIChatMessage] = []
         func flush() {
@@ -720,7 +1007,7 @@ struct AIAssistantView: View {
             result.append(.actionGroup(key: "actions-" + first.id.uuidString, items: pending))
             pending.removeAll()
         }
-        for message in store.aiMessages {
+        for message in messages {
             if message.role == .action {
                 pending.append(message)
             } else {
@@ -735,8 +1022,10 @@ struct AIAssistantView: View {
     // MARK: - 欢迎页
 
     private var welcome: some View {
-        VStack(spacing: 18) {
-            VStack(spacing: 13) {
+        // 620 以上是两列卡片：把纵向留白收紧一档，保证领域胶囊不用下滚就能完整看到。
+        let dense = effectiveWidth >= 620
+        return VStack(spacing: dense ? 12 : 14) {
+            VStack(spacing: dense ? 8 : 10) {
                 ZStack {
                     Circle()
                         .fill(
@@ -744,22 +1033,21 @@ struct AIAssistantView: View {
                                                     Color.accentColor.opacity(0.48)],
                                            startPoint: .topLeading, endPoint: .bottomTrailing)
                         )
-                        .frame(width: 58, height: 58)
+                        .frame(width: 52, height: 52)
                         .shadow(color: Color.accentColor.opacity(0.32), radius: 14, y: 5)
                     Image(systemName: "sparkles")
-                        .font(.system(size: 24, weight: .medium))
+                        .font(.system(size: 22, weight: .medium))
                         .foregroundStyle(.white)
                 }
-                .padding(.top, 12)
 
                 VStack(spacing: 7) {
                     Text("把想法说出来，剩下的交给我。")
-                        .font(.system(size: 22, weight: .semibold))
+                        .font(.system(size: 21, weight: .semibold))
                         .foregroundStyle(
                             LinearGradient(colors: [.primary, Color.accentColor],
                                            startPoint: .leading, endPoint: .trailing)
                         )
-                    Text("图库整理、影院刮削、跨源检索、电视直播与播放，一句话就能直接执行；\(AILibraryTools.count) 项工具覆盖 \(domains.count) 个领域，修改数据前会先向你确认。")
+                    Text("图库整理、影院刮削、跨源检索、电视直播与播放，一句话就能直接执行；\(AICapabilityCatalog.capabilities.count) 个基础能力 + \(AICommandRegistry.actions.count) 个动作，修改数据前会先向你确认。")
                         .font(.system(size: 11.5))
                         .foregroundStyle(.secondary)
                         .multilineTextAlignment(.center)
@@ -772,98 +1060,88 @@ struct AIAssistantView: View {
                     heroStat(icon: "square.grid.2x2.fill",
                              value: "\(domains.count) 个领域", detail: "图库到电视")
                     heroStat(icon: "wrench.and.screwdriver.fill",
-                             value: "\(AILibraryTools.count) 项工具", detail: "真实可执行")
+                             value: "\(enabledActionCount) 个动作", detail: "统一走审批")
                     heroStat(icon: "checkmark.shield.fill",
-                             value: "\(AILibraryTools.writeToolNames.count) 项写操作", detail: "默认需确认")
+                             value: "\(AICapabilityCatalog.capabilities.count) 个基础能力", detail: "模型只看到这些")
                 }
-                .padding(.top, 2)
             }
             .frame(maxWidth: .infinity)
 
-            VStack(alignment: .leading, spacing: 10) {
+            VStack(alignment: .leading, spacing: dense ? 8 : 10) {
                 welcomeSectionHeader("上手试试", detail: "点一下填进输入框，按需再改")
                 LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10),
-                                         count: effectiveWidth < 780 ? 1 : 2),
+                                         count: effectiveWidth < 620 ? 1 : 2),
                           alignment: .leading,
-                          spacing: 10) {
+                          spacing: dense ? 8 : 10) {
                     ForEach(cases) { item in
                         caseCard(item)
                     }
                 }
             }
 
-            VStack(alignment: .leading, spacing: 10) {
-                welcomeSectionHeader("深度场景", detail: "组合多个工具，一句话完成一整件事")
-                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10),
-                                         count: effectiveWidth < 780 ? 1 : 2),
-                          alignment: .leading,
-                          spacing: 10) {
-                    ForEach(deepScenarios) { scenario in
-                        deepScenarioCard(scenario)
-                    }
-                }
-            }
-
-            if !store.aiArtifactLibrary.isEmpty {
-                VStack(alignment: .leading, spacing: 10) {
-                    welcomeSectionHeader("成果物库", detail: "跨对话保留，可打开或移除")
-                    LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10),
-                                             count: effectiveWidth < 780 ? 1 : 2),
-                              alignment: .leading,
-                              spacing: 10) {
-                        ForEach(Array(store.aiArtifactLibrary.prefix(isInspector ? 4 : 6))) { artifact in
-                            artifactLibraryCard(artifact)
-                        }
-                    }
-                }
-            }
-
-            if !isInspector {
-                unifiedSearchBanner
-
-                VStack(alignment: .leading, spacing: 10) {
-                    welcomeSectionHeader("能力全景",
-                                         detail: "\(domains.count) 个领域 · \(AILibraryTools.count) 项工具 · 当前页面排在前面")
-                    LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10),
-                                             count: effectiveWidth < 780 ? 1 : 2),
-                              alignment: .leading,
-                              spacing: 10) {
+            VStack(alignment: .leading, spacing: 6) {
+                welcomeSectionHeader("能力全景",
+                                     detail: "\(domains.count) 个领域 · \(enabledActionCount) 个动作 · 点一下填入示例")
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 6) {
                         ForEach(domains) { domain in
-                            domainCard(domain)
+                            domainChip(domain)
                         }
                     }
+                    .padding(.vertical, 1)
                 }
             }
 
-            VStack(spacing: 5) {
+            // 两列宽度下把两行安全说明压成一行，省下的高度留给上面的卡片。
+            if dense {
                 HStack(spacing: 6) {
                     Image(systemName: "lock.shield")
-                    Text("默认只发送元数据与端侧标签，不包含原图；写操作默认先确认，Key 保存在钥匙串。")
+                    Text("默认只发元数据与端侧标签；写操作先确认，Key 存钥匙串 · \(store.aiConfig.mode.title)模式")
                 }
                 .font(.system(size: 10))
                 .foregroundStyle(.tertiary)
+            } else {
+                VStack(spacing: 5) {
+                    HStack(spacing: 6) {
+                        Image(systemName: "lock.shield")
+                        Text("默认只发送元数据与端侧标签，不包含原图；写操作默认先确认，Key 保存在钥匙串。")
+                    }
+                    .font(.system(size: 10))
+                    .foregroundStyle(.tertiary)
 
-                HStack(spacing: 6) {
-                    Image(systemName: store.aiConfig.mode.symbol)
-                    Text("当前模式：\(store.aiConfig.mode.title) · \(store.aiConfig.mode.detail)")
+                    HStack(spacing: 6) {
+                        Image(systemName: store.aiConfig.mode.symbol)
+                        Text("当前模式：\(store.aiConfig.mode.title) · \(store.aiConfig.mode.detail)")
+                    }
+                    .font(.system(size: 10))
+                    .foregroundStyle(.tertiary)
                 }
-                .font(.system(size: 10))
-                .foregroundStyle(.tertiary)
             }
 
-            if !store.aiHasAPIKey {
-                HStack(spacing: 10) {
-                    Image(systemName: "key")
-                        .foregroundStyle(Color.accentColor)
-                    Text("还没有填写 \(store.aiConfig.provider.title) 的 API Key。")
-                        .font(.system(size: 11.5))
-                    Spacer(minLength: 8)
-                    SettingsLink {
-                        Text("打开设置")
+            if !store.aiConfigurationReady || !store.aiHasAPIKey {
+                // 没接上模型时，欢迎页直接把下一步交代清楚：点一下就到填写的地方。
+                VStack(alignment: .leading, spacing: 7) {
+                    HStack(spacing: 7) {
+                        Image(systemName: store.aiConfigurationReady ? "key" : "sparkles")
+                            .font(.system(size: 11, weight: .semibold))
+                            .foregroundStyle(Color.accentColor)
+                        Text(store.aiConfigurationReady
+                             ? "还差 \(store.aiConfig.provider.title) 的 API Key"
+                             : "先接入一个模型")
+                            .font(.system(size: 12, weight: .semibold))
+                        Spacer(minLength: 8)
+                        Button("去填写") { openModelSettings() }
+                            .controlSize(.small)
+                            .buttonStyle(.borderedProminent)
                     }
-                    .controlSize(.small)
+                    Text(store.aiConfigurationReady
+                         ? "粘贴 Key 并保存，回来就能直接对话。"
+                         : "选一个在线提供商，或切到「本机语言模型」；填好模型名即可开始，Key 只存钥匙串。")
+                        .font(.system(size: 10.5))
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
-                .padding(10)
+                .padding(11)
                 .background(Color.accentColor.opacity(0.08),
                             in: RoundedRectangle(cornerRadius: 10, style: .continuous))
             }
@@ -876,10 +1154,12 @@ struct AIAssistantView: View {
 
     private func caseCard(_ item: CaseCard) -> some View {
         let hovered = hoveredID == item.id
+        // 两列宽度下卡片变密：少一点留白，让两行案例 + 领域胶囊一屏放下。
+        let dense = effectiveWidth >= 620
         return Button {
             insert(item.prompt)
         } label: {
-            VStack(alignment: .leading, spacing: 9) {
+            VStack(alignment: .leading, spacing: dense ? 7 : 9) {
                 HStack(spacing: 8) {
                     ZStack {
                         RoundedRectangle(cornerRadius: 8, style: .continuous)
@@ -905,17 +1185,17 @@ struct AIAssistantView: View {
                     Image(systemName: "quote.opening")
                         .font(.system(size: 8))
                     Text(item.prompt)
-                        .font(.system(size: 10))
+                        .font(.system(size: dense ? 9.5 : 10))
                         .lineLimit(1)
                         .truncationMode(.tail)
                 }
                 .foregroundStyle(Color.accentColor)
                 .padding(.horizontal, 7)
-                .padding(.vertical, 4)
+                .padding(.vertical, dense ? 2 : 4)
                 .background(Color.accentColor.opacity(0.08), in: Capsule())
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
-            .padding(12)
+            .padding(dense ? 9 : 12)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(Color.primary.opacity(hovered ? 0.075 : 0.04),
                         in: RoundedRectangle(cornerRadius: settings.cardRadius, style: .continuous))
@@ -931,6 +1211,43 @@ struct AIAssistantView: View {
             }
         }
         .help("填入输入框")
+    }
+
+    /// 领域胶囊：一行放下五个领域，点一下把该领域的示例填进输入框。
+    private func domainChip(_ domain: CapabilityDomain) -> some View {
+        let current = domain.id == currentDomainID
+        let hovered = hoveredID == "domain-\(domain.id)"
+        return Button {
+            if let example = domain.examples.first {
+                insert(example)
+            }
+        } label: {
+            HStack(spacing: 5) {
+                Image(systemName: domain.icon)
+                    .font(.system(size: 9.5, weight: .semibold))
+                Text(domain.title)
+                    .font(.system(size: 10.5, weight: current ? .semibold : .medium))
+            }
+            .foregroundStyle(current ? Color.accentColor : Color.primary.opacity(0.78))
+            .padding(.horizontal, 9)
+            .padding(.vertical, 5)
+            .background(current
+                            ? Color.accentColor.opacity(0.12)
+                            : Color.primary.opacity(hovered ? 0.07 : 0.04),
+                        in: Capsule())
+            .overlay(
+                Capsule()
+                    .stroke(current ? Color.accentColor.opacity(0.28) : Color.primary.opacity(0.06),
+                            lineWidth: 1)
+            )
+        }
+        .buttonStyle(.plain)
+        .onHover { inside in
+            withAnimation(settings.motion.hover) {
+                hoveredID = inside ? "domain-\(domain.id)" : nil
+            }
+        }
+        .help("填入「\(domain.examples.first ?? domain.tagline)」")
     }
 
     /// 深度场景卡：标题 + 一句说明 + 可直接执行的完整指令。
@@ -1113,7 +1430,7 @@ struct AIAssistantView: View {
                         .lineLimit(1)
                 }
                 Spacer(minLength: 0)
-                Text("\(domain.toolCount) 项")
+                Text(domain.actionCount.map { "\($0) 项动作" } ?? "只读")
                     .font(.system(size: 10, weight: .medium))
                     .monospacedDigit()
                     .foregroundStyle(hovered || current ? Color.accentColor : Color.secondary)
@@ -1192,24 +1509,61 @@ struct AIAssistantView: View {
     }
 
     private func userRow(_ message: AIChatMessage) -> some View {
-        HStack(alignment: .bottom) {
-            Spacer(minLength: 60)
+        // 长指令默认只留前几行，避免一整条提示词把对话压到看不见。
+        let isLong = message.text.count > 180
+            || message.text.filter(\.isNewline).count > 4
+        let expanded = expandedUserMessages.contains(message.id)
+        return HStack(alignment: .bottom) {
+            Spacer(minLength: isNarrow ? 0 : 60)
             VStack(alignment: .trailing, spacing: 5) {
-                Text(message.text)
-                    .font(.system(size: 12.5))
-                    .textSelection(.enabled)
-                    .padding(.horizontal, 14)
-                    .padding(.vertical, 10)
-                    .background(
-                        LinearGradient(colors: [Color.accentColor.opacity(0.24),
-                                                Color.accentColor.opacity(0.13)],
-                                       startPoint: .topLeading, endPoint: .bottomTrailing),
-                        in: RoundedRectangle(cornerRadius: 14, style: .continuous)
-                    )
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 14, style: .continuous)
-                            .stroke(Color.accentColor.opacity(0.18), lineWidth: 1)
-                    )
+                VStack(alignment: .leading, spacing: 7) {
+                    Text(message.text)
+                        .font(.system(size: 12.5))
+                        .lineSpacing(1.5)
+                        .textSelection(.enabled)
+                        .lineLimit(isLong && !expanded ? 4 : nil)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+
+                    if isLong {
+                        HStack(spacing: 5) {
+                            Text(expanded ? "已展开 · \(message.text.count) 字"
+                                           : "长指令 \(message.text.count) 字")
+                                .font(.system(size: 9.5))
+                                .foregroundStyle(.secondary)
+                            Spacer(minLength: 4)
+                            Button {
+                                withAnimation(settings.motion.layout) {
+                                    if expanded {
+                                        expandedUserMessages.remove(message.id)
+                                    } else {
+                                        expandedUserMessages.insert(message.id)
+                                    }
+                                }
+                            } label: {
+                                HStack(spacing: 3) {
+                                    Text(expanded ? "收起" : "展开全文")
+                                    Image(systemName: expanded ? "chevron.up" : "chevron.down")
+                                        .font(.system(size: 8, weight: .semibold))
+                                }
+                                .font(.system(size: 10, weight: .medium))
+                                .foregroundStyle(Color.accentColor)
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                }
+                .padding(.horizontal, isNarrow ? 12 : 14)
+                .padding(.vertical, 10)
+                .background(
+                    LinearGradient(colors: [Color.accentColor.opacity(0.20),
+                                            Color.accentColor.opacity(0.11)],
+                                   startPoint: .topLeading, endPoint: .bottomTrailing),
+                    in: RoundedRectangle(cornerRadius: 14, style: .continuous)
+                )
+                .overlay(
+                    RoundedRectangle(cornerRadius: 14, style: .continuous)
+                        .stroke(Color.accentColor.opacity(0.16), lineWidth: 1)
+                )
                 HStack(spacing: 6) {
                     if message.id == lastUserID, !store.aiIsResponding {
                         editButton(message)
@@ -1219,7 +1573,7 @@ struct AIAssistantView: View {
                 .opacity(hoveredMessageID == message.id ? 1 : 0)
                 .allowsHitTesting(hoveredMessageID == message.id)
             }
-            .frame(maxWidth: 520, alignment: .trailing)
+            .frame(maxWidth: isNarrow ? .infinity : 520, alignment: .trailing)
         }
         .onHover { inside in
             withAnimation(settings.motion.hover) {
@@ -1233,17 +1587,22 @@ struct AIAssistantView: View {
         let parsed = message.isError
             ? (text: message.text, choices: [AIActionChoice]())
             : parseActionChoices(from: message.text)
+        let hasResult = !message.photoIDs.isEmpty
+            || !message.previews.isEmpty
+            || !message.artifacts.isEmpty
         return HStack(alignment: .top, spacing: 10) {
             miniAvatar(tint: message.isError ? .red : Color.accentColor,
                        icon: message.isError ? "exclamationmark" : "sparkles")
 
-            VStack(alignment: .leading, spacing: 7) {
+            VStack(alignment: .leading, spacing: 8) {
                 HStack(spacing: 6) {
                     Text(isInspector ? "助手" : "智能助手")
                         .font(.system(size: 12, weight: .semibold))
-                    Text(assistantMeta(message))
-                        .font(.system(size: 10.5, design: .monospaced))
-                        .foregroundStyle(.secondary)
+                    if !isNarrow {
+                        Text(assistantMeta(message))
+                            .font(.system(size: 10.5, design: .monospaced))
+                            .foregroundStyle(.secondary)
+                    }
                     Spacer(minLength: 0)
                     if message.id == lastAssistantID, !store.aiIsResponding {
                         regenerateButton(message)
@@ -1255,63 +1614,30 @@ struct AIAssistantView: View {
                         .allowsHitTesting(hoveredMessageID == message.id)
                 }
 
-                VStack(alignment: .leading, spacing: 9) {
-                    if let plan = message.plan {
-                        planCard(plan)
-                    }
+                // 过程层：计划与思考摘要收在上方，和回答正文分开，避免每块都撑一张卡。
+                if let plan = message.plan {
+                    planSummary(plan, messageID: message.id)
+                }
+                if let reasoning = message.reasoning, !reasoning.isEmpty {
+                    reasoningDisclosure(reasoning)
+                }
 
-                    if let reasoning = message.reasoning, !reasoning.isEmpty {
-                        reasoningDisclosure(reasoning)
-                    }
+                answerCard(message, parsed: parsed, hasResult: hasResult)
 
-                    AIMarkdownText(text: parsed.text,
-                                   tint: message.isError ? Color.red : Color.primary)
-
-                    if !parsed.choices.isEmpty {
-                        actionChoiceButtons(parsed.choices)
-                    }
-
-                    if let code = message.errorCode, message.isError {
-                        aiErrorActions(code)
-                    }
-
-                    if !message.photoIDs.isEmpty {
-                        photoStrip(message.photoIDs)
-                    }
-
-                    if !message.previews.isEmpty {
-                        previewStrip(message.previews)
-                    }
-
-                    if !message.artifacts.isEmpty {
-                        artifactStrip(message.artifacts)
-                    }
-
-                    if let suggestion = message.suggestion,
-                       (suggestion.keywords?.isEmpty == false) || (suggestion.filter?.isEmpty == false) {
-                        suggestionCard(suggestion)
-                    }
-
-                    if store.canUndoAITask(message.taskID) {
-                        undoTaskButton(message.taskID)
+                if !parsed.choices.isEmpty {
+                    actionChoiceButtons(parsed.choices)
+                } else if message.id == lastAssistantID, !store.aiIsResponding, !message.isError {
+                    let ups = followUps(for: message)
+                    if !ups.isEmpty {
+                        followUpRow(ups)
                     }
                 }
-                .padding(.horizontal, 13)
-                .padding(.vertical, 11)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .background(
-                    RoundedRectangle(cornerRadius: 14, style: .continuous)
-                        .fill(message.isError
-                              ? Color.red.opacity(0.07)
-                              : Color.primary.opacity(0.045))
-                )
-                .overlay(
-                    RoundedRectangle(cornerRadius: 14, style: .continuous)
-                        .stroke(message.isError
-                                ? Color.red.opacity(0.22)
-                                : Color.primary.opacity(0.07),
-                                lineWidth: 1)
-                )
+
+                if let code = message.errorCode, message.isError {
+                    aiErrorActions(code)
+                }
+
+                assistantFooter(message)
             }
         }
         .onHover { inside in
@@ -1322,36 +1648,216 @@ struct AIAssistantView: View {
         }
     }
 
+    /// 回答正文 + 结果区：正文在上，结果统一收进「结果」分隔区。
+    private func answerCard(_ message: AIChatMessage,
+                            parsed: (text: String, choices: [AIActionChoice]),
+                            hasResult: Bool) -> some View {
+        // 配置类提示不算失败：用强调色呈现「下一步去哪填」，红色只留给真正的错误。
+        let setupNotice = message.isError
+            && (message.errorCode == .missingKey
+                || message.errorCode == .unauthorized
+                || message.errorCode == .invalidBaseURL)
+        let cardTint: Color = setupNotice ? Color.accentColor : Color.red
+        return VStack(alignment: .leading, spacing: 0) {
+            AIMarkdownText(text: parsed.text,
+                           tint: message.isError && !setupNotice ? Color.red : Color.primary)
+                .padding(.horizontal, isNarrow ? 11 : 13)
+                .padding(.vertical, 11)
+
+            if hasResult {
+                Divider()
+                    .opacity(0.4)
+                    .padding(.horizontal, 11)
+                resultSection(message)
+                    .padding(.horizontal, isNarrow ? 9 : 11)
+                    .padding(.vertical, 10)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(
+            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                .fill(message.isError
+                      ? cardTint.opacity(0.07)
+                      : Color.primary.opacity(0.045))
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                .stroke(message.isError
+                        ? cardTint.opacity(0.22)
+                        : Color.primary.opacity(0.07),
+                        lineWidth: 1)
+        )
+    }
+
+    private func resultCount(_ message: AIChatMessage) -> Int {
+        message.photoIDs.count
+            + message.previews.count
+            + message.artifacts.reduce(0) { $0 + max(1, $1.count) }
+    }
+
+    /// 照片、视频预览、成果物原本是三段无标题堆叠，这里合并成一张「结果」区。
+    private func resultSection(_ message: AIChatMessage) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 5) {
+                Image(systemName: "square.stack.3d.down.right")
+                    .font(.system(size: 9, weight: .semibold))
+                Text("结果")
+                Text("\(resultCount(message)) 项")
+                    .foregroundStyle(.tertiary)
+                Spacer(minLength: 0)
+                if !message.photoIDs.isEmpty {
+                    Button {
+                        store.revealAIPhotosInGrid(message.photoIDs)
+                    } label: {
+                        HStack(spacing: 3) {
+                            Image(systemName: "square.grid.2x2")
+                                .font(.system(size: 9, weight: .semibold))
+                            Text("在网格中查看")
+                                .font(.system(size: 9.5, weight: .semibold))
+                        }
+                        .foregroundStyle(Color.accentColor)
+                    }
+                    .buttonStyle(.plain)
+                    .help("切到照片网格并选中这 \(message.photoIDs.count) 张")
+                }
+            }
+            .font(.system(size: 10, weight: .semibold))
+            .foregroundStyle(.secondary)
+
+            if !message.photoIDs.isEmpty {
+                photoStrip(message.photoIDs)
+            }
+            if !message.previews.isEmpty {
+                previewStrip(message.previews)
+            }
+            if !message.artifacts.isEmpty {
+                artifactStrip(message.artifacts)
+            }
+        }
+    }
+
+    /// 回答底部只留真正需要点的：撤销、建议与错误操作，避免和正文挤在一起。
+    @ViewBuilder
+    private func assistantFooter(_ message: AIChatMessage) -> some View {
+        let canUndo = store.canUndoAITask(message.taskID)
+        let hasSuggestion = message.suggestion.map {
+            ($0.keywords?.isEmpty == false) || ($0.filter?.isEmpty == false)
+        } ?? false
+
+        if canUndo || hasSuggestion {
+            VStack(alignment: .leading, spacing: 7) {
+                if let suggestion = message.suggestion, hasSuggestion {
+                    suggestionCard(suggestion)
+                }
+                if canUndo {
+                    HStack(spacing: 6) {
+                        undoTaskButton(message.taskID)
+                        Spacer(minLength: 0)
+                    }
+                }
+            }
+        }
+    }
+
+    /// 已批准 / 已取消的计划折成一行摘要，点一下才展开步骤。
+    @ViewBuilder
+    private func planSummary(_ plan: AIPlan, messageID: UUID) -> some View {
+        if plan.status == .pending {
+            planCard(plan)
+        } else {
+            let expanded = expandedPlans.contains(messageID)
+            let tint: Color = plan.status == .approved ? .green : .gray
+            VStack(alignment: .leading, spacing: 7) {
+                Button {
+                    withAnimation(settings.motion.layout) {
+                        if expanded {
+                            expandedPlans.remove(messageID)
+                        } else {
+                            expandedPlans.insert(messageID)
+                        }
+                    }
+                } label: {
+                    HStack(spacing: 6) {
+                        Image(systemName: "list.bullet.clipboard")
+                            .font(.system(size: 10, weight: .semibold))
+                            .foregroundStyle(Color.accentColor)
+                        Text("计划 · \(plan.steps.count) 步")
+                            .font(.system(size: 11, weight: .semibold))
+                        Text(plan.summary)
+                            .font(.system(size: 10.5))
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                        Spacer(minLength: 4)
+                        Text(plan.status == .approved ? "已批准" : "已取消")
+                            .font(.system(size: 9.5, weight: .semibold))
+                            .foregroundStyle(tint)
+                        Image(systemName: expanded ? "chevron.up" : "chevron.down")
+                            .font(.system(size: 8, weight: .semibold))
+                            .foregroundStyle(.tertiary)
+                    }
+                }
+                .buttonStyle(.plain)
+
+                if expanded {
+                    VStack(spacing: 4) {
+                        ForEach(Array(plan.steps.enumerated()), id: \.element.id) { index, step in
+                            HStack(alignment: .top, spacing: 7) {
+                                Text("\(index + 1)")
+                                    .font(.system(size: 8.5, weight: .bold, design: .rounded))
+                                    .foregroundStyle(.secondary)
+                                    .frame(width: 15, height: 15)
+                                    .background(Color.primary.opacity(0.06), in: Circle())
+                                Text(step.title)
+                                    .font(.system(size: 10.5))
+                                    .foregroundStyle(.secondary)
+                                Spacer(minLength: 4)
+                                riskPill(step.risk)
+                            }
+                        }
+                    }
+                    .padding(.leading, 2)
+                }
+            }
+            .padding(.horizontal, 11)
+            .padding(.vertical, 8)
+            .background(Color.accentColor.opacity(0.045),
+                        in: RoundedRectangle(cornerRadius: 11, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: 11, style: .continuous)
+                    .stroke(Color.accentColor.opacity(0.12), lineWidth: 1)
+            )
+        }
+    }
+
     // MARK: - 可执行动作
 
     /// 把「可选：① …；② …」渲染成可点击动作，点一下直接把该条指令发给助手执行。
     private func actionChoiceButtons(_ choices: [AIActionChoice]) -> some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 5) {
-                Image(systemName: "hand.tap")
+                Image(systemName: "wand.and.stars")
                     .font(.system(size: 9.5, weight: .semibold))
-                Text("点击执行")
+                Text("推荐下一步")
                     .font(.system(size: 10, weight: .semibold))
+                Text("· 点一下直接执行")
+                    .font(.system(size: 9.5))
                 if store.aiIsResponding {
                     Text("· 等本轮结束")
                         .font(.system(size: 9.5))
+                        .foregroundStyle(.orange)
                 }
             }
             .foregroundStyle(.secondary)
 
             ForEach(choices) { choice in
+                let hovered = hoveredID == "choice-\(choice.index)"
                 Button {
                     guard !store.aiIsResponding else { return }
                     store.aiInput = choice.title
                     store.sendAIMessage()
                 } label: {
                     HStack(spacing: 8) {
-                        Text("\(choice.index + 1)")
-                            .font(.system(size: 9, weight: .bold, design: .rounded))
-                            .monospacedDigit()
-                            .foregroundStyle(.white)
-                            .frame(width: 15, height: 15)
-                            .background(Circle().fill(Color.accentColor))
+                        humanLoopNumber(choice.index)
                         Text(choice.title)
                             .font(.system(size: 11.5))
                             .foregroundStyle(Color.accentColor)
@@ -1360,35 +1866,43 @@ struct AIAssistantView: View {
                         Spacer(minLength: 4)
                         Image(systemName: "arrow.up.right")
                             .font(.system(size: 8.5, weight: .semibold))
-                            .foregroundStyle(Color.accentColor.opacity(0.65))
+                            .foregroundStyle(Color.accentColor.opacity(hovered ? 0.95 : 0.65))
                     }
                     .padding(.horizontal, 9)
                     .padding(.vertical, 6)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .background(Color.accentColor.opacity(0.09),
+                    .background(Color.accentColor.opacity(hovered ? 0.14 : 0.09),
                                 in: RoundedRectangle(cornerRadius: 9, style: .continuous))
                     .overlay {
                         RoundedRectangle(cornerRadius: 9, style: .continuous)
-                            .strokeBorder(Color.accentColor.opacity(0.18), lineWidth: 0.5)
+                            .strokeBorder(Color.accentColor.opacity(hovered ? 0.30 : 0.18), lineWidth: 0.5)
                     }
                     .contentShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
                 }
                 .buttonStyle(.plain)
                 .disabled(store.aiIsResponding)
+                .onHover { inside in
+                    withAnimation(settings.motion.hover) {
+                        hoveredID = inside ? "choice-\(choice.index)" : nil
+                    }
+                }
                 .help("让助手执行：\(choice.title)")
             }
         }
     }
 
     /// 解析回答里的「可选：① …；② …」段落；解析成功时把这段从正文中移除，避免和动作按钮重复。
+    /// 带方括号标识且标识对不上动作 / 能力的项不生成按钮，改在正文末尾提示「暂不支持一键执行」。
     private func parseActionChoices(from text: String) -> (text: String, choices: [AIActionChoice]) {
         guard let marker = text.range(of: "可选：") ?? text.range(of: "可选:") else {
             return (text, [])
         }
         let tail = text[marker.upperBound...]
         let terminator = tail.firstIndex(where: { $0 == "。" || $0 == "\n" }) ?? tail.endIndex
-        let choices = parseActionItems(String(tail[..<terminator]))
-        guard choices.count >= 2 else { return (text, []) }
+        let parsed = AIActionSuggestion.parseList(String(tail[..<terminator]),
+                                                  webEnabled: store.aiConfig.webAccessEnabled)
+        guard !parsed.choices.isEmpty,
+              parsed.choices.count + parsed.dropped.count >= 2 else { return (text, []) }
 
         var visible = text
         let end = terminator < tail.endIndex ? text.index(after: terminator) : terminator
@@ -1396,44 +1910,183 @@ struct AIAssistantView: View {
         visible = visible
             .replacingOccurrences(of: "\n\n\n", with: "\n\n")
             .trimmingCharacters(in: .whitespacesAndNewlines)
-        return (visible.isEmpty ? text : visible, choices)
+        let choices = parsed.choices.map {
+            AIActionChoice(index: $0.index, title: $0.title, marker: $0.marker)
+        }
+        guard !visible.isEmpty else { return (text, choices) }
+        if !parsed.dropped.isEmpty {
+            visible += "\n\n暂不支持一键执行：" + parsed.dropped.joined(separator: "；")
+        }
+        return (visible, choices)
     }
 
-    private func parseActionItems(_ segment: String) -> [AIActionChoice] {
-        let marks: Set<Character> = ["①", "②", "③", "④", "⑤", "⑥", "⑦", "⑧", "⑨", "⑩"]
-        var raw: [String] = []
-        if segment.contains(where: { marks.contains($0) }) {
-            var current = ""
-            for character in segment {
-                if marks.contains(character) {
-                    if !current.isEmpty { raw.append(current) }
-                    current = ""
-                } else {
-                    current.append(character)
-                }
+    // MARK: - 人在回路：回答后的推荐
+
+    /// 三种人在回路卡片（追问 / 审批 / 计划）共用的渐变图标块。
+    private func humanLoopIcon(_ icon: String, tint: Color = .accentColor, size: CGFloat = 32) -> some View {
+        ZStack {
+            RoundedRectangle(cornerRadius: size * 0.28, style: .continuous)
+                .fill(LinearGradient(colors: [tint, tint.opacity(0.62)],
+                                     startPoint: .topLeading,
+                                     endPoint: .bottomTrailing))
+            Image(systemName: icon)
+                .font(.system(size: size * 0.4, weight: .semibold))
+                .foregroundStyle(.white)
+        }
+        .frame(width: size, height: size)
+    }
+
+    /// 小号眉标：说明此刻为什么需要人。
+    private func humanLoopEyebrow(_ text: String, tint: Color = .accentColor) -> some View {
+        Text(text)
+            .font(.system(size: 9.5, weight: .semibold))
+            .tracking(0.4)
+            .foregroundStyle(tint)
+    }
+
+    /// 序号徽标：计划步骤、动作建议、追问选项共用同一套编号。
+    private func humanLoopNumber(_ index: Int, size: CGFloat = 16) -> some View {
+        Text("\(index + 1)")
+            .font(.system(size: size * 0.56, weight: .bold, design: .rounded))
+            .monospacedDigit()
+            .foregroundStyle(.white)
+            .frame(width: size, height: size)
+            .background(Circle().fill(Color.accentColor))
+    }
+
+    /// 按当前领域与这轮结果给出两步可执行的建议；只读优先，写操作仍走审批。
+    private func followUps(for message: AIChatMessage) -> [FollowUp] {
+        if isTVContext {
+            return [
+                FollowUp(id: "tv-guide", icon: "calendar.badge.clock",
+                         title: "看今晚节目单",
+                         prompt: "看看今晚的节目单，按时段列出值得看的节目"),
+                FollowUp(id: "tv-favorite", icon: "star",
+                         title: "收藏常看的频道",
+                         prompt: "帮我收藏常看的几个频道")
+            ]
+        }
+        if isCinemaContext {
+            return [
+                FollowUp(id: "cinema-resume", icon: "play.circle",
+                         title: "接着上次看",
+                         prompt: "继续播放上次没看完的"),
+                FollowUp(id: "cinema-unmatched", icon: "wand.and.stars",
+                         title: "整理未识别",
+                         prompt: "整理当前影院里未识别的影片，先按季集分组再匹配")
+            ]
+        }
+        if isNetworkCinemaContext {
+            return [
+                FollowUp(id: "ncinema-resume", icon: "play.circle",
+                         title: "继续没看完的",
+                         prompt: "播放网络影院里上次没看完的那部"),
+                FollowUp(id: "ncinema-history", icon: "clock.arrow.circlepath",
+                         title: "最近看过什么",
+                         prompt: "我最近在网络影院看了什么？")
+            ]
+        }
+        if isCatalogContext {
+            return [
+                FollowUp(id: "catalog-today", icon: "sparkles.tv",
+                         title: "今天的更新",
+                         prompt: "今天网络资源有什么更新？把前三个加入稍后看"),
+                FollowUp(id: "catalog-watchlist", icon: "bookmark",
+                         title: "看看稍后看",
+                         prompt: "列出我的稍后看和追更")
+            ]
+        }
+        if !message.photoIDs.isEmpty {
+            return [
+                FollowUp(id: "library-album", icon: "rectangle.stack.badge.plus",
+                         title: "存成相簿",
+                         prompt: "把刚才这些照片按拍摄月份整理成相簿"),
+                FollowUp(id: "library-place", icon: "mappin.and.ellipse",
+                         title: "看拍摄地点",
+                         prompt: "刚才这些照片都在哪些地方拍的？")
+            ]
+        }
+        return [
+            FollowUp(id: "library-tip", icon: "lightbulb",
+                     title: "给个整理建议",
+                     prompt: "基于当前范围，给我一个今天就能执行的整理建议"),
+            FollowUp(id: "library-check", icon: "stethoscope",
+                     title: "图库体检",
+                     prompt: "做一次图库体检，看看重复、模糊和过大的视频能清理多少空间")
+        ]
+    }
+
+    /// 推荐条：一行胶囊，点一下直接把这句发给助手。
+    /// 点过的排前面并标「常用」——只按点击次数调整顺序，不改建议内容。
+    private func followUpRow(_ ups: [FollowUp]) -> some View {
+        let affinity = store.aiFollowUpAffinity
+        let ordered = ups.enumerated()
+            .sorted { lhs, rhs in
+                let left = affinity[lhs.element.id] ?? 0
+                let right = affinity[rhs.element.id] ?? 0
+                if left != right { return left > right }
+                return lhs.offset < rhs.offset
             }
-            if !current.isEmpty { raw.append(current) }
-        } else {
-            raw = segment.split(whereSeparator: { $0 == "；" || $0 == ";" }).map(String.init)
-        }
+            .map(\.element)
+        return VStack(alignment: .leading, spacing: 5) {
+            HStack(spacing: 5) {
+                Image(systemName: "arrow.turn.down.right")
+                    .font(.system(size: 9.5, weight: .semibold))
+                Text("接着可以")
+                    .font(.system(size: 10, weight: .semibold))
+                Text("· 点一下直接执行")
+                    .font(.system(size: 9.5))
+            }
+            .foregroundStyle(.secondary)
 
-        let trimmings = CharacterSet.whitespaces
-            .union(CharacterSet(charactersIn: "；;，,。.、"))
-        let items = raw
-            .map { stripActionPrefix($0.trimmingCharacters(in: trimmings)) }
-            .filter { !$0.isEmpty }
-        guard (2...6).contains(items.count) else { return [] }
-        return items.enumerated().map { AIActionChoice(index: $0.offset, title: $0.element) }
-    }
-
-    private func stripActionPrefix(_ item: String) -> String {
-        let digits = item.prefix(while: { $0.isNumber })
-        guard !digits.isEmpty, digits.count <= 2 else { return item }
-        let rest = item.dropFirst(digits.count)
-        for separator in [". ", "、", ")", "）", ": ", "："] where rest.hasPrefix(separator) {
-            return String(rest.dropFirst(separator.count)).trimmingCharacters(in: .whitespaces)
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 6) {
+                    ForEach(ordered) { up in
+                        let hovered = hoveredID == "follow-\(up.id)"
+                        let frequent = LibraryStore.aiFollowUpIsFrequent(affinity[up.id] ?? 0)
+                        Button {
+                            guard !store.aiIsResponding else { return }
+                            store.noteAIFollowUpUsed(up.id)
+                            store.aiInput = up.prompt
+                            store.sendAIMessage()
+                        } label: {
+                            HStack(spacing: 4) {
+                                Image(systemName: up.icon)
+                                    .font(.system(size: 9.5, weight: .semibold))
+                                Text(up.title)
+                                    .font(.system(size: 10.5, weight: .medium))
+                                if frequent {
+                                    Text("常用")
+                                        .font(.system(size: 8, weight: .bold))
+                                        .padding(.horizontal, 4)
+                                        .padding(.vertical, 1)
+                                        .background(Color.accentColor.opacity(0.18), in: Capsule())
+                                }
+                            }
+                            .foregroundStyle(Color.accentColor)
+                            .padding(.horizontal, 9)
+                            .padding(.vertical, 5)
+                            .background(Color.accentColor.opacity(hovered ? 0.16 : 0.09),
+                                        in: Capsule())
+                            .overlay(
+                                Capsule()
+                                    .stroke(Color.accentColor.opacity(hovered ? 0.32 : 0.16),
+                                            lineWidth: 0.5)
+                            )
+                        }
+                        .buttonStyle(.plain)
+                        .disabled(store.aiIsResponding)
+                        .onHover { inside in
+                            withAnimation(settings.motion.hover) {
+                                hoveredID = inside ? "follow-\(up.id)" : nil
+                            }
+                        }
+                        .help("让助手执行：\(up.prompt)")
+                    }
+                }
+                .padding(.vertical, 1)
+            }
         }
-        return item
     }
 
     // MARK: - 计划 / 成果物 / 撤销 / 错误
@@ -1457,20 +2110,28 @@ struct AIAssistantView: View {
     }
 
     private func planCard(_ plan: AIPlan) -> some View {
-        VStack(alignment: .leading, spacing: 9) {
-            HStack(spacing: 6) {
-                Image(systemName: "list.bullet.clipboard")
-                    .font(.system(size: 11, weight: .semibold))
-                    .foregroundStyle(Color.accentColor)
-                Text("执行计划")
-                    .font(.system(size: 12, weight: .semibold))
+        let statusTint: Color = plan.status == .pending ? .orange
+            : plan.status == .approved ? .green : .gray
+        let eyebrow = plan.status == .pending ? "人在回路 · 等你批准"
+            : plan.status == .approved ? "人在回路 · 已批准" : "人在回路 · 已取消"
+        return VStack(alignment: .leading, spacing: 9) {
+            HStack(spacing: 8) {
+                humanLoopIcon("list.bullet.clipboard",
+                              tint: plan.status == .pending ? .accentColor : Color.secondary,
+                              size: 26)
+                VStack(alignment: .leading, spacing: 1) {
+                    humanLoopEyebrow(eyebrow,
+                                     tint: plan.status == .pending ? .accentColor : Color.secondary)
+                    Text("执行计划 · \(plan.steps.count) 步")
+                        .font(.system(size: 12.5, weight: .semibold))
+                }
                 Spacer(minLength: 0)
                 Text(plan.status == .pending ? "待批准" : plan.status == .approved ? "已批准" : "已取消")
                     .font(.system(size: 9.5, weight: .semibold))
-                    .foregroundStyle(plan.status == .pending ? Color.orange : plan.status == .approved ? Color.green : Color.gray)
+                    .foregroundStyle(statusTint)
                     .padding(.horizontal, 6)
                     .padding(.vertical, 2)
-                    .background((plan.status == .pending ? Color.orange : plan.status == .approved ? Color.green : Color.gray).opacity(0.12), in: Capsule())
+                    .background(statusTint.opacity(0.12), in: Capsule())
             }
 
             Text(plan.summary)
@@ -1480,11 +2141,7 @@ struct AIAssistantView: View {
             VStack(spacing: 5) {
                 ForEach(Array(plan.steps.enumerated()), id: \.element.id) { index, step in
                     HStack(alignment: .top, spacing: 7) {
-                        Text("\(index + 1)")
-                            .font(.system(size: 9, weight: .bold, design: .rounded))
-                            .foregroundStyle(.secondary)
-                            .frame(width: 17, height: 17)
-                            .background(Color.primary.opacity(0.06), in: Circle())
+                        humanLoopNumber(index)
                         VStack(alignment: .leading, spacing: 1) {
                             Text(step.title)
                                 .font(.system(size: 11.5, weight: .medium))
@@ -1503,6 +2160,11 @@ struct AIAssistantView: View {
 
             if plan.status == .pending, store.aiPendingPlan?.id == plan.id {
                 HStack(spacing: 7) {
+                    Button("取消") { store.cancelAIPlan() }
+                        .buttonStyle(.plain)
+                        .font(.system(size: 11))
+                        .foregroundStyle(.secondary)
+                    Spacer(minLength: 0)
                     Button("调整计划") { store.adjustAIPlan() }
                         .buttonStyle(.plain)
                         .font(.system(size: 11, weight: .medium))
@@ -1516,11 +2178,6 @@ struct AIAssistantView: View {
                         .padding(.horizontal, 11)
                         .padding(.vertical, 5)
                         .background(Color.accentColor, in: Capsule())
-                    Button("取消") { store.cancelAIPlan() }
-                        .buttonStyle(.plain)
-                        .font(.system(size: 11))
-                        .foregroundStyle(.secondary)
-                    Spacer(minLength: 0)
                 }
             }
         }
@@ -1665,28 +2322,66 @@ struct AIAssistantView: View {
         .help("撤销这次任务里所有可逆操作")
     }
 
+    /// 错误卡的下一步：配置类直接送到设置页，其余先给重试。
     private func aiErrorActions(_ code: AIErrorCode) -> some View {
-        HStack(spacing: 7) {
-            Button("重试") {
-                store.regenerateAIResponse()
-            }
-            .buttonStyle(.plain)
-            .font(.system(size: 10.5, weight: .medium))
-            .foregroundStyle(Color.accentColor)
-            .padding(.horizontal, 8)
-            .padding(.vertical, 4)
-            .background(Color.accentColor.opacity(0.10), in: Capsule())
+        let needsSetup = code == .missingKey || code == .unauthorized || code == .invalidBaseURL
+        return HStack(spacing: 7) {
+            if needsSetup {
+                Button {
+                    openModelSettings()
+                } label: {
+                    Text("去配置模型")
+                        .font(.system(size: 10.5, weight: .medium))
+                        .foregroundStyle(.white)
+                        .padding(.horizontal, 9)
+                        .padding(.vertical, 4)
+                        .background(Color.accentColor, in: Capsule())
+                }
+                .buttonStyle(.plain)
+                .help("打开设置 › AI 助手，选择提供商并填写模型与 Key")
 
-            SettingsLink {
-                Text("打开设置")
+                retryButton
+            } else {
+                retryButton
+                Button {
+                    openWindow(id: "ai-settings")
+                } label: {
+                    Text("助手设置")
+                        .font(.system(size: 10.5, weight: .medium))
+                        .foregroundStyle(Color.accentColor)
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 4)
+                        .background(Color.accentColor.opacity(0.10), in: Capsule())
+                }
+                .buttonStyle(.plain)
+                .help("回答深度、审批、工具与安全设置")
             }
-            .controlSize(.mini)
 
             Spacer(minLength: 0)
             Text(code.title)
                 .font(.system(size: 10))
                 .foregroundStyle(.tertiary)
         }
+    }
+
+    private var retryButton: some View {
+        Button {
+            store.regenerateAIResponse()
+        } label: {
+            Text("重试")
+                .font(.system(size: 10.5, weight: .medium))
+                .foregroundStyle(Color.accentColor)
+                .padding(.horizontal, 8)
+                .padding(.vertical, 4)
+                .background(Color.accentColor.opacity(0.10), in: Capsule())
+        }
+        .buttonStyle(.plain)
+    }
+
+    /// 打开系统设置并落在「AI 助手」分页：写完 AppStorage 再开窗，首次打开就停在正确位置。
+    private func openModelSettings() {
+        settingsTab = .assistant
+        openSettings()
     }
 
     // MARK: - 实时时间线
@@ -1745,6 +2440,15 @@ struct AIAssistantView: View {
 
     private var liveToolSteps: some View {
         VStack(alignment: .leading, spacing: 4) {
+            // 明确写成「工具调用」：同一个助手在一次回答里连续调用工具，不是多个 Agent。
+            HStack(spacing: 4) {
+                Image(systemName: "wrench.and.screwdriver")
+                    .font(.system(size: 8.5, weight: .semibold))
+                Text("工具调用")
+                    .font(.system(size: 9.5, weight: .semibold))
+            }
+            .foregroundStyle(.tertiary)
+            .padding(.bottom, 1)
             ForEach(Array(store.aiToolSteps.suffix(8))) { step in
                 HStack(spacing: 6) {
                     Image(systemName: step.status == .running
@@ -1844,14 +2548,15 @@ struct AIAssistantView: View {
 
     private func aiQuestionOverlay(_ question: AIQuestionRequest) -> some View {
         ZStack {
-            Color.black.opacity(0.16)
-            VStack(alignment: .leading, spacing: 11) {
-                HStack(spacing: 7) {
-                    Image(systemName: "questionmark.bubble")
-                        .font(.system(size: 13, weight: .semibold))
-                        .foregroundStyle(Color.accentColor)
-                    Text("需要你确认")
-                        .font(.system(size: 13.5, weight: .semibold))
+            Color.black.opacity(0.18)
+            VStack(alignment: .leading, spacing: 12) {
+                HStack(alignment: .top, spacing: 9) {
+                    humanLoopIcon("questionmark.bubble")
+                    VStack(alignment: .leading, spacing: 2) {
+                        humanLoopEyebrow("人在回路 · 需要你决定")
+                        Text("回答后继续执行")
+                            .font(.system(size: 12.5, weight: .semibold))
+                    }
                     Spacer(minLength: 0)
                 }
 
@@ -1861,24 +2566,8 @@ struct AIAssistantView: View {
 
                 if !question.options.isEmpty {
                     VStack(spacing: 6) {
-                        ForEach(question.options, id: \.self) { option in
-                            Button {
-                                submitQuestion(option)
-                            } label: {
-                                HStack {
-                                    Text(option)
-                                        .font(.system(size: 11.5, weight: .medium))
-                                    Spacer(minLength: 0)
-                                    Image(systemName: "chevron.right")
-                                        .font(.system(size: 9, weight: .semibold))
-                                        .foregroundStyle(.tertiary)
-                                }
-                                .padding(.horizontal, 10)
-                                .padding(.vertical, 7)
-                                .background(Color.primary.opacity(0.045),
-                                            in: RoundedRectangle(cornerRadius: 9, style: .continuous))
-                            }
-                            .buttonStyle(.plain)
+                        ForEach(Array(question.options.enumerated()), id: \.offset) { index, option in
+                            questionOptionRow(index: index, option: option)
                         }
                     }
                 }
@@ -1906,15 +2595,18 @@ struct AIAssistantView: View {
                     .opacity(questionDraft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? 0.5 : 1)
                 }
 
-                HStack {
-                    Button("跳过，让助手按保守方式继续") {
+                HStack(alignment: .firstTextBaseline, spacing: 6) {
+                    Text("没有合适的？")
+                        .font(.system(size: 9.5))
+                        .foregroundStyle(.secondary)
+                    Spacer(minLength: 4)
+                    Button("让助手保守继续") {
                         store.resolveAIQuestion(nil)
                         questionDraft = ""
                     }
                     .buttonStyle(.plain)
-                    .font(.system(size: 10.5))
+                    .font(.system(size: 10.5, weight: .medium))
                     .foregroundStyle(.secondary)
-                    Spacer(minLength: 0)
                 }
             }
             .padding(16)
@@ -1922,14 +2614,51 @@ struct AIAssistantView: View {
             .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
             .overlay(
                 RoundedRectangle(cornerRadius: 16, style: .continuous)
-                    .stroke(Color.primary.opacity(0.10), lineWidth: 1)
+                    .stroke(Color.accentColor.opacity(0.18), lineWidth: 1)
             )
             .shadow(color: Color.black.opacity(0.18), radius: 24, y: 10)
             .padding(18)
         }
         .onAppear {
             questionDraft = ""
+            hoveredQuestionOption = nil
             questionFocused = true
+        }
+    }
+
+    /// 追问选项：带序号的整行按钮，悬停只做高亮，点一下即回答。
+    private func questionOptionRow(index: Int, option: String) -> some View {
+        let hovered = hoveredQuestionOption == option
+        return Button {
+            submitQuestion(option)
+        } label: {
+            HStack(spacing: 8) {
+                humanLoopNumber(index)
+                Text(option)
+                    .font(.system(size: 11.5, weight: .medium))
+                    .multilineTextAlignment(.leading)
+                    .fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: 4)
+                Image(systemName: "arrow.turn.down.right")
+                    .font(.system(size: 9, weight: .semibold))
+                    .foregroundStyle(hovered ? Color.accentColor : Color.secondary.opacity(0.55))
+            }
+            .padding(.horizontal, 10)
+            .padding(.vertical, 7)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(Color.accentColor.opacity(hovered ? 0.12 : 0.06),
+                        in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: 9, style: .continuous)
+                    .stroke(Color.accentColor.opacity(hovered ? 0.30 : 0.12), lineWidth: 1)
+            )
+            .contentShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
+        }
+        .buttonStyle(.plain)
+        .onHover { inside in
+            withAnimation(settings.motion.hover) {
+                hoveredQuestionOption = inside ? option : nil
+            }
         }
     }
 
@@ -1944,12 +2673,15 @@ struct AIAssistantView: View {
         ZStack {
             Color.black.opacity(0.16)
             VStack(alignment: .leading, spacing: 12) {
-                HStack(spacing: 7) {
-                    Image(systemName: "checkmark.shield")
-                        .font(.system(size: 13, weight: .semibold))
-                        .foregroundStyle(request.highestRisk == .destructive ? .red : Color.accentColor)
-                    Text(request.title)
-                        .font(.system(size: 13.5, weight: .semibold))
+                HStack(alignment: .top, spacing: 9) {
+                    humanLoopIcon("checkmark.shield",
+                                  tint: request.highestRisk == .destructive ? .red : .accentColor)
+                    VStack(alignment: .leading, spacing: 2) {
+                        humanLoopEyebrow("人在回路 · 等你批准",
+                                         tint: request.highestRisk == .destructive ? .red : .accentColor)
+                        Text(request.title)
+                            .font(.system(size: 13.5, weight: .semibold))
+                    }
                     Spacer(minLength: 0)
                     riskPill(request.highestRisk)
                 }
@@ -2018,7 +2750,7 @@ struct AIAssistantView: View {
                         .padding(.horizontal, 10)
                         .padding(.vertical, 5)
                         .background(Color.primary.opacity(0.06), in: Capsule())
-                        .help("记住这些可逆写工具，之后同类操作不再确认；可在控制台 › 角色与审批中清除。高风险与外部连接器不会被记住。")
+                        .help("记住这些可逆写工具，之后同类操作不再确认；可在助手设置 › 安全中清除。高风险与外部连接器不会被记住。")
                     }
 
                     Button("允许") {
@@ -2037,7 +2769,8 @@ struct AIAssistantView: View {
             .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
             .overlay(
                 RoundedRectangle(cornerRadius: 16, style: .continuous)
-                    .stroke(Color.primary.opacity(0.10), lineWidth: 1)
+                    .stroke((request.highestRisk == .destructive ? Color.red : Color.accentColor).opacity(0.18),
+                            lineWidth: 1)
             )
             .shadow(color: Color.black.opacity(0.18), radius: 24, y: 10)
             .padding(18)
@@ -2109,9 +2842,9 @@ struct AIAssistantView: View {
                     }
                 } label: {
                     HStack(spacing: 7) {
-                        Text("执行轨迹")
+                        Text("工具调用")
                             .font(.system(size: 11.5, weight: .semibold))
-                        Text("\(items.count) 步")
+                        Text("\(items.count) 次")
                             .font(.system(size: 9.5, weight: .medium))
                             .foregroundStyle(.secondary)
                             .padding(.horizontal, 6)
@@ -2122,6 +2855,15 @@ struct AIAssistantView: View {
                                 .font(.system(size: 9.5, weight: .medium))
                                 .foregroundStyle(.tertiary)
                         }
+                        if collapsed, !trace.isEmpty {
+                            Text(traceSummary(trace))
+                                .font(.system(size: 10.5))
+                                .foregroundStyle(.secondary)
+                                .lineLimit(1)
+                                .truncationMode(.middle)
+                                .help(trace.map(\.text).joined(separator: "\n"))
+                                .padding(.leading, 2)
+                        }
                         Spacer(minLength: 0)
                         Image(systemName: collapsed ? "chevron.down" : "chevron.up")
                             .font(.system(size: 9, weight: .semibold))
@@ -2129,19 +2871,9 @@ struct AIAssistantView: View {
                     }
                 }
                 .buttonStyle(.plain)
-                .help(collapsed ? "展开执行步骤" : "收起执行步骤")
+                .help(collapsed ? "展开工具调用" : "收起工具调用")
 
-                if collapsed {
-                    if !trace.isEmpty {
-                        Text(traceSummary(trace))
-                            .font(.system(size: 10.5))
-                            .foregroundStyle(.secondary)
-                            .lineLimit(1)
-                            .truncationMode(.middle)
-                            .help(trace.map(\.text).joined(separator: "\n"))
-                            .padding(.leading, 1)
-                    }
-                } else {
+                if !collapsed {
                     VStack(spacing: 0) {
                         ForEach(Array(trace.prefix(30).enumerated()), id: \.element.id) { index, item in
                             if index > 0 {
@@ -2219,7 +2951,7 @@ struct AIAssistantView: View {
 
                 HStack(spacing: 9) {
                     ThinkingDots()
-                    Text(store.aiToolSteps.isEmpty ? "正在为你执行，稍候…" : "正在执行 \(store.aiToolSteps.count) 个步骤…")
+                    Text(store.aiToolSteps.isEmpty ? "正在为你执行，稍候…" : "正在调用工具…")
                         .font(.system(size: 11.5))
                         .foregroundStyle(.secondary)
                 }
@@ -2305,7 +3037,7 @@ struct AIAssistantView: View {
             parts.append(String(format: "%.1fs", elapsed))
         }
         if let steps = message.toolSteps, steps > 0 {
-            parts.append("\(steps) 步")
+            parts.append("工具 \(steps) 次")
         }
         if let prompt = message.promptTokens, let completion = message.completionTokens,
            prompt + completion > 0 {
@@ -2473,7 +3205,248 @@ struct AIAssistantView: View {
         }
     }
 
+    /// 按版式分发：影片、剧集、频道 / 节目、统计各走各的卡；旧数据回退到海报卡。
+    @ViewBuilder
     private func previewCard(_ item: AIResultPreview) -> some View {
+        switch item.kind {
+        case .movie?:
+            moviePreviewCard(item)
+        case .series?:
+            seriesPreviewCard(item)
+        case .channel?, .program?:
+            rowPreviewCard(item)
+        case .stats?:
+            statsPreviewCard(item)
+        case nil:
+            legacyPreviewCard(item)
+        }
+    }
+
+    private func moviePreviewCard(_ item: AIResultPreview) -> some View {
+        Button {
+            store.openAIPreview(item)
+        } label: {
+            HStack(alignment: .top, spacing: 10) {
+                previewArtwork(item, width: 84, height: 118)
+                    .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                VStack(alignment: .leading, spacing: 4) {
+                    HStack(spacing: 5) {
+                        Text(item.title)
+                            .font(.system(size: 11.5, weight: .semibold))
+                            .lineLimit(1)
+                        if let badge = item.badge {
+                            previewBadgePill(badge)
+                        }
+                        Spacer(minLength: 0)
+                    }
+                    if !item.subtitle.isEmpty {
+                        Text(item.subtitle)
+                            .font(.system(size: 9))
+                            .foregroundStyle(.tertiary)
+                            .lineLimit(1)
+                    }
+                    if let rows = item.metaRows {
+                        previewMetaRowsView(rows)
+                    }
+                    Spacer(minLength: 0)
+                    if let progress = item.progress, progress > 0 {
+                        previewProgressBar(progress, tint: moduleTint(item.domain))
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .padding(10)
+            .frame(width: 252, height: 138, alignment: .topLeading)
+            .background(Color.primary.opacity(0.05), in: previewCardShape)
+            .overlay(previewCardShape.stroke(Color.primary.opacity(0.07), lineWidth: 1))
+        }
+        .buttonStyle(.plain)
+        .help("在\(item.domain.title)中打开「\(item.title)」")
+    }
+
+    private func seriesPreviewCard(_ item: AIResultPreview) -> some View {
+        Button {
+            store.openAIPreview(item)
+        } label: {
+            VStack(alignment: .leading, spacing: 6) {
+                HStack(spacing: 5) {
+                    Image(systemName: "play.rectangle.on.rectangle")
+                        .font(.system(size: 9.5, weight: .semibold))
+                        .foregroundStyle(moduleTint(item.domain))
+                    Text(item.title)
+                        .font(.system(size: 11.5, weight: .semibold))
+                        .lineLimit(1)
+                    if let badge = item.badge {
+                        previewBadgePill(badge)
+                    }
+                    Spacer(minLength: 0)
+                }
+                if !item.subtitle.isEmpty {
+                    Text(item.subtitle)
+                        .font(.system(size: 9))
+                        .foregroundStyle(.tertiary)
+                        .lineLimit(1)
+                }
+                if let rows = item.metaRows {
+                    previewMetaRowsView(rows)
+                }
+                Spacer(minLength: 0)
+                if let progress = item.progress, progress > 0 {
+                    HStack(spacing: 6) {
+                        Text("观看进度")
+                            .font(.system(size: 9))
+                            .foregroundStyle(.tertiary)
+                        previewProgressBar(progress, tint: moduleTint(item.domain))
+                        Text("\(Int((progress * 100).rounded()))%")
+                            .font(.system(size: 9, weight: .semibold, design: .rounded))
+                            .foregroundStyle(.secondary)
+                    }
+                }
+            }
+            .padding(10)
+            .frame(width: 252, height: 138, alignment: .topLeading)
+            .background(Color.primary.opacity(0.05), in: previewCardShape)
+            .overlay(previewCardShape.stroke(Color.primary.opacity(0.07), lineWidth: 1))
+        }
+        .buttonStyle(.plain)
+        .help("在\(item.domain.title)中打开「\(item.title)」")
+    }
+
+    private func rowPreviewCard(_ item: AIResultPreview) -> some View {
+        Button {
+            store.openAIPreview(item)
+        } label: {
+            HStack(spacing: 8) {
+                if item.kind == .program || item.imageURL == nil {
+                    Image(systemName: item.domain.symbol)
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundStyle(moduleTint(item.domain))
+                        .frame(width: 28, height: 28)
+                        .background(moduleTint(item.domain).opacity(0.12),
+                                    in: RoundedRectangle(cornerRadius: 7, style: .continuous))
+                } else {
+                    previewArtwork(item, width: 40, height: 30)
+                        .clipShape(RoundedRectangle(cornerRadius: 5, style: .continuous))
+                }
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(item.title)
+                        .font(.system(size: 10.5, weight: .semibold))
+                        .lineLimit(1)
+                    if !item.subtitle.isEmpty {
+                        Text(item.subtitle)
+                            .font(.system(size: 8.5))
+                            .foregroundStyle(.tertiary)
+                            .lineLimit(1)
+                    }
+                }
+                Spacer(minLength: 4)
+                if let badge = item.badge {
+                    previewBadgePill(badge)
+                }
+            }
+            .padding(.horizontal, 9)
+            .padding(.vertical, 7)
+            .frame(width: 252, alignment: .leading)
+            .background(Color.primary.opacity(0.05), in: previewCardShape)
+            .overlay(previewCardShape.stroke(Color.primary.opacity(0.07), lineWidth: 1))
+        }
+        .buttonStyle(.plain)
+        .help("在\(item.domain.title)中打开「\(item.title)」")
+    }
+
+    private func statsPreviewCard(_ item: AIResultPreview) -> some View {
+        VStack(alignment: .leading, spacing: 7) {
+            HStack(spacing: 5) {
+                Image(systemName: "chart.bar.doc.horizontal")
+                    .font(.system(size: 9.5, weight: .semibold))
+                    .foregroundStyle(Color.accentColor)
+                Text(item.title)
+                    .font(.system(size: 11.5, weight: .semibold))
+                    .lineLimit(1)
+                Spacer(minLength: 4)
+                if !item.subtitle.isEmpty {
+                    Text(item.subtitle)
+                        .font(.system(size: 9))
+                        .foregroundStyle(.tertiary)
+                        .lineLimit(1)
+                }
+            }
+            if let stats = item.stats {
+                VStack(spacing: 5) {
+                    ForEach(stats) { stat in
+                        HStack(spacing: 7) {
+                            Text(stat.label)
+                                .font(.system(size: 9))
+                                .foregroundStyle(.tertiary)
+                                .frame(width: 36, alignment: .leading)
+                            previewProgressBar(stat.fraction, tint: toneColor(stat.tone))
+                            Text(stat.value)
+                                .font(.system(size: 9, weight: .semibold, design: .rounded))
+                                .foregroundStyle(.secondary)
+                                .frame(width: 34, alignment: .trailing)
+                        }
+                    }
+                }
+            }
+        }
+        .padding(10)
+        .frame(width: 252, alignment: .leading)
+        .background(Color.primary.opacity(0.05), in: previewCardShape)
+        .overlay(previewCardShape.stroke(Color.primary.opacity(0.07), lineWidth: 1))
+    }
+
+    private func previewMetaRowsView(_ rows: [AIResultMetaRow]) -> some View {
+        VStack(alignment: .leading, spacing: 3) {
+            ForEach(rows) { row in
+                HStack(spacing: 6) {
+                    Text(row.key)
+                        .font(.system(size: 9))
+                        .foregroundStyle(.tertiary)
+                        .frame(width: 28, alignment: .leading)
+                    Text(row.value)
+                        .font(.system(size: 9.5, weight: .medium))
+                        .foregroundStyle(toneColor(row.tone))
+                        .lineLimit(1)
+                }
+            }
+        }
+    }
+
+    private func previewBadgePill(_ text: String) -> some View {
+        Text(text)
+            .font(.system(size: 8.5, weight: .semibold))
+            .foregroundStyle(Color.accentColor)
+            .padding(.horizontal, 5)
+            .padding(.vertical, 1.5)
+            .background(Color.accentColor.opacity(0.12), in: Capsule())
+    }
+
+    private func previewProgressBar(_ value: Double, tint: Color) -> some View {
+        GeometryReader { geo in
+            ZStack(alignment: .leading) {
+                Capsule().fill(Color.primary.opacity(0.08))
+                Capsule()
+                    .fill(tint)
+                    .frame(width: max(2, geo.size.width * min(max(value, 0), 1)))
+            }
+        }
+        .frame(height: 4)
+    }
+
+    private func toneColor(_ tone: AIResultTone) -> Color {
+        switch tone {
+        case .normal: return .primary
+        case .ok: return .green
+        case .warn: return .orange
+        case .danger: return .red
+        }
+    }
+
+    private var previewCardShape: RoundedRectangle {
+        RoundedRectangle(cornerRadius: 12, style: .continuous)
+    }
+
+    private func legacyPreviewCard(_ item: AIResultPreview) -> some View {
         let width: CGFloat = item.domain.isPortrait ? 88 : 134
         let height: CGFloat = item.domain.isPortrait ? 126 : 76
         return Button {
@@ -2606,11 +3579,12 @@ struct AIAssistantView: View {
                 contextChips
             }
 
-            if !store.aiMessages.isEmpty, !store.aiIsResponding {
+            if !store.aiMessages.isEmpty, !store.aiIsResponding, store.aiInput.isEmpty {
                 quickCommands
             }
 
             if !store.aiMentionedPhotoIDs.isEmpty || store.aiMentionedTimecode != nil
+                || !store.aiMentionedEntities.isEmpty
                 || store.aiViewerTimecodeLabel != nil {
                 mentionChips
             }
@@ -2635,25 +3609,35 @@ struct AIAssistantView: View {
                         .lineLimit(1...6)
                         .focused($inputFocused)
                         .onSubmit {
+                            resetHistoryNavigation()
                             store.sendAIMessage()
+                        }
+                        .onKeyPress(.upArrow) {
+                            historyBack()
+                        }
+                        .onKeyPress(.downArrow) {
+                            historyForward()
                         }
                         .onChange(of: store.aiInput) { _, value in
                             updateMentionQuery(value)
+                            inputHistory.edited(value, history: userQuestionHistory)
                         }
                         .padding(.horizontal, 4)
                         .padding(.vertical, 4)
                 }
 
-                HStack(spacing: 8) {
+                HStack(spacing: isCompact ? 6 : 8) {
                     imageToggleButton
                     voiceButton
                     modeMenu
-                    planModeButton
+                    if !isCompact || effectiveWidth >= 420 {
+                        planModeButton
+                    }
                     if !isInspector {
                         modelChip
                     }
                     Spacer(minLength: 0)
-                    if !isInspector {
+                    if !isCompact {
                         Text("↩ 发送")
                             .font(.system(size: 10.5))
                             .foregroundStyle(.secondary)
@@ -2679,37 +3663,26 @@ struct AIAssistantView: View {
                     .frame(width: 5, height: 5)
                 Text("\(store.aiConfig.provider.title) · \(store.aiConfig.model)")
                     .lineLimit(1)
-                if !isInspector {
+                if store.aiConfig.provider == .local {
                     Text("·")
-                    if store.aiConfig.provider == .local {
-                        localServiceStatus
-                    } else {
-                        Text(store.aiHasAPIKey ? "Key 已保存在钥匙串" : "未配置 Key")
-                    }
-                    if store.aiConfig.includeImages {
-                        Text("· 图片理解已开启")
-                    }
+                    localServiceStatus
                 }
                 Spacer(minLength: 0)
-                Text("\(store.aiConfig.mode.title)")
+                Text(store.aiConfig.mode.title)
                 if store.aiForcePlan {
-                    Text("· 计划模式")
-                }
-                if store.aiLastToolCount > 0 {
-                    Text("· \(store.aiLastToolCount) 工具")
-                } else {
-                    Text("· 记忆 \(store.aiConfig.historyRounds) 轮")
+                    Text("· 计划")
                 }
             }
-            .font(.system(size: 11.5))
+            .font(.system(size: 11))
             .foregroundStyle(.secondary)
             .lineLimit(1)
-            .padding(.trailing, 16)
+            .padding(.trailing, 4)
+            .help(statusHelp)
         }
-        .frame(maxWidth: isInspector ? .infinity : 860)
-        .padding(.horizontal, isInspector ? 12 : 22)
-        .padding(.top, isInspector ? 10 : 12)
-        .padding(.bottom, isInspector ? 10 : 12)
+        .frame(maxWidth: isCompact ? .infinity : 860)
+        .padding(.horizontal, isCompact ? 12 : 22)
+        .padding(.top, isCompact ? 10 : 12)
+        .padding(.bottom, isCompact ? 10 : 12)
         .frame(maxWidth: .infinity)
     }
 
@@ -2737,30 +3710,41 @@ struct AIAssistantView: View {
     }
 
     private func insertMention(_ photo: PhotoItem) {
-        let token = "@" + (mentionQuery ?? "")
-        if let range = store.aiInput.range(of: token, options: .backwards) {
-            store.aiInput.replaceSubrange(range, with: "@\(photo.originalName) ")
-        } else {
-            store.aiInput += "@\(photo.originalName) "
-        }
+        replaceMentionToken(with: "@\(photo.originalName) ")
         store.pinAIMention(photo)
+        mentionQuery = nil
+        inputFocused = true
+    }
+
+    private func insertEntityMention(_ entity: AIMentionEntity) {
+        replaceMentionToken(with: "@\(entity.title) ")
+        store.pinAIMentionEntity(entity)
         mentionQuery = nil
         inputFocused = true
     }
 
     private func insertTimecodeMention() {
         guard let seconds = store.aiViewerTimecode, let label = store.aiViewerTimecodeLabel else { return }
-        let token = "@" + (mentionQuery ?? "")
-        if let range = store.aiInput.range(of: token, options: .backwards) {
-            store.aiInput.replaceSubrange(range, with: "@\(label) ")
-        }
+        replaceMentionToken(with: "@\(label) ")
         store.pinAIMentionTimecode(seconds)
         mentionQuery = nil
         inputFocused = true
     }
 
+    /// 把输入框里正在输入的 `@关键字` 换成完整名字；找不到就追加到末尾。
+    private func replaceMentionToken(with text: String) {
+        let token = "@" + (mentionQuery ?? "")
+        if let range = store.aiInput.range(of: token, options: .backwards) {
+            store.aiInput.replaceSubrange(range, with: text)
+        } else {
+            store.aiInput += text
+        }
+    }
+
     private func mentionPanel(query: String) -> some View {
-        let candidates = store.aiMentionCandidates(query)
+        // 实体行会占位置：照片候选收到 4 条，面板整体高度仍然可控。
+        let candidates = store.aiMentionCandidates(query, limit: 4)
+        let entities = store.aiMentionEntityCandidates(query, limit: query.isEmpty ? 3 : 4)
         let timecode = store.aiViewerTimecodeLabel
         return VStack(alignment: .leading, spacing: 2) {
             HStack(spacing: 5) {
@@ -2831,8 +3815,25 @@ struct AIAssistantView: View {
                 .buttonStyle(.plain)
             }
 
-            if candidates.isEmpty, timecode == nil, !query.isEmpty {
-                Text("没有匹配的照片")
+            if !entities.isEmpty {
+                if !candidates.isEmpty {
+                    Divider()
+                        .opacity(0.35)
+                        .padding(.horizontal, 6)
+                        .padding(.vertical, 2)
+                }
+                ForEach(entities) { entity in
+                    Button {
+                        insertEntityMention(entity)
+                    } label: {
+                        entityRow(entity)
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+
+            if candidates.isEmpty, entities.isEmpty, timecode == nil, !query.isEmpty {
+                Text("没有匹配的照片或实体")
                     .font(.system(size: 10.5))
                     .foregroundStyle(.tertiary)
                     .padding(.horizontal, 8)
@@ -2845,6 +3846,33 @@ struct AIAssistantView: View {
             RoundedRectangle(cornerRadius: 10, style: .continuous)
                 .stroke(Color.primary.opacity(0.10), lineWidth: 1)
         )
+    }
+
+    private func entityRow(_ entity: AIMentionEntity) -> some View {
+        HStack(spacing: 8) {
+            Image(systemName: entity.kind.symbol)
+                .font(.system(size: 11, weight: .semibold))
+                .foregroundStyle(Color.accentColor)
+                .frame(width: 24, height: 24)
+                .background(Color.accentColor.opacity(0.10),
+                            in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+            VStack(alignment: .leading, spacing: 1) {
+                Text(entity.title)
+                    .font(.system(size: 11, weight: .medium))
+                    .lineLimit(1)
+                Text(entity.subtitle.isEmpty ? entity.kind.title : entity.subtitle)
+                    .font(.system(size: 9.5))
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+            }
+            Spacer(minLength: 4)
+            Text(entity.kind.title)
+                .font(.system(size: 9))
+                .foregroundStyle(.tertiary)
+        }
+        .padding(.horizontal, 6)
+        .padding(.vertical, 4)
+        .contentShape(Rectangle())
     }
 
     private var mentionChips: some View {
@@ -2909,6 +3937,28 @@ struct AIAssistantView: View {
                     }
                     .buttonStyle(.plain)
                     .help("把视频当前时间点指认给助手")
+                }
+
+                ForEach(store.aiMentionedEntities) { entity in
+                    HStack(spacing: 4) {
+                        Image(systemName: entity.kind.symbol)
+                            .font(.system(size: 8.5, weight: .semibold))
+                        Text(entity.chipTitle)
+                            .font(.system(size: 10, weight: .medium))
+                            .lineLimit(1)
+                        Button {
+                            store.unpinAIMentionEntity(entity.id)
+                        } label: {
+                            Image(systemName: "xmark")
+                                .font(.system(size: 7.5, weight: .bold))
+                                .foregroundStyle(.secondary)
+                        }
+                        .buttonStyle(.plain)
+                    }
+                    .padding(.horizontal, 6)
+                    .padding(.vertical, 3)
+                    .background(Color.accentColor.opacity(0.10), in: Capsule())
+                    .help(entity.ref)
                 }
             }
             .padding(.vertical, 1)
@@ -2978,6 +4028,22 @@ struct AIAssistantView: View {
         return store.aiHasAPIKey ? .green : .orange
     }
 
+    /// 底栏只留一行短状态，细节放悬停提示，避免和输入框争空间。
+    private var statusHelp: String {
+        var parts = ["\(store.aiConfig.provider.title) · \(store.aiConfig.model)"]
+        if store.aiConfig.provider == .local {
+            parts.append(localLLM.isServerRunning ? "本地服务运行中" : "本地服务未启动")
+        } else {
+            parts.append(store.aiHasAPIKey ? "Key 已保存在钥匙串" : "未配置 Key")
+        }
+        parts.append(store.aiConfig.includeImages ? "图片理解已开启" : "只发元数据")
+        parts.append("记忆 \(store.aiConfig.historyRounds) 轮")
+        if store.aiLastToolCount > 0 {
+            parts.append("上一轮 \(store.aiLastToolCount) 个能力")
+        }
+        return parts.joined(separator: " · ")
+    }
+
     /// 本地模型的服务状态：没起来时直接给一键启动，不用再去设置页找开关。
     @ViewBuilder
     private var localServiceStatus: some View {
@@ -3026,13 +4092,13 @@ struct AIAssistantView: View {
             HStack(spacing: 5) {
                 Image(systemName: voice.isRecording ? "waveform" : "mic")
                     .font(.system(size: 11.5, weight: voice.isRecording ? .semibold : .regular))
-                if !isInspector {
+                if !isCompact {
                     Text(voice.isRecording ? "停止" : "语音")
                         .font(.system(size: 11))
                 }
             }
             .foregroundStyle(voice.isRecording ? Color.red : Color.secondary)
-            .padding(.horizontal, isInspector ? 6 : 8)
+            .padding(.horizontal, isCompact ? 6 : 8)
             .padding(.vertical, 4)
             .background(voice.isRecording
                         ? Color.red.opacity(0.10)
@@ -3062,11 +4128,13 @@ struct AIAssistantView: View {
             HStack(spacing: 5) {
                 Image(systemName: store.aiConfig.includeImages ? "photo.fill" : "photo")
                     .font(.system(size: 11.5))
-                Text("图片")
-                    .font(.system(size: 11))
+                if !isCompact {
+                    Text("图片")
+                        .font(.system(size: 11))
+                }
             }
             .foregroundStyle(store.aiConfig.includeImages ? Color.accentColor : Color.secondary)
-            .padding(.horizontal, 8)
+            .padding(.horizontal, isCompact ? 6 : 8)
             .padding(.vertical, 4)
             .background(store.aiConfig.includeImages
                         ? Color.accentColor.opacity(0.10)
@@ -3119,7 +4187,7 @@ struct AIAssistantView: View {
                 Text(store.aiConfig.model.isEmpty ? "未配置模型" : store.aiConfig.model)
                     .lineLimit(1)
                     .truncationMode(.middle)
-                    .frame(maxWidth: 160, alignment: .leading)
+                    .frame(maxWidth: isCompact ? 92 : 160, alignment: .leading)
                 Image(systemName: "chevron.down")
                     .font(.system(size: 7, weight: .semibold))
                     .foregroundStyle(.tertiary)
@@ -3220,6 +4288,7 @@ struct AIAssistantView: View {
             if store.aiIsResponding {
                 store.stopAIResponse()
             } else {
+                resetHistoryNavigation()
                 store.sendAIMessage()
             }
         } label: {
@@ -3282,11 +4351,46 @@ struct AIAssistantView: View {
 
     private func insert(_ text: String) {
         store.aiInput = text
+        resetHistoryNavigation()
         inputFocused = true
     }
 
-    private func scrollToBottom(_ proxy: ScrollViewProxy) {
-        withAnimation(settings.motion.layout) {
+    // MARK: - 输入框历史翻查
+
+    /// 历史提问：新 → 旧，去空、去重，最多 50 条；来源是当前图库里的对话记录。
+    private var userQuestionHistory: [String] {
+        AIInputHistory.collect(store.aiMessages.reversed()
+            .filter { $0.role == .user }
+            .map(\.text))
+    }
+
+    /// ↑：输入框为空时载入最近一条；已经在翻查时继续往更早走。
+    private func historyBack() -> KeyPress.Result {
+        guard let text = inputHistory.back(history: userQuestionHistory,
+                                           currentInput: store.aiInput) else { return .ignored }
+        store.aiInput = text
+        inputFocused = true
+        return .handled
+    }
+
+    /// ↓：回到更新的一条；越过最新一条时还原翻查前的草稿。
+    private func historyForward() -> KeyPress.Result {
+        guard let text = inputHistory.forward(history: userQuestionHistory) else { return .ignored }
+        store.aiInput = text
+        inputFocused = true
+        return .handled
+    }
+
+    private func resetHistoryNavigation() {
+        inputHistory.reset()
+    }
+
+    private func scrollToBottom(_ proxy: ScrollViewProxy, animated: Bool = true) {
+        if animated {
+            withAnimation(settings.motion.layout) {
+                proxy.scrollTo("ai.bottom", anchor: .bottom)
+            }
+        } else {
             proxy.scrollTo("ai.bottom", anchor: .bottom)
         }
     }
@@ -3410,6 +4514,8 @@ private struct ThinkingDots: View {
 private struct AIActionChoice: Identifiable {
     let index: Int
     let title: String
+    /// 模型给出的可执行标识（`domain.action` 或能力名）；没有标识时为 nil。
+    let marker: String?
     var id: Int { index }
 }
 

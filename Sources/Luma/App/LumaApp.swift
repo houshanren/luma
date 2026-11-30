@@ -1,5 +1,6 @@
 import SwiftUI
 import AppKit
+import Darwin
 
 @main
 struct LumaApp: App {
@@ -23,6 +24,9 @@ struct LumaApp: App {
     private var cinemaModule: Bool { settings.moduleCinema }
 
     init() {
+        // 统一屏蔽 SIGPIPE：写入已关闭的 socket / 子进程 stdin 时只应返回 EPIPE，
+        // 不能让系统把整个 App 直接杀掉（表现为启动约 1 秒后静默退出，日志无崩溃记录）。
+        signal(SIGPIPE, SIG_IGN)
         // 数据层日志出口：Persistence 不依赖 App，由组合根把 Diagnostics 注入进去。
         PersistenceLog.sink = { Diagnostics.record($0) }
         // 领域层的模型资源定位：Domain 不依赖模型安装目录，由组合根注入解析器。
@@ -121,6 +125,7 @@ struct LumaApp: App {
                 .environmentObject(sidebarChrome)
                 .environmentObject(libraryAggregate)
                 .frame(minWidth: 1080, minHeight: 660)
+                .background(MainWindowBridgeRegistrar())
         }
         .defaultSize(width: LumaAppDelegate.preferredWindowSize.width,
                      height: LumaAppDelegate.preferredWindowSize.height)
@@ -163,6 +168,20 @@ struct LumaApp: App {
         .defaultSize(width: 520, height: 500)
         .windowResizability(.contentSize)
         .windowStyle(.hiddenTitleBar)
+
+        // 助手自己的设置窗口：系统设置只负责接入与启用，行为配置都在这里。
+        Window("助手设置", id: "ai-settings") {
+            AIAssistantSettingsWindow()
+                .environment(store)
+                .environment(settings)
+                .environment(store.selectionModel)
+                .environment(store.viewerModel)
+                .environment(store.cloudModel)
+                // 独立窗口不会继承主窗口的配色；跟着 App 的「外观」走，浅色 / 深色 / 跟随系统一致。
+                .preferredColorScheme(settings.appearance.colorScheme)
+        }
+        .defaultSize(width: 940, height: 680)
+        .windowResizability(.contentMinSize)
 
         Settings {
             SettingsView()
@@ -922,8 +941,89 @@ extension LumaApp {
 
 // MARK: - 应用生命周期
 
+/// 主窗口的 openWindow 动作：窗口被关掉后 SwiftUI 视图不再存在，
+/// 由它在首次出现时把 openWindow 留给 AppDelegate，用于 Dock / 重开时补开主窗口。
+@MainActor
+final class MainWindowBridge {
+    static let shared = MainWindowBridge()
+    var open: (() -> Void)?
+}
+
+private struct MainWindowBridgeRegistrar: View {
+    @Environment(\.openWindow) private var openWindow
+
+    var body: some View {
+        Color.clear
+            .allowsHitTesting(false)
+            .onAppear {
+                MainWindowBridge.shared.open = { openWindow(id: "main") }
+            }
+    }
+}
+
 /// 拾光只保留一个实例、一个主窗口：关掉窗口就是退出应用。
 final class LumaAppDelegate: NSObject, NSApplicationDelegate {
+    /// 单实例锁：进程活着才持锁，退出时主动释放，避免用进程列表误判「正在退出的旧实例」。
+    private static var instanceLockFD: Int32 = -1
+
+    private static func instanceLockURL() -> URL {
+        let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+        let directory = base.appendingPathComponent("Luma", isDirectory: true)
+        try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        return directory.appendingPathComponent(".instance.lock")
+    }
+
+    static func acquireInstanceLock() -> Bool {
+        if instanceLockFD >= 0 { return true }
+        // O_CLOEXEC 必须加：否则 ffmpeg / ffprobe / ollama 等子进程会继承锁 fd，
+        // App 退出后锁仍被子进程持有，下一次启动永远被判成“重复启动”而打不开。
+        let fd = instanceLockURL().path.withCString { open($0, O_CREAT | O_RDWR | O_CLOEXEC, 0o644) }
+        guard fd >= 0 else { return true }
+        if flock(fd, LOCK_EX | LOCK_NB) == 0 {
+            instanceLockFD = fd
+            return true
+        }
+        close(fd)
+        return false
+    }
+
+    static func releaseInstanceLock() {
+        guard instanceLockFD >= 0 else { return }
+        flock(instanceLockFD, LOCK_UN)
+        close(instanceLockFD)
+        instanceLockFD = -1
+    }
+
+    /// 点击 Dock / 再次打开 App 时，如果主窗口已经被关掉（例如助手还在后台跑），重新开一个。
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        sender.unhide(nil)
+        // 有窗口时只做激活：系统会把该 App 的窗口一起带到前台，
+        // 这里不要再强行 makeKeyAndOrderFront，否则会把正在看的播放器 / 编辑器挤下去。
+        if Self.mainWindow() == nil {
+            Diagnostics.record("重新打开主窗口：当前没有可见窗口")
+            MainWindowBridge.shared.open?()
+        }
+        sender.activate(ignoringOtherApps: true)
+        return true
+    }
+
+    /// 被另一个实例激活、或窗口已被关闭时补开主窗口；有窗口则什么都不做。
+    func applicationDidBecomeActive(_ notification: Notification) {
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) {
+            guard Self.mainWindow() == nil else { return }
+            Diagnostics.record("App 已激活但没有可见窗口，补开主窗口")
+            MainWindowBridge.shared.open?()
+        }
+    }
+
+    private static func mainWindow() -> NSWindow? {
+        NSApp.windows.first {
+            $0.isVisible && $0.styleMask.contains(.titled) && !($0 is NSPanel) && $0.sheetParent == nil
+        } ?? NSApp.windows.first {
+            $0.styleMask.contains(.titled) && !($0 is NSPanel) && $0.sheetParent == nil
+        }
+    }
+
     /// 主窗口的默认尺寸：贴着当前屏幕留一点边，首屏能放下更多内容。
     static var preferredWindowSize: CGSize {
         guard let visible = NSScreen.main?.visibleFrame.size else {
@@ -965,11 +1065,15 @@ final class LumaAppDelegate: NSObject, NSApplicationDelegate {
         let aiBusy = MainActor.assumeIsolated {
             LibraryStore.current?.aiIsResponding == true
         }
+        Diagnostics.record("最后一个窗口关闭：aiBusy=\(aiBusy)")
         return !aiBusy
     }
 
     /// 本地模型服务跟着 Luma 走：退出时停掉 ollama serve，模型文件保留，下次启动自动拉起。
     func applicationWillTerminate(_ notification: Notification) {
+        Diagnostics.record("App terminating")
+        // 先放掉单实例锁：紧接着重开 App 时新实例能立刻接管，不必等模型服务收尾。
+        Self.releaseInstanceLock()
         // 重复启动时被丢掉的是「替身」实例：别人正在用的服务不能顺手关掉。
         let current = ProcessInfo.processInfo.processIdentifier
         let others = Bundle.main.bundleIdentifier.map { bundleID in
@@ -983,18 +1087,50 @@ final class LumaAppDelegate: NSObject, NSApplicationDelegate {
     }
 
     /// 重复启动（如再次 `open Luma.app`）时激活已有实例并退出，不产生第二份进程。
+    ///
+    /// 不用 `NSRunningApplication` 判断：它会把正在退出、甚至半终止的旧进程也算作“还在运行”，
+    /// 新实例调用 `NSApp.terminate` 后可能卡在「有窗口但没完成启动」的状态，表现为点几次都打不开。
+    /// 这里改用 `flock`：进程活着才持锁；退出时在 `applicationWillTerminate` 最前面主动释放，
+    /// 因此「刚退出马上重开」会短暂等锁，拿到就继续启动，而不是自我退出。
     func applicationWillFinishLaunching(_ notification: Notification) {
-        guard let bundleID = Bundle.main.bundleIdentifier else { return }
+        Diagnostics.record("启动：尝试获取单实例锁")
+        var acquired = Self.acquireInstanceLock()
+        if !acquired {
+            // 前一个实例可能正在退出：最多等 1.5 秒让它释放锁，拿到就正常启动。
+            for _ in 0..<30 where !acquired {
+                Thread.sleep(forTimeInterval: 0.05)
+                acquired = Self.acquireInstanceLock()
+            }
+        }
+        guard !acquired else {
+            Diagnostics.record("启动：单实例锁已获取")
+            return
+        }
+        // 锁被占用但没有任何活着的 Luma 实例：可能是子进程继承了旧锁。
+        // 这时必须继续启动，不能因为一个残留锁把 App 永久挡在门外。
         let current = ProcessInfo.processInfo.processIdentifier
-        let others = NSRunningApplication.runningApplications(withBundleIdentifier: bundleID)
-            .filter { $0.processIdentifier != current }
-        guard let existing = others.first else { return }
+        let existing = Bundle.main.bundleIdentifier.flatMap { bundleID in
+            NSRunningApplication.runningApplications(withBundleIdentifier: bundleID)
+                .first { $0.processIdentifier != current && !$0.isTerminated }
+        }
+        guard let existing else {
+            Diagnostics.record("启动：单实例锁被占用但无存活实例，忽略锁继续启动")
+            return
+        }
+        Diagnostics.record("重复启动：激活已有实例 pid=\(existing.processIdentifier)")
+        existing.unhide()
         existing.activate(options: [.activateAllWindows])
         NSApp.terminate(nil)
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         Diagnostics.install()
+        Diagnostics.record("启动完成：applicationDidFinishLaunching")
+        NotificationCenter.default.addObserver(forName: NSWindow.willCloseNotification, object: nil, queue: .main) { note in
+            if let window = note.object as? NSWindow, !(window is NSPanel) {
+                Diagnostics.record("窗口即将关闭：\(window.title)")
+            }
+        }
         // 统一凭据只在启动时读一次：把钥匙串授权框收在一次，登录 Cookie / 网盘 / AI
         // 后续读写都走内存缓存，不再在保存登录态时单独弹框。
         LumaKeychainVault.warmUp()

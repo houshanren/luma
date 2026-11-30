@@ -37,6 +37,10 @@ struct CinemaLibraryView: View {
     @State var selectedFolderPath: String?
     /// 海报墙密度：紧凑 / 标准 / 大图，设置里可改，立即生效。
     @AppStorage("cinema_wall_density") var wallDensity: CinemaWallDensity = .normal
+    /// 「背景同人画」：海报墙背后铺一张当前片库的模糊背景图。
+    @AppStorage("cinema_ambient_backdrop") var ambientBackdrop = true
+    /// 「减弱动效」：关掉详情切换与背景淡入。
+    @AppStorage("cinema_reduce_motion") var reduceMotion = false
     /// 列表表头的升降序：再次点击同一列时反转，只影响列表呈现。
     @State var listSortReversed = false
     /// F5 首次建库：用户点过「稍后再说」或已有片源后不再出现。
@@ -125,6 +129,28 @@ struct CinemaLibraryView: View {
         }
     }
 
+    /// 「背景同人画」的底图：优先用当前片库里第一张有背景图的条目。
+    var ambientArtworkURL: String? {
+        entries.first(where: { $0.backdropURL != nil })?.backdropURL
+            ?? movies.first(where: { $0.backdropURL != nil })?.backdropURL
+    }
+
+    /// 模糊背景层：压暗后铺在海报墙后面，不拦截点击。
+    @ViewBuilder
+    var ambientBackdropLayer: some View {
+        if ambientBackdrop, let url = ambientArtworkURL {
+            CinemaArtwork(urlString: url, contentMode: .fill)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .scaleEffect(1.12)
+                .blur(radius: 44)
+                .opacity(0.26)
+                .overlay(Color(nsColor: .windowBackgroundColor).opacity(0.42))
+                .clipped()
+                .allowsHitTesting(false)
+                .transition(.opacity)
+        }
+    }
+
     /// 是否启用了顶栏筛选（年代 / 类型 / 分辨率 / 观看状态 / 智能 / 收藏 / 清单）。
     var isFilteringCinema: Bool {
         store.cinemaHasAttributeFilters
@@ -144,6 +170,7 @@ struct CinemaLibraryView: View {
 
     var body: some View {
         ZStack {
+            ambientBackdropLayer
             // 列表放进 overlay：它只负责显示，不参与整页尺寸推导。
             // 否则海报墙 / 横向滚动的理想宽度会把窗口的最小宽度撑大，详情页也跟着超宽。
             Color.clear
@@ -170,7 +197,8 @@ struct CinemaLibraryView: View {
                                           openSettingsAction: { openSettings() })
             }
         }
-        .animation(.easeOut(duration: 0.16), value: detailTarget?.id)
+        .animation(reduceMotion ? nil : .easeOut(duration: 0.16), value: detailTarget?.id)
+        .animation(reduceMotion ? nil : .easeInOut(duration: 0.35), value: ambientBackdrop)
         // 列表留在下层，但它仍持有键盘焦点：进详情时交出去，
         // 否则空格 / 回车会被看不见的海报墙截走。
         .onChange(of: detailTarget?.id) { _, current in
@@ -184,6 +212,11 @@ struct CinemaLibraryView: View {
         // 文件夹钻取也复用顶栏的「返回」：进入目录时把深度报给控制台。
         .onChange(of: selectedFolderPath) { _, path in
             store.cinemaFolderDepth = path == nil ? 0 : breadcrumbPaths.count
+        }
+        // AI 结果卡点开的影片 / 剧集：进入影院后直接打开对应详情。
+        .onAppear { consumePendingCinemaDetail() }
+        .onChange(of: store.pendingCinemaDetail?.id) { _, _ in
+            consumePendingCinemaDetail()
         }
         .onChange(of: store.cinemaFolderCloseTick) { _, _ in
             guard selectedFolderPath != nil else { return }
@@ -238,6 +271,53 @@ struct CinemaLibraryView: View {
         default:
             EmptyView()
         }
+    }
+
+    /// AI 结果卡点开的影片 / 剧集：只消费一次，进来即打开对应详情。
+    func consumePendingCinemaDetail() {
+        guard let target = store.pendingCinemaDetail else { return }
+        // 只处理属于当前影院的条目：跨网盘跳转时把待办留给目标作用域的影院页。
+        switch target {
+        case .entry(let entry):
+            guard store.cinemaEntries(for: scope)[entry.id] != nil else { return clearStalePendingCinemaDetail() }
+        case .series(let series):
+            let index = store.cinemaEntries(for: scope)
+            guard series.episodes.contains(where: { index[$0.id] != nil }) else { return clearStalePendingCinemaDetail() }
+        default:
+            break
+        }
+        store.pendingCinemaDetail = nil
+        switch target {
+        case .entry(let entry):
+            // 单集也要落到剧集详情：详情页负责换集与续播。
+            if entry.kind == .tv,
+               let series = store.cinemaSeries(for: scope, matched: entry.matched)
+                .first(where: { item in
+                    item.episodes.contains(where: { $0.id == entry.id })
+                }) {
+                detailTarget = .series(series)
+            } else {
+                detailTarget = .entry(entry)
+            }
+        default:
+            detailTarget = target
+        }
+    }
+
+    /// 目标条目已经从索引里消失（删片 / 换库）时清掉待办，避免每次进影院都尝试打开。
+    private func clearStalePendingCinemaDetail() {
+        guard let target = store.pendingCinemaDetail else { return }
+        switch target {
+        case .entry(let entry):
+            guard !store.cinemaIndexes.values.contains(where: { $0[entry.id] != nil }) else { return }
+        case .series(let series):
+            guard !store.cinemaIndexes.values.contains(where: { index in
+                series.episodes.contains(where: { index[$0.id] != nil })
+            }) else { return }
+        default:
+            return
+        }
+        store.pendingCinemaDetail = nil
     }
 
     /// 统一错误卡的恢复动作：重试刮削 / 去设置里改刮削源。

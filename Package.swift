@@ -97,11 +97,13 @@ let package = Package(
             path: "Tests/LumaDataChecks",
             linkerSettings: [.linkedLibrary("sqlite3")]
         ),
-        // AI 验收台：工具路由 60 例、假完成 30 例、单轮工具 schema 体积；不依赖模型与 API Key。
+        // AI 验收台：能力契约断言、L1 任务卡校验、L2 金牌轨迹回放、L3 模型在环；
+        // 默认套件与 L1 / L2 不依赖模型与 API Key。cards/ 是任务卡数据，不参与编译。
         .executableTarget(
             name: "LumaAIChecks",
             dependencies: ["TestSupport", "LumaAI", "LumaDomain"],
-            path: "Tests/LumaAIChecks"
+            path: "Tests/LumaAIChecks",
+            exclude: ["cards"]
         )
     ]
 )

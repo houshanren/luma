@@ -78,7 +78,6 @@ struct CloudStoragesHubTabs: View {
         HubTabBar(items: CloudStoragesHubTab.allCases,
                   active: cloud.storagesTab,
                   title: \.title,
-                  symbol: \.symbol,
                   badge: badge(for:)) { tab in
             withAnimation(.easeOut(duration: 0.18)) {
                 cloud.setStoragesTab(tab)

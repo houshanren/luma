@@ -12,6 +12,8 @@ struct TVChannelTile: View, Equatable {
     /// 键盘游标停在这一张：画金色外框，方向键移动时跟着走。
     let isCursor: Bool
     let probeState: TVProbeState
+    /// 台名核对结果：非空表示这条线路的画面和台名对不上。
+    let identityNote: String?
     let isFavorite: Bool
     let currentProgram: TVEPGProgram?
     let showsEPGLoading: Bool
@@ -26,6 +28,7 @@ struct TVChannelTile: View, Equatable {
         self.isPlaying = isPlaying
         self.isCursor = isCursor
         probeState = tv.probeState(for: channel.id)
+        identityNote = tv.probeReport(for: channel.id)?.identityNote
         isFavorite = tv.isFavorite(channel)
         let current = tv.currentProgram(for: channel)
         currentProgram = current
@@ -38,6 +41,7 @@ struct TVChannelTile: View, Equatable {
             && lhs.number == rhs.number && lhs.isPlaying == rhs.isPlaying
             && lhs.isCursor == rhs.isCursor
             && lhs.probeState == rhs.probeState && lhs.isFavorite == rhs.isFavorite
+            && lhs.identityNote == rhs.identityNote
             && lhs.currentProgram == rhs.currentProgram && lhs.showsEPGLoading == rhs.showsEPGLoading
             && lhs.sourceName == rhs.sourceName
     }
@@ -289,9 +293,18 @@ struct TVChannelTile: View, Equatable {
     private var probeBadge: some View {
         switch probeState {
         case .available:
-            capsuleBadge(text: "可播放",
-                         symbol: "checkmark.circle.fill",
-                         tint: TVBrand.success)
+            if let identityNote {
+                // 能播但画面是别的台：比「可播放」更重要的是让用户先看到这个结论。
+                capsuleBadge(text: "画面不符",
+                             symbol: "exclamationmark.bubble.fill",
+                             tint: TVBrand.gold,
+                             emphasized: true)
+                    .help(identityNote)
+            } else {
+                capsuleBadge(text: "可播放",
+                             symbol: "checkmark.circle.fill",
+                             tint: TVBrand.success)
+            }
         case .probing:
             HStack(spacing: 4) {
                 ProgressView()

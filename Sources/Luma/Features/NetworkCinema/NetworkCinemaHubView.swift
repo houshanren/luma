@@ -38,7 +38,6 @@ struct NetworkCinemaHubTabs: View {
         HubTabBar(items: NetworkCinemaTab.allCases,
                   active: store.networkCinemaTab,
                   title: \.title,
-                  symbol: \.symbol,
                   help: { "网络影院 · \($0.title)" }) { tab in
             withAnimation(.easeOut(duration: 0.18)) {
                 store.networkCinemaTab = tab

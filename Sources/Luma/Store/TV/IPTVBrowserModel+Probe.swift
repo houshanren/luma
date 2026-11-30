@@ -5,6 +5,10 @@ import LumaContentCore
 extension IPTVBrowserModel {
     // MARK: - 实时画面探测
 
+    /// 已探测频道的复测间隔：半小时内沿用上次结果，来回切页面或重启都不再重跑一轮。
+    /// 探测历史随图库落盘，因此跨会话也能判断「刚测过」。
+    static let probeCooldown: TimeInterval = 30 * 60
+
     func probeState(for channelID: String) -> TVProbeState {
         probeStates[channelID] ?? .idle
     }
@@ -34,9 +38,21 @@ extension IPTVBrowserModel {
                 break
             }
             if probeQueue.contains(where: { $0.id == id }) { return }
-            if await TVPreviewCache.shared.isFresh(id) {
-                probeStates[id] = .available
-                return
+            // 有画面缓存、或半小时内测过，都不代表核对过台名：本次启动还没拿到探测报告的
+            // 可核对频道仍要抓一帧；其它频道沿缓存结论，避免每次进页面都重新抓。
+            let needsIdentity = probeReports[id] == nil && TVChannelIdentity.isCheckable(channel)
+            if !needsIdentity {
+                if await TVPreviewCache.shared.isFresh(id) {
+                    probeStates[id] = .available
+                    return
+                }
+                // 半小时内测过就直接沿用上次结论：成功标可播，失败保持隐藏，
+                // 不再为同一批频道重新排一次「画面探测」任务。
+                if let last = probeHistory[id]?.last,
+                   Date().timeIntervalSince(last.date) < Self.probeCooldown {
+                    probeStates[id] = last.success ? .available : .unavailable
+                    return
+                }
             }
         }
         if probeQueue.contains(where: { $0.id == id }) { return }
@@ -53,9 +69,10 @@ extension IPTVBrowserModel {
         startProbeWorker()
     }
 
+    /// 用户手动重试（右键「重试取帧」/ 顶部「重试」）：必须跳过半小时冷却。
     func retryPreview(for channel: TVChannel) {
         probeStates[channel.id] = .idle
-        Task { await requestPreview(for: channel) }
+        Task { await requestPreview(for: channel, force: true) }
     }
 
     /// 离开频道页时停掉排队；正在抓的会在下一次进入时重新尝试。
@@ -129,17 +146,47 @@ extension IPTVBrowserModel {
     }
 
     /// 探测候选线路：当前线路 → 本频道备用线路 → 其它源的同名频道。
-    /// 只探前几条：全都不通的频道已经没得换，探太多只会拖慢整页。
+    /// 开启「默认最优源」时先按画质从高到低排，再按来源顺序兜底；只探前几条：
+    /// 全都不通的频道已经没得换，探太多只会拖慢整页。
     func probeCandidates(for channel: TVChannel,
                                  siblings: [String: [TVChannel]]) -> [(url: String, headers: [String: String])] {
-        var candidates: [(url: String, headers: [String: String])] = []
+        var candidates: [(url: String, headers: [String: String], quality: Int, preferred: Bool)] = []
         var seen = Set<String>()
+        let ownQuality = Self.qualityRank(channel)
+        let preferredSource = preferredPlaylistID
+        let ownPreferred = channel.playlistID == preferredSource
         for url in channel.streamLines where seen.insert(url).inserted {
-            candidates.append((url, channel.headers))
+            candidates.append((url, channel.headers, ownQuality, ownPreferred))
         }
         for sibling in siblings[TVChannel.normalizedName(channel.name)] ?? [] where sibling.id != channel.id {
             guard seen.insert(sibling.streamURL).inserted else { continue }
-            candidates.append((sibling.streamURL, sibling.headers))
+            candidates.append((sibling.streamURL, sibling.headers, Self.qualityRank(sibling),
+                               sibling.playlistID == preferredSource))
+        }
+        if prefersBestSource || preferredSource != nil {
+            // 优选源永远排最前；其余按画质从高到低；同分保持「本频道 → 本来源 → 其它来源」的原顺序。
+            candidates = candidates.enumerated()
+                .sorted { lhs, rhs in
+                    if lhs.element.preferred != rhs.element.preferred {
+                        return lhs.element.preferred
+                    }
+                    if prefersBestSource, lhs.element.quality != rhs.element.quality {
+                        return lhs.element.quality > rhs.element.quality
+                    }
+                    return lhs.offset < rhs.offset
+                }
+                .map(\.element)
+        }
+        // 已核对出「画面是别的台」的线路排到最后：换线时先试画面正确的线路。
+        if !identityNotes.isEmpty {
+            candidates = candidates.enumerated()
+                .sorted { lhs, rhs in
+                    let leftBad = identityNotes[lhs.element.url] != nil
+                    let rightBad = identityNotes[rhs.element.url] != nil
+                    if leftBad != rightBad { return !leftBad }
+                    return lhs.offset < rhs.offset
+                }
+                .map(\.element)
         }
         // 已锁定的线路排最前；它的请求头必须来自实际所属的源，所以不能提前塞进自己的线路里。
         if let preferred = preferredLines[channel.id],
@@ -147,29 +194,56 @@ extension IPTVBrowserModel {
             let item = candidates.remove(at: index)
             candidates.insert(item, at: 0)
         }
-        return Array(candidates.prefix(4))
+        return candidates.prefix(prefersBestSource ? 6 : 4).map {
+            (url: $0.url, headers: $0.headers)
+        }
     }
 
-    /// 逐条试线路：第一条能出画面就停。后续线路缩短超时，
+    /// 逐条试线路：第一条能出画面、且画面与台名相符就停。后续线路缩短超时，
     /// 避免一个坏源把整轮探测拖成几分钟。
-    nonisolated static func probeLines(_ candidates: [(url: String, headers: [String: String])]) async -> ProbeOutcome {
+    nonisolated static func probeLines(_ candidates: [(url: String, headers: [String: String])],
+                                       channel: TVChannel) async -> ProbeOutcome {
         var lastReport = TVProbeReport()
+        // 能播但画面不是这个台时的兜底：其它线路都核对不上时，至少还有一条能看的。
+        var fallback: ProbeOutcome?
+        var identityRetries = 0
         for (index, candidate) in candidates.enumerated() {
             guard let url = URL(string: candidate.url) else { continue }
-            let report = await TVPreviewProbe.report(url: url,
+            var report = await TVPreviewProbe.report(url: url,
                                                       headers: candidate.headers,
                                                       timeout: index == 0 ? 12 : 5)
             if report.isSuccess {
+                report.identityNote = identityConflict(report, channel: channel)
+                if report.identityNote == nil {
+                    return ProbeOutcome(report: report, lineURL: candidate.url)
+                }
+                if fallback == nil {
+                    fallback = ProbeOutcome(report: report, lineURL: candidate.url)
+                }
+                // 画面不对就换下一条线核对；最多再试两条，别让核对把整页拖慢。
+                identityRetries += 1
+                if identityRetries <= 2 { continue }
                 return ProbeOutcome(report: report, lineURL: candidate.url)
             }
             lastReport = report
         }
+        if let fallback { return fallback }
         if candidates.count > 1 {
             lastReport.error = "\(candidates.count) 条线路均无法播放"
         } else if candidates.isEmpty {
             lastReport.error = "地址无效"
         }
         return ProbeOutcome(report: lastReport, lineURL: nil)
+    }
+
+    /// 台名核对：只对央视 / 卫视 / 标称 4K·8K 的频道跑一次 OCR，其余直接放过。
+    nonisolated static func identityConflict(_ report: TVProbeReport, channel: TVChannel) -> String? {
+        guard TVChannelIdentity.isCheckable(channel), let image = report.image else { return nil }
+        let text = TVFrameOCR.text(from: image) ?? ""
+        return TVChannelIdentity.conflict(channel: channel,
+                                          ocrText: text,
+                                          pixelWidth: report.pixelWidth,
+                                          pixelHeight: report.pixelHeight)
     }
 
     /// 探测把频道换到能播的线路后，把这条线路锁定为默认：
@@ -208,13 +282,14 @@ extension IPTVBrowserModel {
                 await withTaskGroup(of: (String, ProbeOutcome).self) { group in
                     for (channel, candidates) in plans {
                         group.addTask {
-                            (channel.id, await Self.probeLines(candidates))
+                            (channel.id, await Self.probeLines(candidates, channel: channel))
                         }
                     }
                     // 结果先攒在本地，整批结束时一次性写回：
                     // 状态 / 报告 / 历史各发布一次，任务条也只更新一次。
                     var states = self.probeStates
                     var reports = self.probeReports
+                    var identity = self.identityNotes
                     var results: [(channelID: String, report: TVProbeReport)] = []
                     var promotions: [(url: String, channel: TVChannel)] = []
                     var available = 0
@@ -224,11 +299,16 @@ extension IPTVBrowserModel {
                         if Task.isCancelled { continue }
                         reports[id] = outcome.report
                         results.append((id, outcome.report))
+                        // 记下「这条线路画面不对」：打开频道时把这些线路排到最后。
+                        if let note = outcome.report.identityNote, let line = outcome.lineURL {
+                            identity[line] = note
+                        }
                         if let image = outcome.report.image {
                             await TVPreviewCache.shared.store(image, id: id)
                             states[id] = .available
                             available += 1
                             if let line = outcome.lineURL,
+                               outcome.report.identityNote == nil,
                                let channel = plans.first(where: { $0.0.id == id })?.0,
                                line != channel.streamURL {
                                 promotions.append((line, channel))
@@ -241,6 +321,7 @@ extension IPTVBrowserModel {
                     guard !Task.isCancelled else { return }
                     self.probeReports = reports
                     self.probeStates = states
+                    self.identityNotes = identity
                     self.promoteProbeLines(promotions)
                     self.recordProbePoints(results)
                     self.probeJobAvailable += available
@@ -274,6 +355,7 @@ extension IPTVBrowserModel {
     func clearImageCaches() {
         probeStates = [:]
         probeReports = [:]
+        identityNotes = [:]
         stopProbeWork()
         finishProbeJob()
         Task {
@@ -297,6 +379,7 @@ extension IPTVBrowserModel {
         stopProbeWork()
         probeStates = [:]
         probeReports = [:]
+        identityNotes = [:]
     }
 
     /// 清空节目单缓存：内存派生数据与磁盘快照一起去掉，下次进入节目单重新拉取。

@@ -1273,7 +1273,8 @@ extension VideoPlayerStage {
         store.showToast("频道号 \(tvChannelNumberBuffer)")
         tvChannelNumberTask?.cancel()
         tvChannelNumberTask = Task { @MainActor in
-            try? await Task.sleep(nanoseconds: 1_500_000_000)
+            let seconds = max(0.5, settings.tvDigitBufferSeconds)
+            try? await Task.sleep(nanoseconds: UInt64(seconds * 1_000_000_000))
             guard !Task.isCancelled else { return }
             commitChannelNumber()
         }

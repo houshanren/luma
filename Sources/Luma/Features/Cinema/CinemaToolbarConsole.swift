@@ -273,15 +273,15 @@ struct CinemaToolbarConsole: View {
         }
     }
 
-    /// 右段：搜索、家长控制、智能整理、助手、刮削与「更多」。
+    /// 右段：搜索与「问 AI」成组，其后是家长控制、智能整理、刮削与「更多」。
     @ViewBuilder
     private var trailingGroup: some View {
         searchKey
+        askAIKey
         if store.cinemaParentalEnabled {
             parentalKey
         }
         autoMatchKey
-        assistantKey
         scrapeKey
         moreMenu
     }
@@ -821,30 +821,40 @@ struct CinemaToolbarConsole: View {
         .accessibilityLabel("一键智能整理")
     }
 
-    private var assistantKey: some View {
-        Button {
+    /// 与搜索键并排的「问 AI」：和顶栏搜索共用同一段右侧区域，不再单独放一个无含义星标。
+    private var askAIKey: some View {
+        let active = hoveredAssistant || store.aiIsResponding
+        return Button {
             store.toggleAIWorkspace()
         } label: {
-            ZStack {
-                RoundedRectangle(cornerRadius: 6, style: .continuous)
+            HStack(spacing: 4) {
+                Image(systemName: "sparkles")
+                    .font(.system(size: 10, weight: .semibold))
+                Text("问 AI")
+                    .font(.system(size: 10.5, weight: .semibold))
+            }
+            .foregroundStyle(active
+                             ? assistantTint
+                             : (isDark ? Color.white.opacity(0.66) : Color(white: 0.40)))
+            .padding(.horizontal, 8)
+            .frame(height: 26)
+            .background {
+                RoundedRectangle(cornerRadius: 5, style: .continuous)
                     .fill(keyFill)
                     .brightness(hoveredAssistant ? (isDark ? 0.05 : 0.02) : 0)
-                RoundedRectangle(cornerRadius: 6, style: .continuous)
-                    .strokeBorder(keyStroke, lineWidth: 0.7)
-                Image(systemName: "sparkles")
-                    .font(.system(size: 11.5, weight: .medium))
-                    .foregroundStyle(hoveredAssistant
-                                     ? assistantTint
-                                     : (isDark ? Color.white.opacity(0.66) : Color(white: 0.40)))
             }
-            .frame(width: 26, height: 26)
-            .shadow(color: assistantTint.opacity(hoveredAssistant ? 0.35 : 0), radius: 6)
+            .overlay {
+                RoundedRectangle(cornerRadius: 5, style: .continuous)
+                    .strokeBorder(keyStroke, lineWidth: 0.7)
+            }
+            .shadow(color: assistantTint.opacity(hoveredAssistant ? 0.30 : 0), radius: 6)
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .onHover { hoveredAssistant = $0 }
-        .padding(.trailing, 7)
-        .help("智能助手：用自然语言查找、整理图库（写操作会先确认）")
-        .accessibilityLabel("智能助手")
+        .padding(.horizontal, 6)
+        .help("问 AI：用自然语言查找、整理影院（写操作会先确认，⌘J）")
+        .accessibilityLabel("问 AI")
     }
 
     // MARK: 刮削按钮

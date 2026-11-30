@@ -5,6 +5,7 @@ import SwiftUI
 /// 资料库不随安装包内置，入口由资料库是否加载决定。
 struct AtlasHubView: View {
     @Environment(AtlasStore.self) private var atlas
+    @Environment(LibraryStore.self) private var store
 
     var body: some View {
         @Bindable var atlas = atlas
@@ -16,6 +17,8 @@ struct AtlasHubView: View {
         .background(LumaAmbientBackground(intensity: 0.55))
         .task { atlas.bootstrapIfNeeded() }
         .onAppear { consumePending() }
+        .onChange(of: store.searchText) { _, _ in syncWindowSearch() }
+        .onChange(of: store.searchScope) { _, _ in syncWindowSearch() }
         .onChange(of: atlas.pendingPersonID) { _, _ in consumePending() }
         .onChange(of: atlas.pendingWorkID) { _, _ in consumePending() }
         .onChange(of: atlas.pendingCode) { _, _ in consumePending() }
@@ -23,6 +26,14 @@ struct AtlasHubView: View {
             AtlasWorkSheet(work: work)
                 .environment(atlas)
         }
+    }
+
+    /// 顶栏搜索选「窗口内」时，把关键词下发给星图自己的检索（人物 / 番号 / 片名）。
+    private func syncWindowSearch() {
+        guard store.searchScope == .currentView else { return }
+        let keyword = store.searchText.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard atlas.searchText != keyword else { return }
+        atlas.searchText = keyword
     }
 
     // MARK: 页头

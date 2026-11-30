@@ -18,7 +18,13 @@ extension LibraryStore {
             result.append(photo)
             if result.count >= limit { return result }
         }
-        let source = isCloudScope ? cloudVisiblePhotos : visiblePhotos
+        let source: [PhotoItem]
+        if aiScopeIsNarrowed {
+            source = isCloudScope ? cloudVisiblePhotos : visiblePhotos
+        } else {
+            // 默认全局：候选也按整库取，而不是当前页面那一个窗口。
+            source = isCloudScope ? cloudPhotos : (isSystemScope ? systemWindowPhotos : photos)
+        }
         for photo in source {
             guard seen.insert(photo.id).inserted else { continue }
             result.append(photo)
@@ -27,9 +33,26 @@ extension LibraryStore {
         return result
     }
 
+    /// 用户是否显式限定了助手范围：选中、搜索、筛选、相似检索，或停在具体集合页。
+    /// 只停在图库 / 网络存储 / 网络资源 / 影院 / 电视这类入口页时按全局作答。
+    var aiScopeIsNarrowed: Bool {
+        if aiMutedContextKinds.contains(AIContextKind.range.rawValue) { return false }
+        if !selection.isEmpty { return true }
+        if !searchText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { return true }
+        if photoFilter != .all { return true }
+        if similarScope != nil { return true }
+        switch sidebarItem {
+        case .library, .assistant, .cinema, .cloudCinema, .atlas, .collections,
+             .systemLibrary, .systemLibraries, .systemCollections,
+             .cloudStorages, .catalogSources, .networkCinema, .iptv:
+            return false
+        default:
+            return true
+        }
+    }
+
     func makeAILibraryContext(photos: [PhotoItem],
                               limit: Int = LibraryStore.aiCandidateLimit) -> AILibraryContext {
-        let scopeCount = visibleCount
         let total: Int
         if isSystemScope {
             total = systemTotalAssetCount > 0 ? systemTotalAssetCount : systemPhotos.count
@@ -38,6 +61,9 @@ extension LibraryStore {
         } else {
             total = self.photos.count
         }
+        let narrowed = aiScopeIsNarrowed
+        // 没有显式范围时，用整库项目数与「全局」标题，避免把当前页面的 0 项当成事实。
+        let scopeCount = narrowed ? visibleCount : total
         let analysis = isSystemScope || isCloudScope ? [:] : analysisIndex
         // 搜索页现场只在关键词仍然一致时注入，避免离开搜索页后把上一轮结果当成现状。
         let trimmedSearch = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -55,16 +81,17 @@ extension LibraryStore {
                                             kinds: [])],
                                         samples: [])
         }
-        var context = AIContextBuilder.make(scopeTitle: sidebarTitle,
+        var context = AIContextBuilder.make(scopeTitle: narrowed ? sidebarTitle : "全局",
                                             scopeCount: scopeCount,
                                             libraryTotal: total,
-                                            filterTitle: photoFilter.title,
-                                            searchText: searchText,
+                                            filterTitle: narrowed ? photoFilter.title : "无",
+                                            searchText: narrowed ? searchText : "",
                                             selectionCount: selection.count,
                                             photos: photos,
                                             analysis: analysis,
                                             limit: limit,
-                                            searchOverview: overview)
+                                            searchOverview: overview,
+                                            scopeIsExplicit: narrowed)
         // 影院页的照片图库可能是 0 项，但影院里有目录与视频：单独附一份影院快照。
         if isAICinemaScope {
             context.cinema = makeAICinemaSnapshot()

@@ -427,6 +427,8 @@ private struct LibraryAIRefResolver: AIEntityResolver {
             title = "本地影院"
         case .mount(let id):
             title = store.cloudModel.mounts.first { $0.id == id }?.name ?? "网盘影院"
+        case .allMounts:
+            title = "全部存储影院"
         }
         return .found(AIEntityCard(
             ref: ref.rawValue,
@@ -1588,6 +1590,7 @@ private struct LibraryAIRefResolver: AIEntityResolver {
         switch scope {
         case .local: return "local"
         case .mount(let id): return "mount-\(id.uuidString)"
+        case .allMounts: return "all"
         }
     }
 

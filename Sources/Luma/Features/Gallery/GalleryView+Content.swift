@@ -2,6 +2,7 @@ import SwiftUI
 import AppKit
 import UniformTypeIdentifiers
 import LumaCore
+import LumaUI
 
 /// 图库主内容与底部计数胶囊。
 
@@ -32,8 +33,9 @@ extension GalleryView {
                 CinemaLibraryView()
             case .videos, .systemVideos:
                 VideoHubView()
-            case .cloudCinema(let mountID):
-                CinemaLibraryView(mountID: mountID)
+            case .cloudCinema, .cloudCinemaAll:
+                // 网盘影院已收敛成一个聚合影院：锁定来源与否由 Store 的来源选择决定。
+                CinemaLibraryView()
             case .collections:
                 CollectionsView()
             case .systemCollections:
@@ -77,6 +79,8 @@ extension GalleryView {
                 LibraryHubView()
             case .cloudStorages:
                 CloudStoragesHubView()
+            case .localStorages:
+                LocalStoragesHubView()
             case .catalogSources:
                 CatalogHubView()
             case .networkCinema:
@@ -144,6 +148,13 @@ extension GalleryView {
                 } else {
                     photoContent(width: width)
                 }
+            case .aggregatePhotos, .aggregateVideos:
+                // 聚合视角：网格、筛选、缩放与查看器全部沿用同一套照片网格，
+                // 数据源换成「图库 + 全部存储」的合并集合；索引 / 图库就绪后自动重建。
+                photoContent(width: width)
+                    .task(id: store.aggregateLoadKey) {
+                        store.ensureAggregatePhotosLoadedIfNeeded()
+                    }
             default:
                 photoContent(width: width)
             }
@@ -160,6 +171,16 @@ extension GalleryView {
             if store.isCloudScope {
                 // 网盘的空态还要承担扫描进度、错误与重新授权入口。
                 CloudGridEmptyState()
+            } else if store.isAggregateScope, store.aggregateLoading {
+                // 聚合视角：首次进入或索引变化后在后台合并各存储，先给加载态而不是「没有照片」。
+                VStack(spacing: 12) {
+                    ProgressView()
+                        .controlSize(.large)
+                    Text("正在合并各存储的索引…")
+                        .font(.system(size: 12))
+                        .foregroundStyle(.secondary)
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else if store.isPagedScope, store.isPagedWindowLoading || !store.hasLoadedPagedWindow {
                 VStack(spacing: 12) {
                     ProgressView()
@@ -257,15 +278,9 @@ extension GalleryView {
 
     @ViewBuilder
     func photoGrid(width: CGFloat) -> some View {
-        if store.isTimelineScope {
-            switch store.grouping {
-            case .years:
-                YearOverviewView(width: width)
-            case .months:
-                MonthOverviewView(width: width)
-            case .all:
-                allPhotosGrid(width: width)
-            }
+        if store.isTimelineScope, store.grouping != .all {
+            // 年 / 月共用一个滚动视图：换档只换内容，不重建滚动容器（见 TimelineOverviewScroll）。
+            TimelineOverviewScroll(width: width)
         } else {
             allPhotosGrid(width: width)
         }
@@ -308,25 +323,141 @@ extension GalleryView {
         return Array(photos.prefix(systemRenderLimit))
     }
 
-    func allPhotosGrid(width: CGFloat) -> some View {
-        ScrollViewReader { proxy in
-            GeometryReader { container in
-                if store.isStackingEnabled {
-                    // 堆叠形态按已加载窗口流式渲染：收起后的张数与整库计数不再一一对应，
-                    // 不能用「整库虚拟占位」的排名换算，否则滚动条与视野会对不上。
-                    forwardPhotoGrid(width: width, viewport: container.size, proxy: proxy)
-                } else if store.timelineShowsNewestAtBottom {
-                    reversePhotoGrid(width: width, viewport: container.size, proxy: proxy)
-                } else if store.supportsTimelineJump {
-                    forwardPagedGrid(width: width, viewport: container.size, proxy: proxy)
+    /// 自绘图库（S3a）：滚动、布局、命中都由一个 NSScrollView 承担。
+    ///
+    /// 图库只保留这一条渲染路径：堆叠收起、旧 SwiftUI 网格兜底全部去掉，
+    /// 这样滚动/布局/命中永远只有一个坐标系，不存在两套实现互相打架。
+    func wallGrid(width: CGFloat, viewport: CGSize) -> some View {
+        let orientation: TimelineOrientation = store.timelineShowsNewestAtBottom
+            ? .newestAtBottom
+            : .newestAtTop
+        // 分页范围（图库 / 系统图库）用已加载窗口；相簿、收藏、本地存储、网络存储、
+        // 媒体类型、聚合视角这些一次性载入的范围没有分页窗口，直接铺 `visiblePhotos`。
+        // 之前无条件取 `loadedWindowPhotos`，这些页面在自绘图库下会算出 0 张 → 整页空白。
+        let window = store.isPagedScope ? store.loadedWindowPhotos : store.visiblePhotos
+        let layout = timelineLayout(width: width, orientation: orientation, loadedCount: window.count)
+        // 直接用窗口的原始顺序：不再经过分段/堆叠收起，
+        // 张数与 `timelineLayout` 的 loadedCount 严格一致，占位高度不会算歪。
+        let photos = orientation == .newestAtBottom ? Array(window.reversed()) : window
+        let metrics = layout.metrics
+        let cell = max(8, metrics.rowHeight - 2)
+        return PhotoWallView(
+            photos: photos,
+            indexOffset: 0,
+            columns: metrics.columns,
+            cellSide: cell,
+            spacing: 2,
+            cornerRadius: 0,
+            maxPixel: cell * 2,
+            windowTop: layout.windowTop,
+            contentHeight: layout.contentHeight,
+            selectedIDs: gridHost.selectedIDs,
+            startAtBottom: orientation == .newestAtBottom,
+            // 正序网格里窗口不在文档顶部（例如按导入批次分段的会话）：首帧要落在窗口上沿，
+            // 否则视野停在窗口外的虚拟占位区，整屏空白。
+            initialScrollY: orientation == .newestAtTop && layout.newerCount > 0
+                ? layout.windowTop : nil,
+            scrollTargetID: store.scrollTargetID,
+            scrollTargetMinimal: store.scrollTargetMinimal,
+            badgeRevision: store.contentRevision,
+            onScroll: { offset, height in
+                let vp = max(1, height)
+                prefetchVisibleThumbnails(offset: offset, viewport: vp,
+                                          width: width, orientation: orientation,
+                                          loadedCount: photos.count)
+                if orientation == .newestAtBottom {
+                    preloadReversePageIfNeeded(offset: offset, viewport: vp, width: width)
                 } else {
-                    forwardPhotoGrid(width: width, viewport: container.size, proxy: proxy)
+                    preloadForwardPageIfNeeded(offset: offset, viewport: vp, width: width)
+                }
+                handleTimelineScroll(offset: offset,
+                                     viewport: CGSize(width: width, height: vp),
+                                     width: width,
+                                     orientation: orientation)
+            },
+            onClick: { id, flags in
+                if flags.contains(.command) || flags.contains(.shift) {
+                    gridHost.handleTap(id)
+                } else if gridHost.selectedIDs.contains(id), gridHost.selectedIDs.count > 1 {
+                    gridHost.setSelectionAnchor(id)
+                } else {
+                    gridHost.handleTap(id)
+                }
+            },
+            onDoubleClick: { id in
+                gridHost.openPhoto(id, gridHost.photoOpenMode)
+            },
+            onBackgroundClick: {
+                gridHost.clearSelection()
+            },
+            onScrollTargetConsumed: {
+                store.scrollTargetMinimal = false
+                store.scrollTargetID = nil
+            },
+            dragIDs: { id in
+                gridHost.selectedIDs.contains(id) && !gridHost.selectedIDs.isEmpty
+                    ? gridHost.selectedIDs : [id]
+            },
+            onDrop: { providers, targetID, after in
+                gridHost.handleCellDrop(providers, targetID, after)
+            },
+            onContextMenu: { id, ids in
+                guard let photo = store.anyPhoto(id: id) else { return nil }
+                return PhotoWallMenu.make(store: store,
+                                          selection: selectionModel,
+                                          photo: photo,
+                                          ids: ids)
+            },
+            onMarquee: { ids in
+                gridHost.setSelectedIDs(ids)
+            },
+            // 捏合：按住期间墙自己只缩图层，松手才写一次 `thumbSize`；
+            // 缩到最小还继续缩就切到月总览，锚点是指针下的照片。
+            onPinchEnd: { cell in
+                let clamped = min(LibraryStore.thumbSizeRange.upperBound,
+                                  max(LibraryStore.thumbSizeRange.lowerBound, Double(cell)))
+                if abs(clamped - store.thumbSize) > 0.5 {
+                    store.thumbSize = clamped
+                }
+            },
+            onPinchOut: { anchorID in
+                store.openMonths(anchoredAt: anchorID)
+            },
+            // 选中框 / 悬停框用 App 设置里的强调色，和 SwiftUI 网格保持一致。
+            accentColor: NSColor(settings.accentColor)
+        )
+        .id(gridPageIdentity)
+    }
+
+    @ViewBuilder
+    func allPhotosGrid(width: CGFloat) -> some View {
+        if store.thumbnailAspect == .square {
+            // 正方形是官方「照片」的网格形态，也是唯一走自绘墙的形态。
+            let _ = WallDiagnostics.note("wall used count=\(store.loadedWindowPhotos.count)"
+                + " total=\(store.visibleCount)"
+                + " newestBottom=\(store.timelineShowsNewestAtBottom)"
+                + " paged=\(store.isPagedScope)")
+            ScrollViewReader { _ in
+                GeometryReader { container in
+                    wallGrid(width: width, viewport: container.size)
                 }
             }
+            // 单元格矩形缓存只服务 SwiftUI 网格的框选；自绘墙不需要逐帧回传。
+            .environment(\.photoFrames, frameCache)
+        } else {
+            // 完整宽高比 / 瀑布流 / 列表是另一种浏览形态（变高度单元格、文字行），
+            // 自绘墙只实现等宽正方形，这三种继续用原来的 SwiftUI 网格。
+            ScrollViewReader { proxy in
+                GeometryReader { container in
+                    if store.timelineShowsNewestAtBottom {
+                        reversePhotoGrid(width: width, viewport: container.size, proxy: proxy)
+                    } else {
+                        forwardPhotoGrid(width: width, viewport: container.size, proxy: proxy)
+                    }
+                }
+            }
+            .environment(\.photoFrames, frameCache)
         }
-        // 单元格矩形写进共享缓存（引用类型），滚动时不再由 Preference 逐帧回传。
-        .environment(\.photoFrames, frameCache)
-        .id(gridPageIdentity)
     }
 
     /// 回到「所有照片」后把视野拉回已加载窗口：窗口不在最新一页时，
@@ -352,9 +483,17 @@ extension GalleryView {
          String(store.sortAscending),
          store.photoFilter.rawValue,
          String(store.timelineShowsNewestAtBottom),
-         store.stackMode.rawValue,
+         favoritesPageIdentity,
          cloudPageIdentity]
             .joined(separator: "|")
+    }
+
+    /// 收藏页身份：汇总 / 下钻某个分类 / 切回全部是三种不同的内容，
+    /// 必须重建滚动视图，否则会沿用上一页的偏移而落在照片区之外（整屏空白）。
+    var favoritesPageIdentity: String {
+        guard store.isFavoritesScope else { return "" }
+        return [store.favoritesViewMode.rawValue,
+                store.selectedFavoriteBucket?.id ?? ""].joined(separator: "|")
     }
 
     /// 网盘页面身份：sidebarItem 始终是 `.cloudMount`，切换范围 / 目录 / 总览必须显式参与身份。
@@ -466,6 +605,9 @@ extension GalleryView {
     /// 滚动条因此一次覆盖整库；滚到窗口下沿自动取下一页，拖进占位区则按排名重定位窗口。
     func forwardPagedGrid(width: CGFloat, viewport: CGSize, proxy: ScrollViewProxy) -> some View {
         let layout = timelineLayout(width: width, orientation: .newestAtTop)
+        // 每段在整页序列里的起始下标：单元格取图时用它把「段内下标」换算成全局下标，
+        // 视口中心（publishWallViewport 里按已加载窗口算）才能和格子对上。
+        let sectionOffsets = Self.sectionOffsets(store.sections)
         return ScrollView {
             // 与反序时间轴同款非懒容器：整库占位交给 VStack 首帧定高，网格内部仍由 LazyVGrid 懒渲染。
             VStack(alignment: .leading, spacing: 0) {
@@ -486,7 +628,8 @@ extension GalleryView {
                     if let title = section.title {
                         SectionHeaderView(title: title, count: section.photos.count)
                     }
-                    sectionGrid(photos: section.photos, width: width)
+                    sectionGrid(photos: section.photos, width: width,
+                                indexOffset: sectionOffsets[section.id] ?? 0)
                 }
                 // 窗口下方（更早）未加载的照片：用等高空白代表，滚动条才反映整库长度。
                 if layout.olderCount > 0 {
@@ -675,6 +818,12 @@ extension GalleryView {
     /// 排名换算用同一比例还原，滚动条依然覆盖整库而不是只有一页。
     static let maxVirtualTimelineHeight: CGFloat = 1_500_000
 
+    /// 已加载窗口的硬上限（约 6 页）。连续单向滚动时窗口只会不断追加，
+    /// 不设上限就会越滚越大：几千、几万张同时参与 LazyVGrid 的布局与 diff，
+    /// 表现就是「一直往上拉，最后整个 App 卡死」。超过上限就整页重定位到视野中心，
+    /// 用已经验证过的换页 + 落位机制把窗口收回去。
+    static let maxLoadedWindow = 7_200
+
     /// 虚拟占位 / 排名换算用的列数与行高（与网格同一套尺寸估算）。
     struct TimelineGridMetrics {
         let columns: Int
@@ -696,6 +845,11 @@ extension GalleryView {
         func placeholderHeight(for count: Int) -> CGFloat {
             CGFloat(rows(for: count)) * rowHeight * placeholderScale
         }
+
+        /// 整库按同一套行高铺开的真实高度。
+        func fullHeight(for count: Int) -> CGFloat {
+            CGFloat(rows(for: count)) * rowHeight
+        }
     }
 
     /// 时间轴网格的排布方向：新照片在底部（反序）或最新在上（正序）。
@@ -713,9 +867,24 @@ extension GalleryView {
         let loadedCount: Int
         let newerCount: Int
         let total: Int
+        /// 已加载窗口的真实高度（按分段布局算，含段头）；nil = 回退到「行数 × 行高」。
+        let windowHeightOverride: CGFloat?
+        /// 已加载窗口的分段布局：把窗口内偏移换算成窗口内下标时会计入段头高度。
+        let wall: PhotoWallLayout?
 
-        var olderHeight: CGFloat { metrics.placeholderHeight(for: olderCount) }
-        var windowHeight: CGFloat { metrics.windowHeight(for: loadedCount) }
+        /// 已加载窗口上方（更早）的占位高度。
+        ///
+        /// 取「固定目标总高 − 已加载窗口 − 更新侧占位」的余量，而不是按未加载张数单独估算：
+        /// 否则每加载一页，占位按压缩比例缩、真实内容按实际高度长，一压缩一增长，
+        /// 内容总高就会随着拖动不断变长（滚动条一拖就"长出来"）。
+        /// 这样总高从第一帧起就是定值，滚动条位置始终代表整库。
+        var olderHeight: CGFloat {
+            let target = min(metrics.fullHeight(for: total), GalleryView.maxVirtualTimelineHeight)
+            return max(0, max(target, windowHeight) - windowHeight - newerHeight)
+        }
+        var windowHeight: CGFloat {
+            windowHeightOverride ?? metrics.windowHeight(for: loadedCount)
+        }
         var newerHeight: CGFloat { metrics.placeholderHeight(for: newerCount) }
         var contentHeight: CGFloat { olderHeight + windowHeight + newerHeight }
 
@@ -741,8 +910,8 @@ extension GalleryView {
                     return clampedRank(Double(startRank + loadedCount - 1) + ratio * Double(olderCount))
                 }
                 if y < olderHeight + windowHeight {
-                    let row = Int((y - olderHeight) / max(metrics.rowHeight, 1))
-                    return clampedRank(Double(startRank + loadedCount - 1 - row * metrics.columns))
+                    return clampedRank(Double(startRank + loadedCount - 1
+                                              - localIndex(inWindow: y - olderHeight)))
                 }
                 guard newerCount > 0, newerHeight > 0 else { return clampedRank(Double(startRank)) }
                 let ratio = Double((y - olderHeight - windowHeight) / newerHeight)
@@ -753,8 +922,7 @@ extension GalleryView {
                     return clampedRank(Double(startRank) - ratio * Double(newerCount))
                 }
                 if y < newerHeight + windowHeight {
-                    let row = Int((y - newerHeight) / max(metrics.rowHeight, 1))
-                    return clampedRank(Double(startRank + row * metrics.columns))
+                    return clampedRank(Double(startRank + localIndex(inWindow: y - newerHeight)))
                 }
                 guard olderCount > 0, olderHeight > 0 else {
                     return clampedRank(Double(startRank + loadedCount - 1))
@@ -762,6 +930,12 @@ extension GalleryView {
                 let ratio = Double((y - newerHeight - windowHeight) / olderHeight)
                 return clampedRank(Double(startRank + loadedCount - 1) + ratio * Double(olderCount))
             }
+        }
+
+        private func localIndex(inWindow offset: CGFloat) -> Int {
+            if let wall, let index = wall.itemIndex(at: offset) { return index }
+            let row = Int((offset / max(metrics.rowHeight, 1)).rounded(.down))
+            return row * metrics.columns
         }
 
         private func clampedRank(_ value: Double) -> Int {
@@ -811,15 +985,27 @@ extension GalleryView {
 
     /// 时间轴网格的当前分段布局。换页 / 接续加载刚完成时视图里捕获的布局已经过期，
     /// 决策时必须以 Store 的实时状态重算，否则会按旧高度算出错误排名、来回跳。
-    func timelineLayout(width: CGFloat, orientation: TimelineOrientation) -> TimelineLayout {
+    /// - Parameter loadedCount: 已加载张数。分页模式默认取分页窗口；
+    ///   相簿 / 收藏 / 本地与网络存储这类一次性载入的范围没有分页窗口，必须由调用方传 `visiblePhotos` 的张数，
+    ///   否则布局会按 0 张算出零高度（整页空白）。
+    func timelineLayout(width: CGFloat, orientation: TimelineOrientation,
+                        loadedCount explicitCount: Int? = nil) -> TimelineLayout {
         // 「相似照片」是固定集合的过滤视图，窗口总数不等于可见数量，不能按整库留占位。
         let jumpable = store.supportsTimelineJump && store.similarScope == nil
-        return TimelineLayout(metrics: timelineMetrics(width: width, total: store.visibleCount),
+        let metrics = timelineMetrics(width: width, total: store.visibleCount)
+        let loadedCount = explicitCount ?? store.loadedWindowPhotos.count
+        // 已加载窗口按分段布局算真实高度（段头也占高度）：滚动条与排名换算不再少算一截。
+        let wall = wallLayout(columns: metrics.columns,
+                              rowHeight: metrics.rowHeight,
+                              loadedCount: loadedCount)
+        return TimelineLayout(metrics: metrics,
                               orientation: orientation,
                               olderCount: jumpable ? store.timelineOlderUnloadedCount : 0,
-                              loadedCount: store.loadedWindowPhotos.count,
+                              loadedCount: loadedCount,
                               newerCount: jumpable ? store.timelineNewerUnloadedCount : 0,
-                              total: store.visibleCount)
+                              total: store.visibleCount,
+                              windowHeightOverride: wall?.contentHeight,
+                              wall: wall)
     }
 
     /// 时间轴网格滚动：停下后再决策（滚动途中布局连续变化，按中途状态取页只会来回跳）。
@@ -846,6 +1032,12 @@ extension GalleryView {
         let layout = timelineLayout(width: width, orientation: orientation)
         guard layout.total > 0, layout.loadedCount > 0 else { return }
         let center = offset + viewport / 2
+        // 窗口已经追到上限：先把窗口收回一页再谈追加。连续单向滚动时窗口只会变长，
+        // 到几千张之后每次追加都要重排整张网格，最终表现为拖不动、整个 App 卡死。
+        if layout.loadedCount >= Self.maxLoadedWindow {
+            jumpTimelineTo(centerRank: layout.rank(atCenter: center), layout: layout, force: true)
+            return
+        }
         let edge = layout.metrics.rowHeight * 2
         guard center >= layout.windowTop, center < layout.windowBottom else {
             // 视野落在虚拟占位里（拖动条被拖到远处 / 快速甩动）：按排名整体重定位窗口。
@@ -887,6 +1079,8 @@ extension GalleryView {
         lastForwardPreloadOffset = offset
         let layout = timelineLayout(width: width, orientation: .newestAtTop)
         guard layout.olderCount > 0, layout.loadedCount > 0 else { return }
+        // 窗口到了上限就不再追加：交给停稳后的收窗口逻辑，避免越滚越长。
+        guard layout.loadedCount < Self.maxLoadedWindow else { return }
         // 只在窗口内容还占着屏幕时预取；拖进占位区交给滚动停稳后的重定位逻辑。
         // 提前量按视口高度给：快速下滑时三行之内再取页来不及，会先看到空白再补。
         let lead = max(layout.metrics.rowHeight * 3, viewport * 0.75)
@@ -905,6 +1099,8 @@ extension GalleryView {
         scrollBook.lastReversePreloadOffset = offset
         let layout = timelineLayout(width: width, orientation: .newestAtBottom)
         guard layout.olderCount > 0, layout.loadedCount > 0 else { return }
+        // 同上：窗口到上限后不再追加，交给停稳后的收窗口逻辑。
+        guard layout.loadedCount < Self.maxLoadedWindow else { return }
         // 提前量按视口高度给：上滑速度快时，三行之内再取页已经来不及，会先滚进空白占位。
         let lead = max(layout.metrics.rowHeight * 3, viewport * 0.75)
         // 只在窗口内容还占着屏幕时预取；已经拖进占位区就交给停稳后的重定位逻辑。
@@ -915,33 +1111,126 @@ extension GalleryView {
 
     /// 按视野中心提前预取下一屏缩略图：滚到那里时快速层已就绪，不再整屏转灰。
     func prefetchVisibleThumbnails(offset: CGFloat, viewport: CGFloat, width: CGFloat,
-                                   orientation: TimelineOrientation) {
-        guard store.isPagedScope, store.similarScope == nil else { return }
-        let layout = timelineLayout(width: width, orientation: orientation)
+                                   orientation: TimelineOrientation, loadedCount: Int? = nil) {
+        // 先记账速度：几何回调每帧都来，这里只写引用类型字段，不会触发整页刷新。
+        scrollBook.noteGeometry(offset: offset)
+        let layout = timelineLayout(width: width, orientation: orientation, loadedCount: loadedCount)
         guard layout.loadedCount > 1, layout.metrics.rowHeight > 1 else { return }
         let centerY = offset + viewport / 2
-        let rows = max(0, Int(((centerY - layout.windowTop) / layout.metrics.rowHeight).rounded(.down)))
-        let raw = rows * layout.metrics.columns
+        let localCenter = centerY - layout.windowTop
+        // 用分段布局换算「偏移 → 照片下标」：把每段段头的高度也算进去，
+        // 否则滚过分段头时预取中心会整体偏移（系统「照片」由 sectioned layout 直接给出 item）。
+        let localIndex: Int
+        if let mapped = wallItemIndex(at: localCenter,
+                                      columns: layout.metrics.columns,
+                                      rowHeight: layout.metrics.rowHeight,
+                                      loadedCount: layout.loadedCount) {
+            localIndex = mapped
+        } else {
+            let rows = max(0, Int((localCenter / layout.metrics.rowHeight).rounded(.down)))
+            localIndex = rows * layout.metrics.columns
+        }
         let index = orientation == .newestAtTop
-            ? raw
-            : layout.loadedCount - 1 - raw
+            ? localIndex
+            : layout.loadedCount - 1 - localIndex
         let clamped = min(max(0, index), layout.loadedCount - 1)
+        let speed = abs(scrollBook.scrollVelocity())
+        // 先发布视口（每帧都更新）：单元格取图时据此按「离屏幕中心多远」排队。
+        publishWallViewport(centerIndex: clamped,
+                            columns: layout.metrics.columns,
+                            viewport: viewport,
+                            rowHeight: layout.metrics.rowHeight,
+                            speed: speed)
         let now = Date().timeIntervalSince1970
+        // 分页窗口才需要这里按中心预取；相簿 / 存储这类整表已在内存，
+        // 真正的「停手后空闲预热」由自绘图库自己做（对应官方 preheatThumbnailsWhenIdle）。
+        guard store.isPagedScope, store.similarScope == nil else { return }
         guard abs(clamped - scrollBook.lastPrefetchCenterIndex) >= 24,
               now - scrollBook.lastPrefetchStamp > 0.15 else { return }
         scrollBook.lastPrefetchCenterIndex = clamped
         scrollBook.lastPrefetchStamp = now
-        store.prefetchTimelineThumbnails(centerIndex: clamped)
+        // 滚动速度分档：甩动时只预取眼前一小段、甚至完全不预取 —— 可见格子已经把解码闸门
+        // 占满，再排一批预取只会抢 IO（系统「照片」也按 fast/medium/slow 档位收缩预热矩形）。
+        guard speed < 3_600 else { return }
+        let fast = speed > 1_200
+        // 预取带的「前」是运动方向：往哪边滚就只在那一边多押一屏，另一边只留很少。
+        let movingForward = orientation == .newestAtTop
+            ? scrollBook.scrollVelocity() >= 0
+            : scrollBook.scrollVelocity() < 0
+        store.prefetchTimelineThumbnails(centerIndex: clamped,
+                                         ahead: fast ? 150 : 90,
+                                         behind: fast ? 12 : 36,
+                                         indexDirection: movingForward ? 1 : -1)
+    }
+
+    /// 用分段布局把「已加载窗口内的纵向偏移」换算成窗口内的照片下标。
+    ///
+    /// 段内张数之和与已加载窗口对不上时返回 nil（例如「所有照片」只有一段但覆盖整库），
+    /// 调用方回退到按行估算。段头高度取自实际视图的实测值。
+    func wallItemIndex(at localOffset: CGFloat, columns: Int, rowHeight: CGFloat,
+                       loadedCount: Int) -> Int? {
+        wallLayout(columns: columns, rowHeight: rowHeight, loadedCount: loadedCount)?
+            .itemIndex(at: localOffset)
+    }
+
+    /// 按当前段构建已加载窗口的布局；段内张数之和与窗口对不上（如堆叠开启）时返回 nil。
+    func wallLayout(columns: Int, rowHeight: CGFloat, loadedCount: Int) -> PhotoWallLayout? {
+        let sections = store.sections
+        guard !sections.isEmpty, loadedCount > 0 else { return nil }
+        let total = sections.reduce(0) { $0 + $1.photos.count }
+        guard total == loadedCount else { return nil }
+        let specs = sections.map { WallSectionSpec(id: $0.id, itemCount: $0.photos.count) }
+        return PhotoWallLayout(metrics: WallMetrics(columns: columns,
+                                                    rowHeight: rowHeight,
+                                                    headerHeight: gridHost.viewport.sectionHeaderHeight),
+                               sections: specs)
+    }
+
+    /// 每段在整页序列里的起始下标。只服务取图优先级，不参与布局。
+    static func sectionOffsets(_ sections: [PhotoSection]) -> [String: Int] {
+        var offsets: [String: Int] = [:]
+        var running = 0
+        for section in sections {
+            offsets[section.id] = running
+            running += section.photos.count
+        }
+        return offsets
+    }
+
+    /// 把可视中心与滚动速度档写进共享视口状态。
+    ///
+    /// 只写引用类型字段，不触发视图刷新；单元格取图时读它算「离屏幕中心多远」，
+    /// 解码闸门据此决定先给谁槽位（对应官方 `PXGThumbnailRequestQueue.sortRequests`）。
+    /// 两种排布方向都发布：传入的 `centerIndex` 一律是**视觉下标**（与 `PhotoCell.itemIndex`
+    /// 同一空间），反序网格在调用方已经把数据下标翻转过来。
+    func publishWallViewport(centerIndex: Int, columns: Int,
+                             viewport: CGFloat, rowHeight: CGFloat, speed: CGFloat) {
+        let visibleRows = max(1, Int((viewport / max(rowHeight, 1)).rounded(.up)))
+        let regime: WallScrollRegime
+        switch speed {
+        case ..<80: regime = .stopped
+        case ..<800: regime = .slow
+        case ..<2_400: regime = .medium
+        default: regime = .fast
+        }
+        gridHost.viewport.update(centerIndex: centerIndex,
+                                 columns: columns,
+                                 visibleCount: visibleRows * max(columns, 1),
+                                 regime: regime)
     }
 
     /// 把分页窗口整体重定位到「视野中心那张」附近。
-    func jumpTimelineTo(centerRank rank: Int, layout: TimelineLayout) {
+    func jumpTimelineTo(centerRank rank: Int, layout: TimelineLayout, force: Bool = false) {
         let pageSize = layout.loadedCount
         guard pageSize > 0, layout.total > pageSize else { return }
         let start = layout.startRank
-        // 目标本来就在当前窗口里：不需要重定位。
-        guard rank < start || rank >= start + pageSize else { return }
-        let target = min(max(0, rank - pageSize / 2), max(0, layout.total - pageSize))
+        // 目标本来就在当前窗口里：不需要重定位。`force` 用于窗口长到上限时收窗口。
+        guard force || rank < start || rank >= start + pageSize else { return }
+        // 目标按「这一页实际会取多少张」居中，而不是按当前窗口宽度：
+        // 换页后 `landOnCenter` 会落到新页的中间，只有两者一致，落点才正好是你拖到的那一张。
+        // 用 `loadedCount`（窗口可能已经追到几千张）或窗口剩余张数都会让落点整体偏移半页。
+        let fetchSize = store.windowPageSizeForCurrentZoom
+        let target = min(max(0, rank - fetchSize / 2), max(0, layout.total - fetchSize))
         // 换页后内容高度会整体重排并连续回调几何值，静默一小段时间避免被当成新的拖动。
         // 0.6 秒与「滚动途中换页」的限流一致：快速甩动时大约每秒补一页，
         // 既不会连续取消取页，也不会让用户长时间停在空白占位里。
@@ -963,28 +1252,25 @@ extension GalleryView {
     /// 按用户选择的显示形式渲染一段照片：正方形 / 完整宽高比 / 瀑布流 / 列表。
     /// 统一留出顶部间距：无分段标题时（「所有照片」）首排照片不会贴着工具栏。
     @ViewBuilder
-    func sectionGrid(photos: [PhotoItem], width: CGFloat) -> some View {
+    func sectionGrid(photos: [PhotoItem], width: CGFloat, indexOffset: Int = 0) -> some View {
         Group {
             switch store.thumbnailAspect {
             case .square:
                 SquarePhotoGrid(photos: photos, availableWidth: width,
-                                stacked: store.isStackingEnabled)
+                                indexOffset: indexOffset)
                     .padding(.bottom, 26)
             case .actual:
                 JustifiedPhotoGrid(photos: photos,
                                    availableWidth: width,
-                                   targetHeight: CGFloat(store.thumbSize) * 0.92,
-                                   stacked: store.isStackingEnabled)
+                                   targetHeight: CGFloat(store.thumbSize) * 0.92)
                     .padding(.bottom, 26)
             case .masonry:
                 MasonryPhotoGrid(photos: photos,
                                  availableWidth: width,
-                                 targetWidth: CGFloat(store.thumbSize),
-                                 stacked: store.isStackingEnabled)
+                                 targetWidth: CGFloat(store.thumbSize))
                     .padding(.bottom, 26)
             case .list:
-                PhotoListView(photos: photos, availableWidth: width,
-                              stacked: store.isStackingEnabled)
+                PhotoListView(photos: photos, availableWidth: width)
                     .padding(.bottom, 20)
             }
         }

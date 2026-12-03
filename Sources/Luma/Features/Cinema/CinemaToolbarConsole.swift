@@ -25,10 +25,27 @@ struct CinemaToolbarConsole: View {
     @State private var showStatus = false
     @State private var showFilter = false
     @State private var showTypePanel = false
+    @State private var showSourcePanel = false
+    @State private var hoveredSourceID: String?
 
     private var scope: CinemaScope {
-        if case .cloudCinema(let id) = store.sidebarItem { return .mount(id) }
-        return .local
+        switch store.sidebarItem {
+        case .cinema:
+            return .local
+        case .cloudCinema, .cloudCinemaAll:
+            // 网盘影院已收敛成聚合影院：来源选择器锁定某个盘时按该盘呈现。
+            return store.cinemaSourceLock.map { .mount($0) } ?? .allMounts
+        default:
+            return store.cinemaActiveScope
+        }
+    }
+
+    /// 当前页是否是网络存储的影院（聚合影院）。本地影院不出现来源选择器。
+    private var isCloudCinema: Bool {
+        switch store.sidebarItem {
+        case .cloudCinema, .cloudCinemaAll: return true
+        default: return false
+        }
     }
 
     private var scopeEntries: [CinemaEntry] {
@@ -49,6 +66,11 @@ struct CinemaToolbarConsole: View {
             return name
         }
         return nil
+    }
+
+    /// 铭牌副标题：锁定单盘显示盘名，未锁定时显示「全部存储」。
+    private var sourceLabel: String {
+        mountName ?? (isCloudCinema ? "全部存储" : "")
     }
 
     private var isScraping: Bool {
@@ -265,6 +287,10 @@ struct CinemaToolbarConsole: View {
                 identity
                 engravedSeparator
             }
+            if isCloudCinema {
+                sourceSelector
+                engravedSeparator
+            }
             tabs
             // 文件夹分段按目录组织，视图 / 筛选 / 排序对它不生效，隐藏避免误导。
             if store.cinemaTab != .folder {
@@ -420,13 +446,133 @@ struct CinemaToolbarConsole: View {
 
     // MARK: 机械选片开关
 
+    /// 来源选择器：聚合影院唯一新增的控件，其余控制台控件与单盘影院完全一致。
+    /// 选「全部存储」= 跨盘聚合；选某个网盘 = 锁定来源，界面与数据等同原来的单盘影院。
+    /// 下拉用自绘面板而不是系统 Menu：系统菜单项只能给文字，这里要带图标、数量与选中态。
+    private var sourceSelector: some View {
+        let locked = store.cloudMounts.first { $0.id == store.cinemaSourceLock }
+        return Button {
+            showSourcePanel.toggle()
+        } label: {
+            HStack(spacing: 5) {
+                Image(systemName: "externaldrive.connected.to.line.below")
+                    .font(.system(size: 10.5, weight: .semibold))
+                    .foregroundStyle(accentText)
+                Text(locked?.name ?? "全部存储")
+                    .font(.system(size: 12.5, weight: .semibold))
+                    .foregroundStyle(titleColor)
+                    .lineLimit(1)
+                Image(systemName: "chevron.down")
+                    .font(.system(size: 7.5, weight: .black))
+                    .foregroundStyle(isDark ? Color.white.opacity(0.46) : Color(white: 0.40))
+                    .rotationEffect(.degrees(showSourcePanel ? 180 : 0))
+            }
+            .frame(height: 28)
+            .padding(.horizontal, 9)
+            .background {
+                RoundedRectangle(cornerRadius: 5, style: .continuous)
+                    .fill(channelFill)
+                    .overlay {
+                        RoundedRectangle(cornerRadius: 5, style: .continuous)
+                            .strokeBorder(channelStroke, lineWidth: 0.7)
+                    }
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .fixedSize()
+        .animation(.easeOut(duration: 0.16), value: showSourcePanel)
+        .help("选择影院来源：全部存储，或某一个网盘")
+        .popover(isPresented: $showSourcePanel, arrowEdge: .bottom) {
+            sourcePanel
+        }
+    }
+
+    /// 「全部存储」下拉：自绘卡片，图标 + 名称 + 条目数 + 选中勾，悬停有整行高亮。
+    private var sourcePanel: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text("影院来源")
+                .font(.system(size: 10.5, weight: .semibold))
+                .foregroundStyle(.secondary)
+                .padding(.horizontal, 8)
+                .padding(.top, 2)
+                .padding(.bottom, 4)
+
+            sourceRow(id: nil,
+                      title: "全部存储",
+                      detail: "跨全部网盘聚合",
+                      icon: "externaldrive.connected.to.line.below",
+                      selected: store.cinemaSourceLock == nil)
+
+            if !store.cloudMounts.isEmpty {
+                Divider().padding(.vertical, 4).padding(.horizontal, 6)
+            }
+
+            ForEach(store.cloudMounts) { mount in
+                sourceRow(id: mount.id,
+                          title: mount.name,
+                          detail: "\(store.cinemaEntries(for: .mount(mount.id)).count) 部",
+                          icon: "externaldrive.fill",
+                          selected: store.cinemaSourceLock == mount.id)
+            }
+        }
+        .padding(8)
+        .frame(width: 248)
+    }
+
+    private func sourceRow(id: UUID?, title: String, detail: String,
+                           icon: String, selected: Bool) -> some View {
+        let hovered = hoveredSourceID == (id?.uuidString ?? "all")
+        return Button {
+            store.cinemaSourceLock = id
+            showSourcePanel = false
+        } label: {
+            HStack(spacing: 8) {
+                Image(systemName: icon)
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(selected ? accentText : Color.secondary)
+                    .frame(width: 16)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(title)
+                        .font(.system(size: 12, weight: .medium))
+                        .foregroundStyle(.primary)
+                        .lineLimit(1)
+                    Text(detail)
+                        .font(.system(size: 10))
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                }
+                Spacer(minLength: 6)
+                if selected {
+                    Image(systemName: "checkmark")
+                        .font(.system(size: 10, weight: .bold))
+                        .foregroundStyle(accentText)
+                }
+            }
+            .padding(.horizontal, 8)
+            .padding(.vertical, 6)
+            .background {
+                RoundedRectangle(cornerRadius: 6, style: .continuous)
+                    .fill(hovered ? Color.primary.opacity(0.07) : .clear)
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .onHover { inside in
+            if inside {
+                hoveredSourceID = id?.uuidString ?? "all"
+            } else if hoveredSourceID == (id?.uuidString ?? "all") {
+                hoveredSourceID = nil
+            }
+        }
+    }
+
     private var tabs: some View {
         HStack(spacing: 2) {
             channelSegment(.all)
             channelSegment(.movies)
             channelSegment(.shows)
             typeSlot
-            channelSegment(.folder)
         }
         .padding(2)
         .background {
@@ -441,7 +587,9 @@ struct CinemaToolbarConsole: View {
     }
 
     /// 主频道：全部 / 电影 / 电视剧 / 文件夹。切换频道时清掉内容类型筛选。
+    /// 文件夹按存储组织：聚合影院里置灰，提示先锁定一个网盘。
     private func channelSegment(_ item: CinemaTab) -> some View {
+        let folderDisabled = item == .folder && scope.isAggregate
         let active = store.cinemaTab == item && !(item == .all && store.cinemaTypeFilterID != nil)
         let hovered = hoveredTab == item
         return Button {
@@ -480,6 +628,8 @@ struct CinemaToolbarConsole: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .disabled(folderDisabled)
+        .opacity(folderDisabled ? 0.42 : 1)
         .onHover { hovering in
             if hovering {
                 hoveredTab = item
@@ -487,7 +637,7 @@ struct CinemaToolbarConsole: View {
                 hoveredTab = nil
             }
         }
-        .help(item.title)
+        .help(folderDisabled ? "文件夹按存储组织，请先在上方锁定一个网盘" : item.title)
     }
 
     /// 类型占位：未选择时只留一枚小箭头，不占文字位；选中后这里直接显示选中的类型。
@@ -870,16 +1020,11 @@ struct CinemaToolbarConsole: View {
                 store.startCinemaScrape(for: scope)
             }
         } label: {
-            HStack(spacing: 6) {
-                Image(systemName: isScraping ? "stop.circle.fill" : "wand.and.stars")
-                    .font(.system(size: 10.5, weight: .semibold))
-                Text(isScraping ? "取消" : "刮削")
-                    .font(.system(size: 11.5, weight: .semibold))
-                    .monospacedDigit()
-            }
-            .foregroundStyle(scrapeHot ? Color.black.opacity(0.88) : accentText)
-            .padding(.horizontal, 13)
-            .frame(height: 26)
+            // 只留图标：整条控制台里文字已经够多，刮削用一枚按键表达即可（悬停提示说明用途）。
+            Image(systemName: isScraping ? "stop.circle.fill" : "wand.and.stars")
+                .font(.system(size: 11.5, weight: .semibold))
+                .foregroundStyle(scrapeHot ? Color.black.opacity(0.88) : accentText)
+                .frame(width: 28, height: 26)
             .background {
                 ZStack(alignment: .bottomLeading) {
                     RoundedRectangle(cornerRadius: 6, style: .continuous)
@@ -912,6 +1057,16 @@ struct CinemaToolbarConsole: View {
         .contextMenu {
             Button("重新刮削全部") {
                 store.startCinemaScrape(for: scope, force: true)
+            }
+            // 聚合影院：一次按挂载顺序刮完所有存储，进度落在任务中心。
+            if scope.isAggregate {
+                Divider()
+                Button("刮削全部存储…") {
+                    store.startCinemaScrape(for: .allMounts)
+                }
+                Button("重新刮削全部存储…") {
+                    store.startCinemaScrape(for: .allMounts, force: true)
+                }
             }
         }
     }

@@ -55,11 +55,14 @@ public struct PlaybackEnvironment {
     }
 
     /// 给子进程注入额外环境变量（保留 App 自身环境）。
+    /// 客户端不允许起子进程，iOS 上不提供该入口。
+    #if os(macOS)
     public func apply(to process: Process) {
         guard !processEnvironment.isEmpty else { return }
         process.environment = ProcessInfo.processInfo.environment
             .merging(processEnvironment) { _, new in new }
     }
+    #endif
 
     public func executable(preferToneMap: Bool, preferLibplacebo: Bool = false) -> URL? {
         if preferToneMap, preferLibplacebo, let ffmpegForDolbyVision { return ffmpegForDolbyVision }

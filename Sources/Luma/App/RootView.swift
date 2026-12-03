@@ -1,5 +1,6 @@
 import SwiftUI
 import AppKit
+import LumaUI
 
 /// 侧边栏是否展开：工具栏按钮和菜单「显示/隐藏边栏」共用这一份状态。
 ///
@@ -28,7 +29,7 @@ struct RootView: View {
     /// 当前侧边栏可见性；视频全屏时临时切到 `.detailOnly`，退出后恢复。
     @State private var columnVisibility: NavigationSplitViewVisibility = .all
     @State private var columnVisibilityBeforeFullScreen: NavigationSplitViewVisibility = .all
-    /// 侧边栏重建信号：视频全屏 / 窗口尺寸还原后，SwiftUI 偶尔会把分栏停在
+    /// 侧边栏重建信号：视频全屏 / 窗口尺寸还原 / 模块总览页切换后，SwiftUI 偶尔会把分栏停在
     /// 「列还在、内容没铺开」的中间态（左侧一片空白）。换个身份强制重建侧边栏内容。
     @State private var sidebarRelayoutToken = 0
     /// 合并短时间内的多次侧边栏重建请求：来回快速切换时只重建最后一次，
@@ -36,14 +37,17 @@ struct RootView: View {
     @State private var sidebarRelayoutTask: Task<Void, Never>?
     /// 进入视频全屏前的窗口尺寸，退出全屏后还原。
     @State private var windowFrameBeforeFullScreen: NSRect?
-    /// 浮窗拖动位置：只记住这次打开期间的位置。
-    @State private var aiFloatingOffset: CGSize = .zero
-    @State private var aiFloatingBaseOffset: CGSize = .zero
-    /// 浮窗尺寸：右下角拖拽调整。
+    /// 浮窗尺寸：右下角拖拽调整（窗口本身不再可拖动）。
     @State private var aiFloatingSize = CGSize(width: 880, height: 740)
     @State private var aiFloatingSizeBase = CGSize(width: 880, height: 740)
     /// 侧栏拖宽：拖动开始时记一次基准，避免每次增量叠加。
     @State private var aiDockWidthBase: Double?
+    /// 网格 → 查看器的补间（打开照片时短暂出现，结束后移除）。
+    @State private var matchMove: MatchMoveRequest?
+    /// 补间清理任务：连点两张照片时后一次要能覆盖前一次。
+    @State private var matchMoveCleanup: Task<Void, Never>?
+    /// 关闭查看器时 viewerID 已经置空，转场还需要知道刚关掉的是哪一张。
+    @State private var lastViewerPhotoID: UUID?
 
     var body: some View {
         @Bindable var store = store
@@ -130,6 +134,22 @@ struct RootView: View {
         .sheet(isPresented: $store.showCompressionSheet) {
             CompressionSheetView()
                 .environment(store)
+        }
+        // 视频编辑（C2 最小集）：裁剪 / 静音 / 封面 / 导出副本。
+        .sheet(isPresented: Binding(get: { store.videoEditPhotoID != nil },
+                                    set: { if !$0 { store.videoEditPhotoID = nil } })) {
+            if let id = store.videoEditPhotoID, let photo = store.anyPhoto(id: id) {
+                VideoEditSheet(photo: photo)
+                    .environment(store)
+            }
+        }
+        // 实况编辑（C3 最小集）：关键帧 / 静音 / 裁剪前 3 秒。
+        .sheet(isPresented: Binding(get: { store.liveEditPhotoID != nil },
+                                    set: { if !$0 { store.liveEditPhotoID = nil } })) {
+            if let id = store.liveEditPhotoID, let photo = store.anyPhoto(id: id) {
+                LiveEditSheet(photo: photo)
+                    .environment(store)
+            }
         }
         .sheet(isPresented: $store.showShortcutHelp) {
             ShortcutHelpView(showsCloseButton: true)
@@ -255,6 +275,25 @@ struct RootView: View {
             handleViewerIDChange(newValue)
         }
         .onOpenURL { url in
+            // 桌面小组件点击：luma://gallery / cinema / tv / resource
+            if url.scheme?.lowercased() == "luma" {
+                switch (url.host ?? "").lowercased() {
+                case "gallery", "library", "photos":
+                    store.sidebarItem = .library
+                    return
+                case "cinema", "movie", "movies":
+                    store.sidebarItem = .cinema
+                    return
+                case "tv", "live":
+                    store.sidebarItem = .iptv
+                    return
+                case "resource", "resources", "catalog":
+                    store.sidebarItem = .catalogSources
+                    return
+                default:
+                    break
+                }
+            }
             store.handleOpenedLibrary(url)
         }
         .task(id: store.visibleCount) {
@@ -268,15 +307,24 @@ struct RootView: View {
             store.openViewer(target.id)
         }
         // 环境变量驱动的界面性能基准：自动切换场景、滚动并输出 JSON 报告。
+        #if DEBUG
         .task {
             guard let reportPath = ProcessInfo.processInfo.environment["LUMA_UI_BENCH"] else { return }
             await UIBenchmarkRunner.runIfRequested(store: store, reportPath: reportPath)
         }
+        #endif
+        // 桌面小组件：图库第一次有内容 / 换库后刷新快照。
+        .task(id: store.visibleCount > 0) {
+            guard store.visibleCount > 0 else { return }
+            WidgetFeedScheduler.scheduleRefresh()
+        }
         // 环境变量驱动的测试集 / 产品截图入口：导入演示库、接入 mock 源并逐页截图。
+        #if DEBUG
         .task {
             await TestKitHarness.runIfRequested(store: store, settings: settings,
                                                 catalog: catalog, tv: tv, cloud: cloud)
         }
+        #endif
         // 影院详情跟随应用外观：浅色皮肤下页面、标题栏与控制台一起保持浅色，
         // 深色皮肤下仍是影院暗色，不再整窗固定切深色。
         .preferredColorScheme(settings.appearance.colorScheme)
@@ -342,6 +390,14 @@ struct RootView: View {
                     }
                 }
             }
+            // 临时诊断：直接用磁力起播，验证"引擎 → Range → 转封装 → AVPlayer"整条链路。
+            #if DEBUG
+            if let magnet = ProcessInfo.processInfo.environment["LUMA_DEBUG_TORRENT"] {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) {
+                    TorrentPlayback.shared.play(magnet: magnet, in: store)
+                }
+            }
+            #endif
             // 按住 Option 启动：store 在 init 里已置位，这里直接开选择器窗口。
             if store.showLibraryPicker { syncLibraryPickerWindow(visible: true) }
         }
@@ -351,26 +407,54 @@ struct RootView: View {
             try? await Task.sleep(nanoseconds: 500_000_000)
             if store.showLibraryPicker { openWindow(id: "libraryPicker") }
         }
+        .task {
+            // 自动检查更新：每 24 小时最多一次，静默进行，发现新版本只提醒不打断。
+            await autoCheckForUpdates()
+        }
         .modifier(CinemaWindowSizeLock(window: hostWindow, isCinema: isCinemaPage))
         .onDisappear { removeSpaceMonitor() }
     }
 
-    /// 影院页（本地影院或某个网盘的影院）：进入时锁一次窗口尺寸。
+    /// 影院页（本地影院、某个网盘的影院、全部网盘影院）：进入时锁一次窗口尺寸。
     private var isCinemaPage: Bool {
         switch store.sidebarItem {
-        case .cinema, .cloudCinema: return true
+        case .cinema, .cloudCinema, .cloudCinemaAll: return true
         default: return false
         }
     }
 
-    /// 会替换工具栏中区的模块总览页：网络存储 / 网络资源 / 网络影院 / 网络电视 / 图库总览。
+    /// 会替换工具栏中区的模块总览页：网络存储 / 本地存储 / 网络资源 / 网络影院 / 网络电视 / 图库总览 / 星图。
+    /// 这些页面整体换掉工具栏中区，SwiftUI 重建工具栏时偶尔不再给侧边栏铺内容，需要触发一次侧边栏重建。
     private static func isModuleHubItem(_ item: SidebarItem) -> Bool {
         switch item {
-        case .cloudStorages, .catalogSources, .networkCinema, .iptv, .systemLibraries, .atlas:
+        case .cloudStorages, .localStorages, .catalogSources, .networkCinema, .iptv, .systemLibraries, .atlas:
             return true
         default:
             return false
         }
+    }
+
+    /// 全屏 / 窗口尺寸变化 / 模块总览页切换后重建侧边栏内容，修复「列还在、内容空白」的分栏中间态。
+    private func nudgeSidebarLayout(after delay: TimeInterval) {
+        sidebarRelayoutTask?.cancel()
+        sidebarRelayoutTask = Task { @MainActor in
+            try? await Task.sleep(nanoseconds: UInt64(max(0, delay) * 1_000_000_000))
+            guard !Task.isCancelled, sidebarChrome.isVisible else { return }
+            sidebarRelayoutToken &+= 1
+        }
+    }
+
+    /// 启动后静默检查一次更新：只读版本信息，有新版本时提醒去「设置 › 关于」更新。
+    /// 24 小时内只查一次；网络失败直接跳过，下次启动再试。
+    private func autoCheckForUpdates() async {
+        guard settings.autoCheckUpdates, UpdateChecker.autoCheckDue() else { return }
+        // 等首屏与图库打开完成，不在启动阶段抢网络。
+        try? await Task.sleep(nanoseconds: 6_000_000_000)
+        guard let info = try? await UpdateChecker.fetchLatest() else { return }
+        UpdateChecker.markChecked()
+        guard UpdateChecker.isNewer(info.version, than: UpdateChecker.currentVersion) else { return }
+        UpdateCenter.shared.setLatest(info)
+        store.showToast("发现新版本 v\(info.version)：设置 › 关于 里可以下载更新")
     }
 
     // MARK: - 选取图库窗口
@@ -419,8 +503,10 @@ struct RootView: View {
               event.window === window,
               window.attachedSheet == nil else { return false }
         // 查看器 / 编辑器 / 幻灯片 / 回忆 / 行程 / 确认卡片 / 文本输入都交给各自的处理器。
+        // 助手浮窗打开时同理：空格属于浮窗，不能再打开后面的照片。
         guard store.viewerID == nil, store.editorID == nil,
               !store.showSlideshow, store.activeMemory == nil, store.activeTrip == nil,
+              store.aiSurfaceMode != .floating,
               !store.hasPendingConfirmation else { return false }
         let responder = window.firstResponder
         if responder is NSTextView || responder is NSTextField { return false }
@@ -511,7 +597,8 @@ struct RootView: View {
         .help("左右拖动调整助手宽度")
     }
 
-    /// 统一浮窗：同一段会话，盖在当前页面上，可拖动、可收进侧栏。
+    /// 统一浮窗：同一段会话，盖在当前页面上，可缩放、可收进侧栏。
+    /// 浮窗打开期间下层内容整体禁用命中测试（见 `mainContent`），鼠标与键盘都不会穿透。
     private var aiFloatingOverlay: some View {
         ZStack {
             // 只铺满内容区，不盖住标题栏 / 搜索框：否则再点「问 AI」会先命中遮罩，
@@ -522,54 +609,26 @@ struct RootView: View {
                     store.hideAISurface()
                 }
             GeometryReader { geo in
-                VStack(spacing: 0) {
-                    aiFloatingDragStrip
-                    AIAssistantView(presentation: .sheet,
-                                    onClose: { store.hideAISurface() },
-                                    onCollapse: { store.collapseAISurface() },
-                                    fillContainer: true)
-                        .environment(store)
-                        .environment(settings)
-                }
-                .frame(width: min(max(aiFloatingSize.width, 520), geo.size.width - 72),
-                       height: min(max(aiFloatingSize.height, 480), geo.size.height - 64))
-                .background(.regularMaterial,
-                            in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-                .overlay(
-                    RoundedRectangle(cornerRadius: 18, style: .continuous)
-                        .stroke(Color.primary.opacity(0.10), lineWidth: 1)
-                )
-                .overlay(alignment: .bottomTrailing) {
-                    aiFloatingResizeHandle
-                }
-                .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
-                .shadow(color: Color.black.opacity(0.30), radius: 42, y: 18)
-                .offset(aiFloatingOffset)
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                AIAssistantView(presentation: .sheet,
+                                onClose: { store.hideAISurface() },
+                                onCollapse: { store.collapseAISurface() },
+                                fillContainer: true)
+                    .environment(store)
+                    .environment(settings)
+                    .frame(width: min(max(aiFloatingSize.width, 520), geo.size.width - 72),
+                           height: min(max(aiFloatingSize.height, 480), geo.size.height - 64))
+                    .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 18, style: .continuous)
+                            .stroke(Color.primary.opacity(0.10), lineWidth: 1)
+                    )
+                    .overlay(alignment: .bottomTrailing) {
+                        aiFloatingResizeHandle
+                    }
+                    .shadow(color: Color.black.opacity(0.30), radius: 42, y: 18)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }
-    }
-
-    private var aiFloatingDragStrip: some View {
-        HStack {
-            Capsule()
-                .fill(Color.primary.opacity(0.20))
-                .frame(width: 38, height: 4)
-        }
-        .frame(maxWidth: .infinity)
-        .frame(height: 14)
-        .contentShape(Rectangle())
-        .gesture(
-            DragGesture()
-                .onChanged { value in
-                    aiFloatingOffset = CGSize(width: aiFloatingBaseOffset.width + value.translation.width,
-                                              height: aiFloatingBaseOffset.height + value.translation.height)
-                }
-                .onEnded { _ in
-                    aiFloatingBaseOffset = aiFloatingOffset
-                }
-        )
-        .help("拖动浮窗")
     }
 
     private var aiFloatingResizeHandle: some View {
@@ -603,19 +662,20 @@ struct RootView: View {
     @ViewBuilder
     private var mainContent: some View {
         NavigationSplitView(columnVisibility: $columnVisibility) {
-            SidebarView()
-                .id(sidebarRelayoutToken)
+            SidebarView(relayoutToken: sidebarRelayoutToken)
+                // 浮窗打开时锁死下层：鼠标点击不会穿透到侧边栏选择页面。
+                .allowsHitTesting(store.aiSurfaceMode != .floating)
         } detail: {
             HStack(spacing: 0) {
                 ZStack {
-                    // 环境光垫在内容之下：磨砂侧边栏、浮动胶囊与网格间隙都能透出颜色。
-                    LumaAmbientBackground()
                     // 工作台是左侧菜单里的独立一页：整幅对话，不叠加照片页的网格与工具栏控件。
                     if store.aiSurfaceMode == .workspace {
                         AIWorkspacePageView()
                             .transition(.opacity)
                     } else {
                         GalleryView()
+                            // 浮窗打开时锁死下层：工具栏 / 网格 / 右键都不再响应。
+                            .allowsHitTesting(store.aiSurfaceMode != .floating)
                     }
                     // 叠放：侧栏盖在页面上，不挤压布局，也不遮标题栏（搜索仍然可用）。
                     if aiOverlayVisible {
@@ -649,6 +709,11 @@ struct RootView: View {
                         .zIndex(2)
                 }
             }
+            // 环境光垫在整个详情区之下（内容 + 并排助手）：两侧共用同一层窗口底，
+            // 助手不再自己铺一层更深的背景，看起来不会像贴上去的一块。
+            .background {
+                LumaAmbientBackground()
+            }
             .animation(aiSurfacesAnimation, value: store.aiSurfaceMode)
         }
         .navigationSplitViewStyle(.balanced)
@@ -677,8 +742,19 @@ struct RootView: View {
 
         if store.viewerPhoto != nil, settings.viewerLayout == .fullscreen {
             PhotoViewerView()
-                .transition(.opacity.combined(with: .scale(scale: settings.motion.viewerScale)))
+                // 只淡入：几何变化交给 match-move 补间，再叠一次缩放会和补间打架。
+                .transition(.opacity)
                 .zIndex(2)
+        }
+
+        // 网格 → 查看器的补间：在查看器之上显示 0.28s，背景是同一张缩略图放大，
+        // 所以这段里看不出"换了一层"。
+        if let matchMove {
+            GeometryReader { geo in
+                MatchMoveOverlay(request: matchMove, container: geo.size)
+            }
+            .allowsHitTesting(false)
+            .zIndex(3)
         }
 
         if let editorID = viewer.editorID, let photo = store.anyPhoto(id: editorID) {
@@ -756,18 +832,17 @@ struct RootView: View {
         }
     }
 
-    /// 全屏 / 窗口尺寸变化后重建侧边栏内容，修复「列还在、内容空白」的分栏中间态。
-    private func nudgeSidebarLayout(after delay: TimeInterval) {
-        sidebarRelayoutTask?.cancel()
-        sidebarRelayoutTask = Task { @MainActor in
-            try? await Task.sleep(nanoseconds: UInt64(max(0, delay) * 1_000_000_000))
-            guard !Task.isCancelled, sidebarChrome.isVisible else { return }
-            sidebarRelayoutToken &+= 1
-        }
-    }
-
     private func handleViewerIDChange(_ newValue: UUID?) {
         FullScreenDiagnostics.log("viewerID -> \(String(describing: newValue)) immersive=\(viewer.videoImmersiveFullScreen)")
+        // 打开照片：如果自绘墙刚记录了格子位置，就在查看器淡入的同时做一次 match-move。
+        if let newValue {
+            lastViewerPhotoID = newValue
+            // 打开不做转场：按回车 / 双击直接出图，不要再看到画面「长出来」。
+            WallMatchMove.shared.pending = nil
+        } else {
+            startCloseMatchMoveIfPossible()
+            lastViewerPhotoID = nil
+        }
         // 幽灵查看器兜底：ID 还在但照片已找不到时，覆盖层会留下一块空白。
         // 等一个 runloop 再判断，避免打开瞬间的正常空档被误关。
         if let newValue {
@@ -780,6 +855,33 @@ struct RootView: View {
         // 避免退出动画途中改布局把窗口尺寸算歪（反复进出会让窗口越来越矮）。
         guard newValue == nil, viewer.videoImmersiveFullScreen else { return }
         hostWindow?.toggleFullScreen(nil)
+    }
+
+    /// 关闭查看器：把画面缩回网格里的那一格。
+    ///
+    /// 画面矩形由查看器在布局时持续上报（`ViewerStageRegistry`）；格子矩形由自绘墙给，
+    /// 不在视野里时会先滚过去再取。两边任一缺失就退化成淡出，不做半个动画。
+    private func startCloseMatchMoveIfPossible() {
+        guard let photoID = lastViewerPhotoID,
+              let snapshot = ViewerStageRegistry.consume(photoID: photoID),
+              let cell = PhotoWallRegistry.cellWindowRect(for: photoID, revealIfNeeded: true) else {
+            matchMoveCleanup?.cancel()
+            matchMove = nil
+            return
+        }
+        matchMoveCleanup?.cancel()
+        matchMove = MatchMoveRequest(photoID: photoID,
+                                     fromWindowRect: snapshot.windowRect,
+                                     toWindowRect: cell,
+                                     image: snapshot.image,
+                                     fromCornerRadius: 0,
+                                     toCornerRadius: 0,
+                                     opening: false)
+        matchMoveCleanup = Task { @MainActor in
+            try? await Task.sleep(nanoseconds: 240_000_000)
+            guard !Task.isCancelled else { return }
+            matchMove = nil
+        }
     }
 
     private var toolbarHidden: Bool {
@@ -810,6 +912,9 @@ private struct CinemaWindowSizeLock: ViewModifier {
     @State private var unlockTask: DispatchWorkItem?
     @State private var isLiveResizing = false
     @State private var isApplying = false
+    /// 用户亲自调好的最后一个尺寸：进入影院时如果窗口已经被 SwiftUI 抢先缩小，
+    /// 用这个尺寸还原，而不是把刚缩小的尺寸当成「用户想要的尺寸」锁住。
+    @State private var settledFrame: NSRect?
 
     func body(content: Content) -> some View {
         content
@@ -826,21 +931,41 @@ private struct CinemaWindowSizeLock: ViewModifier {
                 release()
             }
             .onReceive(NotificationCenter.default.publisher(for: NSWindow.didEndLiveResizeNotification)) { note in
-                guard (note.object as? NSWindow) === window else { return }
+                guard let changed = note.object as? NSWindow, changed === window else { return }
                 isLiveResizing = false
+                settledFrame = changed.frame
             }
             .onReceive(NotificationCenter.default.publisher(for: NSWindow.didResizeNotification)) { note in
                 enforce(note.object as? NSWindow)
+            }
+            .onReceive(NotificationCenter.default.publisher(for: NSWindow.didMoveNotification)) { note in
+                guard let changed = note.object as? NSWindow, changed === window else { return }
+                if settledFrame != nil { settledFrame = changed.frame }
+            }
+            .onAppear {
+                if settledFrame == nil { settledFrame = window?.frame }
             }
     }
 
     private func lock() {
         guard let window, !window.styleMask.contains(.fullScreen) else { return }
-        lockedFrame = window.frame
+        let current = window.frame
+        // 进入影院这一帧 SwiftUI 可能已经把窗口缩到内容最小尺寸：按用户上一份尺寸还原。
+        if let settled = settledFrame,
+           current.width < settled.width - 1 || current.height < settled.height - 1 {
+            isApplying = true
+            FullScreenDiagnostics.log("cinema lock restore \(current) -> \(settled)")
+            window.setFrame(settled, display: true)
+            isApplying = false
+            lockedFrame = settled
+        } else {
+            lockedFrame = current
+            settledFrame = current
+        }
         unlockTask?.cancel()
         let task = DispatchWorkItem { lockedFrame = nil }
         unlockTask = task
-        DispatchQueue.main.asyncAfter(deadline: .now() + 1.5, execute: task)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2.5, execute: task)
     }
 
     private func release() {

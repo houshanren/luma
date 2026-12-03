@@ -1,5 +1,6 @@
 import Foundation
 import LumaContentCore
+import LumaSourceKit
 
 /// 把各模块自己的错误收敛成 `SourceError`，界面只需要一套错误卡与恢复动作。
 /// 现有错误类型不删除，避免一次性改所有抛错点；新界面优先读取 `SourceError`。

@@ -16,7 +16,9 @@ extension PhotoViewerView {
                 if immersive {
                     Color.black
                 } else {
-                    Color(nsColor: .underPageBackgroundColor)
+                    // 关掉背景虚化后只用窗口自己的深浅底色：原来的 underPage 灰像一层雾，
+                    // 会被误认成还在虚化。
+                    Color.lumaWindowBackground
                 }
 
                 // 设置里关闭「背景虚化」时只保留纯色底：翻页不再为每张照片重算大半径模糊。

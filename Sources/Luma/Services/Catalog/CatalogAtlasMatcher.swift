@@ -1,4 +1,5 @@
 import Foundation
+import LumaSourceKit
 
 /// 二级目录里「人名牌」的两种形态：女优与片商。
 enum CatalogRosterKind: Sendable {

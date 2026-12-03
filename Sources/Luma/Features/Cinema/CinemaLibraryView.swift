@@ -8,9 +8,6 @@ let cinemaSheetBackground = Color(red: 0.055, green: 0.06, blue: 0.075)
 
 
 struct CinemaLibraryView: View {
-    /// nil 表示本地图库的影院；有值表示某一个网盘实例自己的影院。
-    let mountID: UUID?
-
     @Environment(LibraryStore.self) var store
     @Environment(AppSettings.self) var settings
     @Environment(ViewerModel.self) var viewer
@@ -38,7 +35,8 @@ struct CinemaLibraryView: View {
     /// 海报墙密度：紧凑 / 标准 / 大图，设置里可改，立即生效。
     @AppStorage("cinema_wall_density") var wallDensity: CinemaWallDensity = .normal
     /// 「背景同人画」：海报墙背后铺一张当前片库的模糊背景图。
-    @AppStorage("cinema_ambient_backdrop") var ambientBackdrop = true
+    /// 默认关闭：影院页保持窗口自己的深浅底色，不再给整页铺一层图片底色（工具栏也会跟着被染色）。
+    @AppStorage("cinema_ambient_backdrop") var ambientBackdrop = false
     /// 「减弱动效」：关掉详情切换与背景淡入。
     @AppStorage("cinema_reduce_motion") var reduceMotion = false
     /// 列表表头的升降序：再次点击同一列时反转，只影响列表呈现。
@@ -58,11 +56,18 @@ struct CinemaLibraryView: View {
     /// 海报墙可用宽度：按它换算一行几格，方向键才知道「上下一行」跨多少。
     @State var wallGridWidth: CGFloat = 0
 
-    init(mountID: UUID? = nil) {
-        self.mountID = mountID
+    /// 影院页的作用域由路由决定：本地影院走 `.local`；
+    /// 网络存储的影院一律是聚合影院，控制台来源选择器锁定了某个网盘时按该盘过滤。
+    var scope: CinemaScope {
+        switch store.sidebarItem {
+        case .cinema:
+            return .local
+        case .cloudCinema, .cloudCinemaAll:
+            return store.cinemaSourceLock.map { .mount($0) } ?? .allMounts
+        default:
+            return store.cinemaActiveScope
+        }
     }
-
-    var scope: CinemaScope { mountID.map { .mount($0) } ?? .local }
 
     /// 文件夹只在切到该分段时重算；匹配 / 刮削后靠 Store 的刷新信号重新聚合。
     var folderRefreshKey: String {
@@ -136,13 +141,17 @@ struct CinemaLibraryView: View {
     }
 
     /// 模糊背景层：压暗后铺在海报墙后面，不拦截点击。
+    /// 底图必须放在 `Color.clear` 的 overlay 里：`aspectRatio(.fill)` 会按原图比例
+    /// 返回比窗口更宽的尺寸，作为 ZStack 兄弟节点会把整页撑宽（平铺超出视野）。
     @ViewBuilder
     var ambientBackdropLayer: some View {
         if ambientBackdrop, let url = ambientArtworkURL {
-            CinemaArtwork(urlString: url, contentMode: .fill)
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .scaleEffect(1.12)
-                .blur(radius: 44)
+            Color.clear
+                .overlay {
+                    CinemaArtwork(urlString: url, contentMode: .fill)
+                        .scaleEffect(1.12)
+                        .blur(radius: 44)
+                }
                 .opacity(0.26)
                 .overlay(Color(nsColor: .windowBackgroundColor).opacity(0.42))
                 .clipped()
@@ -181,6 +190,9 @@ struct CinemaLibraryView: View {
                 }
             if let target = detailTarget {
                 inlineDetail(target)
+                    // 详情铺满整页、不参与窗口尺寸推导：否则详情内容一变宽，
+                    // 整个主窗口会跟着缩放到它的大小。
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
                     // 详情之间直接切换（例如合集里的下一部）时重建状态，
                     // 否则 TMDB 补全结果会停在上一个条目上。
                     .id(target.id)
@@ -214,7 +226,15 @@ struct CinemaLibraryView: View {
             store.cinemaFolderDepth = path == nil ? 0 : breadcrumbPaths.count
         }
         // AI 结果卡点开的影片 / 剧集：进入影院后直接打开对应详情。
-        .onAppear { consumePendingCinemaDetail() }
+        .onAppear {
+            store.activateCinemaScope(scope)
+            consumePendingCinemaDetail()
+        }
+        // 控制台换了来源：页面数据与后续详情 / 刮削都跟着切到新作用域。
+        .onChange(of: scope) { _, current in
+            store.activateCinemaScope(current)
+            selectedFolderPath = nil
+        }
         .onChange(of: store.pendingCinemaDetail?.id) { _, _ in
             consumePendingCinemaDetail()
         }

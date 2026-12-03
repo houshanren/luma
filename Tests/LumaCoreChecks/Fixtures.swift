@@ -8,7 +8,8 @@ func baseRequest(mode: StreamMode = .remux,
                  burnSubtitleStream: Int? = nil,
                  audioPassthrough: Bool = true,
                  isRemote: Bool = false,
-                 bufferProfile: BufferProfile = .smooth) -> StreamRequest {
+                 bufferProfile: BufferProfile = .smooth,
+                 prefetchBurst: Bool = false) -> StreamRequest {
     StreamRequest(input: "bluray:/Volumes/DISC",
                   isRemote: isRemote,
                   mode: mode,
@@ -28,5 +29,6 @@ func baseRequest(mode: StreamMode = .remux,
                   bufferProfile: bufferProfile,
                   burnSubtitle: nil,
                   burnSubtitleStream: burnSubtitleStream,
-                  outputDirectory: URL(fileURLWithPath: "/tmp/out"))
+                  outputDirectory: URL(fileURLWithPath: "/tmp/out"),
+                  prefetchBurst: prefetchBurst)
 }

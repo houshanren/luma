@@ -61,8 +61,12 @@ final class StoreTaskCenter {
         case cloudThumbnailPrefetch
         case cloudMetadataFlush
         case cloudAnalysis
+        /// 扫描 / 打开相簿后延迟启动的自动识别（微信本机目录）。
+        case cloudAnalysisDelay
         case cloudMetadata
         case cloudPeople
+        /// 微信本机目录人物聚类的自动续批。
+        case cloudPeopleNextBatch
         case cloudHealth
 
         // 网络资源（影院）

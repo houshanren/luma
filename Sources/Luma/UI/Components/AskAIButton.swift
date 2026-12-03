@@ -11,6 +11,8 @@ struct AskAIButton: View {
     /// 默认使用强调色；影院等特殊页面可以传自己的色。
     var tint: Color? = nil
     var help: String = "问 AI（⌘J）"
+    /// 只留星标图标：查看器这类工具栏空间紧张的地方用。
+    var iconOnly = false
     /// 自定义动作；默认打开 / 收起助手。
     var action: (() -> Void)? = nil
 
@@ -28,11 +30,13 @@ struct AskAIButton: View {
                 HStack(spacing: 4) {
                     Image(systemName: "sparkles")
                         .font(.system(size: 10.5, weight: .semibold))
-                    Text(label)
-                        .font(.system(size: 10.5, weight: .medium))
+                    if !iconOnly {
+                        Text(label)
+                            .font(.system(size: 10.5, weight: .medium))
+                    }
                 }
                 .foregroundStyle(color)
-                .padding(.horizontal, 8)
+                .padding(.horizontal, iconOnly ? 6 : 8)
                 .frame(height: height)
                 .background(color.opacity(0.10), in: Capsule(style: .continuous))
                 .contentShape(Capsule(style: .continuous))

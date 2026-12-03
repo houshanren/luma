@@ -1,5 +1,5 @@
 import Foundation
-import AppKit
+
 import LumaContentCore
 
 /// 把现有图库 / 链接图库 / 云盘 / 资源 / 影院适配成统一源目录。
@@ -223,7 +223,7 @@ extension LibraryStore {
     func openNetworkCinemaSourceSite() {
         guard let entry = networkCinemaDetail,
               let url = URL(string: entry.source.baseURL) else { return }
-        NSWorkspace.shared.open(url)
+        SystemUIActions.openExternal(url)
     }
 
     /// 电视源不在注册表里，用侧边栏当前页面兜底。

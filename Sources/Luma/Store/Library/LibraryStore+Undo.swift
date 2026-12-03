@@ -1,5 +1,5 @@
 import Foundation
-import AppKit
+
 
 /// 图库级操作的一步撤销记录：`undo` / `redo` 只回填内存状态并落盘，
 /// 不再经过会重新记录撤销的操作入口。
@@ -42,6 +42,28 @@ extension LibraryStore {
             },
             redo: { store in
                 store.applyUndoState(photos: afterPhotos, albums: afterAlbums, folders: afterFolders)
+                store.showToast("已重做：\(title)")
+            })
+        undoStack.append(step)
+        if undoStack.count > Self.undoLimit {
+            undoStack.removeFirst(undoStack.count - Self.undoLimit)
+        }
+        redoStack.removeAll()
+        syncUndoActions()
+    }
+
+    /// 人物列表的变更（合并 / 重命名）走同一套撤销栈：整份列表快照很小，直接存前后两份。
+    /// 这类变更不经过照片快照，因此单独记录。
+    func recordPeopleUndo(title: String, before: [LocalPerson]) {
+        let after = localPeople
+        let step = LibraryUndoStep(
+            title: title,
+            undo: { store in
+                store.restoreLocalPeople(before)
+                store.showToast("已撤销：\(title)")
+            },
+            redo: { store in
+                store.restoreLocalPeople(after)
                 store.showToast("已重做：\(title)")
             })
         undoStack.append(step)
@@ -99,14 +121,7 @@ extension LibraryStore {
     }
 
     private func forwardTextEdit(redoing: Bool) -> Bool {
-        guard let responder = NSApp.keyWindow?.firstResponder as? NSTextView,
-              let manager = responder.undoManager else { return false }
-        if redoing {
-            manager.redo()
-        } else {
-            manager.undo()
-        }
-        return true
+        SystemUIActions.forwardTextEdit(redoing: redoing)
     }
 
     func performUndo() {

@@ -6,6 +6,7 @@ import QuartzCore
 import UniformTypeIdentifiers
 import PlaybackCore
 import LumaCore
+import LumaSourceKit
 
 struct VideoPlayerStage: View {
     @Environment(LibraryStore.self) var store
@@ -254,6 +255,9 @@ struct VideoPlayerStage: View {
     }
 
     func startPlaybackTask() async {
+        // 磁力流：上次关闭播放页时把种子暂停了，重新打开要先恢复下载，
+        // 否则 stream 端点会一直等不到新 piece。非磁力地址这里什么都不做。
+        if let sourceURL { TorrentPlayback.shared.resume(streamURL: sourceURL) }
         tvAttemptKey = playbackReloadKey
         loadGeneration &+= 1
         let generation = loadGeneration
@@ -323,6 +327,8 @@ struct VideoPlayerStage: View {
         cloudResourceLoader?.invalidate()
         cloudResourceLoader = nil
         playbackSession.stop()
+        // 磁力流：关闭播放页就暂停该种子，别在后台把整部片下完（顺手做一次缓存清理）。
+        if let sourceURL { TorrentPlayback.shared.pause(streamURL: sourceURL) }
     }
 
     /// 读取本地缩略图做起播底图；网络 / 云盘视频没有对应文件时返回 nil。

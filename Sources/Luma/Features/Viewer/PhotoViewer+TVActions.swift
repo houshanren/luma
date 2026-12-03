@@ -415,6 +415,8 @@ extension PhotoViewerView {
                 }
             }
 
+            // 注意：这里不要用 ToolbarSpacer / 条件分支包工具栏项——两者一起会在
+            // SwiftUI 重建工具栏时触发 refcount 崩溃（EXC_BAD_ACCESS）。
             ToolbarItemGroup(placement: .primaryAction) {
                 if viewer.burstSelectionMode, !burstMembers.isEmpty {
                     // 与官方「照片」一致：完成选择只保留「取消 / 完成」两个按钮。
@@ -429,8 +431,8 @@ extension PhotoViewerView {
                     .buttonStyle(.borderedProminent)
                     .help("完成连拍选择")
                 } else {
-                    // 查看器没有搜索框：用同一套「✨ 问 AI」文案保留一个明确入口。
-                    AskAIButton(help: "问 AI：查找相似照片或继续整理（⌘J）")
+                    // 查看器没有搜索框：用同一套「✨ 问 AI」入口，只留图标，给照片操作腾位置。
+                    AskAIButton(help: "问 AI：查找相似照片或继续整理（⌘J）", iconOnly: true)
 
                     // 视频规格与照片操作共用同一块操作胶囊：
                     // 播放选项 / 全屏排在信息、胶片条等照片操作之前，顺序与参考图一致。
@@ -473,16 +475,7 @@ extension PhotoViewerView {
                         .help("信息")
 
                         // 连拍的帧条只在选择模式浮出；视频没有缩略图条，也不该出现这个开关。
-                        if burstMembers.isEmpty, !photo.isVideo {
-                            Button {
-                                settings.viewerFilmstrip.toggle()
-                            } label: {
-                                Image(systemName: "film")
-                            }
-                            .foregroundStyle(settings.viewerFilmstrip ? Color.accentColor : Color.primary)
-                            .help(settings.viewerFilmstrip ? "隐藏底部缩略图" : "显示底部缩略图")
-                        }
-
+                        // 胶片条 / 幻灯片 / 智能美化默认收进「…」，工具栏只留最常用的操作。
                         // 共享 / 收藏都是照片向操作：播放视频时整组收起，只留播放器自己的工具。
                         if !isGalleryPhoto, !photo.isVideo {
                             ShareLink(items: store.shareURLs) {
@@ -500,26 +493,6 @@ extension PhotoViewerView {
                                 .foregroundStyle(photo.isFavorite ? Color.pink : Color.primary)
                                 .help(photo.isFavorite ? "取消收藏" : "收藏")
                             }
-
-                            if !photo.isVideo, (!photo.isReadOnly || photo.isSystem), store.canScanBeauty {
-                                Button {
-                                    store.showBeautyPanel = true
-                                } label: {
-                                    Image(systemName: "wand.and.stars")
-                                }
-                                .help("智能美化…")
-                            }
-                        }
-
-                        // 幻灯片是照片浏览的玩法，视频播放时不给入口。
-                        if !photo.isVideo {
-                            Button {
-                                store.presentSlideshow()
-                            } label: {
-                                Image(systemName: "play.rectangle")
-                            }
-                            .disabled(!isGalleryPhoto && store.visibleCount == 0)
-                            .help("幻灯片播放")
                         }
 
                         if burstMembers.count > 1 {
@@ -618,6 +591,13 @@ extension PhotoViewerView {
         viewer.burstSelection = []
     }
 
+    /// 打开系统的「完全磁盘访问」设置：本机目录读不到时直接给入口。
+    func openFullDiskAccessSettings() {
+        guard let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles")
+        else { return }
+        NSWorkspace.shared.open(url)
+    }
+
     func stage(_ photo: PhotoItem) -> some View {
         @Bindable var viewer = viewer
         return GeometryReader { proxy in
@@ -682,20 +662,32 @@ extension PhotoViewerView {
                     .shadow(color: .black.opacity(embedded ? 0.28 : 0),
                             radius: embedded ? 20 : 0,
                             y: embedded ? 8 : 0)
-                } else {
-                    // 还没有任何可用图像：给一块可见的占位卡，而不是一片空白。
-                    // 浅色舞台上白色转圈几乎看不见，这里把边界、图标与进度都画清楚。
+                } else if imageLoadFailed {
+                    // 只有「真的加载失败」才需要说明卡片；出图中不弹任何提示。
                     let cardWidth = min(320, proxy.size.width * 0.72)
                     let cardHeight = min(430, proxy.size.height * 0.78)
                     VStack(spacing: 10) {
-                        Image(systemName: photo.isVideo ? "video" : "photo")
-                            .font(.system(size: 34, weight: .light))
-                            .foregroundStyle(Color.primary.opacity(0.22))
-                        ProgressView()
-                            .controlSize(.small)
-                        Text("正在加载图片…")
+                        Image(systemName: imageLoadFailureHint.needsFullDiskAccess
+                              ? "lock.circle" : "exclamationmark.triangle")
+                            .font(.system(size: 30, weight: .light))
+                            .foregroundStyle(Color.primary.opacity(0.28))
+                        Text("无法显示这张图片")
                             .font(.system(size: 11.5, weight: .medium))
                             .foregroundStyle(.secondary)
+                        Text(imageLoadFailureHint.message)
+                            .font(.system(size: 10))
+                            .foregroundStyle(.tertiary)
+                            .multilineTextAlignment(.center)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .padding(.horizontal, 18)
+                        HStack(spacing: 8) {
+                            if imageLoadFailureHint.needsFullDiskAccess {
+                                Button("打开完全磁盘访问设置") { openFullDiskAccessSettings() }
+                                    .font(.system(size: 11))
+                            }
+                            Button("重试") { Task { await load() } }
+                                .font(.system(size: 11))
+                        }
                     }
                     .frame(width: cardWidth, height: cardHeight)
                     .background {
@@ -707,11 +699,23 @@ extension PhotoViewerView {
                             .strokeBorder(Color.primary.opacity(0.08), lineWidth: 0.8)
                     }
                     .shadow(color: .black.opacity(0.10), radius: 14, y: 4)
+                } else {
+                    // 还没有任何可用图像：连翻时这一帧极短（上一张的占位会先顶上），
+                    // 弹「正在加载图片…」反而让翻页显得更慢，这里直接留白。
+                    Color.clear
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .onAppear { stageSize = proxy.size }
-            .onChange(of: proxy.size) { _, size in stageSize = size }
+            .onChange(of: proxy.size) { _, size in
+                stageSize = size
+                publishStageSnapshot(for: photo)
+            }
+            // 舞台的窗口矩形只能从 AppKit 拿：关闭查看器时要缩回网格里的那一格。
+            .background(WindowRectProbe { rect in
+                stageWindowRect = rect
+                publishStageSnapshot(for: photo)
+            })
             .overlay {
                 if !photo.isVideo, let shown = image ?? animatedImage ?? placeholder, !livePlaying {
                     let fitted = fittedSize(shown, in: proxy.size)

@@ -41,12 +41,19 @@ struct AtlasPerson: Identifiable, Hashable, Sendable {
     var initial: String {
         String(name.trimmingCharacters(in: .whitespacesAndNewlines).prefix(1))
     }
+
+    /// 跨资料库重建仍然可比对的业务键：自增 id 会在重建/合并后重排，
+    /// 个人笔记与画布不能直接挂 id。
+    var stableKey: String {
+        [region, name, birthDate ?? ""].joined(separator: "|")
+    }
 }
 
 /// 长河 / 放映厅里的作品。
 struct AtlasWork: Identifiable, Hashable, Sendable {
     let id: Int64
     let dvdID: String
+    let kind: String
     let title: String
     let titleEN: String?
     let releaseDate: String?
@@ -57,6 +64,9 @@ struct AtlasWork: Identifiable, Hashable, Sendable {
     let genres: [String]
     let series: String?
     let label: String?
+
+    var isPhoto: Bool { kind == "photo" }
+    var displayCode: String { dvdID.isEmpty ? "图集" : dvdID }
 
     var displayTitle: String {
         if let titleEN, !titleEN.isEmpty, title.count < 6 { return titleEN }
@@ -137,6 +147,40 @@ struct AtlasYearCount: Identifiable, Hashable, Sendable {
     let year: Int
     let count: Int
     var id: Int { year }
+}
+
+/// 首页数据观察：只保留聚合数字，避免把 92k 人物或 55 万作品带进视图。
+struct AtlasObservatory: Sendable, Equatable {
+    let people: Int
+    let works: Int
+    let video: Int
+    let photo: Int
+    let peopleWithWorks: Int
+    let avatars: Int
+    let tags: Int
+    let genres: Int
+    let chinaPeople: Int
+    let chinaWithWorks: Int
+    let chinaPhoto: Int
+    let chinaVideo: Int
+
+    static let empty = AtlasObservatory(people: 0, works: 0, video: 0, photo: 0,
+                                        peopleWithWorks: 0, avatars: 0, tags: 0, genres: 0,
+                                        chinaPeople: 0, chinaWithWorks: 0,
+                                        chinaPhoto: 0, chinaVideo: 0)
+
+    var peopleWithoutWorks: Int { max(0, people - peopleWithWorks) }
+    var avatarCoverage: Double { people > 0 ? Double(avatars) / Double(people) : 0 }
+    var chinaCoverage: Double { chinaPeople > 0 ? Double(chinaWithWorks) / Double(chinaPeople) : 0 }
+}
+
+/// 国内标题索引的一行：标题去重后的条目数与人物数。
+struct AtlasDomesticTitle: Identifiable, Hashable, Sendable {
+    let title: String
+    let entries: Int
+    let people: Int
+    let sourceURL: String?
+    var id: String { title }
 }
 
 // MARK: - 人物检索台的分面
@@ -278,6 +322,179 @@ final class AtlasDatabase {
         let works = Int((try? database.query("SELECT COUNT(*) AS n FROM works"))?.first?["n"]?.int64 ?? 0)
         let genres = Int((try? database.query("SELECT COUNT(DISTINCT genre) AS n FROM work_genres"))?.first?["n"]?.int64 ?? 0)
         return (people, works, genres)
+    }
+
+    /// 首页「数据观察」的底座：只查聚合，不把任何明细带进内存。
+    func observatory() -> AtlasObservatory {
+        guard let database else { return .empty }
+        let people = Int((try? database.query("SELECT COUNT(*) AS n FROM actresses"))?.first?["n"]?.int64 ?? 0)
+        let works = Int((try? database.query("SELECT COUNT(*) AS n FROM works"))?.first?["n"]?.int64 ?? 0)
+
+        var video = 0
+        var photo = 0
+        for row in (try? database.query("SELECT kind, COUNT(*) AS n FROM works GROUP BY kind")) ?? [] {
+            switch row["kind"]?.string {
+            case "video": video = row["n"]?.int ?? 0
+            case "photo": photo = row["n"]?.int ?? 0
+            default: break
+            }
+        }
+
+        let withWorks = Int((try? database.query("""
+            SELECT COUNT(*) AS n FROM (SELECT actress_id FROM work_actresses GROUP BY actress_id)
+            """))?.first?["n"]?.int64 ?? 0)
+        let avatars = Int((try? database.query("SELECT COUNT(*) AS n FROM actresses WHERE has_avatar = 1"))?.first?["n"]?.int64 ?? 0)
+        let tags = Int((try? database.query("SELECT COUNT(DISTINCT tag) AS n FROM person_tags"))?.first?["n"]?.int64 ?? 0)
+        let genres = Int((try? database.query("SELECT COUNT(DISTINCT genre) AS n FROM work_genres"))?.first?["n"]?.int64 ?? 0)
+
+        let chinaPeople = Int((try? database.query("SELECT COUNT(*) AS n FROM actresses WHERE region = 'china'"))?.first?["n"]?.int64 ?? 0)
+        let chinaWithWorks = Int((try? database.query("""
+            SELECT COUNT(*) AS n FROM (
+                SELECT wa.actress_id FROM work_actresses wa
+                JOIN actresses a ON a.id = wa.actress_id
+                WHERE a.region = 'china' GROUP BY wa.actress_id)
+            """))?.first?["n"]?.int64 ?? 0)
+        var chinaPhoto = 0
+        var chinaVideo = 0
+        for row in (try? database.query("""
+            SELECT w.kind AS kind, COUNT(DISTINCT w.id) AS n
+            FROM works w
+            JOIN work_actresses wa ON wa.work_id = w.id
+            JOIN actresses a ON a.id = wa.actress_id
+            WHERE a.region = 'china'
+            GROUP BY w.kind
+            """)) ?? [] {
+            switch row["kind"]?.string {
+            case "photo": chinaPhoto = row["n"]?.int ?? 0
+            case "video": chinaVideo = row["n"]?.int ?? 0
+            default: break
+            }
+        }
+
+        return AtlasObservatory(people: people,
+                                works: works,
+                                video: video,
+                                photo: photo,
+                                peopleWithWorks: withWorks,
+                                avatars: avatars,
+                                tags: tags,
+                                genres: genres,
+                                chinaPeople: chinaPeople,
+                                chinaWithWorks: chinaWithWorks,
+                                chinaPhoto: chinaPhoto,
+                                chinaVideo: chinaVideo)
+    }
+
+    // MARK: 国内分区
+
+    /// 国内人物：关键词 / 标签 / 标题三个条件可叠加。
+    func domesticPeople(keyword: String?, tag: String?, title: String?, limit: Int) -> [AtlasPerson] {
+        guard let database else { return [] }
+        var conditions = ["a.region = 'china'"]
+        var binds: [Any?] = []
+
+        if let keyword, !keyword.isEmpty {
+            let like = "%\(keyword)%"
+            conditions.append("(a.name LIKE ? OR IFNULL(a.name_ja, '') LIKE ? OR IFNULL(a.name_en, '') LIKE ?)")
+            binds.append(like); binds.append(like); binds.append(like)
+        }
+        if let tag, !tag.isEmpty {
+            conditions.append("EXISTS (SELECT 1 FROM person_tags pt WHERE pt.actress_id = a.id AND pt.tag = ?)")
+            binds.append(tag)
+        }
+        if let title, !title.isEmpty {
+            conditions.append("""
+                EXISTS (SELECT 1 FROM work_actresses wa
+                        JOIN works w ON w.id = wa.work_id
+                        WHERE wa.actress_id = a.id AND w.title_zh = ?)
+                """)
+            binds.append(title)
+        }
+
+        let sql = """
+            SELECT a.id, a.name, a.name_ja, a.name_en, a.region, a.birth_date, a.height_cm,
+                   a.bust, a.waist, a.hips, a.cup, COALESCE(a.work_count, 0) AS work_count,
+                   a.has_avatar, a.tags, a.birthplace, a.blood_type, a.debut_year, a.agency,
+                   a.aliases, a.summary, a.hobby, a.official_site
+            FROM actresses a
+            WHERE \(conditions.joined(separator: " AND "))
+            ORDER BY COALESCE(a.work_count, -1) DESC, a.id
+            LIMIT ?
+            """
+        binds.append(limit)
+        let rows = (try? database.query(sql, binds)) ?? []
+        return rows.compactMap(person(from:))
+    }
+
+    /// 国内标签的精确计数：走 person_tags，不再扫 tags JSON 的前 4,000 人。
+    func domesticTagCounts(limit: Int = 120) -> [AtlasTagFacet] {
+        guard let database else { return [] }
+        let rows = (try? database.query("""
+            SELECT pt.tag AS tag, COUNT(*) AS n
+            FROM person_tags pt
+            JOIN actresses a ON a.id = pt.actress_id
+            WHERE a.region = 'china'
+            GROUP BY pt.tag
+            ORDER BY n DESC, tag
+            LIMIT ?
+            """, [limit])) ?? []
+        return rows.compactMap { row in
+            guard let tag = row["tag"]?.string else { return nil }
+            return AtlasTagFacet(tag: tag, count: row["n"]?.int ?? 0)
+        }
+    }
+
+    /// 标题索引：同一标题多站镜像会落成多条 works，这里按标题聚合去重。
+    func domesticTitles(keyword: String?, offset: Int, limit: Int) -> [AtlasDomesticTitle] {
+        guard let database else { return [] }
+        var sql = """
+            SELECT w.title_zh AS title,
+                   COUNT(DISTINCT w.id) AS entries,
+                   COUNT(DISTINCT wa.actress_id) AS people,
+                   MIN(w.source_url) AS source_url
+            FROM works w
+            JOIN work_actresses wa ON wa.work_id = w.id
+            JOIN actresses a ON a.id = wa.actress_id
+            WHERE a.region = 'china' AND w.kind = 'photo'
+              AND w.title_zh IS NOT NULL AND w.title_zh <> ''
+            """
+        var binds: [Any?] = []
+        if let keyword, !keyword.isEmpty {
+            sql += " AND w.title_zh LIKE ?"
+            binds.append("%\(keyword)%")
+        }
+        sql += " GROUP BY w.title_zh ORDER BY entries DESC, people DESC, w.title_zh LIMIT ? OFFSET ?"
+        binds.append(limit)
+        binds.append(offset)
+        let rows = (try? database.query(sql, binds)) ?? []
+        return rows.compactMap { row in
+            guard let title = row["title"]?.string, !title.isEmpty else { return nil }
+            return AtlasDomesticTitle(title: title,
+                                      entries: row["entries"]?.int ?? 0,
+                                      people: row["people"]?.int ?? 0,
+                                      sourceURL: row["source_url"]?.string)
+        }
+    }
+
+    func domesticTitleTotal(keyword: String?) -> Int {
+        guard let database else { return 0 }
+        var sql = """
+            SELECT COUNT(*) AS n FROM (
+                SELECT w.title_zh
+                FROM works w
+                JOIN work_actresses wa ON wa.work_id = w.id
+                JOIN actresses a ON a.id = wa.actress_id
+                WHERE a.region = 'china' AND w.kind = 'photo'
+                  AND w.title_zh IS NOT NULL AND w.title_zh <> ''
+            """
+        var binds: [Any?] = []
+        if let keyword, !keyword.isEmpty {
+            sql += " AND w.title_zh LIKE ?"
+            binds.append("%\(keyword)%")
+        }
+        sql += " GROUP BY w.title_zh)"
+        let rows = (try? database.query(sql, binds)) ?? []
+        return rows.first?["n"]?.int ?? 0
     }
 
     // MARK: 人物
@@ -453,27 +670,27 @@ final class AtlasDatabase {
         }
     }
 
-    /// 标签星座：取作品数最高的一批人物统计 tags JSON，避免扫全库。
-    func tagFacets(region: String?, sample: Int = 4000, limit: Int = 40) -> [AtlasTagFacet] {
+    /// 标签分面：走 person_tags 关联表做精确计数。
+    /// 旧实现只扫作品数前 4,000 人的 tags JSON，计数会偏；这里不再采样。
+    func tagFacets(region: String?, sample: Int = 0, limit: Int = 200) -> [AtlasTagFacet] {
         guard let database else { return [] }
-        var sql = "SELECT tags FROM actresses WHERE tags IS NOT NULL AND tags <> '[]'"
+        var sql = """
+            SELECT pt.tag AS tag, COUNT(*) AS n
+            FROM person_tags pt
+            JOIN actresses a ON a.id = pt.actress_id
+            """
         var binds: [Any?] = []
         if let region, !region.isEmpty {
-            sql += " AND region = ?"
+            sql += " WHERE a.region = ?"
             binds.append(region)
         }
-        sql += " ORDER BY COALESCE(work_count, -1) DESC LIMIT ?"
-        binds.append(sample)
+        sql += " GROUP BY pt.tag ORDER BY n DESC, pt.tag LIMIT ?"
+        binds.append(limit)
         let rows = (try? database.query(sql, binds)) ?? []
-        var counts: [String: Int] = [:]
-        for row in rows {
-            for tag in Self.decodeArray(row["tags"]?.string) where !tag.isEmpty {
-                counts[tag, default: 0] += 1
-            }
+        return rows.compactMap { row in
+            guard let tag = row["tag"]?.string, !tag.isEmpty else { return nil }
+            return AtlasTagFacet(tag: tag, count: row["n"]?.int ?? 0)
         }
-        return counts.sorted { $0.value > $1.value }
-            .prefix(limit)
-            .map { AtlasTagFacet(tag: $0.key, count: $0.value) }
     }
 
     /// 体型矩阵：罩杯 × 身高段的人数，用来铺热力图。
@@ -629,18 +846,62 @@ final class AtlasDatabase {
         url.path.split(separator: "/").map(String.init).last
     }
 
-    func personWorks(id: Int64, limit: Int = 60) -> [AtlasWork] {
+    /// 人物作品：影像与图集一起取。图集没有封面、番号和发行日期，
+    /// 排序统一退到“有日期优先，再按 id”，由界面按 kind 决定卡片形态。
+    func personWorks(id: Int64, kind: String?, offset: Int, limit: Int) -> [AtlasWork] {
         guard let database else { return [] }
-        let rows = (try? database.query("""
-            SELECT w.id, w.dvd_id, w.title_ja, w.title_en, w.release_date, w.cover_url,
-                   w.thumb_url, w.sample_urls, w.trailer_url, w.genres, w.series, w.label
+        var sql = """
+            SELECT w.id, w.dvd_id, w.code, w.kind, w.title_ja, w.title_zh, w.title_en,
+                   w.release_date, w.cover_url, w.thumb_url, w.sample_urls, w.trailer_url,
+                   w.genres, w.series, w.label
             FROM work_actresses wa
             JOIN works w ON w.id = wa.work_id
-            WHERE wa.actress_id = ? AND w.kind = 'video'
-            ORDER BY (wa.position IS NULL), wa.position, w.release_date DESC
-            LIMIT ?
-            """, [id, limit])) ?? []
+            WHERE wa.actress_id = ?
+            """
+        var binds: [Any?] = [id]
+        if let kind, !kind.isEmpty {
+            sql += " AND w.kind = ?"
+            binds.append(kind)
+        }
+        sql += " ORDER BY (w.release_date IS NULL OR w.release_date = ''), w.release_date DESC, w.id DESC"
+        sql += " LIMIT ? OFFSET ?"
+        binds.append(limit)
+        binds.append(offset)
+        let rows = (try? database.query(sql, binds)) ?? []
         return rows.compactMap(work(from:))
+    }
+
+    func personWorkTotal(id: Int64, kind: String?) -> Int {
+        guard let database else { return 0 }
+        var sql = "SELECT COUNT(*) AS n FROM work_actresses wa JOIN works w ON w.id = wa.work_id WHERE wa.actress_id = ?"
+        var binds: [Any?] = [id]
+        if let kind, !kind.isEmpty {
+            sql += " AND w.kind = ?"
+            binds.append(kind)
+        }
+        let rows = (try? database.query(sql, binds)) ?? []
+        return rows.first?["n"]?.int ?? 0
+    }
+
+    func personWorkCounts(id: Int64) -> (video: Int, photo: Int) {
+        guard let database else { return (0, 0) }
+        let rows = (try? database.query("""
+            SELECT w.kind AS kind, COUNT(*) AS n
+            FROM work_actresses wa
+            JOIN works w ON w.id = wa.work_id
+            WHERE wa.actress_id = ?
+            GROUP BY w.kind
+            """, [id])) ?? []
+        var video = 0
+        var photo = 0
+        for row in rows {
+            switch row["kind"]?.string {
+            case "photo": photo = row["n"]?.int ?? 0
+            case "video": video = row["n"]?.int ?? 0
+            default: break
+            }
+        }
+        return (video, photo)
     }
 
     func coStars(id: Int64, limit: Int = 12) -> [AtlasCoStar] {
@@ -927,11 +1188,22 @@ final class AtlasDatabase {
     }
 
     private func work(from row: [String: SQLiteValue]) -> AtlasWork? {
-        guard let id = row["id"]?.int64, let dvd = row["dvd_id"]?.string else { return nil }
-        let title = row["title_ja"]?.string ?? row["title_en"]?.string ?? dvd
+        guard let id = row["id"]?.int64 else { return nil }
+        let kind = row["kind"]?.string ?? "video"
+        let code = row["dvd_id"]?.string ?? row["code"]?.string ?? ""
+        let title: String
+        if kind == "photo" {
+            title = row["title_zh"]?.string ?? row["title_ja"]?.string
+                ?? row["title_en"]?.string ?? code
+        } else {
+            title = row["title_ja"]?.string ?? row["title_zh"]?.string
+                ?? row["title_en"]?.string ?? code
+        }
+        guard !title.isEmpty || !code.isEmpty else { return nil }
         return AtlasWork(
             id: id,
-            dvdID: dvd,
+            dvdID: code,
+            kind: kind,
             title: title,
             titleEN: row["title_en"]?.string,
             releaseDate: row["release_date"]?.string,

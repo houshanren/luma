@@ -56,6 +56,55 @@ package struct SystemIndexCounts {
     }
 }
 
+/// 跨线程共享的可变缓存的统一封装。
+///
+/// 直连模式的缓存是「后台预热任务写、滚动与搜索路径读」，裸 `var` 构成真实数据竞争；
+/// 这里把存储私有化，读写都过同一把递归锁，以后新增缓存也不会再漏一次。
+package final class Locked<Value> {
+    private let lock = NSRecursiveLock()
+    private var storage: Value
+
+    package init(_ value: Value) {
+        storage = value
+    }
+
+    package var value: Value {
+        get {
+            lock.lock()
+            defer { lock.unlock() }
+            return storage
+        }
+        set {
+            lock.lock()
+            defer { lock.unlock() }
+            storage = newValue
+        }
+    }
+
+    /// 读改写一次完成：字典缓存这类「查不到才算再写回」的路径必须用它，
+    /// 否则先读 `value[id]` 再赋值会覆盖并发写入。
+    @discardableResult
+    package func mutate<Result>(_ body: (inout Value) -> Result) -> Result {
+        lock.lock()
+        defer { lock.unlock() }
+        return body(&storage)
+    }
+}
+
+extension Locked where Value == Bool {
+    /// 首次占位：返回 `true` 表示本次是第一个调用者。
+    /// 后台预热用它把「查一下有没有在跑，再起任务」变成一次原子操作，
+    /// 否则两个并发入口会各起一个全库扫描。
+    @discardableResult
+    package func takeFirst() -> Bool {
+        mutate { started in
+            guard !started else { return false }
+            started = true
+            return true
+        }
+    }
+}
+
 /// 系统「照片」图库的元数据索引（`resources/system-cache/SystemIndex-<hash>.sqlite`）。
 ///
 /// 百万级图库不再把整库 `[PhotoItem]` 装进内存：网格、计数、年/月总览、相簿与人物
@@ -88,17 +137,21 @@ package final class SystemIndex {
     /// 非空表示直连模式：database 指向系统 `Photos.sqlite`，不再维护本地索引。
     package let direct: SystemDirectSource?
     /// 直连模式的侧边栏计数快照（精确值由后台任务补齐）。
-    package var directCounts: SystemDirectCounts?
-    package var directCountsWarmupTask: Task<Void, Never>?
+    package let directCounts = Locked<SystemDirectCounts?>(nil)
+    package let directCountsWarmupTask = Locked<Task<Void, Never>?>(nil)
     /// 直连模式的地图 / 位置数据（全量带定位照片），由后台任务填充。
-    package var directGeoPhotos: [PhotoItem]?
+    package let directGeoPhotos = Locked<[PhotoItem]?>(nil)
     /// 直连模式的地点名 → 资产 UUID：地名只存在二进制归档里，搜索时按它换算成 SQL 条件。
-    package var directPlaceTokenIndex: [String: [String]]?
+    package let directPlaceTokenIndex = Locked<[String: [String]]?>(nil)
     /// 导入批次概览缓存：一个批次的拍摄跨度不会变，按会话 id 缓存。
-    package var directImportSummaryCache: [Int64: SystemImportSessionSummary] = [:]
-    package var directGeoWarmupTask: Task<Void, Never>?
+    package let directImportSummaryCache = Locked<[Int64: SystemImportSessionSummary]>([:])
+    package let directGeoWarmupTask = Locked<Task<Void, Never>?>(nil)
+    /// 两个后台预热的首次占位：`check-then-set` 必须原子，否则并发入口会各起一个全库扫描。
+    package let directCountsWarmupStarted = Locked(false)
+    package let directGeoWarmupStarted = Locked(false)
     /// 后台快照就绪时通知界面刷新（侧边栏计数、地图样本共用）。
-    package var onDirectCountsReady: (() -> Void)?
+    /// 预热任务在后台线程调用，界面侧在主线程赋值，所以同样走 `Locked`。
+    package let onDirectCountsReady = Locked<(() -> Void)?>(nil)
     package var directPageCursors: [String: (offset: Int, value: Double, pk: Int64)] = [:]
     package let directCursorLock = NSLock()
     /// 外部 ID 集合（PhotoKit 智能相簿）换算出的主键集合缓存。
@@ -107,7 +160,8 @@ package final class SystemIndex {
     package let directIncludeLock = NSLock()
     /// 全文搜索索引（FTS5 trigram）。建好之前为 nil 或 `isReady == false`，
     /// 此时搜索退回 `LIKE '%词%'` 全表扫描（很慢但能出结果）。
-    package var searchIndex: SearchIndex?
+    /// 后台建索引线程写入、搜索路径读取，所以走 `Locked`。
+    package let searchIndex = Locked<SearchIndex?>(nil)
     /// 索引未就绪时是否直接返回空结果。
     ///
     /// 主界面搜索必须为 `true`：137 万行全表 LIKE 要两分钟，正是要避免的卡顿，
@@ -120,8 +174,8 @@ package final class SystemIndex {
     /// 相簿封面 / 数量的直连缓存：相簿概览会在 SwiftUI body 里逐个读取，
     /// 每次都查库会让上万相簿的滚动持续卡顿。系统库只读，本会话内不会变化。
     package var directAlbumPreviewCache: [String: [PhotoItem]] = [:]
-    package var directImportSessionsCache: [SystemImportSession]?
-    package var directImportCoverCache: [Int64: PhotoItem] = [:]
+    package let directImportSessionsCache = Locked<[SystemImportSession]?>(nil)
+    package let directImportCoverCache = Locked<[Int64: PhotoItem]>([:])
     package var directAlbumFirstCache: [Int64: PhotoItem] = [:]
     package var directAlbumCountCache: [Int64: Int] = [:]
     package var directFolderAlbumsCache: [Int64: [Int64]] = [:]

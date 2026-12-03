@@ -1,48 +1,5 @@
 import SwiftUI
 
-// MARK: - 人物页的五个视角
-
-/// 人物页内部再分视角：档案负责逐个看，其余四个各看一个角度。
-enum AtlasPeopleView: String, CaseIterable, Identifiable {
-    case archive
-    case bust
-    case height
-    case tags
-    case works
-
-    var id: String { rawValue }
-
-    var title: String {
-        switch self {
-        case .archive: return "档案"
-        case .bust: return "胸型谱"
-        case .height: return "身高谱"
-        case .tags: return "标签星座"
-        case .works: return "作品量"
-        }
-    }
-
-    var symbol: String {
-        switch self {
-        case .archive: return "person.text.rectangle"
-        case .bust: return "leaf"
-        case .height: return "figure.stand"
-        case .tags: return "tag"
-        case .works: return "star.circle"
-        }
-    }
-
-    var subtitle: String {
-        switch self {
-        case .archive: return "杂志式档案，一键关联在线资源"
-        case .bust: return "把罩杯按胸型拟人成一枚果子"
-        case .height: return "从 145 到 185，站成一排"
-        case .tags: return "按身材、长相、气质分成四片星区"
-        case .works: return "作品数分五档，看常青与新人"
-        }
-    }
-}
-
 // MARK: - 当前筛选
 
 /// 顶部的一条胶囊：把已生效的地区 / 罩杯 / 身高 / 标签 / 作品量摊开，随时拆掉。
@@ -273,8 +230,7 @@ struct AtlasAnalysisPersonCard: View {
         .contentShape(Rectangle())
         .onHover { hovering = $0 }
         .onTapGesture {
-            atlas.selectedPersonID = person.id
-            atlas.peopleView = .archive
+            atlas.openPerson(person.id)
         }
         .help(person.name)
     }

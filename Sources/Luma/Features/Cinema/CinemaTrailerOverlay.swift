@@ -3,6 +3,7 @@ import SwiftUI
 import AVKit
 import AVFoundation
 import Combine
+import LumaSourceKit
 
 /// 预告片请求：详情页只带「片名 + 年份 + 类型」，由播放层自己去豆瓣找片源。
 struct CinemaTrailerRequest: Identifiable, Hashable {

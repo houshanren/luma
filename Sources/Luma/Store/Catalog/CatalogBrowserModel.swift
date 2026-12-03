@@ -1,6 +1,7 @@
 import Observation
 import Foundation
 import LumaContentCore
+import LumaSourceKit
 
 /// 片单页里打开的详情（nil 表示停留在片单列表）。
 enum CatalogPlaylistPage: Equatable {
@@ -1939,16 +1940,7 @@ final class CatalogBrowserModel {
 
     /// 从浏览器复制来的 Cookie 常带 `Cookie:` 前缀与换行：统一成请求头格式。
     static func normalizedCookie(_ raw: String) -> String {
-        var value = raw.trimmingCharacters(in: .whitespacesAndNewlines)
-        if value.lowercased().hasPrefix("cookie:") {
-            value = String(value.dropFirst("cookie:".count))
-        }
-        return value
-            .components(separatedBy: .newlines)
-            .flatMap { $0.components(separatedBy: ";") }
-            .map { $0.trimmingCharacters(in: .whitespaces) }
-            .filter { !$0.isEmpty }
-            .joined(separator: "; ")
+        CatalogCookieNormalizer.normalize(raw)
     }
 
     /// 请求命中登录墙：记录状态，页面据此展示「粘贴 Cookie」入口。

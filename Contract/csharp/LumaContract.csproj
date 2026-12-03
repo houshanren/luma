@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    只包含生成物 LumaContract.cs，不手写任何 DTO。
+    保持 net9.0（而不是 net9.0-windows），这样 macOS / Linux 上也能直接编译校验契约，
+    WinUI 3 应用目标再引用这个库。
+  -->
+  <PropertyGroup>
+    <TargetFramework>net9.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <LangVersion>latest</LangVersion>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <EnableDefaultCompileItems>true</EnableDefaultCompileItems>
+  </PropertyGroup>
+
+</Project>

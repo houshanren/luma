@@ -1,5 +1,6 @@
 import Foundation
 import LumaContentCore
+import LumaSourceKit
 
 /// 网络存储的分类浏览：媒体类型、场景、图内文字，以及由 EXIF 派生的地图 / 位置 / 人物 /
 /// 值得重看 / 重复项目。
@@ -241,7 +242,33 @@ extension LibraryStore {
         startCloudAnalysis(targets: Array(items), scopeTitle: title)
     }
 
-    private func startCloudAnalysis(targets: [PhotoItem], scopeTitle: String?) {
+    /// 微信本机目录：扫描完成 / 打开相簿后自动把还没识别过的照片过一遍端侧分析
+    /// （场景 + 图内文字），结果写进当前图库的 `cloud_assets`，下次打开直接复用，
+    /// 不必用户自己一张张点「识别当前列表」。
+    func analyzeWeChatContentIfNeeded() -> Bool {
+        guard isCloudScope,
+              !cloudModel.isAnalyzing,
+              !cloudModel.scanPhase.isScanning,
+              let mount = cloudMount(for: currentCloudMountID),
+              mount.kind == .localDirectory,
+              WeChatLocalCatalog.isWeChat(root: mount.baseURL) else { return false }
+        let pending = cloudPhotos.filter { !$0.isVideo && self.cloudModel.analysis[$0.id] == nil }
+        guard !pending.isEmpty else { return false }
+        startCloudAnalysis(targets: pending, scopeTitle: nil, announce: false)
+        return true
+    }
+
+    /// 微信本机目录自动端侧分析的统一入口：先场景 / 图内文字（结果写 `labels` / `text` /
+    /// `feature`），跑完自动接人物聚类（写 `cloud_people` 与 `people_at`）。都在本机完成。
+    func startWeChatAutoInsight() {
+        guard isCloudScope, !cloudModel.isAnalyzing, !cloudModel.isClusteringPeople else { return }
+        if analyzeWeChatContentIfNeeded() { return }
+        scanWeChatPeopleIfNeeded()
+    }
+
+    private func startCloudAnalysis(targets: [PhotoItem],
+                                    scopeTitle: String?,
+                                    announce: Bool = true) {
         cloudModel.insightMountID = currentCloudMountID
         cloudModel.isAnalyzing = true
         cloudModel.analysisProgress = 0
@@ -269,56 +296,47 @@ extension LibraryStore {
             var done = 0
             var keywordAdds: [String: [String]] = [:]
             let startedAt = Date()
-            for photo in targets {
-                if Task.isCancelled { break }
-                if let image = await self.cloudThumbnail(for: photo),
-                   let cgImage = image.cgImage(forProposedRect: nil, context: nil, hints: nil) {
-                    let result = await Task.detached(priority: .utility) {
-                        PhotoIntelligence.analyze(cgImage: cgImage)
-                    }.value
-                    if let result {
-                        let labels = Set(result.labels.split(separator: " ").map(String.init))
-                        self.cloudModel.analysis[photo.id] = PhotoAnalysis(
-                            labels: labels,
-                            text: result.text,
-                            searchBlob: (result.labels + " " + result.text).lowercased()
-                        )
-                        if let feature = result.feature {
-                            self.cloudModel.features[photo.id] = feature
-                        }
-                        // 识别结果写入当前图库数据库，重开网盘 / 换目录不必重新识别。
-                        if let mountID = photo.cloudMountID, let path = photo.cloudPath {
-                            self.metadataStore?.saveCloudAnalysis(mountID: mountID,
-                                                                  path: path,
-                                                                  labels: result.labels,
-                                                                  text: result.text,
-                                                                  feature: result.feature)
-                        }
-                        // 只有按场景/文字浏览时列表才会变化，避免识别过程中反复重排整个网格。
-                        if self.cloudModel.scope.requiresAnalysis {
-                            self.cloudVisibleCacheKey = nil
-                        }
-                        self.cloudScopeCountsCacheKey = nil
-                        // 与本地图库一致：颜色 / 服饰这类标签直接写进本地关键词，不写回网盘。
-                        let auto = self.autoKeywordTitles(in: result.labels, ocrText: result.text)
-                        if !auto.isEmpty,
-                           let mountID = photo.cloudMountID,
-                           let path = photo.cloudPath {
-                            keywordAdds[Self.cloudFavoriteKey(mountID: mountID, path: path)] = auto
+            var photoByID: [UUID: PhotoItem] = [:]
+            photoByID.reserveCapacity(targets.count)
+            for photo in targets { photoByID[photo.id] = photo }
+            // 单张 Vision + SigLIP 要 0.3~1 秒：这里同时处理 3 张，整本微信相簿才不用等一小时。
+            // 子任务只带回 (id, 识别结果) 这类小对象，合并与落库仍在主线程统一做。
+            let batchSize = 3
+            var cursor = 0
+            while cursor < targets.count, !Task.isCancelled {
+                let slice = Array(targets[cursor..<min(cursor + batchSize, targets.count)])
+                let batch = await withTaskGroup(of: (UUID, PhotoIntelligence.Result?).self) {
+                    group -> [(UUID, PhotoIntelligence.Result?)] in
+                    for photo in slice {
+                        let id = photo.id
+                        group.addTask { [weak self] in
+                            guard let self else { return (id, nil) }
+                            return (id, await self.analyzeCloudPhoto(id))
                         }
                     }
+                    var collected: [(UUID, PhotoIntelligence.Result?)] = []
+                    for await item in group { collected.append(item) }
+                    return collected
                 }
-                done += 1
-                self.cloudModel.analysisProgress = Double(done) / total
-                if let jobID {
-                    self.updateSourceJob(jobID,
-                                         completed: done,
-                                         total: targets.count,
-                                         message: self.analysisJobMessage(done: done,
-                                                                          total: targets.count,
-                                                                          filename: photo.filename,
-                                                                          startedAt: startedAt))
+                for (id, result) in batch {
+                    if let result, let photo = photoByID[id] {
+                        applyCloudAnalysisResult(result, photo: photo, keywordAdds: &keywordAdds)
+                    }
+                    done += 1
+                    cloudModel.analysisProgress = Double(done) / total
+                    if let jobID {
+                        updateSourceJob(jobID,
+                                        completed: done,
+                                        total: targets.count,
+                                        message: analysisJobMessage(done: done,
+                                                                    total: targets.count,
+                                                                    filename: photoByID[id]?.filename ?? "",
+                                                                    startedAt: startedAt))
+                    }
                 }
+                cursor += slice.count
+                // 自动识别会把整本微信相簿都过一遍：让出主线程，界面与滚动不被识别卡住。
+                await Task.yield()
             }
             self.applyCloudAutoKeywords(keywordAdds)
             let analysed = self.cloudModel.analysis.count
@@ -329,9 +347,14 @@ extension LibraryStore {
             self.cloudVisibleCacheKey = nil
             if Task.isCancelled {
                 if let jobID { self.cancelSourceJob(jobID) }
-                self.showToast("已停止识别，当前已识别 \(analysed) 张")
+                if announce { self.showToast("已停止识别，当前已识别 \(analysed) 张") }
             } else {
                 if let jobID { self.finishSourceJob(jobID, message: "已识别 \(analysed) 张") }
+                // 微信本机目录：场景 / 文字跑完接着补人物聚类，一次把整本相簿补齐。
+                if !Task.isCancelled, self.isWeChatLocalAlbum {
+                    self.scanWeChatPeopleIfNeeded()
+                }
+                guard announce else { return }
                 if let scopeTitle {
                     self.showToast("「\(scopeTitle)」场景匹配完成，共 \(analysed) 张")
                 } else {
@@ -343,6 +366,50 @@ extension LibraryStore {
 
     func cancelCloudContentAnalysis() {
         cloudModel.tasks.cancel(.cloudAnalysis)
+    }
+
+    /// 单张网盘照片的端侧识别：先按需取缩略图，再把 Vision / SigLIP 放到后台线程跑。
+    /// 供识别循环并发调用，只返回识别结果，不碰界面状态。
+    private func analyzeCloudPhoto(_ id: UUID) async -> PhotoIntelligence.Result? {
+        guard let photo = cloudPhotos.first(where: { $0.id == id }) ?? cloudModel.scanPhotos.first(where: { $0.id == id }),
+              let image = await cloudThumbnail(for: photo),
+              let cgImage = image.cgImage(forProposedRect: nil, context: nil, hints: nil) else { return nil }
+        return await Task.detached(priority: .utility) {
+            PhotoIntelligence.analyze(cgImage: cgImage)
+        }.value
+    }
+
+    /// 把一张照片的识别结果合并进内存、写入数据库并补自动关键词。
+    private func applyCloudAnalysisResult(_ result: PhotoIntelligence.Result,
+                                          photo: PhotoItem,
+                                          keywordAdds: inout [String: [String]]) {
+        let labels = Set(result.labels.split(separator: " ").map(String.init))
+        cloudModel.analysis[photo.id] = PhotoAnalysis(
+            labels: labels,
+            text: result.text,
+            searchBlob: (result.labels + " " + result.text).lowercased()
+        )
+        if let feature = result.feature {
+            cloudModel.features[photo.id] = feature
+        }
+        // 识别结果写入当前图库数据库，重开网盘 / 换目录不必重新识别。
+        if let mountID = photo.cloudMountID, let path = photo.cloudPath {
+            metadataStore?.saveCloudAnalysis(mountID: mountID,
+                                             path: path,
+                                             labels: result.labels,
+                                             text: result.text,
+                                             feature: result.feature)
+        }
+        // 只有按场景/文字浏览时列表才会变化，避免识别过程中反复重排整个网格。
+        if cloudModel.scope.requiresAnalysis {
+            cloudVisibleCacheKey = nil
+        }
+        cloudScopeCountsCacheKey = nil
+        // 与本地图库一致：颜色 / 服饰这类标签直接写进本地关键词，不写回网盘。
+        let auto = autoKeywordTitles(in: result.labels, ocrText: result.text)
+        if !auto.isEmpty, let mountID = photo.cloudMountID, let path = photo.cloudPath {
+            keywordAdds[Self.cloudFavoriteKey(mountID: mountID, path: path)] = auto
+        }
     }
 
     /// 把自动标签写进网盘照片的本地关键词（不写回网盘），并同步当前列表。

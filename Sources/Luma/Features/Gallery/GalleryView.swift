@@ -2,6 +2,7 @@ import SwiftUI
 import AppKit
 import UniformTypeIdentifiers
 import LumaCore
+import LumaUI
 
 /// 时间轴网格的滚动几何：偏移、内容高度、视口高度。
 struct TimelineScrollMetrics: Equatable {
@@ -37,6 +38,8 @@ struct GalleryView: View {
     @Environment(CatalogBrowserModel.self) var catalog
     @Environment(AppSettings.self) var settings
     @Environment(SelectionModel.self) var selectionModel
+    /// 网格宿主：滚动时把视口中心与速度档写进去，供单元格取图排队用（不触发刷新）。
+    @Environment(PhotoGridHost.self) var gridHost
     /// 搜索框里的「改写」是一次性 AI 任务：状态单独观察，避免拖慢整页刷新。
     @ObservedObject var aiAssist = AIAssistCenter.shared
     /// 图库总览的合计读数：标题与副标题直接读这一份，与页面内容同源。
@@ -61,7 +64,11 @@ struct GalleryView: View {
     /// 避免每次选中或切换都让 SwiftUI 对整库做 diff。
     @State var systemRenderLimit = 1_200
     /// 「图库」页：滚动条进入虚拟占位区后按排名重定位窗口的防抖任务。
-    @State var timelineJumpTask: Task<Void, Never>?
+    /// 走 `scrollBook`（引用类型），滚动回调里重新赋值不会触发整页重算。
+    var timelineJumpTask: Task<Void, Never>? {
+        get { scrollBook.timelineJumpTask }
+        nonmutating set { scrollBook.timelineJumpTask = newValue }
+    }
     /// 缩放停手后补齐分页窗口的防抖任务（捏合过程中不取页）。
     @State var zoomFillTask: Task<Void, Never>?
     /// 首次进入的滚动位置由 `.defaultScrollAnchor(.bottom)` 决定；落位前不能把 offset≈0 当成用户拖动。
@@ -70,9 +77,15 @@ struct GalleryView: View {
     /// 落位确认：最后一次几何值 + 延时复查任务（宽度 / 侧边栏动画期间不能判定可换页）。
     @State var timelineAnchorReadyTask: Task<Void, Never>?
     /// 换页落地后的一小段静默期：系统滚动不算用户拖动，不能再次换页。
-    @State var suppressTimelineJumpsUntil: TimeInterval = 0
+    var suppressTimelineJumpsUntil: TimeInterval {
+        get { scrollBook.suppressJumpsUntil }
+        nonmutating set { scrollBook.suppressJumpsUntil = newValue }
+    }
     /// 向上接续加载更早一页时的锚点照片（追加完成后滚回它，视野不跳动）。
-    @State var olderLoadAnchor: UUID?
+    var olderLoadAnchor: UUID? {
+        get { scrollBook.olderLoadAnchor }
+        nonmutating set { scrollBook.olderLoadAnchor = newValue }
+    }
     /// 从年 / 月总览切回「所有照片」：网格是新建的，需要把视野拉回已加载窗口。
     @State var needsTimelineRestore = false
     /// 位置页的搜索关键词：搜索框已移到顶部工具栏，状态放在这里与内容共享。
@@ -115,7 +128,7 @@ struct GalleryView: View {
         case .collections, .systemCollections, .map, .places, .systemMap, .systemPlaces, .systemPeople,
              .allAlbums, .folder, .systemFolder, .people, .duplicates, .health, .systemHealth,
              .mediaTypes, .scenes, .systemAlbums, .systemMediaTypes, .systemScenes,
-             .moreItems, .systemMoreItems, .systemLibraries, .cloudStorages,
+             .moreItems, .systemMoreItems, .systemLibraries, .cloudStorages, .localStorages,
              .catalogSources, .networkCinema, .atlas,
              .systemDuplicates, .systemImports, .revisit, .systemRevisit,
              .keywords, .systemKeywords,
@@ -152,7 +165,10 @@ struct GalleryView: View {
             return [.cinema]
         case .iptv:
             return [.television]
-        case .cloudStorages, .cloudMount:
+        case .cloudStorages, .localStorages, .cloudMount:
+            return [.cloud]
+        case .aggregatePhotos, .aggregateVideos:
+            // 聚合视角只合并存储索引，模块内搜索与「网络存储」同源。
             return [.cloud]
         default:
             return store.isCloudScope ? [.cloud] : [.library]
@@ -293,6 +309,11 @@ struct GalleryView: View {
         store.sidebarItem == .cloudStorages
     }
 
+    /// 本地存储总览：与网络存储总览同级的一页卡片墙，只列本机目录。
+    var isLocalStoragesHubScope: Bool {
+        store.sidebarItem == .localStorages
+    }
+
     /// 图库总览：资源 / 照片 / 收藏的分页切换放在工具栏中区。
     var isLibraryHubScope: Bool {
         store.sidebarItem == .systemLibraries
@@ -301,6 +322,11 @@ struct GalleryView: View {
     /// 网络电视总览：频道 / 电视源 / 状态的分页切换放在工具栏中区。
     var isTVHubScope: Bool {
         store.sidebarItem == .iptv
+    }
+
+    /// 拾光星图：首页 / 人物 / 作品 / 标签 / 画布 / 国内的分页切换同样放在工具栏中区。
+    var isAtlasScope: Bool {
+        store.sidebarItem == .atlas
     }
 
     /// 网络影院：电影 / 电视剧 / 最近更新的分页切换同样放在工具栏中区。
@@ -363,7 +389,7 @@ struct GalleryView: View {
         if store.viewerPhoto != nil { return false }
         // 总览类分页（图库 / 网络资源 / 网络存储 / 影院 / 电视）是导航卡片，没有可缩放的网格。
         if isLibraryHubScope || isCatalogHubScope || isCloudStoragesHubScope
-            || isNetworkCinemaScope || isTVHubScope {
+            || isLocalStoragesHubScope || isNetworkCinemaScope || isTVHubScope {
             return false
         }
         if isGridScope || showsWindowSearchGrid || isUnifiedSearchActive { return !isFavoritesDigestHub }
@@ -430,13 +456,14 @@ struct GalleryView: View {
         // 分页胶囊本身已表明当前模块，五个总览页不再单独写窗口标题。
         .navigationTitle(isWindowedViewing || showsCinemaConsole
                          || isLibraryHubScope || isCatalogHubScope || isCloudStoragesHubScope
+                         || isLocalStoragesHubScope
                          || isNetworkCinemaScope || isCatalogScope || isTVHubScope
                          ? "" : displayTitle)
         // 影院 / 电视 / 各总览分页的读数由标题右侧的读数条承担，这里不再叠一行纯文字。
         .navigationSubtitle(isWindowedViewing || isVideoHubScope || isCatalogScope
                             || isNetworkCinemaScope || isTVHubScope
                             || isLibraryHubScope || isCatalogHubScope
-                            || isCloudStoragesHubScope
+                            || isCloudStoragesHubScope || isLocalStoragesHubScope
                             ? Text("")
                             : Text(navigationSubtitleText))
         .onChange(of: store.grouping) { _, grouping in
@@ -524,13 +551,26 @@ struct GalleryView: View {
                         principalBarContent
                     }
                 }
+                // 注意：不要用 ToolbarSpacer / 条件分支包工具栏项——会在 SwiftUI 重建工具栏时
+                // 触发 refcount 崩溃（EXC_BAD_ACCESS）。右侧位置靠下面的搜索项自己撑宽。
                 ToolbarItemGroup(placement: .primaryAction) {
                     if isCatalogScope {
                         // 与网络影院站点页同一套顶栏：助手入口已并进统一搜索框，
                         // 右侧不再单放星标；搜索（照片 / 影片 / 频道 / 资源）保持常驻。
-                        gallerySearchField
+                        EmptyView()
                     } else {
                         primaryActionToolbarContent
+                    }
+                }
+                ToolbarItem(placement: .primaryAction) {
+                    // 搜索 + 问 AI 是固定组合：单独成项并撑到最右，
+                    // 不与其它胶囊挤在一个组里，窗口变窄时也不会先被挤走。
+                    if !isPlacesScope && !isMapScope {
+                        HStack(spacing: 0) {
+                            Spacer(minLength: 0)
+                            gallerySearchField
+                        }
+                        .frame(maxWidth: .infinity)
                     }
                 }
             }
@@ -610,5 +650,42 @@ final class GalleryScrollBookkeeping {
     var lastPrefetchStamp: TimeInterval = 0
     /// 反序网格上一次检查「向上接续下一页」的偏移：连续上滑时按 24pt 节流。
     var lastReversePreloadOffset: CGFloat = .greatestFiniteMagnitude
+    /// 换页决策的防抖任务与静默期。
+    ///
+    /// 这两个字段以前是 `@State`，但滚动回调里每次都会重写：
+    /// 一写就触发 `GalleryView` 整页重算 → `updateNSView` → 自绘图库整面墙重设，
+    /// 实测一秒能触发三十多次，拖动时就会看到画面重叠 / 闪烁。
+    var timelineJumpTask: Task<Void, Never>?
+    var suppressJumpsUntil: TimeInterval = 0
+    /// 向上接续加载更早一页时的锚点照片。
+    var olderLoadAnchor: UUID?
+
+    /// 最近一次滚动几何采样：把偏移差换算成速度（pt/s），驱动缩略图预取档位。
+    private var lastGeometryOffset: CGFloat = .nan
+    private var lastGeometryStamp: TimeInterval = 0
+    private var smoothedVelocity: CGFloat = 0
+
+    /// 记账一次滚动几何值。每帧调用，只写字段，不触发视图刷新。
+    func noteGeometry(offset: CGFloat) {
+        let now = ProcessInfo.processInfo.systemUptime
+        if lastGeometryOffset.isFinite, now > lastGeometryStamp {
+            let dt = now - lastGeometryStamp
+            // 时间跨度太小是同一帧的多次回调，太大则是中间停了很久：都不参与换算。
+            if dt > 0.001, dt < 0.2 {
+                let instant = (offset - lastGeometryOffset) / CGFloat(dt)
+                smoothedVelocity = smoothedVelocity * 0.6 + instant * 0.4
+            }
+        }
+        lastGeometryOffset = offset
+        lastGeometryStamp = now
+    }
+
+    /// 当前滚动速度（pt/s，正 = 内容向上、往更晚的照片走）。
+    /// 停止滚动后几何回调不再到来，按空闲时间快速收敛到 0，避免一直停留在「甩动」档。
+    func scrollVelocity() -> CGFloat {
+        let idle = ProcessInfo.processInfo.systemUptime - lastGeometryStamp
+        guard idle < 0.12 else { return 0 }
+        return smoothedVelocity
+    }
 }
 

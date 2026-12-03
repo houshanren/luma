@@ -153,6 +153,8 @@ struct CinemaSeriesCard: View {
                     // 157pt 的竖版卡：左上只放最重要的 1–2 个音画角标，右上留评分。
                     // 左角标用 maxWidth：窄卡片时优先压缩角标，右侧评分始终留在卡内。
                     HStack(alignment: .top, spacing: 5) {
+                        // 聚合影院里标明这部剧来自哪个网盘：复用左上角标行，不额外占高度。
+                        CinemaSourceBadge(mountID: series.sourceMountID)
                         CinemaSpecBadges(tags: cinemaBadgeTags(series.latestEpisode?.file),
                                          fontSize: 8)
                             .frame(maxWidth: 102, alignment: .leading)
@@ -275,8 +277,12 @@ struct CinemaSeriesHeroCard: View {
 
     var body: some View {
         ZStack(alignment: .bottomLeading) {
-            CinemaArtwork(urlString: series.backdropURL ?? series.posterURL, contentMode: .fill)
+            // 底图放 overlay，避免 fill 模式的自然宽度把整页撑宽。
+            Color.clear
                 .frame(height: 260)
+                .overlay {
+                    CinemaArtwork(urlString: series.backdropURL ?? series.posterURL, contentMode: .fill)
+                }
                 .clipped()
 
             LinearGradient(colors: [.clear, .black.opacity(0.30), .black.opacity(0.86)],

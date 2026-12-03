@@ -1,5 +1,6 @@
 import AppKit
 import SwiftUI
+import LumaSourceKit
 
 /// 内置女优 / 模特 / 机构资料库，以现代美术馆 / 大型展会的方式陈列：
 /// 一条主视觉、一条展区导览、一排轻量入口，然后把空间留给展商卡本身。

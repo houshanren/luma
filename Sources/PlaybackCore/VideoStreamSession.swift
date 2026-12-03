@@ -1,5 +1,9 @@
 import Foundation
 
+// 边下边播会话依赖 ffmpeg 子进程做转封装，只在主机（macOS）可用；
+// 客户端只消费 /v1 提供的 HLS，不编译这一层。
+#if os(macOS)
+
 /// 完整 HLS 缓存的旁路清单：记录缓存的音轨结构与生成时的策略签名。
 /// 命中缓存时不必重新解析远端，也能正确生成多音轨菜单与 master 入口。
 public struct StreamCacheManifest: Codable, Equatable, Sendable {
@@ -92,6 +96,8 @@ public final class VideoStreamSession {
     private let isLive: Bool
     /// 远端 HLS 窗口源（电视回看）：同样不套 Range 代理，把地址连同请求头直接交给 ffmpeg。
     private let directRemoteInput: Bool
+    /// 磁力流：起步预读一个缓冲窗口（见 StreamPlanner）。
+    private let prefetchBurst: Bool
     /// 音轨声道数：>2 时给 AAC 更高码率，避免把 5.1 压得太狠。
     private let audioChannels: Int
     /// 选中音轨的编码（ffprobe 的展示名）。AAC / ALAC 可以直接拷进 fMP4，
@@ -166,7 +172,8 @@ public final class VideoStreamSession {
                 allowsCachePersistence: Bool = true,
                 isLive: Bool = false,
                 directRemoteInput: Bool = false,
-                refreshSource: (() -> (URL, [String: String])?)? = nil) {
+                refreshSource: (() -> (URL, [String: String])?)? = nil,
+                prefetchBurst: Bool = false) {
         self.environment = environment
         let profile = environment.bufferProfile
         self.configuredProfile = profile
@@ -175,6 +182,7 @@ public final class VideoStreamSession {
         self.allowsCachePersistence = allowsCachePersistence
         self.isLive = isLive
         self.directRemoteInput = directRemoteInput
+        self.prefetchBurst = prefetchBurst
         let base = environment.cacheDirectory
         self.cacheDirectory = base.appendingPathComponent(
             Self.cacheDirectoryName(photoID: photoID,
@@ -845,7 +853,8 @@ public final class VideoStreamSession {
                                     outputDirectory: workDirectory,
                                     isLive: isLive,
                                     directRemoteInput: directRemoteInput,
-                                    headers: headers)
+                                    headers: headers,
+                                    prefetchBurst: prefetchBurst)
         let arguments = StreamPlanner.arguments(for: request)
 
         let process = Process()
@@ -1039,8 +1048,11 @@ public final class VideoStreamSession {
                 throw VideoError.transcodeFailedMessage(reason)
             }
             if index % 50 == 0 {
+                // 还没写出任何分片时不再记：等待首段的轮询很密，「已写入 0 KB」没有诊断价值。
                 let size = Self.directorySize(workDirectory)
-                environment.record("边下边播等待首段：已写入 \(size / 1024) KB")
+                if size > 0 {
+                    environment.record("边下边播等待首段：已写入 \(size / 1024) KB")
+                }
             }
             // 取消时直接抛出，避免 try? 吞掉 CancellationError 后空转。
             try await Task.sleep(nanoseconds: 100_000_000)
@@ -1115,3 +1127,5 @@ public final class VideoStreamSession {
         if usesCache { environment.cache.markInactive(cacheDirectory) }
     }
 }
+
+#endif

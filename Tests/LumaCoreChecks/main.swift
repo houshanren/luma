@@ -8,6 +8,8 @@ runBlurayChecks()
 runPlaybackRuntimeChecks()
 runVideoMatrixChecks()
 runSubtitleChecks()
+runDanmakuChecks()
+runHLSRelayChecks()
 runImportChecks()
 
 CheckRecorder.shared.finish()

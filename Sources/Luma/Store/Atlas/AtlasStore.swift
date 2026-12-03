@@ -1,6 +1,5 @@
 import Foundation
 import Observation
-import SwiftUI
 
 /// 星图的六个看法：发现 / 星图 / 影院 / 作品集 / 图集 / 人物。
 /// 「图集」「影院」会同时接住网络资源里的在线条目，不再只是资料库内部浏览。
@@ -11,6 +10,7 @@ enum AtlasMode: String, CaseIterable, Identifiable {
     case works
     case galleries
     case people
+    case domestic
 
     var id: String { rawValue }
 
@@ -22,6 +22,7 @@ enum AtlasMode: String, CaseIterable, Identifiable {
         case .works: return "作品集"
         case .galleries: return "图集"
         case .people: return "人物"
+        case .domestic: return "国内"
         }
     }
 
@@ -33,6 +34,7 @@ enum AtlasMode: String, CaseIterable, Identifiable {
         case .works: return "square.grid.2x2.fill"
         case .galleries: return "photo.stack.fill"
         case .people: return "person.text.rectangle.fill"
+        case .domestic: return "globe.asia.australia.fill"
         }
     }
 
@@ -43,7 +45,42 @@ enum AtlasMode: String, CaseIterable, Identifiable {
         case .theater: return "大银幕试看，资料库没有的就去在线资源里找"
         case .works: return "按年份、分类与番号翻作品集"
         case .galleries: return "网络资源里的图集与写真，按人物与站点聚合"
-        case .people: return "杂志式人物档案，一键关联在线资源"
+        case .people: return "列表到四栏详情：身份、作品、关系与笔记"
+        case .domestic: return "国内独立分区：人物、标签与去重标题索引"
+        }
+    }
+}
+
+/// 星图在窗口工具栏里的分页：与电视 / 网络资源使用同一套 HubTabBar。
+enum AtlasHubTab: String, CaseIterable, Identifiable {
+    case home
+    case people
+    case works
+    case tags
+    case canvas
+    case domestic
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .home: return "首页"
+        case .people: return "人物"
+        case .works: return "作品"
+        case .tags: return "标签"
+        case .canvas: return "画布"
+        case .domestic: return "国内"
+        }
+    }
+
+    var symbol: String {
+        switch self {
+        case .home: return "sparkles"
+        case .people: return "person.text.rectangle"
+        case .works: return "square.grid.2x2"
+        case .tags: return "tag"
+        case .canvas: return "circle.hexagongrid"
+        case .domestic: return "globe.asia.australia"
         }
     }
 }
@@ -57,17 +94,71 @@ final class AtlasStore {
     var mode: AtlasMode = .discover
     /// 人物页内部的视角：档案 / 胸型谱 / 身高谱 / 标签星座 / 作品量。
     var peopleView: AtlasPeopleView = .archive
+
+    /// 工具栏分页：把内部 mode / peopleView 收敛成与其他模块一致的一组 tab。
+    var hubTab: AtlasHubTab {
+        switch mode {
+        case .discover: return .home
+        case .people: return peopleView == .tags ? .tags : .people
+        case .works: return .works
+        case .constellation: return .canvas
+        case .domestic: return .domestic
+        case .galleries, .theater: return .home
+        }
+    }
+
+    func setHubTab(_ tab: AtlasHubTab) {
+        switch tab {
+        case .home:
+            mode = .discover
+        case .people:
+            mode = .people
+            peopleView = .archive
+            closePersonDetail()
+        case .works:
+            mode = .works
+            workYear = nil
+            workGenre = nil
+            reloadWorks()
+        case .tags:
+            mode = .people
+            peopleView = .tags
+            closePersonDetail()
+        case .canvas:
+            mode = .constellation
+        case .domestic:
+            mode = .domestic
+        }
+    }
     private(set) var people: [AtlasPerson] = []
     private(set) var years: [AtlasYearCount] = []
     private(set) var genres: [AtlasGenre] = []
     private(set) var totals: (people: Int, works: Int, genres: Int) = (0, 0, 0)
+    private(set) var observatory: AtlasObservatory = .empty
     private(set) var isLoading = false
     private(set) var isAvailable = true
 
     var selectedPersonID: Int64? {
-        didSet { loadDetailIfNeeded() }
+        didSet {
+            if selectedPersonID == nil { isPersonDetailOpen = false }
+            loadDetailIfNeeded()
+            reloadPersonWorks()
+        }
     }
     private(set) var detail: AtlasPersonDetail?
+
+    /// 人物页是「列表 → 详情」两级：详情独占整页，不再和花名册并排。
+    var isPersonDetailOpen = false
+
+    // MARK: 人物作品（影像 + 图集，分页）
+    private(set) var personWorkItems: [AtlasWork] = []
+    private(set) var personWorkTotal = 0
+    private(set) var personWorkCounts: (video: Int, photo: Int) = (0, 0)
+    private(set) var isLoadingPersonWorks = false
+    private(set) var personWorkKind: String?
+    private var personWorkOffset = 0
+    private var personWorkGeneration = 0
+    private let personWorkPageSize = 60
 
     /// 搜索 / 网络资源跳转：页面出现时消费。
     var pendingPersonID: Int64?
@@ -182,9 +273,12 @@ final class AtlasStore {
             roster = people
             rosterTotal = payload?.1 ?? people.count
             isLoadingRoster = false
-            // 选中的人被筛掉了就落到第一位，避免右侧档案与左侧花名册对不上。
+            // 详情态才需要保证选中的人还在结果里；列表态不自动选中，
+            // 否则每次筛选都会被迫跳进某个人。
+            guard isPersonDetailOpen else { return }
             if let id = selectedPersonID, people.contains(where: { $0.id == id }) { return }
-            selectedPersonID = people.first?.id
+            isPersonDetailOpen = false
+            selectedPersonID = nil
         }
     }
 
@@ -276,6 +370,10 @@ final class AtlasStore {
             let genres = await run { $0.genres(limit: 72) }
             if let genres { self.genres = genres }
         }
+        Task {
+            let payload = await run { $0.observatory() }
+            if let payload { self.observatory = payload }
+        }
         reloadFacets()
         reloadRoster()
         reloadWorks()
@@ -288,7 +386,13 @@ final class AtlasStore {
         years = []
         genres = []
         totals = (0, 0, 0)
+        observatory = .empty
         detail = nil
+        isPersonDetailOpen = false
+        personWorkKind = nil
+        personWorkItems = []
+        personWorkTotal = 0
+        personWorkCounts = (0, 0)
         selectedPersonID = nil
         worksByYear.removeAll()
         worksByGenre.removeAll()
@@ -432,10 +536,10 @@ final class AtlasStore {
                 guard let person = db.person(id: id) else { return nil }
                 return AtlasPersonDetail(
                     person: person,
-                    works: db.personWorks(id: id, limit: 48),
-                    coStars: db.coStars(id: id, limit: 10),
+                    works: db.personWorks(id: id, kind: nil, offset: 0, limit: 8),
+                    coStars: db.coStars(id: id, limit: 12),
                     genres: db.personGenres(id: id, limit: 8),
-                    topWorks: db.personWorks(id: id, limit: 8),
+                    topWorks: db.personWorks(id: id, kind: nil, offset: 0, limit: 8),
                     links: db.personLinks(id: id),
                     labels: db.personLabels(id: id, limit: 8))
             }
@@ -447,9 +551,78 @@ final class AtlasStore {
     }
 
     func selectPerson(_ id: Int64) {
+        openPerson(id)
+    }
+
+    /// 进入人物详情：整页四栏，列表页的数据仍然保留在原地。
+    func openPerson(_ id: Int64) {
         mode = .people
         peopleView = .archive
+        isPersonDetailOpen = true
         selectedPersonID = id
+    }
+
+    func closePersonDetail() {
+        isPersonDetailOpen = false
+    }
+
+    // MARK: 人物作品分页
+
+    func setPersonWorkKind(_ kind: String?) {
+        guard personWorkKind != kind else { return }
+        personWorkKind = kind
+        reloadPersonWorks()
+    }
+
+    func reloadPersonWorks() {
+        personWorkGeneration &+= 1
+        isLoadingPersonWorks = false
+        personWorkOffset = 0
+        personWorkItems = []
+        personWorkTotal = 0
+        guard let id = selectedPersonID else {
+            personWorkCounts = (0, 0)
+            return
+        }
+        let generation = personWorkGeneration
+        let kind = personWorkKind
+        let pageSize = personWorkPageSize
+        isLoadingPersonWorks = true
+        Task {
+            let payload = await run { db -> ([AtlasWork], Int, (video: Int, photo: Int)) in
+                (db.personWorks(id: id, kind: kind, offset: 0, limit: pageSize),
+                 db.personWorkTotal(id: id, kind: kind),
+                 db.personWorkCounts(id: id))
+            }
+            guard generation == personWorkGeneration, selectedPersonID == id else { return }
+            if let payload {
+                personWorkItems = payload.0
+                personWorkTotal = payload.1
+                personWorkCounts = payload.2
+                personWorkOffset = payload.0.count
+            }
+            isLoadingPersonWorks = false
+        }
+    }
+
+    func loadMorePersonWorks() {
+        guard !isLoadingPersonWorks,
+              personWorkOffset < personWorkTotal,
+              let id = selectedPersonID else { return }
+        let generation = personWorkGeneration
+        let kind = personWorkKind
+        let offset = personWorkOffset
+        let pageSize = personWorkPageSize
+        isLoadingPersonWorks = true
+        Task {
+            let items = await run { db in
+                db.personWorks(id: id, kind: kind, offset: offset, limit: pageSize)
+            } ?? []
+            guard generation == personWorkGeneration, selectedPersonID == id else { return }
+            personWorkItems += items
+            personWorkOffset += items.count
+            isLoadingPersonWorks = false
+        }
     }
 
     // MARK: 搜索与反查

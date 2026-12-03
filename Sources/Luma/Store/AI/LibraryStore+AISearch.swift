@@ -124,7 +124,7 @@ extension LibraryStore {
             return [.catalog]
         case .atlas:
             return [.atlas]
-        case .cloudStorages, .cloudMount:
+        case .cloudStorages, .localStorages, .cloudMount:
             return [.cloud]
         default:
             return [.library]
@@ -134,7 +134,7 @@ extension LibraryStore {
     private static func aiSearchSourceKind(_ raw: String) -> SearchSourceKind? {
         switch raw.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() {
         case "library", "图库": return .library
-        case "cloud", "网盘", "网络存储": return .cloud
+        case "cloud", "网盘", "网络存储", "local", "本地存储", "本地目录": return .cloud
         case "cinema", "影院": return .cinema
         case "networkcinema", "网络影院": return .networkCinema
         case "television", "tv", "电视", "网络电视": return .television

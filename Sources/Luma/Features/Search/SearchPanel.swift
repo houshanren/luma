@@ -115,12 +115,18 @@ struct SearchScopeBar: View {
                     }
                 }
                 ForEach(center.scopes) { source in
+                    let loading = center.searchingSources.contains(source)
+                    let count = center.count(for: source)
+                    // 已搜完且没有结果的来源置灰、显示 0，用户一眼知道"搜过了但没有"。
+                    // 正在检索中的不淡化，还没跑完；有结果的正常显示。
+                    let dimmed = !loading && count == 0
                     chip(title: source.title,
                          icon: source.icon,
-                         count: center.count(for: source),
+                         count: count,
                          tint: source.tint,
                          active: center.activeSource == source,
-                         loading: center.searchingSources.contains(source)) {
+                         loading: loading,
+                         dimmed: dimmed) {
                         withAnimation(.snappy(duration: 0.18)) {
                             center.setActiveSource(source)
                         }
@@ -138,7 +144,7 @@ struct SearchScopeBar: View {
     }
 
     private func chip(title: String, icon: String, count: Int, tint: Color,
-                      active: Bool, loading: Bool = false,
+                      active: Bool, loading: Bool = false, dimmed: Bool = false,
                       action: @escaping () -> Void) -> some View {
         Button(action: action) {
             HStack(spacing: 6) {
@@ -152,30 +158,31 @@ struct SearchScopeBar: View {
                     ProgressView()
                         .controlSize(.mini)
                         .scaleEffect(0.7)
-                } else if count > 0 {
+                } else {
+                    // 没结果时也显示 0，配合置灰告诉用户"搜过了但没有"。
                     Text(count.formatted())
                         .font(.system(size: 9.5, weight: .medium, design: .monospaced))
                         .foregroundStyle(active ? Color.white.opacity(0.85)
-                                                : Color.primary.opacity(0.55))
+                                                : Color.primary.opacity(count > 0 ? 0.55 : 0.4))
                 }
             }
-            .foregroundStyle(active ? Color.white : Color.primary.opacity(0.9))
+            .foregroundStyle(active ? Color.white : Color.primary.opacity(dimmed ? 0.4 : 0.9))
             .padding(.horizontal, 10)
             .frame(height: 26)
             .background {
                 Capsule(style: .continuous)
                     .fill(active ? AnyShapeStyle(tint)
-                                 : AnyShapeStyle(Color.primary.opacity(0.09)))
+                                 : AnyShapeStyle(Color.primary.opacity(dimmed ? 0.04 : 0.09)))
             }
             .overlay {
                 Capsule(style: .continuous)
-                    .strokeBorder(active ? Color.clear : Color.primary.opacity(0.12),
+                    .strokeBorder(active ? Color.clear : Color.primary.opacity(dimmed ? 0.06 : 0.12),
                                   lineWidth: 0.6)
             }
             .contentShape(Capsule())
         }
         .buttonStyle(.plain)
-        .help("只看\(title)")
+        .help(dimmed ? "没有匹配的\(title)" : "只看\(title)")
     }
 }
 
@@ -195,6 +202,9 @@ struct SearchContent<PhotoGrid: View>: View {
     /// 结果布局与顶部的切换器共用同一个 UserDefaults 键：改一处，两处同步。
     /// 默认「画廊」：搜索结果以封面大图为主，比紧凑列表更容易一眼认出内容。
     @AppStorage(SettingsKeys.searchResultsLayout) private var layoutRaw = SearchResultLayout.gallery.rawValue
+
+    /// 已叠加的条件芯片：人物 / 地点 / 场景 / 年份，与关键词搜索同时生效。
+    @State private var conditions: [SearchCondition] = []
 
     private var layout: SearchResultLayout {
         SearchResultLayout(rawValue: layoutRaw) ?? .gallery
@@ -225,7 +235,11 @@ struct SearchContent<PhotoGrid: View>: View {
                         emptyView ?? AnyView(defaultEmpty)
                     }
                 } else {
-                    ForEach(center.sections) { section in
+                    // 只展示确实有命中的来源：某一类搜完没有结果就直接收起，
+                    // 不再占一整行「没有匹配的…」，结果页更干净。
+                    // 用 total 判断而不是 hits.isEmpty：图库会先发数量再补命中行，
+                    // 中间态 total > 0 但 hits 还没到，此时仍应保留这个分区。
+                    ForEach(center.sections.filter { $0.total > 0 }) { section in
                         sectionPreview(section)
                     }
                     ForEach(center.scopes.filter { center.searchingSources.contains($0) }) { source in
@@ -338,6 +352,7 @@ struct SearchContent<PhotoGrid: View>: View {
                     // 图库固定露出 图片 / 视频 / 相簿 / 文件夹 / 人物 / 场景 / 位置：
                     // 某一类这次没有命中也要显示 0，用户才知道该去哪个类型看结果。
                     libraryKindBar(section)
+                    libraryConditionBar(section)
                 } else if source == .television {
                     // 电视固定露出「直播 / 节目」两个 tab：没有节目也保留入口，
                     // 用户能明确知道节目单也在搜，而不是只有频道列表。
@@ -350,7 +365,7 @@ struct SearchContent<PhotoGrid: View>: View {
                 categoryBar(section)
             }
             if source == .library, let section,
-               showsLibraryGrid(section) {
+               showsLibraryGrid(section), conditions.isEmpty {
                 photoGrid()
             } else {
                 ScrollView {
@@ -417,6 +432,11 @@ struct SearchContent<PhotoGrid: View>: View {
 
     private func filteredHits(_ section: SearchSection) -> [SearchHit] {
         var hits = section.hits
+        // 条件芯片（人物 / 地点 / 场景 / 年份）叠加在关键词结果之上。
+        // 其它类型（相簿 / 频道…）没有这些维度，选中条件后只保留图片与视频行。
+        if !conditions.isEmpty {
+            hits = hits.filter { ($0.kind == .photo || $0.kind == .video) && $0.facets.matches(conditions) }
+        }
         // 会话恢复 / 换库后可能还带着上一轮的「源」「分类」筛选。
         // 当前结果里已经没有这个值时就忽略，否则整类结果会被一个不存在的条件清空
         // （胶囊上有计数，列表却是空的）。
@@ -429,7 +449,7 @@ struct SearchContent<PhotoGrid: View>: View {
             hits = hits.filter { $0.category == category }
         }
         guard let kind = center.activeKind else { return hits }
-        if kind == .photo, section.source == .library, showsLibraryGrid(section) {
+        if kind == .photo, section.source == .library, showsLibraryGrid(section), conditions.isEmpty {
             // 图片与视频由宿主的网格展示，这里不再重复列行。
             return hits.filter { $0.kind != .photo && $0.kind != .video }
         }
@@ -555,6 +575,130 @@ struct SearchContent<PhotoGrid: View>: View {
             .padding(.horizontal, 26)
             .padding(.vertical, 6)
         }
+    }
+
+    /// 图库的条件芯片条：人物 / 地点 / 场景 / 年份可叠加，每条都能单独移除。
+    /// 候选项来自本轮命中的照片与视频；没有任何候选且未选条件时整条不出现。
+    @ViewBuilder
+    private func libraryConditionBar(_ section: SearchSection) -> some View {
+        let dimensions = SearchCondition.Dimension.allCases
+        let hasOptions = dimensions.contains { !conditionOptions(section, dimension: $0).isEmpty }
+        if hasOptions || !conditions.isEmpty {
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 8) {
+                    Text("条件")
+                        .font(.system(size: 10, weight: .semibold))
+                        .tracking(1.2)
+                        .foregroundStyle(.secondary)
+                    ForEach(conditions) { condition in
+                        conditionChip(condition, tint: section.source.tint)
+                    }
+                    ForEach(dimensions) { dimension in
+                        let options = conditionOptions(section, dimension: dimension)
+                        if !options.isEmpty {
+                            Menu {
+                                ForEach(options.prefix(20), id: \.value) { option in
+                                    Button {
+                                        addCondition(SearchCondition(dimension: dimension,
+                                                                     value: option.value))
+                                    } label: {
+                                        Text("\(option.value)（\(option.count.formatted())）")
+                                    }
+                                }
+                                if options.count > 20 {
+                                    Divider()
+                                    Text("还有 \(options.count - 20) 个…").disabled(true)
+                                }
+                            } label: {
+                                HStack(spacing: 4) {
+                                    Image(systemName: dimension.symbol)
+                                        .font(.system(size: 9.5, weight: .semibold))
+                                    Text(dimension.title)
+                                        .font(.system(size: 11, weight: .medium))
+                                }
+                                .foregroundStyle(Color.primary.opacity(0.85))
+                                .padding(.horizontal, 9)
+                                .frame(height: 24)
+                                .background {
+                                    Capsule(style: .continuous)
+                                        .fill(Color.primary.opacity(0.06))
+                                }
+                                .overlay {
+                                    Capsule(style: .continuous)
+                                        .strokeBorder(Color.primary.opacity(0.11), lineWidth: 0.6)
+                                }
+                            }
+                            .menuStyle(.borderlessButton)
+                            .menuIndicator(.hidden)
+                            .fixedSize()
+                        }
+                    }
+                    if !conditions.isEmpty {
+                        Button("清空") {
+                            withAnimation(.snappy(duration: 0.18)) { conditions.removeAll() }
+                        }
+                        .buttonStyle(.plain)
+                        .font(.system(size: 10.5))
+                        .foregroundStyle(.secondary)
+                    }
+                    Spacer(minLength: 0)
+                }
+                .padding(.horizontal, 26)
+                .padding(.bottom, 6)
+            }
+        }
+    }
+
+    /// 已选条件芯片：点 × 单独移除。
+    private func conditionChip(_ condition: SearchCondition, tint: Color) -> some View {
+        Button {
+            withAnimation(.snappy(duration: 0.18)) {
+                conditions.removeAll { $0.id == condition.id }
+            }
+        } label: {
+            HStack(spacing: 5) {
+                Image(systemName: condition.dimension.symbol)
+                    .font(.system(size: 9, weight: .semibold))
+                Text(condition.value)
+                    .font(.system(size: 11, weight: .medium))
+                Image(systemName: "xmark")
+                    .font(.system(size: 8, weight: .bold))
+                    .opacity(0.6)
+            }
+            .foregroundStyle(tint)
+            .padding(.horizontal, 9)
+            .frame(height: 24)
+            .background {
+                Capsule(style: .continuous).fill(tint.opacity(0.14))
+            }
+            .overlay {
+                Capsule(style: .continuous)
+                    .strokeBorder(tint.opacity(0.45), lineWidth: 0.6)
+            }
+            .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .help("移除条件：\(condition.dimension.title) · \(condition.value)")
+    }
+
+    private func addCondition(_ condition: SearchCondition) {
+        guard !conditions.contains(condition) else { return }
+        withAnimation(.snappy(duration: 0.18)) {
+            conditions.append(condition)
+        }
+    }
+
+    /// 某个维度的候选项（按命中数排序）：只统计图片与视频。
+    private func conditionOptions(_ section: SearchSection,
+                                  dimension: SearchCondition.Dimension) -> [(value: String, count: Int)] {
+        var counts: [String: Int] = [:]
+        for hit in section.hits where hit.kind == .photo || hit.kind == .video {
+            for value in hit.facets.values(for: dimension) {
+                counts[value, default: 0] += 1
+            }
+        }
+        return counts.sorted { ($0.value, $1.key) > ($1.value, $0.key) }
+            .map { (value: $0.key, count: $0.value) }
     }
 
     /// 电视的固定类型条：直播 / 节目两个 tab 始终在场，节目为 0 也保留入口。

@@ -1,5 +1,6 @@
 import SwiftUI
 import AppKit
+import LumaSourceKit
 
 private enum CinemaClearAction: String, Identifiable {
     case index
@@ -43,7 +44,7 @@ struct CinemaSettingsSection: View {
     @State private var showAssrtConfig = false
     /// 显示页：网络影院列数 / 背景同人画 / 减弱动效（海报墙密度见下方影院外观组）。
     @AppStorage(SettingsKeys.cinemaGridColumns) private var cinemaGridColumns = 8
-    @AppStorage("cinema_ambient_backdrop") private var ambientBackdrop = true
+    @AppStorage("cinema_ambient_backdrop") private var ambientBackdrop = false
     @AppStorage("cinema_reduce_motion") private var reduceMotion = false
     @State private var pendingClear: CinemaClearAction?
     @State private var pinInput = ""
@@ -261,6 +262,19 @@ struct CinemaSettingsSection: View {
                 .buttonStyle(.borderless)
                 .disabled(testingProviders.contains(provider) || (!configured && provider != .douban))
                 .help("测试 \(provider.title) 连通性")
+
+                // 收起时也留一条上次测试结果，不用展开才知道能不能用。
+                if !expanded, let check = providerChecks[provider] {
+                    HStack(spacing: 3) {
+                        Circle()
+                            .fill(check.ok ? Color.green : Color.orange)
+                            .frame(width: 4, height: 4)
+                        Text(check.ok ? "连通" : "未连通")
+                            .font(.system(size: 9, weight: .medium))
+                            .foregroundStyle(.secondary)
+                    }
+                    .help(check.ok ? "上次测试通过" : "上次测试失败，展开看原因")
+                }
 
                 Image(systemName: "chevron.down")
                     .font(.system(size: 9, weight: .bold))
@@ -851,7 +865,7 @@ struct CinemaSettingsSection: View {
                 }
                 settingNote("画面、音频、缓冲、控制条、画中画与缓存统一在「播放」页，这里不重复。")
                 settingActions {
-                    Button("去「播放」页调整") {
+                    Button("去「播放」页调整（6 项）") {
                         withAnimation(settings.motion.overlay) { selectedTab = .playback }
                     }
                 }
@@ -1030,10 +1044,10 @@ struct CinemaSettingsSection: View {
 
             settingsGroup("接口与镜像", icon: "network") {
                 settingField("TMDB 接口",
-                             placeholder: "https://api.themoviedb.org/3",
+                             placeholder: TMDBAPI.defaultAPIBase,
                              text: Bindable(settings).cinemaAPIBase)
                 settingField("图片地址",
-                             placeholder: "https://image.tmdb.org/t/p",
+                             placeholder: TMDBAPI.defaultImageBase,
                              text: Bindable(settings).cinemaImageBase)
                 settingField("豆瓣镜像",
                              detail: "豆瓣被限流时换成自建反代前缀",
@@ -1127,6 +1141,8 @@ struct CinemaSettingsSection: View {
             return "本地图库影院"
         case .mount(let id):
             return store.cloudMounts.first(where: { $0.id == id })?.name ?? "网盘影院"
+        case .allMounts:
+            return "全部存储影院"
         }
     }
 
@@ -1377,6 +1393,8 @@ private struct CinemaLayoutTile: View {
     let selected: Bool
     let action: () -> Void
 
+    @State private var hovering = false
+
     private var tint: Color {
         selected ? Color.accentColor.opacity(0.60) : Color.primary.opacity(0.22)
     }
@@ -1395,6 +1413,9 @@ private struct CinemaLayoutTile: View {
             VStack(spacing: 6) {
                 preview
                     .frame(height: 32)
+                    // 悬停时把布局示意放大一点，看密度更直观。
+                    .scaleEffect(hovering ? 1.10 : 1)
+                    .animation(.easeOut(duration: 0.16), value: hovering)
                 Text(mode.title)
                     .font(.system(size: 11, weight: selected ? .semibold : .regular))
                     .foregroundStyle(selected ? Color.primary : Color.primary.opacity(0.8))
@@ -1428,6 +1449,7 @@ private struct CinemaLayoutTile: View {
         }
         .buttonStyle(.plain)
         .help(hint)
+        .onHover { hovering = $0 }
         .settingsHoverLift()
     }
 

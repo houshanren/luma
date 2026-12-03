@@ -1,0 +1,1371 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>影院大改版 v2 · 参考优酷 / 爱奇艺 / 腾讯视频</title>
+<style>
+  :root{
+    --ink:#161618; --ink2:#5c5c60; --ink3:#8b8b90; --ink4:#b3b3b8;
+    --gold:#98682c; --gold-bright:#c79a55; --gold-soft:rgba(152,104,44,.10);
+    --line:rgba(0,0,0,.08); --line2:rgba(0,0,0,.14);
+    --gray:#f2f2f4; --gray2:#e7e7ea;
+    --pink:#e2568d; --blue:#3f7bd8; --green:#2f9e6f; --orange:#d98a2b; --red:#c9554e;
+  }
+  *{box-sizing:border-box;-webkit-font-smoothing:antialiased}
+  html,body{margin:0}
+  body{
+    font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Helvetica Neue",Arial,sans-serif;
+    color:#f5f5f7;
+    background:
+      radial-gradient(1000px 560px at 8% -10%, rgba(152,104,44,.16), transparent 60%),
+      radial-gradient(900px 600px at 100% 0%, rgba(63,123,216,.09), transparent 55%),
+      #0f0f11;
+    padding:44px 28px 72px;
+  }
+  .page{max-width:1220px;margin:0 auto}
+  .eyebrow{display:flex;align-items:center;gap:10px;font-size:11px;letter-spacing:.2em;color:var(--gold-bright);text-transform:uppercase}
+  .eyebrow::before{content:"";width:26px;height:1px;background:var(--gold-bright);opacity:.7}
+  h1{font-size:33px;line-height:1.24;margin:14px 0 12px;font-weight:700;letter-spacing:-.015em;max-width:900px}
+  h1 em{font-style:normal;color:var(--gold-bright)}
+  .lede{max-width:860px;color:#a9a9b0;font-size:14px;line-height:1.85;margin:0}
+  .lede b{color:#e9e9ee;font-weight:600}
+  .correction{margin-top:18px;font-size:11.5px;color:#e8c99a;background:rgba(152,104,44,.12);border:0.5px solid rgba(199,154,85,.32);border-radius:12px;padding:11px 14px;line-height:1.8;max-width:900px}
+  .correction b{color:#fff}
+
+  .section{margin-top:38px}
+  .sechead-doc{display:flex;align-items:baseline;gap:10px;margin-bottom:14px;flex-wrap:wrap}
+  .sechead-doc h2{font-size:16px;margin:0;font-weight:600;color:#fff}
+  .sechead-doc span{font-size:11px;color:#77777f}
+
+  .compare{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
+  .appcard{background:rgba(255,255,255,.035);border:0.5px solid rgba(255,255,255,.08);border-radius:16px;padding:16px}
+  .appcard .name{display:flex;align-items:center;gap:8px;font-size:13px;font-weight:600;color:#fff;margin-bottom:4px}
+  .appcard .name i{width:22px;height:22px;border-radius:7px;display:grid;place-items:center;font-size:9px;font-style:normal;font-weight:700;color:#fff}
+  .appcard .ver{font-size:9px;color:#77777f;margin-bottom:10px}
+  .appcard ul{margin:0;padding-left:14px;color:#a8a8b0;font-size:11px;line-height:1.85}
+  .appcard li::marker{color:#5a5a62}
+  .appcard .take{margin-top:10px;font-size:10px;color:#d9bd8c;line-height:1.7;border-top:1px dashed rgba(255,255,255,.1);padding-top:9px}
+  .appcard .take b{color:#f0d7ae}
+
+  .common{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-top:12px}
+  .ccell{background:rgba(255,255,255,.03);border:0.5px solid rgba(255,255,255,.08);border-radius:12px;padding:11px 12px;font-size:10.5px;color:#b6b6be;line-height:1.75}
+  .ccell b{display:block;color:#fff;font-size:11px;margin-bottom:3px}
+
+  .mapgrid{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}
+  .mapcell{background:rgba(255,255,255,.035);border:0.5px solid rgba(255,255,255,.08);border-radius:14px;padding:14px}
+  .mapcell b{display:block;font-size:11.5px;color:#fff;margin-bottom:6px}
+  .mapcell p{margin:0;font-size:10.5px;color:#9a9aa2;line-height:1.8}
+  .mapcell code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:9.5px;color:#e4c895;background:rgba(152,104,44,.16);padding:1px 4px;border-radius:4px}
+
+  /* 手机框 */
+  .stage{display:flex;gap:26px;overflow-x:auto;padding:6px 2px 14px;scroll-snap-type:x mandatory}
+  .concept{width:318px;flex:none;scroll-snap-align:start}
+  .chead{display:flex;align-items:baseline;gap:9px;margin-bottom:4px;padding-left:2px}
+  .cnum{font-size:10px;color:var(--gold-bright);letter-spacing:.14em}
+  .ctitle{font-size:13.5px;font-weight:600;color:#fff}
+  .badge{margin-left:auto;font-size:9px;color:#1c1408;background:linear-gradient(135deg,#e6c288,#b9863f);padding:3px 8px;border-radius:999px;font-weight:600}
+  .badge.ghost{color:#c9a46c;background:transparent;border:0.5px solid rgba(201,164,108,.45)}
+  .sub{font-size:10.5px;color:#8f8f97;margin:0 0 12px 2px;line-height:1.65}
+
+  .phone{position:relative;width:318px;height:690px;border-radius:46px;padding:9px;
+    background:linear-gradient(160deg,#3a3a3f,#141416 40%,#2a2a2e);
+    box-shadow:0 36px 70px -30px rgba(0,0,0,.9), inset 0 0 0 1px rgba(255,255,255,.08)}
+  .phone.tall{height:900px}
+  .screen{position:relative;width:100%;height:100%;border-radius:38px;overflow:hidden;background:#fff;color:var(--ink);display:flex;flex-direction:column}
+  .island{position:absolute;z-index:60;top:11px;left:50%;transform:translateX(-50%);width:88px;height:25px;border-radius:999px;background:#0b0b0c}
+  .statusbar{display:flex;justify-content:space-between;align-items:center;padding:13px 20px 0;font-size:10.5px;font-weight:600;color:#111;flex:none}
+  .statusbar .icons{display:flex;gap:4px;align-items:center}
+  .statusbar .icons i{display:block;width:13px;height:7px;border-radius:2px;background:#111;opacity:.85}
+  .statusbar .icons i:last-child{width:19px;border-radius:3px}
+
+  .app{flex:1;overflow:hidden;display:flex;flex-direction:column}
+
+  /* 顶部搜索 + 频道（三家当前版本都是这个骨架） */
+  .searchrow{display:flex;align-items:center;gap:8px;padding:11px 16px 7px}
+  .searchfield{flex:1;height:30px;border-radius:999px;background:var(--gray);display:flex;align-items:center;gap:6px;padding:0 10px;color:var(--ink4);font-size:9.5px}
+  .searchfield svg{width:12px;height:12px;flex:none}
+  .searchfield .hot{color:var(--ink2)}
+  .filterbtn{flex:none;width:30px;height:30px;border-radius:50%;background:var(--gray);display:grid;place-items:center;color:#4b4b50;font-size:10px}
+  .navrow{display:flex;align-items:center;gap:6px;padding:6px 16px 9px;overflow:hidden;flex:none}
+  .navitem{position:relative;font-size:11px;color:var(--ink3);white-space:nowrap;font-weight:500}
+  .navitem.on{font-size:13px;color:var(--ink);font-weight:700}
+  .navitem.on::after{content:"";position:absolute;left:50%;transform:translateX(-50%);bottom:-7px;width:15px;height:2.5px;border-radius:2px;background:var(--gold)}
+  .navmore{font-size:8.5px;color:var(--ink4);white-space:nowrap;margin-left:auto;padding-left:4px}
+
+  .scroll{flex:1;overflow:hidden;padding:0 16px}
+
+  .hero{position:relative;height:164px;border-radius:15px;overflow:hidden;background:linear-gradient(150deg,#2a2a30,#47474f);margin-top:2px}
+  .hero img{width:100%;height:100%;object-fit:cover;display:block}
+  .hero .shade{position:absolute;inset:0;background:linear-gradient(180deg,rgba(0,0,0,.0) 26%,rgba(0,0,0,.56) 72%,rgba(0,0,0,.82))}
+  .hero .top{position:absolute;top:8px;left:8px;right:8px;display:flex;gap:5px;align-items:center}
+  .pill{font-size:7.5px;font-weight:600;color:#fff;background:rgba(0,0,0,.42);border:0.5px solid rgba(255,255,255,.24);padding:2.5px 6px;border-radius:999px;backdrop-filter:blur(6px)}
+  .pill.gold{background:linear-gradient(135deg,rgba(199,154,85,.95),rgba(152,104,44,.95));border-color:transparent}
+  .pill.heat{color:#ffe6c2;background:rgba(201,85,78,.78);border-color:transparent}
+  .hero .score{margin-left:auto;font-size:8.5px;font-weight:700;color:#ffdca6}
+  .hero .bottom{position:absolute;left:11px;right:11px;bottom:9px;color:#fff}
+  .hero .bottom h3{margin:0 0 3px;font-size:18px;font-weight:800;letter-spacing:-.01em;text-shadow:0 2px 8px rgba(0,0,0,.35)}
+  .hero .meta{font-size:8px;color:rgba(255,255,255,.78);display:flex;gap:5px;align-items:center}
+  .hero .ctas{display:flex;gap:7px;margin-top:8px}
+  .btn-play{display:flex;align-items:center;gap:4px;font-size:10px;font-weight:700;color:#1c1408;background:#fff;padding:5.5px 12px;border-radius:999px}
+  .btn-ghost{display:flex;align-items:center;gap:4px;font-size:9.5px;font-weight:600;color:#fff;background:rgba(255,255,255,.16);border:0.5px solid rgba(255,255,255,.22);padding:5.5px 10px;border-radius:999px;backdrop-filter:blur(8px)}
+  .subline{font-size:8.5px;color:var(--ink3);padding:6px 2px 0;line-height:1.5}
+
+  /* 腾讯式的快捷入口 */
+  .quick{display:grid;grid-template-columns:repeat(4,1fr);gap:4px;padding:9px 0 3px}
+  .qitem{display:flex;flex-direction:column;align-items:center;gap:4px;font-size:8px;color:var(--ink2)}
+  .qicon{width:28px;height:28px;border-radius:9px;display:grid;place-items:center;font-size:11px;color:#fff;background:linear-gradient(135deg,#c99655,#98682c)}
+  .qitem:nth-child(2) .qicon{background:linear-gradient(135deg,#4b6ea8,#31486f)}
+  .qitem:nth-child(3) .qicon{background:linear-gradient(135deg,#b45a54,#7d3733)}
+  .qitem:nth-child(4) .qicon{background:linear-gradient(135deg,#4f8a74,#2f5a49)}
+
+  /* 二级 tab（爱奇艺式） */
+  .subtabs{display:flex;gap:15px;padding:10px 0 8px;overflow:hidden}
+  .subtab{font-size:9.5px;color:var(--ink3);white-space:nowrap}
+  .subtab.on{color:var(--ink);font-weight:700;position:relative}
+  .subtab.on::after{content:"";position:absolute;left:50%;transform:translateX(-50%);bottom:-6px;width:12px;height:2px;border-radius:2px;background:var(--gold)}
+
+  .sec{display:flex;align-items:baseline;gap:6px;margin:12px 0 7px}
+  .sec b{font-size:12.5px;font-weight:700}
+  .sec span{font-size:8px;color:var(--ink4)}
+  .sec em{margin-left:auto;font-style:normal;font-size:9px;color:var(--gold)}
+
+  .cw{position:relative;height:62px;border-radius:11px;overflow:hidden;background:#2a2a30}
+  .cw img{width:100%;height:100%;object-fit:cover;opacity:.92}
+  .cw .shade{position:absolute;inset:0;background:linear-gradient(90deg,rgba(0,0,0,.58),rgba(0,0,0,.06))}
+  .cw .txt{position:absolute;left:9px;bottom:11px;color:#fff}
+  .cw .txt b{display:block;font-size:10.5px;font-weight:700}
+  .cw .txt span{font-size:7.5px;color:rgba(255,255,255,.72)}
+  .cw .bar{position:absolute;left:9px;right:9px;bottom:5px;height:2.5px;border-radius:2px;background:rgba(255,255,255,.22)}
+  .cw .bar i{display:block;width:42%;height:100%;border-radius:2px;background:var(--gold-bright)}
+  .cw .ep{position:absolute;right:8px;top:8px;font-size:7.5px;color:#fff;background:rgba(0,0,0,.4);padding:2px 5px;border-radius:999px;backdrop-filter:blur(6px)}
+
+  /* 优酷式三列热度网格 */
+  .grid3{display:grid;grid-template-columns:repeat(3,1fr);gap:7px}
+  .pcell{min-width:0}
+  .pcard{position:relative;border-radius:7px;overflow:hidden;background:#2a2a30;aspect-ratio:2/3}
+  .pcard img{width:100%;height:100%;object-fit:cover;display:block}
+  .pcard .heat{position:absolute;left:4px;top:4px;font-size:6px;font-weight:700;color:#fff;background:linear-gradient(135deg,rgba(63,123,216,.92),rgba(46,92,166,.92));padding:1.5px 4px;border-radius:3px;display:flex;align-items:center;gap:2px}
+  .pcard .heat i{font-style:normal;font-size:5.5px;opacity:.85}
+  .pcard .upd{position:absolute;left:4px;bottom:4px;right:4px;font-size:6px;color:#fff;background:rgba(0,0,0,.46);padding:1.5px 4px;border-radius:3px;text-align:center;backdrop-filter:blur(4px)}
+  .ptitle{font-size:8px;color:var(--ink2);margin:4px 0 2px;line-height:1.35;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .psub{font-size:6.5px;color:var(--ink4);margin-bottom:6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+
+  /* 榜单 */
+  .rank1{position:relative;height:142px;border-radius:13px;overflow:hidden;margin:8px 0 7px;background:#2a2a30}
+  .rank1 img{width:100%;height:100%;object-fit:cover;display:block}
+  .rank1 .shade{position:absolute;inset:0;background:linear-gradient(90deg,rgba(0,0,0,.68),rgba(0,0,0,.12))}
+  .rank1 .no{position:absolute;left:9px;top:7px;font-size:42px;font-weight:800;font-style:italic;color:rgba(255,255,255,.92);font-family:Georgia,serif;line-height:1;text-shadow:0 3px 10px rgba(0,0,0,.4)}
+  .rank1 .info{position:absolute;left:10px;bottom:11px;color:#fff}
+  .rank1 .info b{font-size:14px;font-weight:800;display:block;margin-bottom:3px}
+  .rank1 .info span{font-size:8px;color:rgba(255,255,255,.8)}
+  .rank1 .heatball{position:absolute;right:9px;top:9px;text-align:right;color:#ffe4bc}
+  .rank1 .heatball b{font-size:16px;font-weight:800;font-style:italic;font-family:Georgia,serif}
+  .rank1 .heatball span{display:block;font-size:6.5px;color:rgba(255,255,255,.6);letter-spacing:.1em}
+  .rank23{display:flex;gap:7px}
+  .r23{position:relative;flex:1;height:94px;border-radius:10px;overflow:hidden;background:#2a2a30}
+  .r23 img{width:100%;height:100%;object-fit:cover;display:block;opacity:.92}
+  .r23 .shade{position:absolute;inset:0;background:linear-gradient(180deg,rgba(0,0,0,.05),rgba(0,0,0,.66))}
+  .r23 .no{position:absolute;left:6px;top:3px;font-size:24px;font-weight:800;font-style:italic;color:rgba(255,255,255,.9);font-family:Georgia,serif;line-height:1}
+  .r23 .t{position:absolute;left:7px;bottom:7px;right:7px;color:#fff}
+  .r23 .t b{font-size:9px;font-weight:700;display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .r23 .t span{font-size:6.5px;color:rgba(255,255,255,.72)}
+  .ranklist{padding-top:3px}
+  .rrow{display:flex;align-items:center;gap:8px;padding:6px 0;border-bottom:0.5px solid var(--line)}
+  .rrow .no{width:16px;font-size:11px;font-weight:800;font-style:italic;color:var(--ink3);font-family:Georgia,serif}
+  .rrow .no.top{color:var(--gold)}
+  .rrow img{width:31px;height:43px;border-radius:5px;object-fit:cover;flex:none;background:#ddd}
+  .rrow .info{min-width:0;flex:1}
+  .rrow .info b{display:block;font-size:9.5px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .rrow .info span{font-size:7px;color:var(--ink4)}
+  .rrow .heat{font-size:8px;font-weight:700;font-style:italic;color:var(--gold);font-family:Georgia,serif}
+  .ranknote{margin-top:9px;font-size:7px;color:var(--ink4);line-height:1.65;background:var(--gray);border-radius:7px;padding:6px 8px}
+
+  /* 分类筛选 */
+  .filters{padding:4px 0 0}
+  .frow{display:flex;align-items:center;gap:6px;margin-bottom:7px}
+  .fpill{font-size:9px;color:var(--ink2);background:var(--gray);padding:4.5px 8px;border-radius:999px;white-space:nowrap}
+  .fpill.on{background:var(--ink);color:#fff;font-weight:600}
+  .fpill.ghost{background:#fff;border:0.5px solid var(--line2);display:flex;align-items:center;gap:3px}
+  .fpill.ghost i{font-style:normal;color:var(--ink4);font-size:6.5px}
+  .frow .count{margin-left:auto;font-size:7.5px;color:var(--ink4);white-space:nowrap}
+
+  /* 短剧 */
+  .genrechips{display:flex;gap:6px;padding:2px 0 8px;overflow:hidden}
+  .gchip{font-size:8.5px;color:var(--ink2);background:var(--gray);border-radius:999px;padding:4px 9px;white-space:nowrap}
+  .gchip.on{background:var(--ink);color:#fff;font-weight:600}
+  .sdhero{position:relative;height:128px;border-radius:13px;overflow:hidden;margin:2px 0 9px;background:#2a2a30}
+  .sdhero img{width:100%;height:100%;object-fit:cover;display:block}
+  .sdhero .shade{position:absolute;inset:0;background:linear-gradient(90deg,rgba(0,0,0,.72),rgba(0,0,0,.15))}
+  .sdhero .info{position:absolute;left:10px;bottom:10px;color:#fff}
+  .sdhero .info b{display:block;font-size:14px;font-weight:800;margin-bottom:2px}
+  .sdhero .info span{font-size:7.5px;color:rgba(255,255,255,.76)}
+  .sdhero .go{position:absolute;right:10px;bottom:10px;font-size:8.5px;font-weight:700;color:#1c1408;background:#fff;padding:5px 10px;border-radius:999px}
+  .sdhero .hotpill{position:absolute;left:10px;top:9px;font-size:7px;font-weight:700;color:#ffe6c2;background:rgba(201,85,78,.8);padding:2px 6px;border-radius:999px}
+  .sdgrid{display:grid;grid-template-columns:1fr 1fr;gap:9px}
+  .sdcard .art{position:relative;aspect-ratio:3/4;border-radius:9px;overflow:hidden;background:#2a2a30}
+  .sdcard .art img{width:100%;height:100%;object-fit:cover;display:block}
+  .sdcard .art .top{position:absolute;left:5px;top:5px;font-size:6px;font-weight:700;color:#fff;background:rgba(0,0,0,.46);padding:1.5px 4px;border-radius:3px}
+  .sdcard .art .end{position:absolute;right:5px;bottom:5px;font-size:6px;font-weight:600;color:#fff;background:rgba(0,0,0,.5);padding:1.5px 4px;border-radius:3px}
+  .sdcard b{display:block;font-size:9px;font-weight:600;margin:4px 0 1px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .sdcard span{font-size:7px;color:var(--ink4)}
+
+  /* 详情补充：基本信息 / 演员 */
+  .infogrid{display:grid;grid-template-columns:1fr 1fr;gap:4px 10px;padding:8px 0;margin-top:2px;border-top:0.5px solid var(--line);border-bottom:0.5px solid var(--line)}
+  .infogrid .cell{display:flex;gap:4px;font-size:7.5px;min-width:0}
+  .infogrid .cell b{font-weight:500;color:var(--ink4);flex:none}
+  .infogrid .cell span{color:var(--ink2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .castrow{display:flex;gap:11px;overflow:hidden;margin-top:5px}
+  .cast{display:flex;flex-direction:column;align-items:center;gap:3px;flex:none;width:40px}
+  .cast img{width:36px;height:36px;border-radius:50%;object-fit:cover;background:#ddd;border:0.5px solid rgba(0,0,0,.06)}
+  .cast b{font-size:7px;font-weight:500;color:var(--ink2);white-space:nowrap}
+  .cast span{font-size:6px;color:var(--ink4);white-space:nowrap}
+
+  /* 演员页 */
+  .personhero{position:relative;height:150px;background:#222;margin:0 -16px}
+  .personhero .bg{width:100%;height:100%;object-fit:cover;display:block;filter:blur(10px) brightness(.72);transform:scale(1.1)}
+  .personhero .back{position:absolute;left:14px;top:36px;width:25px;height:25px;border-radius:50%;background:rgba(0,0,0,.35);color:#fff;display:grid;place-items:center;font-size:11px;backdrop-filter:blur(6px)}
+  .personhero .avatar{position:absolute;left:16px;bottom:-28px;width:72px;height:72px;border-radius:50%;object-fit:cover;border:2.5px solid #fff;background:#ddd;box-shadow:0 6px 18px rgba(0,0,0,.2)}
+  .personbody{padding:36px 2px 0}
+  .personbody h2{margin:0 0 3px;font-size:17px;font-weight:800}
+  .personmeta{font-size:8px;color:var(--ink3)}
+  .personstat{display:flex;gap:12px;margin:8px 0 0;font-size:8px;color:var(--ink3)}
+  .personstat b{color:var(--ink);font-size:11px;font-weight:700;margin-right:2px}
+  .bio{font-size:8px;color:var(--ink3);line-height:1.7;margin:7px 0 0}
+  .workgrid{display:grid;grid-template-columns:repeat(3,1fr);gap:7px;margin-top:7px}
+  .work .art{position:relative;aspect-ratio:2/3;border-radius:7px;overflow:hidden;background:#2a2a30}
+  .work .art img{width:100%;height:100%;object-fit:cover;display:block}
+  .work .art .agg{position:absolute;right:4px;top:4px;font-size:5.5px;font-weight:700;color:#fff;background:rgba(152,104,44,.9);padding:1.5px 4px;border-radius:3px}
+  .work b{display:block;font-size:7.5px;font-weight:500;margin-top:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+
+  /* 详情页：海报 + 信息头（对齐真实长剧布局） */
+  .dhead{display:flex;gap:10px;margin-top:6px}
+  .dposter{width:78px;height:110px;border-radius:8px;overflow:hidden;background:#2a2a30;flex:none;box-shadow:0 8px 20px -10px rgba(0,0,0,.5)}
+  .dposter img{width:100%;height:100%;object-fit:cover;display:block}
+  .dinfo{min-width:0;flex:1}
+  .dinfo h2{margin:0 0 4px;font-size:16px;font-weight:800;line-height:1.2}
+  .dtop{display:flex;align-items:center;gap:5px;margin-bottom:5px;flex-wrap:wrap}
+  .updpill{font-size:6.5px;font-weight:700;color:var(--gold);background:var(--gold-soft);border:0.5px solid rgba(152,104,44,.28);padding:2px 5px;border-radius:4px}
+  .dchips{display:flex;flex-wrap:wrap;gap:4px;margin-bottom:6px}
+  .dchip{font-size:6.5px;color:var(--ink3);background:var(--gray);border-radius:4px;padding:2.5px 5px}
+  .dchip b{color:var(--ink2);font-weight:500}
+  .rating{display:flex;align-items:center;gap:6px;margin-bottom:4px}
+  .ring{width:30px;height:30px;border-radius:50%;border:2px solid var(--gold);display:grid;place-items:center;font-size:9px;font-weight:800;color:var(--gold);flex:none}
+  .rating .src{font-size:6.5px;color:var(--ink4);line-height:1.4}
+  .rating .src b{display:block;font-size:7.5px;color:var(--ink2);font-weight:600}
+  .dsyn{font-size:8px;color:var(--ink3);line-height:1.7;margin-bottom:7px}
+  .castchips{display:flex;gap:6px;overflow-x:auto;margin-bottom:8px;scrollbar-width:none;
+    mask-image:linear-gradient(90deg,#000 calc(100% - 20px),transparent)}
+  .castchips::-webkit-scrollbar{display:none}
+  .cchip{display:flex;align-items:center;gap:4px;font-size:7.5px;color:var(--ink2);background:var(--gray);border-radius:999px;padding:2.5px 7px 2.5px 3px;white-space:nowrap;flex:none}
+  .cchip img{width:18px;height:18px;border-radius:50%;object-fit:cover;background:#ddd}
+  .cchip em{font-style:normal;font-size:6px;color:var(--ink4)}
+  .dcontinue{display:flex;align-items:center;gap:7px;background:linear-gradient(135deg,#b07c34,#8a5c22);border-radius:10px;padding:8px 10px;color:#fff;margin-bottom:7px}
+  .dcontinue .play{width:20px;height:20px;border-radius:50%;background:rgba(255,255,255,.2);display:grid;place-items:center;font-size:8px;flex:none}
+  .dcontinue .txt{min-width:0}
+  .dcontinue .txt b{display:block;font-size:9.5px;font-weight:700}
+  .dcontinue .txt span{font-size:6.5px;opacity:.8}
+  .dcontinue .go{margin-left:auto;font-size:7px;opacity:.8}
+
+  /* 详情：更合理的层级 */
+  .detailhero{height:150px}
+  .dhead{display:flex;gap:10px;margin-top:0;background:#fff;border-radius:14px;padding:9px;box-shadow:0 16px 34px -22px rgba(0,0,0,.5);position:relative;z-index:12}
+  .daction{display:flex;gap:6px;margin:9px 0 6px;align-items:center}
+  .daction .main{flex:1;min-width:0;display:flex;align-items:center;gap:7px;background:linear-gradient(135deg,#b07c34,#8a5c22);border-radius:10px;padding:6px 10px;min-height:34px;color:#fff}
+  .daction .main .play{width:20px;height:20px;border-radius:50%;background:rgba(255,255,255,.2);display:grid;place-items:center;font-size:8px;flex:none}
+  .daction .main .txt{min-width:0;overflow:hidden}
+  .daction .main .txt b{display:block;font-size:9.5px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .daction .main .txt span{font-size:6.5px;opacity:.8;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:block}
+  .daction .main .go{margin-left:auto;font-size:7px;opacity:.8}
+  .daction .icon{width:34px;height:34px;border-radius:10px;background:var(--gray);display:grid;place-items:center;font-size:12px;color:var(--ink2);flex:none}
+  .dtabs{display:flex;gap:14px;border-bottom:0.5px solid var(--line);padding-bottom:6px;margin-bottom:7px}
+  .dtab{font-size:8.5px;color:var(--ink3)}
+  .dtab.on{color:var(--ink);font-weight:700;position:relative}
+  .dtab.on::after{content:"";position:absolute;left:50%;transform:translateX(-50%);bottom:-7px;width:13px;height:2px;border-radius:2px;background:var(--gold)}
+  .eplegend{display:flex;gap:5px;margin-bottom:6px;overflow:hidden}
+  .eplsrc{font-size:6.5px;color:var(--ink2);background:var(--gray);border-radius:999px;padding:2.5px 6px;white-space:nowrap;flex:none}
+  .eplsrc b{color:var(--gold);font-weight:700}
+  .calendar{display:flex;align-items:center;gap:6px;background:var(--gray);border-radius:8px;padding:7px 9px;font-size:7.5px;color:var(--ink2);margin-top:7px}
+  .calendar b{color:var(--ink);font-weight:600}
+  .review{display:flex;align-items:center;gap:9px;background:linear-gradient(135deg,rgba(152,104,44,.10),rgba(152,104,44,.03));border:0.5px solid rgba(152,104,44,.2);border-radius:10px;padding:8px 10px;margin-top:7px}
+  .review .big{font-size:18px;font-weight:800;font-style:italic;color:var(--gold);font-family:Georgia,serif;line-height:1}
+  .review .txt{font-size:7px;color:var(--ink3);line-height:1.6}
+  .review .bar{margin-left:auto;width:64px}
+  .review .bar .track{height:4px;border-radius:2px;background:rgba(152,104,44,.18);overflow:hidden}
+  .review .bar i{display:block;height:100%;width:87%;background:var(--gold)}
+  .review .bar span{font-size:6px;color:var(--ink4);display:block;margin-top:2px;text-align:right}
+  .relrow{display:flex;gap:10px;overflow:hidden;margin-top:5px}
+  .rel{width:40px;display:flex;flex-direction:column;align-items:center;gap:2px}
+  .rel img{width:32px;height:32px;border-radius:50%;object-fit:cover;background:#ddd}
+  .rel b{font-size:6.5px;color:var(--ink2);white-space:nowrap}
+  .rel span{font-size:5.5px;color:var(--ink4);white-space:nowrap}
+
+  /* 选集：数字网格（按总集数生成） */
+  .ephead{display:flex;align-items:baseline;gap:6px;margin-bottom:5px}
+  .ephead b{font-size:10px;font-weight:700}
+  .ephead span{margin-left:auto;font-size:6.5px;color:var(--ink4)}
+  .epgrid8{display:grid;grid-template-columns:repeat(8,1fr);gap:4px}
+  .epnum{font-size:7.5px;color:var(--ink2);background:var(--gray);border-radius:4px;height:20px;display:grid;place-items:center}
+  .epnum.on{background:var(--ink);color:#fff;font-weight:700}
+  .epnum.lock{color:var(--ink4);background:#fafafb;border:0.5px dashed var(--line2)}
+  .eppage{display:flex;gap:5px;margin-top:6px;align-items:center}
+  .eppage span{font-size:6.5px;color:var(--ink4)}
+  .eppage .pg{font-size:6.5px;color:var(--ink2);background:var(--gray);border-radius:4px;padding:2.5px 6px}
+  .eppage .pg.on{background:var(--ink);color:#fff}
+
+  /* 选集规则（三种数据形态） */
+  .eplist{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
+  .epcard{background:rgba(255,255,255,.035);border:0.5px solid rgba(255,255,255,.08);border-radius:14px;padding:14px}
+  .epcard h4{margin:0 0 4px;font-size:11.5px;color:#fff;font-weight:600}
+  .epcard p{margin:0 0 10px;font-size:10px;color:#9a9aa2;line-height:1.7}
+  .mini{background:#fff;border-radius:9px;padding:8px;color:var(--ink)}
+  .mini .mrow{display:flex;gap:6px;align-items:center;margin-bottom:5px}
+  .mini .mthumb{width:38px;height:24px;border-radius:4px;background:linear-gradient(135deg,#2a2a30,#4a4a52);flex:none}
+  .mini .mthumb img{width:100%;height:100%;object-fit:cover;border-radius:4px;display:block}
+  .mini .mtxt{min-width:0;flex:1}
+  .mini .mtxt b{display:block;font-size:6.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .mini .mtxt span{font-size:5.5px;color:var(--ink4);display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .mini .mnum{font-size:5.5px;color:#fff;background:rgba(0,0,0,.45);border-radius:3px;padding:1px 3px;position:relative;margin-top:-14px;margin-left:2px;width:max-content}
+  .mini .myears{display:flex;gap:4px;margin-bottom:6px}
+  .mini .myears span{font-size:5.5px;color:var(--ink3);background:var(--gray);border-radius:999px;padding:1.5px 5px}
+  .mini .myears span.on{background:var(--ink);color:#fff}
+  .mini .mlocate{font-size:5.5px;color:var(--gold);margin-bottom:6px}
+  .mini .mgrid{display:grid;grid-template-columns:repeat(8,1fr);gap:2px}
+  .mini .mgrid span{font-size:5px;color:var(--ink2);background:var(--gray);border-radius:2px;text-align:center;padding:2px 0}
+  .mini .mgrid span.on{background:var(--ink);color:#fff}
+  .mini .mfilm{height:44px;border-radius:5px;background:linear-gradient(135deg,#2a2a30,#4a4a52);display:grid;place-items:center;color:#fff;font-size:6px}
+
+  /* 作品聚合页 */
+  .pagehead{display:flex;align-items:center;gap:9px;padding:6px 2px 8px}
+  .pagehead .back{width:25px;height:25px;border-radius:50%;background:var(--gray);color:var(--ink2);display:grid;place-items:center;font-size:11px;flex:none}
+  .pagehead b{font-size:14px;font-weight:700;letter-spacing:-.01em}
+  .pagehead .right{margin-left:auto;display:flex;gap:7px}
+  .roundbtn{width:25px;height:25px;border-radius:50%;background:var(--gray);color:var(--ink2);display:grid;place-items:center;font-size:10px}
+  .footnote{margin-top:12px;padding-top:10px;border-top:0.5px solid var(--line);font-size:6.5px;color:var(--ink4);line-height:1.65;text-align:center}
+  /* 三源进度同步 */
+  .syncbox{background:var(--gray);border-radius:10px;padding:9px 10px;margin-top:12px}
+  .synchead{display:flex;align-items:baseline;gap:6px;margin-bottom:7px}
+  .synchead b{font-size:9.5px;font-weight:700}
+  .synchead span{margin-left:auto;font-size:6.5px;color:var(--ink4)}
+  .syncrow{display:flex;align-items:center;gap:7px;margin-bottom:5px}
+  .syncrow .dot{width:5px;height:5px;border-radius:50%;flex:none}
+  .syncrow b{width:38px;font-size:7px;font-weight:600;color:var(--ink2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .syncrow .track{flex:1;height:3px;border-radius:2px;background:rgba(0,0,0,.08);overflow:hidden}
+  .syncrow .track i{display:block;height:100%;border-radius:2px;background:var(--gold)}
+  .syncrow .t{width:30px;text-align:right;font-size:6px;color:var(--ink4)}
+  .syncnote{font-size:6.5px;color:var(--ink4);line-height:1.65;margin-top:6px}
+  .agghero{display:flex;gap:9px;align-items:flex-start;margin-top:6px}
+  .aggposter{width:70px;height:98px;border-radius:8px;overflow:hidden;background:#2a2a30;flex:none}
+  .aggposter img{width:100%;height:100%;object-fit:cover;display:block}
+  .agginfo{min-width:0;flex:1}
+  .agginfo h2{margin:0 0 3px;font-size:15px;font-weight:800}
+  .agginfo .meta{font-size:7px;color:var(--ink3);line-height:1.6}
+  .agginfo .playrow{display:flex;align-items:center;gap:5px;margin-top:7px;font-size:7px;color:var(--gold);font-weight:600}
+  .aggchips{display:flex;gap:5px;overflow:hidden;margin:9px 0 4px}
+  .aggchip{font-size:7.5px;color:var(--ink2);background:var(--gray);border-radius:999px;padding:4px 8px;white-space:nowrap}
+  .aggchip.on{background:var(--ink);color:#fff;font-weight:600}
+  .srcblock{margin-top:8px}
+  .srchead{display:flex;align-items:center;gap:5px;margin-bottom:5px}
+  .srchead .dot{width:5px;height:5px;border-radius:50%}
+  .srchead b{font-size:9px;font-weight:700}
+  .srchead span{font-size:6.5px;color:var(--ink4)}
+  .srchead .best{margin-left:auto;font-size:6px;font-weight:700;color:var(--gold);background:var(--gold-soft);border:0.5px solid rgba(152,104,44,.25);border-radius:999px;padding:1.5px 5px}
+  .srcrow{display:flex;align-items:center;gap:7px;background:var(--gray);border-radius:8px;padding:7px 8px;margin-bottom:4px}
+  .srcrow .q{font-size:6px;font-weight:700;color:#fff;background:var(--ink);border-radius:3px;padding:1.5px 4px;flex:none}
+  .srcrow .txt{min-width:0;flex:1;font-size:7px;color:var(--ink2)}
+  .srcrow .txt b{display:block;font-size:8px;font-weight:600}
+  .srcrow .go{font-size:6.5px;color:var(--gold);font-weight:600;white-space:nowrap}
+  .srcrow.live{background:var(--gold-soft);border:0.5px solid rgba(152,104,44,.2)}
+
+  /* 编辑手记（创意位） */
+  .editorial{position:relative;border-radius:13px;overflow:hidden;padding:13px 14px;background:linear-gradient(135deg,rgba(152,104,44,.14),rgba(152,104,44,.03));border:0.5px solid rgba(152,104,44,.22)}
+  .editorial .tag{font-size:6.5px;letter-spacing:.16em;color:var(--gold);font-weight:700}
+  .editorial h4{margin:4px 0 3px;font-size:13px;font-weight:700;font-family:Georgia,"Songti SC",serif;letter-spacing:.01em}
+  .editorial p{margin:0;font-size:7.5px;color:var(--ink3);line-height:1.7}
+  .editorial .by{margin-top:6px;font-size:6.5px;color:var(--ink4)}
+  .hero::after{content:"";position:absolute;inset:0;background:radial-gradient(320px 160px at 10% 108%,rgba(199,154,85,.26),transparent 62%);mix-blend-mode:screen;pointer-events:none}
+  .rank1::after{content:"";position:absolute;inset:0;background:radial-gradient(260px 140px at 4% 110%,rgba(199,154,85,.3),transparent 60%);mix-blend-mode:screen;pointer-events:none}
+  .cattable{width:100%;border-collapse:collapse;font-size:10.5px;color:#a8a8b0;margin-top:4px}
+  .cattable th{text-align:left;color:#77777f;font-weight:500;font-size:9.5px;padding:8px 10px;border-bottom:1px solid rgba(255,255,255,.1);white-space:nowrap}
+  .cattable td{padding:8px 10px;border-bottom:0.5px solid rgba(255,255,255,.06);vertical-align:top;line-height:1.6}
+  .cattable td b{color:#fff;font-weight:600}
+  .cattable code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:9px;color:#d9bd8c}
+  .cattable .pin{font-size:8px;color:#1c1408;background:linear-gradient(135deg,#e6c288,#b9863f);padding:2px 6px;border-radius:999px;font-weight:600;white-space:nowrap}
+  .cattable .pin.soft{color:#c9a46c;background:transparent;border:0.5px solid rgba(201,164,108,.4)}
+  .detailhero{position:relative;height:196px;margin:0 -16px;background:#222}
+  .detailhero img{width:100%;height:100%;object-fit:cover;display:block}
+  .detailhero .shade{position:absolute;inset:0;background:linear-gradient(180deg,rgba(0,0,0,.35),rgba(0,0,0,.05) 40%,rgba(255,255,255,.02) 70%,#fff 100%)}
+  .detailhero .back{position:absolute;left:14px;top:36px;width:25px;height:25px;border-radius:50%;background:rgba(0,0,0,.35);color:#fff;display:grid;place-items:center;font-size:11px;backdrop-filter:blur(6px)}
+  .detailbody{padding:0 2px}
+  .detailbody h2{margin:6px 0 3px;font-size:19px;font-weight:800}
+  .detailmeta{font-size:8.5px;color:var(--ink3);display:flex;gap:6px;align-items:center}
+  .detailmeta .dotsep{color:var(--ink4)}
+  .detailcta{display:flex;gap:7px;margin:10px 0 4px}
+  .detailcta .btn-play{background:linear-gradient(135deg,#b07c34,#8a5c22);color:#fff;font-size:10.5px;padding:7px 18px}
+  .detailcta .btn-ghost{background:var(--gray);color:var(--ink2);border:0;font-size:9.5px;padding:7px 12px;backdrop-filter:none}
+  .srcfold{display:flex;align-items:center;gap:7px;margin-top:9px;background:var(--gray);border-radius:10px;padding:9px 10px;font-size:9px;color:var(--ink2)}
+  .srcfold .ic{width:18px;height:18px;border-radius:6px;background:var(--gold-soft);color:var(--gold);display:grid;place-items:center;font-size:8px;flex:none}
+  .srcfold b{font-weight:600;color:var(--ink)}
+  .srcfold .chev{margin-left:auto;color:var(--ink4);font-size:9px}
+  .eps{display:flex;gap:5px;flex-wrap:wrap;margin-top:9px}
+  .epchip{font-size:8.5px;color:var(--ink2);background:var(--gray);border-radius:5px;padding:4px 7px}
+  .epchip.on{background:var(--ink);color:#fff}
+  .detailsec{margin-top:13px}
+  .detailsec > b{font-size:11px;font-weight:700;display:block;margin-bottom:6px}
+  .tightsec .detailsec{margin-top:10px}
+  .drail{display:flex;gap:6px;overflow:hidden}
+  .drail img{width:52px;height:74px;border-radius:6px;object-fit:cover;background:#ddd}
+
+  /* 详情 v2：大图沉浸，标题直接落在图上，播放入口提到首屏 */
+  .detailhero{height:210px}
+  .detailhero .shade{background:linear-gradient(180deg,rgba(0,0,0,.46),rgba(0,0,0,.16) 32%,rgba(0,0,0,0) 56%,#fff 100%)}
+  .dherobar{position:absolute;left:14px;right:14px;top:40px;display:flex;align-items:center;gap:7px;z-index:14}
+  .dherobar .rb{width:25px;height:25px;border-radius:50%;background:rgba(0,0,0,.34);color:#fff;display:grid;place-items:center;font-size:10px;backdrop-filter:blur(6px)}
+  .dherobar .rr{margin-left:auto;display:flex;gap:7px}
+  .dtitle{margin:0;font-size:23px;font-weight:800;letter-spacing:-.02em;line-height:1.22}
+  .dsub{font-size:8px;color:var(--ink3);margin-top:3px}
+  .dbadges{display:flex;gap:4px;margin-top:6px;flex-wrap:wrap}
+  .dbd{font-size:6.5px;color:var(--ink2);background:var(--gray);border-radius:4px;padding:2.5px 5px}
+  .dbd.gold{color:var(--gold);background:var(--gold-soft);border:0.5px solid rgba(152,104,44,.25);font-weight:700}
+  .drate{display:flex;align-items:center;gap:7px;margin:9px 0 7px}
+  .drate .ring{width:28px;height:28px;border:2px solid var(--gold);font-size:8.5px}
+  .drate .lbl{font-size:6.5px;color:var(--ink4);line-height:1.45}
+  .drate .lbl b{display:block;font-size:7.5px;color:var(--ink2);font-weight:600}
+  .drate .sep{width:0.5px;height:18px;background:var(--line2)}
+  .drate .heat{font-size:6.5px;color:var(--ink4)}
+  .drate .heat b{font-size:10px;font-style:italic;font-family:Georgia,serif;color:var(--gold);margin-right:2px}
+  .drate .sources{margin-left:auto;font-size:6.5px;color:var(--gold);font-weight:600;background:var(--gold-soft);border-radius:999px;padding:3px 7px}
+  .dsyn{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+  .epmeta{display:flex;align-items:center;gap:5px;font-size:6.5px;color:var(--ink4);margin-top:6px}
+  .epmeta b{color:var(--ink2);font-weight:600}
+  .epmeta .right{margin-left:auto;color:var(--gold);font-weight:600}
+  .drailc{display:flex;gap:8px;overflow:hidden}
+  .drailc .it{width:58px;flex:none}
+  .drailc .it img{width:100%;height:80px;border-radius:6px;object-fit:cover;background:#ddd;display:block}
+  .drailc .nm{font-size:7px;color:var(--ink2);font-weight:600;margin-top:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .drailc .sb{font-size:6px;color:var(--ink4);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  /* 滚动后的吸顶播放条：滚到选集也不用回到顶部才能播 */
+  .stick{display:flex;align-items:center;gap:7px;padding:7px 9px;margin:0 -2px 9px;border-radius:11px;background:rgba(255,255,255,.9);border:0.5px solid var(--line);box-shadow:0 10px 20px -16px rgba(0,0,0,.7);backdrop-filter:blur(10px)}
+  .stick .bk{width:20px;height:20px;border-radius:50%;background:var(--gray);display:grid;place-items:center;font-size:9px;color:var(--ink2);flex:none}
+  .stick .tt{min-width:0;flex:1}
+  .stick .tt b{display:block;font-size:9px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .stick .tt span{font-size:6px;color:var(--ink4)}
+  .stick .go{font-size:8px;font-weight:700;color:#fff;background:linear-gradient(135deg,#b07c34,#8a5c22);border-radius:999px;padding:5px 10px;white-space:nowrap}
+
+  .notes{margin-top:14px;background:rgba(255,255,255,.035);border:0.5px solid rgba(255,255,255,.08);border-radius:14px;padding:13px 14px}
+  .notes h4{margin:0 0 7px;font-size:11.5px;color:#fff;font-weight:600;display:flex;align-items:center;gap:6px}
+  .notes h4::before{content:"↳";color:var(--gold-bright);font-weight:400}
+  .notes ul{margin:0;padding-left:14px;color:#a8a8b0;font-size:10.5px;line-height:1.8}
+  .notes li::marker{color:#55555d}
+  .tags{display:flex;gap:6px;flex-wrap:wrap;margin-top:9px}
+  .tags span{font-size:8.5px;color:#c9c9cf;border:0.5px solid rgba(255,255,255,.12);border-radius:999px;padding:2.5px 7px}
+  .tags span.warn{color:#e8b37c;border-color:rgba(199,154,85,.4);background:rgba(152,104,44,.12)}
+
+  .rules{margin-top:44px;border-top:1px solid rgba(255,255,255,.08);padding-top:26px;display:grid;grid-template-columns:1.1fr .9fr;gap:26px}
+  .rules h3{font-size:15px;margin:0 0 9px;color:#fff}
+  .rules p{font-size:11.5px;color:#9a9aa2;line-height:1.9;margin:0}
+  .rulelist{display:grid;gap:9px}
+  .rule{display:flex;gap:9px;font-size:11px;color:#b6b6bd;line-height:1.75}
+  .rule b{color:var(--gold-bright);font-weight:600;flex:none}
+  .phase{display:flex;gap:9px;flex-wrap:wrap;margin-top:14px}
+  .phase span{font-size:10px;color:#cfcfd6;background:rgba(255,255,255,.05);border:0.5px solid rgba(255,255,255,.1);border-radius:999px;padding:5px 10px}
+  .phase span b{color:var(--gold-bright)}
+  @media (max-width:1180px){.compare{grid-template-columns:1fr}.common{grid-template-columns:1fr 1fr}.mapgrid{grid-template-columns:1fr 1fr}}
+  @media (max-width:760px){.mapgrid{grid-template-columns:1fr}.rules{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<div class="page">
+
+  <div class="eyebrow">Luma · Cinema Redesign · v2</div>
+  <h1>影院大改版：<br><em>学三家的「内容骨架」，不学他们的商业化</em></h1>
+  <p class="lede">
+    这次参考的是 <b>当前 App Store 版本</b> 的实际界面，不是网页版和旧文章。三家共同点非常一致：
+    顶部搜索常驻、频道横排、一张大 hero、随后是「榜单 / 二级 tab」和海报墙；<b>没有任何一家按来源给内容分组</b>。
+  </p>
+  <div class="correction">
+    上一版参考图确实不是优酷——那是你发的长截图（优酷探索流）。这一版按 App Store 现版本重新对齐：
+    <b>爱奇艺 17.11.2（2026-11-20）</b>、<b>腾讯视频 9.04.90（2026-11-24）</b>、<b>优酷 11.2.25（2026-12-02）</b>。
+  </div>
+
+  <div class="section">
+    <div class="sechead-doc"><h2>三家现在长什么样</h2><span>按截图的真实结构拆</span></div>
+    <div class="compare">
+      <div class="appcard">
+        <div class="name"><i style="background:#00be06">爱</i>爱奇艺</div>
+        <div class="ver">17.11.2 · 2026-11-20</div>
+        <ul>
+          <li>顶部：搜索框（轮播热词）+ 筛选；下面一级频道「直播 / 首页 / 热点 / 电视剧 / 体育 / 知识 / 更多」。</li>
+          <li>频道页第一屏是一张大幅 hero（剧名直接压在图上）。</li>
+          <li>hero 下是二级 tab：「全部剧集 / 热播榜 / 四大殿 / 秒火专访 / 短剧场」。</li>
+          <li>再往下才是三列海报网格，角标写「你在追 / VIP / 独播」，标题下带「全 24 集 / 更新至 9 集」。</li>
+        </ul>
+        <div class="take"><b>学：</b>二级 tab 把「全部」和「榜单」放在同一层，三列网格承接所有内容。</div>
+      </div>
+      <div class="appcard">
+        <div class="name"><i style="background:#ff7a00">腾</i>腾讯视频</div>
+        <div class="ver">9.04.90 · 2026-11-24</div>
+        <ul>
+          <li>顶部：汉堡菜单 + 搜索框（热词）+ 筛选；一级频道「首页 / 电视剧 / 电影 / 综艺 / 动漫 / 纪录片 / 少儿 / NBA / 更多」。</li>
+          <li>大幅 hero，下方紧跟一句运营文案（例如「天降1428万拆迁款！」）。</li>
+          <li>一排图标快捷入口：「全部剧集 / 排行榜 / 免费短剧 / 今日更新」。</li>
+          <li>二级 tab：「推荐 / 精品短剧 / N剧榜 / 女频榜 / 男频榜」，下面是双列大卡 + 「最近更新」。</li>
+        </ul>
+        <div class="take"><b>学：</b>排行榜做成图标快捷入口；双列大卡适合带一句卖点文案。</div>
+      </div>
+      <div class="appcard">
+        <div class="name"><i style="background:#1f7cff">优</i>优酷</div>
+        <div class="ver">11.2.25 · 2026-12-02</div>
+        <ul>
+          <li>顶部：搜索框 + 筛选；一级频道「动漫 / 首页 / 暗恋者 / 剧集 / 电影 / 综艺 / 纪录片 / 体育 / 更多」。</li>
+          <li>hero 更大，几乎占半屏，右下角「全网独播」。</li>
+          <li>hero 下面直接是 <b>三列海报墙</b>，没有二级 tab；卡片左上角标「热度值」，右上/底部标「独播 / 更新至 15 集」。</li>
+          <li>你发的那张长图就是这套探索流：大图 + 密集网格 + 热度值，按主题一段段往下排。</li>
+        </ul>
+        <div class="take"><b>学：</b>热度值直接贴在卡上；首屏信息密度最高，滚动效率最好。</div>
+      </div>
+    </div>
+
+    <div class="common">
+      <div class="ccell"><b>搜索常驻</b>三家都把搜索放在最顶，输入框里轮播一个热词，右侧一个筛选入口。</div>
+      <div class="ccell"><b>一张大 hero</b>不轮播多张，第一屏只推一个内容，标题压在图上。</div>
+      <div class="ccell"><b>二级 tab / 榜单</b>「全部」和「热播榜」在同一层切换；腾讯再额外给一个排行榜图标入口。</div>
+      <div class="ccell"><b>海报墙</b>爱奇艺、优酷都是三列；腾讯用双列大卡。共同点是：不按来源分组。</div>
+    </div>
+  </div>
+
+  <div class="section">
+    <div class="sechead-doc"><h2>套到我们的数据上</h2><span>没有播放量，就不装播放量</span></div>
+    <div class="mapgrid">
+      <div class="mapcell">
+        <b>热度值替代播放量</b>
+        <p>没有真实播放量，就用 <code>源覆盖 × 30</code> + 源内名次 + 上新新鲜度 + 评分加权，归一到四位数，像优酷一样直接贴在卡上。</p>
+      </div>
+      <div class="mapcell">
+        <b>跨源合并成一部</b>
+        <p>片名归一化 + 年份去重；首页只出现一次。封面优先 TMDB 横版剧照，没有就用源海报，不再暴露来源。</p>
+      </div>
+      <div class="mapcell">
+        <b>榜单 = 二级 tab</b>
+        <p>「推荐 / 热播榜 / 新片榜 / 高分榜」直接复用爱奇艺的二级 tab 结构；腾讯的排行榜图标入口也保留一个。</p>
+      </div>
+      <div class="mapcell">
+        <b>详情页才选来源</b>
+        <p>详情页给一行「3 个来源可播 · 自动选最快」，点开选线路。首页和分类页完全不出现源名。</p>
+      </div>
+    </div>
+  </div>
+
+  <div class="section">
+    <div class="sechead-doc"><h2>七屏稿</h2><span>左右滑动；示例片名取自现有片库</span></div>
+
+    <div class="stage">
+
+      <!-- ============ 1 首页 ============ -->
+      <section class="concept">
+        <div class="chead"><span class="cnum">01</span><span class="ctitle">首页 · 推荐</span><span class="badge">主改版</span></div>
+        <p class="sub">搜索 → 频道 → hero → 快捷入口 → 二级 tab → 热度网格。</p>
+        <div class="phone">
+          <div class="screen">
+            <div class="island"></div>
+            <div class="statusbar"><span>22:47</span><span class="icons"><i></i><i></i><i></i></span></div>
+            <div class="app">
+              <div class="searchrow">
+                <div class="searchfield">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
+                  <span class="hot">第五名发家</span>
+                </div>
+                <span class="filterbtn">☰</span>
+              </div>
+              <div class="navrow">
+                <span class="navitem on">推荐</span><span class="navitem">短剧</span><span class="navitem">电影</span><span class="navitem">电视剧</span>
+                <span class="navitem">综艺</span><span class="navitem">动漫</span><span class="navitem">纪录片</span><span class="navmore">全部⌄</span>
+              </div>
+
+              <div class="scroll">
+                <div class="hero">
+                  <img alt="" src="https://coresg-normal.trae.ai/api/ide/v1/text_to_image?prompt=cinematic%20film%20still%2C%20young%20couple%20running%20in%20golden%20wheat%20field%2C%20sunset%20backlight%2C%20warm%20tones%2C%20film%20grain%2C%20no%20text&image_size=landscape_16_9">
+                  <div class="shade"></div>
+                  <div class="top">
+                    <span class="pill heat">热度 9821</span>
+                    <span class="pill">3 源可播</span>
+                    <span class="pill gold">本周必看</span>
+                    <span class="score">豆瓣 8.7</span>
+                  </div>
+                  <div class="bottom">
+                    <h3>第五名发家</h3>
+                    <div class="meta"><span>2026 · 剧集</span><span>·</span><span>全 24 集</span><span>·</span><span>更新至 14 集</span></div>
+                    <div class="ctas"><span class="btn-play">▶ 继续第 8 集</span><span class="btn-ghost">＋ 追剧</span></div>
+                  </div>
+                </div>
+                <div class="subline">全网 5 个源合并 · 豆瓣 8.7 · 今天有 3 个源更新了这部剧</div>
+
+                <div class="quick">
+                  <span class="qitem"><span class="qicon">榜</span>排行榜</span>
+                  <span class="qitem"><span class="qicon">影</span>全部电影</span>
+                  <span class="qitem"><span class="qicon">新</span>今日上新</span>
+                  <span class="qitem"><span class="qicon">单</span>片单</span>
+                </div>
+
+                <div class="subtabs">
+                  <span class="subtab on">推荐</span><span class="subtab">正在热播</span>
+                  <span class="subtab">新片上线</span><span class="subtab">高分口碑</span><span class="subtab">片单</span>
+                </div>
+
+                <div class="sec" style="margin-top:4px"><b>继续观看</b><span>跨设备同步</span><em>全部 ›</em></div>
+                <div class="cw">
+                  <img alt="" src="https://coresg-normal.trae.ai/api/ide/v1/text_to_image?prompt=cinematic%20still%2C%20rainy%20neon%20city%20street%20at%20night%2C%20lone%20figure%20with%20umbrella%2C%20teal%20and%20orange%2C%20no%20text&image_size=landscape_16_9">
+                  <div class="shade"></div>
+                  <span class="ep">第 8 集</span>
+                  <div class="txt"><b>都市怪谈录</b><span>剩余 21 分钟 · 2 个源</span></div>
+                  <div class="bar"><i></i></div>
+                </div>
+
+                <div class="sec"><b>拾光编辑手记</b><span>本周片单 · 第 12 期</span></div>
+                <div class="editorial">
+                  <div class="tag">CURATED · 本周</div>
+                  <h4>把夜留给一部慢剧</h4>
+                  <p>这周 5 个源一共更新了 31 部剧。我们只留下 3 部：一部适合连着看，一部适合睡前看，一部适合二刷。</p>
+                  <div class="by">拾光编辑部 · 12 月 2 日</div>
+                </div>
+
+                <div class="sec"><b>正在热播</b><span>按全网热度</span><em>完整榜单 ›</em></div>
+                <div class="grid3">
+                  <div class="pcell">
+                    <div class="pcard"><img alt="" src="https://coresg-normal.trae.ai/api/ide/v1/text_to_image?prompt=dark%20fantasy%20anime%20poster%2C%20masked%20swordsman%2C%20crimson%20moon%2C%20no%20text&image_size=portrait_16_9"><span class="heat"><i>热度</i>9821</span><span class="upd">更新至 14</span></div>
+                    <div class="ptitle">第五名发家</div><div class="psub">剧集 · 豆瓣 8.7</div>
+                  </div>
+                  <div class="pcell">
+                    <div class="pcard"><img alt="" src="https://coresg-normal.trae.ai/api/ide/v1/text_to_image?prompt=cinematic%20poster%2C%20giant%20whale%20under%20deep%20blue%20ocean%2C%20diver%20silhouette%2C%20no%20text&image_size=portrait_16_9"><span class="heat"><i>热度</i>9024</span><span class="upd">1080P</span></div>
+                    <div class="ptitle">鲸口脱险</div><div class="psub">冒险 · 3 源</div>
+                  </div>
+                  <div class="pcell">
+                    <div class="pcard"><img alt="" src="https://coresg-normal.trae.ai/api/ide/v1/text_to_image?prompt=sci-fi%20movie%20poster%2C%20neon%20cyberpunk%20city%2C%20female%20hacker%2C%20no%20text&image_size=portrait_16_9"><span class="heat"><i>热度</i>8640</span><span class="upd">全 24 集</span></div>
+                    <div class="ptitle">反诈对决</div><div class="psub">犯罪 · 豆瓣 8.6</div>
+                  </div>
+                  <div class="pcell">
+                    <div class="pcard"><img alt="" src="https://coresg-normal.trae.ai/api/ide/v1/text_to_image?prompt=romantic%20drama%20poster%2C%20two%20people%20under%20cherry%20blossoms%2C%20soft%20light%2C%20no%20text&image_size=portrait_16_9"><span class="heat"><i>热度</i>8120</span><span class="upd">更新至 10</span></div>
+                    <div class="ptitle">偏爱之恋 2</div><div class="psub">都市 · 2 源</div>
+                  </div>
+                  <div class="pcell">
+                    <div class="pcard"><img alt="" src="https://coresg-normal.trae.ai/api/ide/v1/text_to_image?prompt=crime%20thriller%20poster%2C%20police%20lights%20in%20rain%2C%20silhouette%2C%20no%20text&image_size=portrait_16_9"><span class="heat"><i>热度</i>7762</span><span class="upd">全 24 集</span></div>
+                    <div class="ptitle">从邪恶中拯救我</div><div class="psub">犯罪 · 3 源</div>
+                  </div>
+                  <div class="pcell">
+                    <div class="pcard"><img alt="" src="https://coresg-normal.trae.ai/api/ide/v1/text_to_image?prompt=anime%20romance%20poster%2C%20two%20students%20on%20rooftop%20at%20sunset%2C%20no%20text&image_size=portrait_16_9"><span class="heat"><i>热度</i>7021</span><span class="upd">全 12 集</span></div>
+                    <div class="ptitle">春日序曲</div><div class="psub">动画 · 豆瓣 8.8</div>
+                  </div>
+                </div>
+
+                <div class="sec"><b>新片上线</b><span>按上映日期</span><em>全部 ›</em></div>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="notes">
+          <h4>为什么长这样</h4>
+          <ul>
+            <li>骨架直接对齐三家：搜索、频道、hero、二级 tab、三列网格；不再用「每个源一条轨」。</li>
+            <li>热度值贴在卡片左上角（学优酷），比写来源名更能帮用户判断。</li>
+            <li>「继续观看」放在 tab 下方第二块，回来看剧不用再找。</li>
+          </ul>
+          <div class="tags"><span>内容优先</span><span>来源隐身</span><span class="warn">需要跨源合并</span></div>
+        </div>
+      </section>
+
+      <!-- ============ 2 短剧 ============ -->
+      <section class="concept">
+        <div class="chead"><span class="cnum">02</span><span class="ctitle">短剧 · 竖屏内容</span><span class="badge">新增</span></div>
+        <p class="sub">单列一级入口；卡片强调「全集 / 每集时长 / 免费」，点进去直接连播。</p>
+        <div class="phone">
+          <div class="screen">
+            <div class="island"></div>
+            <div class="statusbar"><span>22:47</span><span class="icons"><i></i><i></i><i></i></span></div>
+            <div class="app">
+              <div class="searchrow">
+                <div class="searchfield">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
+                  <span class="hot">总裁的隐秘新娘</span>
+                </div>
+                <span class="filterbtn">☰</span>
+              </div>
+              <div class="navrow">
+                <span class="navitem">推荐</span><span class="navitem on">短剧</span><span class="navitem">电影</span><span class="navitem">电视剧</span>
+                <span class="navitem">综艺</span><span class="navitem">动漫</span><span class="navitem">纪录片</span><span class="navmore">全部⌄</span>
+              </div>
+
+              <div class="scroll">
+                <div class="genrechips">
+                  <span class="gchip on">全部</span><span class="gchip">逆袭</span><span class="gchip">甜宠</span>
+                  <span class="gchip">悬疑</span><span class="gchip">古装</span><span class="gchip">战神</span><span class="gchip">家庭</span>
+                </div>
+
+                <div class="sdhero">
+                  <img alt="" src="https://coresg-normal.trae.ai/api/ide/v1/text_to_image?prompt=vertical%20short%20drama%20still%2C%20young%20ceo%20in%20suit%2C%20city%20lights%20at%20night%2C%20dramatic%20lighting%2C%20no%20text&image_size=landscape_16_9">
+                  <div class="shade"></div>
+                  <span class="hotpill">热度 8302</span>
+                  <div class="info"><b>总裁的隐秘新娘</b><span>全 80 集 · 每集 2 分钟 · 3 个源</span></div>
+                  <span class="go">免费看全集</span>
+                </div>
+
+                <div class="sec"><b>正在热播</b><span>按总播放热度</span><em>全部 ›</em></div>
+                <div class="sdgrid">
+                  <div class="sdcard">
+                    <div class="art">
+                      <img alt="" src="https://coresg-normal.trae.ai/api/ide/v1/text_to_image?prompt=vertical%20short%20drama%20poster%2C%20young%20woman%20in%20red%20dress%2C%20revenge%2C%20neon%20city%2C%20no%20text&image_size=portrait_16_9">
+                      <span class="top">逆袭</span><span class="end">全 92 集</span>
+                    </div>
+                    <b>重生后我嫁给了仇人</b><span>每集 2 分钟 · 3 源</span>
+                  </div>
+                  <div class="sdcard">
+                    <div class="art">
+                      <img alt="" src="https://coresg-normal.trae.ai/api/ide/v1/text_to_image?prompt=vertical%20short%20drama%20poster%2C%20couple%20in%20traditional%20chinese%20costume%2C%20palace%2C%20no%20text&image_size=portrait_16_9">
+                      <span class="top">古装</span><span class="end">全 60 集</span>
+                    </div>
+                    <b>凤归：王爷的替嫁妃</b><span>每集 2 分钟 · 2 源</span>
+                  </div>
+                  <div class="sdcard">
+                    <div class="art">
+                      <img alt="" src="https://coresg-normal.trae.ai/api/ide/v1/text_to_image?prompt=vertical%20short%20drama%20poster%2C%20sweet%20romance%2C%20two%20young%20people%2C%20cafe%2C%20soft%20light%2C%20no%20text&image_size=portrait_16_9">
+                      <span class="top">甜宠</span><span class="end">全 48 集</span>
+                    </div>
+                    <b>契约老公宠上天</b><span>每集 2 分钟 · 3 源</span>
+                  </div>
+                  <div class="sdcard">
+                    <div class="art">
+                      <img alt="" src="https://coresg-normal.trae.ai/api/ide/v1/text_to_image?prompt=vertical%20short%20drama%20poster%2C%20suspense%2C%20dark%20corridor%2C%20single%20light%2C%20no%20text&image_size=portrait_16_9">
+                      <span class="top">悬疑</span><span class="end">全 36 集</span>
+                    </div>
+                    <b>第七个嫌疑人</b><span>每集 3 分钟 · 2 源</span>
+                  </div>
+                </div>
+
+                <div class="sec"><b>完结精选</b><span>一次看完全集</span><em>全部 ›</em></div>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="notes">
+          <h4>短剧为什么单独做</h4>
+          <ul>
+            <li>爱奇艺已有「短剧场」二级 tab，腾讯有「免费短剧」快捷入口和「精品短剧」tab，短剧不再是附属品类。</li>
+            <li>卡片只强调三件事：全多少集、每集多久、是否免费；不写来源。</li>
+            <li>点进去默认连播，播放器走竖屏；进度按「看到第几集」记，不按时间。</li>
+          </ul>
+          <div class="tags"><span>一级入口</span><span>竖屏连播</span><span class="warn">需要短剧识别规则</span></div>
+        </div>
+      </section>
+
+      <!-- ============ 3 榜单 ============ -->
+      <section class="concept">
+        <div class="chead"><span class="cnum">03</span><span class="ctitle">热播榜 · 二级 tab</span><span class="badge ghost">决策</span></div>
+        <p class="sub">点「正在热播 / 排行榜」进入：前三名给大图，后面收成列表。</p>
+        <div class="phone">
+          <div class="screen">
+            <div class="island"></div>
+            <div class="statusbar"><span>22:47</span><span class="icons"><i></i><i></i><i></i></span></div>
+            <div class="app">
+              <div class="searchrow">
+                <div class="searchfield">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
+                  <span class="hot">现在大家都在看</span>
+                </div>
+                <span class="filterbtn">☰</span>
+              </div>
+              <div class="navrow">
+                <span class="navitem on">推荐</span><span class="navitem">短剧</span><span class="navitem">电影</span><span class="navitem">电视剧</span>
+                <span class="navitem">综艺</span><span class="navitem">动漫</span><span class="navitem">纪录片</span><span class="navmore">全部⌄</span>
+              </div>
+
+              <div class="scroll">
+                <div class="subtabs" style="padding-top:6px">
+                  <span class="subtab">推荐</span><span class="subtab on">正在热播</span>
+                  <span class="subtab">新片上线</span><span class="subtab">高分口碑</span><span class="subtab">片单</span>
+                </div>
+
+                <div class="rank1">
+                  <img alt="" src="https://coresg-normal.trae.ai/api/ide/v1/text_to_image?prompt=cinematic%20film%20still%2C%20young%20couple%20running%20in%20golden%20wheat%20field%2C%20sunset%20backlight%2C%20warm%20tones%2C%20film%20grain%2C%20no%20text&image_size=landscape_16_9">
+                  <div class="shade"></div>
+                  <span class="no">01</span>
+                  <div class="heatball"><b>9821</b><span>HEAT</span></div>
+                  <div class="info"><b>第五名发家</b><span>剧集 · 3 源可播 · 更新至 14 集</span></div>
+                </div>
+                <div class="rank23">
+                  <div class="r23">
+                    <img alt="" src="https://coresg-normal.trae.ai/api/ide/v1/text_to_image?prompt=cinematic%20poster%2C%20giant%20whale%20under%20deep%20blue%20ocean%2C%20diver%20silhouette%2C%20no%20text&image_size=landscape_16_9">
+                    <div class="shade"></div><span class="no">02</span>
+                    <div class="t"><b>鲸口脱险</b><span>9024 · 3 源</span></div>
+                  </div>
+                  <div class="r23">
+                    <img alt="" src="https://coresg-normal.trae.ai/api/ide/v1/text_to_image?prompt=sci-fi%20movie%20poster%2C%20neon%20cyberpunk%20city%2C%20female%20hacker%2C%20no%20text&image_size=landscape_16_9">
+                    <div class="shade"></div><span class="no">03</span>
+                    <div class="t"><b>反诈对决</b><span>8640 · 2 源</span></div>
+                  </div>
+                </div>
+
+                <div class="ranklist">
+                  <div class="rrow"><span class="no">04</span><img alt="" src="https://coresg-normal.trae.ai/api/ide/v1/text_to_image?prompt=romantic%20drama%20poster%2C%20two%20people%20under%20cherry%20blossoms%2C%20soft%20light%2C%20no%20text&image_size=portrait_16_9"><div class="info"><b>偏爱之恋 2</b><span>都市 · 更新至 10 集</span></div><span class="heat">8120</span></div>
+                  <div class="rrow"><span class="no">05</span><img alt="" src="https://coresg-normal.trae.ai/api/ide/v1/text_to_image?prompt=crime%20thriller%20poster%2C%20police%20lights%20in%20rain%2C%20silhouette%2C%20no%20text&image_size=portrait_16_9"><div class="info"><b>从邪恶中拯救我 2026</b><span>犯罪 · 全 24 集</span></div><span class="heat">7762</span></div>
+                  <div class="rrow"><span class="no">06</span><img alt="" src="https://coresg-normal.trae.ai/api/ide/v1/text_to_image?prompt=cinematic%20still%2C%20traditional%20chinese%20town%20at%20dusk%2C%20lanterns%2C%20mist%2C%20no%20text&image_size=portrait_16_9"><div class="info"><b>我拿什么奉献给你</b><span>剧情 · 全 30 集</span></div><span class="heat">7430</span></div>
+                  <div class="rrow"><span class="no">07</span><img alt="" src="https://coresg-normal.trae.ai/api/ide/v1/text_to_image?prompt=anime%20romance%20poster%2C%20two%20students%20on%20rooftop%20at%20sunset%2C%20no%20text&image_size=portrait_16_9"><div class="info"><b>春日序曲</b><span>动画 · 全 12 集</span></div><span class="heat">7021</span></div>
+                </div>
+                <div class="ranknote">热度 = 多源覆盖 × 30 + 源内名次 + 上新新鲜度 + 评分加权，归一到 10000。没有播放量，就不写播放量。</div>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="notes">
+          <h4>为什么是二级 tab</h4>
+          <ul>
+            <li>爱奇艺的「热播榜」就在 hero 下方，和「全部剧集」同一层；我们照搬这个层级。</li>
+            <li>腾讯的排行榜图标入口保留在快捷入口里，作为第二条路径。</li>
+            <li>前三名给大图，四名之后收成列表，滚动效率接近优酷的长信息流。</li>
+          </ul>
+          <div class="tags"><span>二级 tab</span><span>三榜共用</span><span>可解释热度</span></div>
+        </div>
+      </section>
+
+      <!-- ============ 4 分类 ============ -->
+      <section class="concept">
+        <div class="chead"><span class="cnum">04</span><span class="ctitle">分类 · 电影</span><span class="badge ghost">筛选</span></div>
+        <p class="sub">地区 / 年份 / 排序全部收在这里；首页不再出现这些行。</p>
+        <div class="phone">
+          <div class="screen">
+            <div class="island"></div>
+            <div class="statusbar"><span>22:47</span><span class="icons"><i></i><i></i><i></i></span></div>
+            <div class="app">
+              <div class="searchrow">
+                <div class="searchfield">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
+                  <span class="hot">搜电影、演员</span>
+                </div>
+                <span class="filterbtn">☰</span>
+              </div>
+              <div class="navrow">
+                <span class="navitem">推荐</span><span class="navitem">短剧</span><span class="navitem on">电影</span><span class="navitem">电视剧</span>
+                <span class="navitem">综艺</span><span class="navitem">动漫</span><span class="navitem">纪录片</span><span class="navmore">全部⌄</span>
+              </div>
+
+              <div class="scroll">
+                <div class="filters">
+                  <div class="frow">
+                    <span class="fpill on">推荐</span><span class="fpill">最新</span><span class="fpill">评分</span>
+                    <span class="count">2,184 部 · 已合并 5 源</span>
+                  </div>
+                  <div class="frow">
+                    <span class="fpill ghost">地区 <i>▾</i></span>
+                    <span class="fpill ghost">年份 <i>▾</i></span>
+                    <span class="fpill ghost">类型 <i>▾</i></span>
+                  </div>
+                </div>
+
+                <div class="grid3">
+                  <div class="pcell"><div class="pcard"><img alt="" src="https://coresg-normal.trae.ai/api/ide/v1/text_to_image?prompt=cinematic%20poster%2C%20old%20mansion%2C%20fog%2C%20single%20light%2C%20mystery%2C%20no%20text&image_size=portrait_16_9"><span class="heat"><i>热度</i>9602</span><span class="upd">1080P</span></div><div class="ptitle">隐秘之城</div><div class="psub">2026 · 悬疑</div></div>
+                  <div class="pcell"><div class="pcard"><img alt="" src="https://coresg-normal.trae.ai/api/ide/v1/text_to_image?prompt=sci-fi%20movie%20poster%2C%20neon%20cyberpunk%20city%2C%20female%20hacker%2C%20no%20text&image_size=portrait_16_9"><span class="heat"><i>热度</i>8640</span><span class="upd">4K</span></div><div class="ptitle">反诈对决</div><div class="psub">2026 · 犯罪</div></div>
+                  <div class="pcell"><div class="pcard"><img alt="" src="https://coresg-normal.trae.ai/api/ide/v1/text_to_image?prompt=romantic%20drama%20poster%2C%20two%20people%20under%20cherry%20blossoms%2C%20soft%20light%2C%20no%20text&image_size=portrait_16_9"><span class="heat"><i>热度</i>8120</span><span class="upd">更新至 10</span></div><div class="ptitle">偏爱之恋 2</div><div class="psub">2026 · 都市</div></div>
+                  <div class="pcell"><div class="pcard"><img alt="" src="https://coresg-normal.trae.ai/api/ide/v1/text_to_image?prompt=cinematic%20poster%2C%20giant%20whale%20under%20deep%20blue%20ocean%2C%20diver%20silhouette%2C%20no%20text&image_size=portrait_16_9"><span class="heat"><i>热度</i>9024</span><span class="upd">1080P</span></div><div class="ptitle">鲸口脱险</div><div class="psub">2025 · 冒险</div></div>
+                  <div class="pcell"><div class="pcard"><img alt="" src="https://coresg-normal.trae.ai/api/ide/v1/text_to_image?prompt=cinematic%20poster%2C%20desert%20road%2C%20lone%20car%2C%20dust%2C%20no%20text&image_size=portrait_16_9"><span class="heat"><i>热度</i>7310</span><span class="upd">1080P</span></div><div class="ptitle">无人区公路</div><div class="psub">2025 · 剧情</div></div>
+                  <div class="pcell"><div class="pcard"><img alt="" src="https://coresg-normal.trae.ai/api/ide/v1/text_to_image?prompt=dark%20fantasy%20anime%20poster%2C%20masked%20swordsman%2C%20crimson%20moon%2C%20no%20text&image_size=portrait_16_9"><span class="heat"><i>热度</i>9821</span><span class="upd">更新至 14</span></div><div class="ptitle">第五名发家</div><div class="psub">2026 · 剧情</div></div>
+                  <div class="pcell"><div class="pcard"><img alt="" src="https://coresg-normal.trae.ai/api/ide/v1/text_to_image?prompt=cinematic%20still%2C%20mountain%20village%20at%20blue%20hour%2C%20warm%20window%20light%2C%20no%20text&image_size=portrait_16_9"><span class="heat"><i>热度</i>7430</span><span class="upd">全 30 集</span></div><div class="ptitle">我拿什么奉献给你</div><div class="psub">2026 · 家庭</div></div>
+                  <div class="pcell"><div class="pcard"><img alt="" src="https://coresg-normal.trae.ai/api/ide/v1/text_to_image?prompt=crime%20thriller%20poster%2C%20police%20lights%20in%20rain%2C%20silhouette%2C%20no%20text&image_size=portrait_16_9"><span class="heat"><i>热度</i>7762</span><span class="upd">全 24 集</span></div><div class="ptitle">从邪恶中拯救我</div><div class="psub">2026 · 犯罪</div></div>
+                  <div class="pcell"><div class="pcard"><img alt="" src="https://coresg-normal.trae.ai/api/ide/v1/text_to_image?prompt=anime%20romance%20poster%2C%20two%20students%20on%20rooftop%20at%20sunset%2C%20no%20text&image_size=portrait_16_9"><span class="heat"><i>热度</i>7021</span><span class="upd">全 12 集</span></div><div class="ptitle">春日序曲</div><div class="psub">2026 · 动画</div></div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="notes">
+          <h4>筛选只在这一页</h4>
+          <ul>
+            <li>排序只有「推荐 / 最新 / 评分」，推荐就是热度，不再有「按来源」。</li>
+            <li>地区来自 TMDB 元数据；没匹配到的片不进地区结果，也不显示空分类。</li>
+            <li>三列网格和首页一致，切频道时视觉不跳。</li>
+          </ul>
+          <div class="tags"><span>筛选收口</span><span>三列网格</span><span class="warn">地区依赖刮削</span></div>
+        </div>
+      </section>
+
+      <!-- ============ 5 详情 ============ -->
+      <section class="concept">
+        <div class="chead"><span class="cnum">05</span><span class="ctitle">详情 · 一屏讲清能不能播</span><span class="badge">重构</span></div>
+        <p class="sub">大图做背景，标题落在图上；简介两行就够，播放入口回到首屏。</p>
+        <div class="phone tall">
+          <div class="screen">
+            <div class="island"></div>
+            <div class="statusbar" style="position:relative;z-index:55"><span style="color:#fff">22:47</span><span class="icons"><i style="background:#fff"></i><i style="background:#fff"></i><i style="background:#fff"></i></span></div>
+            <div class="app" style="margin-top:-30px">
+              <div class="detailhero">
+                <img alt="" src="https://coresg-normal.trae.ai/api/ide/v1/text_to_image?prompt=cinematic%20film%20still%2C%20young%20couple%20running%20in%20golden%20wheat%20field%2C%20sunset%20backlight%2C%20warm%20tones%2C%20film%20grain%2C%20no%20text&image_size=landscape_16_9">
+                <div class="shade"></div>
+                <div class="dherobar">
+                  <span class="rb">‹</span>
+                  <div class="rr"><span class="rb">↗</span><span class="rb">⋯</span></div>
+                </div>
+              </div>
+              <div class="scroll" style="margin-top:-40px;position:relative;z-index:10">
+                <div class="detailbody">
+                  <h1 class="dtitle">第五名发家</h1>
+                  <div class="dsub">五号院 · 张一白 · 45 分钟 / 集</div>
+                  <div class="dbadges">
+                    <span class="dbd gold">更新至 14 集</span>
+                    <span class="dbd">全 24 集</span>
+                    <span class="dbd">剧集</span>
+                    <span class="dbd">2026</span>
+                    <span class="dbd">中国大陆</span>
+                  </div>
+                  <div class="drate">
+                    <span class="ring">8.7</span>
+                    <span class="lbl"><b>豆瓣 / TMDB</b>1.2 万人评分</span>
+                    <span class="sep"></span>
+                    <span class="heat"><b>9821</b>热度</span>
+                    <span class="sources">3 源可播</span>
+                  </div>
+                  <div class="dsyn">从城市回到家乡的第五名，在旧厂房和一群老同学重新开始；三个来源的剧集进度一致，换线路不会丢进度。</div>
+                  <div class="daction">
+                    <div class="main">
+                      <span class="play">▶</span>
+                      <div class="txt"><b>继续第 8 集</b><span>09:24 / 45:12 · 最快线路</span></div>
+                      <span class="go">›</span>
+                    </div>
+                    <span class="icon">＋</span>
+                    <span class="icon">↓</span>
+                    <span class="icon">↗</span>
+                  </div>
+                  <div class="castchips">
+                    <span class="cchip"><img alt="" src="https://coresg-normal.trae.ai/api/ide/v1/text_to_image?prompt=portrait%20photo%20of%20a%20chinese%20film%20director%20in%20his%2040s%2C%20studio%20light%2C%20no%20text&image_size=square">张一白 <em>导演</em></span>
+                    <span class="cchip"><img alt="" src="https://coresg-normal.trae.ai/api/ide/v1/text_to_image?prompt=portrait%20photo%20of%20a%20chinese%20male%20actor%20in%20his%2030s%2C%20studio%20light%2C%20neutral%20background%2C%20no%20text&image_size=square">陈牧 <em>饰 第五名</em></span>
+                    <span class="cchip"><img alt="" src="https://coresg-normal.trae.ai/api/ide/v1/text_to_image?prompt=portrait%20photo%20of%20a%20chinese%20actress%20in%20her%2020s%2C%20soft%20light%2C%20no%20text&image_size=square">林晚 <em>饰 林小满</em></span>
+                    <span class="cchip"><img alt="" src="https://coresg-normal.trae.ai/api/ide/v1/text_to_image?prompt=portrait%20photo%20of%20a%20chinese%20actor%20in%20his%2050s%2C%20serious%2C%20no%20text&image_size=square">周建国 <em>饰 老周</em></span>
+                    <span class="cchip"><img alt="" src="https://coresg-normal.trae.ai/api/ide/v1/text_to_image?prompt=portrait%20photo%20of%20a%20chinese%20actress%20in%20her%2040s%2C%20warm%20light%2C%20no%20text&image_size=square">许晴 <em>饰 二姐</em></span>
+                    <span class="cchip"><img alt="" src="https://coresg-normal.trae.ai/api/ide/v1/text_to_image?prompt=portrait%20photo%20of%20a%20young%20chinese%20actor%2C%20casual%2C%20no%20text&image_size=square">李一舟</span>
+                  </div>
+                  <div class="srcfold">
+                    <span class="ic">◈</span><span><b>3 个来源可播</b> · 1080P · 自动选最快</span><span class="chev">›</span>
+                  </div>
+
+                  <div class="detailsec">
+                    <div class="dtabs"><span class="dtab on">剧集</span><span class="dtab">花絮</span><span class="dtab">相关</span></div>
+                    <div class="eplegend">
+                      <span class="eplsrc">FoFo <b>14 集</b></span>
+                      <span class="eplsrc">Kubb <b>24 集</b></span>
+                      <span class="eplsrc">爱看 <b>10 集</b></span>
+                    </div>
+                    <div class="ephead"><b>选集</b><span>全 24 集 · 已更新 14 集</span></div>
+                    <div class="epgrid8">
+                      <span class="epnum">01</span><span class="epnum">02</span><span class="epnum">03</span><span class="epnum">04</span>
+                      <span class="epnum">05</span><span class="epnum">06</span><span class="epnum">07</span><span class="epnum on">08</span>
+                      <span class="epnum">09</span><span class="epnum">10</span><span class="epnum">11</span><span class="epnum">12</span>
+                      <span class="epnum">13</span><span class="epnum">14</span><span class="epnum lock">15</span><span class="epnum lock">16</span>
+                      <span class="epnum lock">17</span><span class="epnum lock">18</span><span class="epnum lock">19</span><span class="epnum lock">20</span>
+                      <span class="epnum lock">21</span><span class="epnum lock">22</span><span class="epnum lock">23</span><span class="epnum lock">24</span>
+                    </div>
+                    <div class="epmeta">
+                      <span>🗓 <b>每周三、五 20:00</b> 更新 2 集</span>
+                      <span class="right">下集 12 月 5 日 ›</span>
+                    </div>
+                  </div>
+
+                  <div class="detailsec">
+                    <b>同一系列</b>
+                    <div class="drailc">
+                      <div class="it"><img alt="" src="https://coresg-normal.trae.ai/api/ide/v1/text_to_image?prompt=cinematic%20poster%2C%20old%20factory%20town%20at%20dusk%2C%20warm%20windows%2C%20no%20text&image_size=portrait_16_9"><div class="nm">五号院</div><div class="sb">前作 · 电影 · 2024</div></div>
+                      <div class="it"><img alt="" src="https://coresg-normal.trae.ai/api/ide/v1/text_to_image?prompt=cinematic%20still%2C%20rural%20road%20at%20dawn%2C%20mist%2C%20no%20text&image_size=portrait_16_9"><div class="nm">第五名发家·番外</div><div class="sb">短剧 · 12 集</div></div>
+                      <div class="it"><img alt="" src="https://coresg-normal.trae.ai/api/ide/v1/text_to_image?prompt=documentary%20still%2C%20empty%20industrial%20workshop%2C%20sunlight%20beams%2C%20no%20text&image_size=portrait_16_9"><div class="nm">拍「五号院」的日子</div><div class="sb">幕后 · 6 集</div></div>
+                    </div>
+                  </div>
+
+                  <div class="detailsec">
+                    <b>相似推荐</b>
+                    <div class="drailc">
+                      <div class="it"><img alt="" src="https://coresg-normal.trae.ai/api/ide/v1/text_to_image?prompt=crime%20thriller%20poster%2C%20police%20lights%20in%20rain%2C%20silhouette%2C%20no%20text&image_size=portrait_16_9"><div class="nm">从邪恶中拯救我</div><div class="sb">犯罪 · 8.1 · 3 源</div></div>
+                      <div class="it"><img alt="" src="https://coresg-normal.trae.ai/api/ide/v1/text_to_image?prompt=cinematic%20still%2C%20mountain%20village%20at%20blue%20hour%2C%20warm%20window%20light%2C%20no%20text&image_size=portrait_16_9"><div class="nm">我拿什么奉献给你</div><div class="sb">家庭 · 8.4 · 2 源</div></div>
+                      <div class="it"><img alt="" src="https://coresg-normal.trae.ai/api/ide/v1/text_to_image?prompt=cinematic%20poster%2C%20desert%20road%2C%20lone%20car%2C%20dust%2C%20no%20text&image_size=portrait_16_9"><div class="nm">荒路</div><div class="sb">公路 · 7.9 · 2 源</div></div>
+                      <div class="it"><img alt="" src="https://coresg-normal.trae.ai/api/ide/v1/text_to_image?prompt=anime%20romance%20poster%2C%20two%20students%20on%20rooftop%20at%20sunset%2C%20no%20text&image_size=portrait_16_9"><div class="nm">春日序曲</div><div class="sb">动画 · 8.8 · 2 源</div></div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="notes">
+          <h4>为什么这样排</h4>
+          <ul>
+            <li>去掉压在 hero 上的白色信息卡：原来是大图 + 竖版海报 + 白卡三层叠，hero 只剩一条。现在标题直接落在图上，一张图讲完氛围。</li>
+            <li>「继续第 8 集」提到简介之后，首屏就能播；追剧 / 下载 / 分享跟在右边，不再滚到第三屏才找得到。</li>
+            <li>「3 个来源可播」只留一处折叠行；原来图例里又写一遍。更新时间从独立 tab 压成选集下面一行。</li>
+            <li>去掉单独的「口碑」块——评分、人数、热度已经在标题下面那一行；主创压成一行头像（导演 + 演员都在里面），基本信息放到吸顶态的末尾（下一屏可见）。</li>
+            <li>每部剧最多一段「同一系列」（前作 / 番外 / 幕后），这是跨源聚合后我们才做得出的东西。</li>
+          </ul>
+          <div class="tags"><span>首屏可播</span><span>去重</span><span>同一系列</span></div>
+        </div>
+      </section>
+
+      <!-- ============ 5b 详情滚动吸顶 ============ -->
+      <section class="concept">
+        <div class="chead"><span class="cnum">05b</span><span class="ctitle">详情 · 滚到选集后</span><span class="badge ghost">吸顶</span></div>
+        <p class="sub">滚过标题区，片名和播放条吸在顶部；选集 / 口碑 / 信息继续往下走。</p>
+        <div class="phone">
+          <div class="screen">
+            <div class="island"></div>
+            <div class="statusbar"><span>22:47</span><span class="icons"><i></i><i></i><i></i></span></div>
+            <div class="app">
+              <div style="padding:6px 16px 0">
+                <div class="stick">
+                  <span class="bk">‹</span>
+                  <span class="tt"><b>第五名发家</b><span>豆瓣 8.7 · 3 源可播</span></span>
+                  <span class="go">▶ 第 8 集</span>
+                </div>
+              </div>
+              <div class="scroll tightsec" style="padding:0 16px">
+                <div class="detailsec" style="margin-top:6px">
+                  <div class="dtabs"><span class="dtab on">剧集</span><span class="dtab">花絮</span><span class="dtab">相关</span></div>
+                  <div class="eplegend">
+                    <span class="eplsrc">FoFo <b>14 集</b></span>
+                    <span class="eplsrc">Kubb <b>24 集</b></span>
+                    <span class="eplsrc">爱看 <b>10 集</b></span>
+                  </div>
+                  <div class="ephead"><b>选集</b><span>全 24 集 · 已更新 14 集</span></div>
+                  <div class="epgrid8">
+                    <span class="epnum">01</span><span class="epnum">02</span><span class="epnum">03</span><span class="epnum">04</span>
+                    <span class="epnum">05</span><span class="epnum">06</span><span class="epnum">07</span><span class="epnum on">08</span>
+                    <span class="epnum">09</span><span class="epnum">10</span><span class="epnum">11</span><span class="epnum">12</span>
+                    <span class="epnum">13</span><span class="epnum">14</span><span class="epnum lock">15</span><span class="epnum lock">16</span>
+                    <span class="epnum lock">17</span><span class="epnum lock">18</span><span class="epnum lock">19</span><span class="epnum lock">20</span>
+                    <span class="epnum lock">21</span><span class="epnum lock">22</span><span class="epnum lock">23</span><span class="epnum lock">24</span>
+                  </div>
+                  <div class="epmeta">
+                    <span>🗓 <b>每周三、五 20:00</b> 更新 2 集</span>
+                    <span class="right">下集 12 月 5 日 ›</span>
+                  </div>
+                </div>
+
+                <div class="detailsec">
+                  <b>同一系列</b>
+                  <div class="drailc">
+                    <div class="it"><img alt="" src="https://coresg-normal.trae.ai/api/ide/v1/text_to_image?prompt=cinematic%20poster%2C%20old%20factory%20town%20at%20dusk%2C%20warm%20windows%2C%20no%20text&image_size=portrait_16_9"><div class="nm">五号院</div><div class="sb">前作 · 2024</div></div>
+                    <div class="it"><img alt="" src="https://coresg-normal.trae.ai/api/ide/v1/text_to_image?prompt=cinematic%20still%2C%20rural%20road%20at%20dawn%2C%20mist%2C%20no%20text&image_size=portrait_16_9"><div class="nm">番外篇</div><div class="sb">短剧 · 12 集</div></div>
+                    <div class="it"><img alt="" src="https://coresg-normal.trae.ai/api/ide/v1/text_to_image?prompt=documentary%20still%2C%20empty%20industrial%20workshop%2C%20sunlight%20beams%2C%20no%20text&image_size=portrait_16_9"><div class="nm">幕后</div><div class="sb">纪录 · 6 集</div></div>
+                  </div>
+                </div>
+
+                <div class="detailsec">
+                  <b>相似推荐</b>
+                  <div class="drailc">
+                    <div class="it"><img alt="" src="https://coresg-normal.trae.ai/api/ide/v1/text_to_image?prompt=crime%20thriller%20poster%2C%20police%20lights%20in%20rain%2C%20silhouette%2C%20no%20text&image_size=portrait_16_9"><div class="nm">从邪恶中拯救我</div><div class="sb">犯罪 · 8.1 · 3 源</div></div>
+                    <div class="it"><img alt="" src="https://coresg-normal.trae.ai/api/ide/v1/text_to_image?prompt=cinematic%20still%2C%20mountain%20village%20at%20blue%20hour%2C%20warm%20window%20light%2C%20no%20text&image_size=portrait_16_9"><div class="nm">我拿什么奉献给你</div><div class="sb">家庭 · 8.4 · 2 源</div></div>
+                    <div class="it"><img alt="" src="https://coresg-normal.trae.ai/api/ide/v1/text_to_image?prompt=cinematic%20poster%2C%20desert%20road%2C%20lone%20car%2C%20dust%2C%20no%20text&image_size=portrait_16_9"><div class="nm">荒路</div><div class="sb">公路 · 7.9 · 2 源</div></div>
+                    <div class="it"><img alt="" src="https://coresg-normal.trae.ai/api/ide/v1/text_to_image?prompt=anime%20romance%20poster%2C%20two%20students%20on%20rooftop%20at%20sunset%2C%20no%20text&image_size=portrait_16_9"><div class="nm">春日序曲</div><div class="sb">动画 · 8.8 · 2 源</div></div>
+                  </div>
+                </div>
+
+                <div class="detailsec">
+                  <b>基本信息</b>
+                  <div class="infogrid" style="border-top:0;padding-top:4px">
+                    <div class="cell"><b>导演</b><span>张一白</span></div>
+                    <div class="cell"><b>编剧</b><span>顾小白</span></div>
+                    <div class="cell"><b>主演</b><span>陈牧 / 林晚</span></div>
+                    <div class="cell"><b>地区</b><span>中国大陆</span></div>
+                    <div class="cell"><b>首播</b><span>2026-11-08</span></div>
+                    <div class="cell"><b>片长</b><span>45 分钟</span></div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="notes">
+          <h4>吸顶只吸两样东西</h4>
+          <ul>
+            <li>片名 + 播放按钮：任何时候都能一键续播，不用滚回顶部。</li>
+            <li>选集页签（剧集 / 花絮 / 相关）：切页签时不用再往上找。</li>
+            <li>其余内容正常滚走，不做整屏 sticky，避免遮挡内容。</li>
+          </ul>
+          <div class="tags"><span>吸顶播放条</span><span>不遮内容</span></div>
+        </div>
+      </section>
+
+      <!-- ============ 6 演员页 ============ -->
+      <section class="concept">
+        <div class="chead"><span class="cnum">06</span><span class="ctitle">演员页 · 作品聚合</span><span class="badge ghost">详情下一层</span></div>
+        <p class="sub">头像 / 生日 / 简介 + 作品网格；作品点进去是跨源聚合，不是某个源。</p>
+        <div class="phone">
+          <div class="screen">
+            <div class="island"></div>
+            <div class="statusbar" style="position:relative;z-index:55"><span style="color:#fff">22:47</span><span class="icons"><i style="background:#fff"></i><i style="background:#fff"></i><i style="background:#fff"></i></span></div>
+            <div class="app" style="margin-top:-30px">
+              <div class="personhero">
+                <img class="bg" alt="" src="https://coresg-normal.trae.ai/api/ide/v1/text_to_image?prompt=cinematic%20portrait%20of%20a%20chinese%20male%20actor%2C%20warm%20light%2C%20shallow%20depth%2C%20no%20text&image_size=landscape_16_9">
+                <span class="back">‹</span>
+                <img class="avatar" alt="" src="https://coresg-normal.trae.ai/api/ide/v1/text_to_image?prompt=portrait%20photo%20of%20a%20chinese%20male%20actor%20in%20his%2030s%2C%20studio%20light%2C%20neutral%20background%2C%20no%20text&image_size=square">
+              </div>
+              <div class="scroll" style="margin-top:-10px;position:relative;z-index:10">
+                <div class="personbody">
+                  <h2>陈牧</h2>
+                  <div class="personmeta">演员 · 1988-05-12 · 北京 · 代表作《第五名发家》</div>
+                  <div class="personstat"><span><b>12</b>部作品</span><span><b>4</b>个源</span><span><b>3</b>部待看</span></div>
+                  <div class="bio">毕业于中央戏剧学院，早期以话剧为主，近年开始出演都市与悬疑题材。作品在 4 个来源里已合并去重，点开任意一部都能直接看到可播线路。</div>
+
+                  <div class="detailsec" style="margin-top:10px">
+                    <div style="display:flex;align-items:baseline;gap:6px"><b style="margin-bottom:0">作品</b><span style="margin-left:auto;font-size:7px;color:var(--ink4)">全部 12 部 ›</span></div>
+                    <div class="workgrid">
+                      <div class="work"><div class="art"><img alt="" src="https://coresg-normal.trae.ai/api/ide/v1/text_to_image?prompt=dark%20fantasy%20anime%20poster%2C%20masked%20swordsman%2C%20crimson%20moon%2C%20no%20text&image_size=portrait_16_9"><span class="agg">3 源</span></div><b>第五名发家</b></div>
+                      <div class="work"><div class="art"><img alt="" src="https://coresg-normal.trae.ai/api/ide/v1/text_to_image?prompt=crime%20thriller%20poster%2C%20police%20lights%20in%20rain%2C%20silhouette%2C%20no%20text&image_size=portrait_16_9"><span class="agg">2 源</span></div><b>反诈对决</b></div>
+                      <div class="work"><div class="art"><img alt="" src="https://coresg-normal.trae.ai/api/ide/v1/text_to_image?prompt=cinematic%20poster%2C%20old%20mansion%2C%20fog%2C%20single%20light%2C%20mystery%2C%20no%20text&image_size=portrait_16_9"><span class="agg">2 源</span></div><b>隐秘之城</b></div>
+                      <div class="work"><div class="art"><img alt="" src="https://coresg-normal.trae.ai/api/ide/v1/text_to_image?prompt=cinematic%20poster%2C%20desert%20road%2C%20lone%20car%2C%20dust%2C%20no%20text&image_size=portrait_16_9"><span class="agg">1 源</span></div><b>无人区公路</b></div>
+                      <div class="work"><div class="art"><img alt="" src="https://coresg-normal.trae.ai/api/ide/v1/text_to_image?prompt=cinematic%20still%2C%20mountain%20village%20at%20blue%20hour%2C%20warm%20window%20light%2C%20no%20text&image_size=portrait_16_9"><span class="agg">2 源</span></div><b>我拿什么奉献给你</b></div>
+                      <div class="work"><div class="art"><img alt="" src="https://coresg-normal.trae.ai/api/ide/v1/text_to_image?prompt=cinematic%20poster%2C%20giant%20whale%20under%20deep%20blue%20ocean%2C%20diver%20silhouette%2C%20no%20text&image_size=portrait_16_9"><span class="agg">3 源</span></div><b>鲸口脱险</b></div>
+                    </div>
+                  </div>
+
+                  <div class="detailsec">
+                    <b>基本信息</b>
+                    <div class="infogrid" style="border-top:0;padding-top:4px">
+                      <div class="cell"><b>出生</b><span>1988-05-12</span></div>
+                      <div class="cell"><b>出生地</b><span>北京</span></div>
+                      <div class="cell"><b>职业</b><span>演员 / 导演</span></div>
+                      <div class="cell"><b>经纪</b><span>—</span></div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="notes">
+          <h4>为什么演员能点</h4>
+          <ul>
+            <li>详情页演员头像 → 演员页，作品网格保留「N 源」角标，说明已经合并。</li>
+            <li>点作品进入的是跨源聚合页（现有已实现），不是某个源的详情。</li>
+            <li>演员信息来自 TMDB；没匹配到就不显示生日 / 出生地，不编造。</li>
+          </ul>
+          <div class="tags"><span>演员可点</span><span>作品聚合</span><span class="warn">依赖 TMDB 匹配</span></div>
+        </div>
+      </section>
+
+      <!-- ============ 7 作品聚合页 ============ -->
+      <section class="concept">
+        <div class="chead"><span class="cnum">07</span><span class="ctitle">作品聚合 · 跨源结果</span><span class="badge">演员作品下一层</span></div>
+        <p class="sub">演员作品点进去：同一部片按来源分组，先看线路再播放。</p>
+        <div class="phone">
+          <div class="screen">
+            <div class="island"></div>
+            <div class="statusbar"><span>22:47</span><span class="icons"><i></i><i></i><i></i></span></div>
+            <div class="app">
+              <div class="pagehead">
+                <span class="back">‹</span><b>作品详情</b>
+                <div class="right"><span class="roundbtn">↗</span></div>
+              </div>
+              <div class="scroll" style="padding-top:4px">
+                <div class="agghero">
+                  <div class="aggposter">
+                    <img alt="" src="https://coresg-normal.trae.ai/api/ide/v1/text_to_image?prompt=dark%20fantasy%20anime%20poster%2C%20masked%20swordsman%2C%20crimson%20moon%2C%20no%20text&image_size=portrait_16_9">
+                  </div>
+                  <div class="agginfo">
+                    <h2>第五名发家</h2>
+                    <div class="meta">2026 · 剧集 · 全 24 集 · 豆瓣 8.7<br>陈牧 的作品 · 已合并 3 个来源</div>
+                    <div class="playrow">▶ 继续第 8 集 · 自动选最快线路</div>
+                  </div>
+                </div>
+
+                <div class="aggchips">
+                  <span class="aggchip on">全部 3</span>
+                  <span class="aggchip">FoFo 影院 14 集</span>
+                  <span class="aggchip">Kubb 24 集</span>
+                  <span class="aggchip">爱看影片 10 集</span>
+                </div>
+
+                <div class="srcblock">
+                  <div class="srchead">
+                    <span class="dot" style="background:#e2568d"></span><b>FoFo 影院</b>
+                    <span>1080P · 更新至 14 集</span><span class="best">最快</span>
+                  </div>
+                  <div class="srcrow live">
+                    <span class="q">1080P</span>
+                    <div class="txt"><b>第 8 集</b>45:12 · HLS · 延迟 42ms</div>
+                    <span class="go">播放 ›</span>
+                  </div>
+                  <div class="srcrow">
+                    <span class="q">720P</span>
+                    <div class="txt"><b>第 7 集</b>45:02 · HLS · 延迟 88ms</div>
+                    <span class="go">播放 ›</span>
+                  </div>
+                </div>
+
+                <div class="srcblock">
+                  <div class="srchead">
+                    <span class="dot" style="background:#d98a2b"></span><b>Kubb</b>
+                    <span>4K · 全 24 集</span>
+                  </div>
+                  <div class="srcrow">
+                    <span class="q">4K</span>
+                    <div class="txt"><b>第 8 集</b>45:12 · HLS · 延迟 120ms</div>
+                    <span class="go">播放 ›</span>
+                  </div>
+                  <div class="srcrow">
+                    <span class="q">1080P</span>
+                    <div class="txt"><b>第 9 集</b>45:15 · HLS · 延迟 96ms</div>
+                    <span class="go">播放 ›</span>
+                  </div>
+                </div>
+
+                <div class="srcblock">
+                  <div class="srchead">
+                    <span class="dot" style="background:#d8554f"></span><b>爱看影片</b>
+                    <span>720P · 更新至 10 集</span>
+                  </div>
+                  <div class="srcrow">
+                    <span class="q">720P</span>
+                    <div class="txt"><b>第 8 集</b>45:12 · HLS · 延迟 210ms</div>
+                    <span class="go">播放 ›</span>
+                  </div>
+                </div>
+
+                <div class="syncbox">
+                  <div class="synchead"><b>三源进度同步</b><span>第 8 集 · 09:24 / 45:12</span></div>
+                  <div class="syncrow"><span class="dot" style="background:#e2568d"></span><b>FoFo 影院</b><div class="track"><i style="width:21%"></i></div><span class="t">09:24</span></div>
+                  <div class="syncrow"><span class="dot" style="background:#d98a2b"></span><b>Kubb</b><div class="track"><i style="width:21%"></i></div><span class="t">09:24</span></div>
+                  <div class="syncrow"><span class="dot" style="background:#d8554f"></span><b>爱看影片</b><div class="track"><i style="width:21%"></i></div><span class="t">09:24</span></div>
+                  <div class="syncnote">上面三条进度是同一条：换线路后从同一时间点接着播，不用自己找位置。</div>
+                </div>
+
+                <div class="detailsec" style="margin-top:12px">
+                  <b>也收在这些片单里</b>
+                  <div class="aggchips" style="margin:6px 0 0">
+                    <span class="aggchip">现实题材 · 24 部</span>
+                    <span class="aggchip">8 分以上 · 56 部</span>
+                  </div>
+                </div>
+
+                <div class="footnote">3 个源已合并 · 换线路不丢进度 · 只在这里出现源名</div>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="notes">
+          <h4>演员作品点进去看到什么</h4>
+          <ul>
+            <li>不是跳回某个源的详情，而是这一部片的全部可播线路：按来源分组，标清质量与延迟。</li>
+            <li>「最快」是自动挑的线路；用户也可以手动换，进度在三源之间同步。</li>
+            <li>这一页是整条链路里唯一露出源名的地方，层级在演员页之后。</li>
+          </ul>
+          <div class="tags"><span>跨源聚合</span><span>线路选择</span><span>进度同步</span></div>
+        </div>
+      </section>
+
+    </div>
+  </div>
+
+  <div class="section">
+    <div class="sechead-doc"><h2>选集要跟数据走</h2><span>三种形态，不凭空生成集数</span></div>
+    <p style="margin:0 0 12px;font-size:11.5px;color:#9a9aa2;line-height:1.8;max-width:920px">
+      总集数、更新到第几集、有没有单集标题，都来自源。没有单集标题就退化成数字网格，不编造；
+      电影不生成选集，长综艺按年份拆。下面三种形态共用同一个选择器组件，只是数据不同。
+    </p>
+    <div class="eplist">
+      <div class="epcard">
+        <h4>电影 · 正片 + 花絮</h4>
+        <p>总集数 = 1 时不出现数字网格，只给正片、预告、花絮三个入口。</p>
+        <div class="mini">
+          <div class="mfilm">正片 · 128 分钟</div>
+          <div class="mrow" style="margin-top:6px"><span class="mthumb"></span><div class="mtxt"><b>预告片</b><span>02:14 · 1080P</span></div></div>
+          <div class="mrow"><span class="mthumb"></span><div class="mtxt"><b>幕后花絮</b><span>05:31 · 1080P</span></div></div>
+        </div>
+      </div>
+      <div class="epcard">
+        <h4>剧集 · 数字网格（≤ 60 集）</h4>
+        <p>按源里的总集数生成，更新到 14 集就把 15 之后标成未播；每页 60 集，可跳集。</p>
+        <div class="mini">
+          <div class="myears"><span class="on">全部</span><span>2026</span></div>
+          <div class="mgrid">
+            <span>01</span><span>02</span><span>03</span><span>04</span><span>05</span><span>06</span><span>07</span><span class="on">08</span>
+            <span>09</span><span>10</span><span>11</span><span>12</span><span>13</span><span>14</span><span style="color:#bbb;border:0.5px dashed #ddd">15</span><span style="color:#bbb;border:0.5px dashed #ddd">16</span>
+          </div>
+          <div class="mlocate" style="margin-top:6px">共 24 集 · 更新至 14 集 · 定位到第 8 集 ›</div>
+        </div>
+      </div>
+      <div class="epcard">
+        <h4>综艺 / 长剧 · 年份 + 单集列表</h4>
+        <p>超过 60 集或有年份信息时，按年份拆开；单集有标题就显示标题和简介。</p>
+        <div class="mini">
+          <div class="myears"><span>2023</span><span>2024</span><span>2025</span><span class="on">2026</span></div>
+          <div class="mrow"><span class="mthumb"><img alt="" src="https://coresg-normal.trae.ai/api/ide/v1/text_to_image?prompt=variety%20show%20still%2C%20two%20hosts%20in%20a%20bright%20studio%2C%20no%20text&image_size=landscape_16_9"></span><div class="mtxt"><b>第 1125 集</b><span>自己当老板好难！创业到底能有多少事？</span></div></div>
+          <div class="mrow"><span class="mthumb"><img alt="" src="https://coresg-normal.trae.ai/api/ide/v1/text_to_image?prompt=variety%20show%20still%2C%20guests%20laughing%20in%20studio%2C%20no%20text&image_size=landscape_16_9"></span><div class="mtxt"><b>第 1124 集</b><span>修修图是现代人的一种礼貌！图文不符…</span></div></div>
+          <div class="mlocate" style="margin-bottom:0">定位到 1,125 集 ›</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="section">
+    <div class="sechead-doc"><h2>顶部到底要放哪些分类</h2><span>顶栏 7 个 + 「全部」面板，共 14 个聚合位</span></div>
+    <p style="margin:0 0 12px;font-size:11.5px;color:#9a9aa2;line-height:1.8;max-width:900px">
+      分类是聚合层的视图，不是来源目录：一个源里的「微短剧 / 短剧 / 竖屏剧」都归到短剧；没命中的进「其他」，不硬塞进电影或电视剧。
+      顶栏只放使用频率最高的 7 个，避免像现在这样挤到要横滑；其余收进「全部」面板。
+    </p>
+    <div style="background:rgba(255,255,255,.03);border:0.5px solid rgba(255,255,255,.08);border-radius:16px;padding:4px 14px 12px;margin-top:10px;overflow-x:auto">
+      <table class="cattable">
+        <thead><tr><th>分类</th><th>来源分类别名（聚合时匹配）</th><th>展示形态</th><th>位置</th></tr></thead>
+        <tbody>
+          <tr><td><b>推荐</b></td><td>跨源混排，不依赖源分类</td><td>hero + 二级 tab + 三列热度网格</td><td><span class="pin">顶栏 1</span></td></tr>
+          <tr><td><b>短剧</b></td><td><code>短剧 / 微短剧 / 竖屏剧 / 小程序剧</code></td><td>2 列 3:4 竖卡 + 连播</td><td><span class="pin">顶栏 2</span></td></tr>
+          <tr><td><b>电影</b></td><td><code>电影 / 片库 / 院线 / 高清电影</code></td><td>3 列海报网格</td><td><span class="pin">顶栏 3</span></td></tr>
+          <tr><td><b>电视剧</b></td><td><code>电视剧 / 剧集 / 连续剧 / 欧美剧 / 日韩剧</code></td><td>3 列海报网格</td><td><span class="pin">顶栏 4</span></td></tr>
+          <tr><td><b>综艺</b></td><td><code>综艺 / 真人秀 / 脱口秀 / 晚会</code></td><td>2 列大卡</td><td><span class="pin">顶栏 5</span></td></tr>
+          <tr><td><b>动漫</b></td><td><code>动漫 / 动画 / 国漫 / 日漫 / 番剧</code></td><td>3 列海报网格</td><td><span class="pin">顶栏 6</span></td></tr>
+          <tr><td><b>纪录片</b></td><td><code>纪录片 / 纪实 / 人文 / 自然</code></td><td>3 列海报网格</td><td><span class="pin">顶栏 7</span></td></tr>
+          <tr><td><b>少儿</b></td><td><code>少儿 / 亲子 / 儿歌 / 动画片</code></td><td>3 列大图（低龄可切大字模式）</td><td><span class="pin soft">全部</span></td></tr>
+          <tr><td><b>体育</b></td><td><code>体育 / 赛事 / 足球 / 篮球</code></td><td>赛程 + 回看，与电视页联动</td><td><span class="pin soft">全部</span></td></tr>
+          <tr><td><b>知识</b></td><td><code>知识 / 教育 / 讲座 / 人文</code></td><td>2 列卡片（标题优先）</td><td><span class="pin soft">全部</span></td></tr>
+          <tr><td><b>音乐 / 舞台</b></td><td><code>音乐 / 演唱会 / 舞台 / 现场</code></td><td>2 列大图</td><td><span class="pin soft">全部</span></td></tr>
+          <tr><td><b>游戏 / 电竞</b></td><td><code>游戏 / 电竞 / 赛事</code></td><td>2 列卡片 + 直播入口</td><td><span class="pin soft">全部</span></td></tr>
+          <tr><td><b>生活 / 资讯</b></td><td><code>美食 / 旅游 / 生活 / 资讯</code></td><td>信息流（16:9 横卡）</td><td><span class="pin soft">全部</span></td></tr>
+          <tr><td><b>其他</b></td><td>未命中任何别名</td><td>三列兜底，不做特殊样式</td><td><span class="pin soft">全部</span></td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <div class="mapgrid" style="margin-top:12px">
+      <div class="mapcell">
+        <b>映射表放哪</b>
+        <p>别名表放在 <code>LumaSourceKit</code>：每个分类一组别名，一个源可以有多条别名指向同一分类，改配置不动界面。</p>
+      </div>
+      <div class="mapcell">
+        <b>短剧怎么认</b>
+        <p>分类命中「短剧 / 微短剧」直接归短剧；否则看元数据：单集 ≤ 5 分钟且集数 ≥ 30，也归短剧。</p>
+      </div>
+      <div class="mapcell">
+        <b>数量门槛</b>
+        <p>当前片库少于 20 条的品类不进「全部」面板，但路由保留；数据长起来后自动出现。</p>
+      </div>
+      <div class="mapcell">
+        <b>兜底规则</b>
+        <p>别名没命中就进「其他」，不猜测、不硬塞。分类只是视图，底层仍然是跨源合并后的同一部片。</p>
+      </div>
+    </div>
+  </div>
+
+  <div class="rules">
+    <div>
+      <h3>落地顺序</h3>
+      <p>三家能这么排，是因为背后有统一的片库。我们先补「跨源合并 + 热度」这一层，
+        首页和榜单都复用同一份结果；否则每个源各请求一次，切页还是会慢。</p>
+      <div class="phase">
+        <span><b>P1</b> 合并去重 + 热度分</span>
+        <span><b>P2</b> 首页 search / hero / 网格</span>
+        <span><b>P3</b> 二级 tab 榜单</span>
+        <span><b>P4</b> 分类筛选 + 详情来源折叠</span>
+      </div>
+    </div>
+    <div class="rulelist">
+      <div class="rule"><b>01</b><span>首页 / 分类 / 榜单不出现任何来源名；来源只在详情页出现。</span></div>
+      <div class="rule"><b>02</b><span>同一部片跨源只出现一次；封面优先横版剧照，其次源海报。</span></div>
+      <div class="rule"><b>03</b><span>热度值贴在卡上（学优酷），算法一行写在榜单底部。</span></div>
+      <div class="rule"><b>04</b><span>继续观看固定在前三屏，点击直接续播，不经过详情。</span></div>
+      <div class="rule"><b>05</b><span>地区 / 年份只放在分类页，且只筛已知元数据的内容。</span></div>
+    </div>
+  </div>
+
+</div>
+</body>
+</html>

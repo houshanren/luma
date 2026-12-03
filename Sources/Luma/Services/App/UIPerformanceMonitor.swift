@@ -1,3 +1,4 @@
+#if DEBUG
 import AppKit
 import QuartzCore
 
@@ -166,3 +167,4 @@ final class UIPerformanceMonitor: NSObject {
         return sorted[index]
     }
 }
+#endif

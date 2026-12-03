@@ -1,5 +1,5 @@
 import Foundation
-import SwiftUI
+
 import LumaCore
 
 /// 大图库的分页窗口：筛选、排序、总量都由 SQLite 完成，Store 只保留已加载的若干页。
@@ -11,8 +11,35 @@ extension LibraryStore {
               selectedPlace == nil, selectedPerson == nil,
               selectedFavoriteBucket == nil,
               searchText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
-              photos.count >= Self.windowThreshold,
-              let scope = sidebarItem.photoQueryScope else { return nil }
+              photos.count >= Self.windowThreshold else { return nil }
+        // 相簿 / 文件夹：成员关系已在 `album_assets`，直接下推成 SQL 分页，
+        // 打开相簿只取一页，不再把 130 万张读进内存再过滤。
+        if case .album(let id) = sidebarItem {
+            return PhotoQuery(scope: .library,
+                              filter: photoFilter,
+                              keyword: keywordFilter,
+                              sortKey: sortKey,
+                              ascending: sortAscending,
+                              minRating: ratingFilter,
+                              flag: flagFilter,
+                              colorLabel: colorLabelFilter,
+                              albumIDs: [id],
+                              usesAlbumOrder: true)
+        }
+        if case .folder(let id) = sidebarItem {
+            let albumIDs = folderAlbumIDs(id)
+            guard !albumIDs.isEmpty else { return nil }
+            return PhotoQuery(scope: .library,
+                              filter: photoFilter,
+                              keyword: keywordFilter,
+                              sortKey: sortKey,
+                              ascending: sortAscending,
+                              minRating: ratingFilter,
+                              flag: flagFilter,
+                              colorLabel: colorLabelFilter,
+                              albumIDs: albumIDs)
+        }
+        guard let scope = sidebarItem.photoQueryScope else { return nil }
         return PhotoQuery(scope: scope,
                           filter: photoFilter,
                           keyword: keywordFilter,
@@ -21,6 +48,12 @@ extension LibraryStore {
                           minRating: ratingFilter,
                           flag: flagFilter,
                           colorLabel: colorLabelFilter)
+    }
+
+    /// 文件夹（含子文件夹）下的全部相簿 id，供 SQL 分页绑定。
+    func folderAlbumIDs(_ folderID: UUID) -> [UUID] {
+        let folderIDs = folderSubtreeIDs(folderID)
+        return albums.filter { $0.folderID.map { folderIDs.contains($0) } ?? false }.map(\.id)
     }
 
     /// 系统图库的索引查询描述：索引可用且当前范围能翻译成 SQL 时生效。
@@ -194,11 +227,11 @@ extension LibraryStore {
 
     /// 当前缩放下的一页窗口大小。格子越小，一屏能放下的张数越多：
     /// 固定 600 在马赛克档只够铺半屏，剩下全是虚拟占位（看起来就是上下大片空白）。
-    /// 只有 <76pt 才需要超过 600：更大格子时 600 张已经远超一屏。
+    /// 窗口要能扛住一次快速甩动：一页按「大约 8~10 屏」给，甩动结束后不会被拉回重取。
     var windowPageSizeForCurrentZoom: Int {
         switch thumbSize {
-        case ..<48: return 2_400
-        case ..<76: return 1_200
+        case ..<48: return 4_000
+        case ..<76: return 2_400
         default: return Self.windowPageSize
         }
     }
@@ -624,12 +657,14 @@ extension LibraryStore {
     private func loadWindow(query: PhotoQuery, key: String, start: Int, limit: Int,
                             replace: Bool, landOnCenter: Bool = false) {
         guard let store = metadataStore else { return }
+        let signpost = LumaPerf.log.beginInterval("windowPage")
         tasks.cancel(.window)
         windowKeyValue = key
         windowQueryKey = query.key
         windowQuery = query
         isWindowLoading = true
         tasks.adopt(.window, Task { [weak self] in
+            defer { LumaPerf.log.endInterval("windowPage", signpost) }
             // 与系统图库一致：先把照片页取回来上屏，总数（COUNT）随后再补。
             let page = await Task.detached(priority: .userInitiated) {
                 store.page(query, offset: start, limit: limit)
@@ -965,13 +1000,17 @@ extension LibraryStore {
 
     /// 滚动预取：按视野中心在已加载窗口里的下标，提前取「马上要滚到」的一批缩略图。
     /// 只补快速层，时序略超前于可见格子，滚到下一屏时不会再先看到一片灰。
-    func prefetchTimelineThumbnails(centerIndex: Int, ahead: Int = 90, behind: Int = 36) {
+    func prefetchTimelineThumbnails(centerIndex: Int, ahead: Int = 90, behind: Int = 36,
+                                    indexDirection: Int = 1) {
         let photos = loadedWindowPhotos
         guard photos.count > 1, !isCloudScope, thumbSize >= 48 else { return }
-        let lower = max(0, centerIndex - behind)
-        let upper = min(photos.count, centerIndex + ahead)
+        // 运动方向决定两侧各押多少：往前滚时前方多、后方少，往回滚时反过来。
+        let lowerSpan = indexDirection >= 0 ? behind : ahead
+        let upperSpan = indexDirection >= 0 ? ahead : behind
+        let lower = max(0, centerIndex - lowerSpan)
+        let upper = min(photos.count, centerIndex + upperSpan)
         guard upper > lower else { return }
-        prefetchGridThumbnails(Array(photos[lower..<upper]), newest: true, replaceTask: true)
+        prefetchGridThumbnails(Array(photos[lower..<upper]), newest: indexDirection >= 0, replaceTask: true)
     }
 
     /// 取消在跑的滚动预取。换页 / 拖动条重定位后旧视野已经作废，

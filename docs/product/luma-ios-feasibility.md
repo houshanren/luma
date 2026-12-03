@@ -100,7 +100,7 @@
   <rect x="24" y="70" width="272" height="344" rx="18" fill="#FFFFFF" stroke="#E7E2D9" filter="url(#soft)"/>
   <rect x="24" y="70" width="272" height="6" rx="3" fill="url(#gBrand)"/>
   <text x="44" y="102" font-family="-apple-system, PingFang SC, sans-serif" font-size="15" font-weight="600" fill="#23232B">iPhone / iPad · 拾光 iOS</text>
-  <text x="44" y="122" font-family="-apple-system, PingFang SC, sans-serif" font-size="11" fill="#8A8578">SwiftUI · iOS 17+ · 仅作为客户端</text>
+  <text x="44" y="122" font-family="-apple-system, PingFang SC, sans-serif" font-size="11" fill="#8A8578">SwiftUI · iOS 18+ · 仅作为客户端</text>
 
   <rect x="44" y="138" width="232" height="36" rx="9" fill="#FBF7F0" stroke="#EFE7DA"/>
   <text x="56" y="160" font-family="-apple-system, PingFang SC, sans-serif" font-size="12" fill="#3A3A44">浏览 / 网格 / 查看器</text>
@@ -530,7 +530,7 @@
 
 具体改造清单（按文件）：
 
-1. `Package.swift`：增加 `.iOS(.v17)`，拆出 `LumaKit`（共享模型与协议）与 `LumaMobile`（iOS App）target。
+1. `Package.swift`：增加 `.iOS("18.0")`，拆出 `LumaKit`（共享模型与协议）与 `LumaMobile`（iOS App）target。
 2. `LibraryPaths`：保持 Mac 端全局状态；新增「服务端会话」概念，P0 绑定当前图库。
 3. `ImageLoader` / `ImageTransform`：抽出 `PlatformImage` 类型别名与解码入口，服务端额外提供「按尺寸出 JPEG」。
 4. `VideoSupport`：`Process` 相关代码加 `#if os(macOS)`；iOS 端只保留 AVPlayer 与远端 HLS。

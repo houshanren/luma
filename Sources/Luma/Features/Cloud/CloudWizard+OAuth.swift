@@ -1,5 +1,6 @@
 import SwiftUI
 import AppKit
+import LumaSourceKit
 
 // MARK: - OAuth 流程（阿里云盘 / 百度网盘）
 
@@ -199,7 +200,7 @@ extension CloudSetupWizardView {
                                           appID: credentials.appID,
                                           redirectURI: redirect,
                                           state: state)
-        case .webdav, .smb, .quark, .pan115, .aliyun:
+        case .webdav, .smb, .quark, .pan115, .aliyun, .localDirectory:
             url = nil
         }
         guard let url else {
@@ -276,7 +277,7 @@ extension CloudSetupWizardView {
             } else if mountName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                 mountName = "百度网盘"
             }
-        case .webdav, .smb, .quark, .pan115, .aliyun:
+        case .webdav, .smb, .quark, .pan115, .aliyun, .localDirectory:
             throw CloudOAuthError.unsupportedProvider
         }
 

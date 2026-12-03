@@ -116,7 +116,7 @@ struct CloudCookieReauthView: View {
                 "复制页面上的 refresh_token（以 eyJ 开头）",
                 "粘贴到下面，点「保存并刷新」"
             ]
-        case .baidu, .webdav, .smb:
+        case .baidu, .webdav, .smb, .localDirectory:
             return ["该接入方式不支持原地重新登录"]
         }
     }
@@ -167,7 +167,7 @@ struct CloudCookieReauthView: View {
         case .quark: return "打开夸克网盘"
         case .pan115: return "打开 115 网盘"
         case .aliyun: return "打开令牌工具"
-        case .baidu, .webdav, .smb: return "打开网页"
+        case .baidu, .webdav, .smb, .localDirectory: return "打开网页"
         }
     }
 
@@ -177,7 +177,7 @@ struct CloudCookieReauthView: View {
         case .pan115: return "https://115.com"
         case .aliyun: return "https://alist.nn.ci/tool/aliyundrive/request"
         case .baidu: return "https://pan.baidu.com"
-        case .webdav, .smb: return ""
+        case .webdav, .smb, .localDirectory: return ""
         }
     }
 

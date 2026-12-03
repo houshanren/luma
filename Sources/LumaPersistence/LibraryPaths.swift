@@ -1,7 +1,9 @@
 import Foundation
 import LumaDomain
 import LumaCore
+#if os(macOS)
 import AppKit
+#endif
 import ImageIO
 import UniformTypeIdentifiers
 import AVFoundation
@@ -515,6 +517,7 @@ package enum LibraryPaths {
 
     /// 监听卷挂载 / 卸载，清掉官方库判断的缓存。幂等，重复调用不会重复注册。
     package static func observeVolumeChanges() {
+        #if os(macOS)
         guard volumeObservers.isEmpty else { return }
         let center = NSWorkspace.shared.notificationCenter
         for name in [NSWorkspace.didMountNotification, NSWorkspace.didUnmountNotification] {
@@ -522,6 +525,7 @@ package enum LibraryPaths {
                 invalidateNativeCache()
             })
         }
+        #endif
     }
 
     /// 路径是否存在：视图只读判断统一走这里，不直接调用 FileManager。
@@ -877,8 +881,10 @@ package enum LibraryPaths {
     }
 
     package static func openContainerInPhotos() {
+        #if os(macOS)
         guard let containerLibraryURL else { return }
         NSWorkspace.shared.open(containerLibraryURL)
+        #endif
     }
 
     // MARK: - Migration

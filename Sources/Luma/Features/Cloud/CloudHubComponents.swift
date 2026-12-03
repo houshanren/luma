@@ -305,6 +305,7 @@ extension CloudKind {
         case .baidu: return Color(red: 0.26, green: 0.54, blue: 0.98)
         case .quark: return Color(red: 0.44, green: 0.50, blue: 1.00)
         case .pan115: return Color(red: 0.18, green: 0.56, blue: 0.96)
+        case .localDirectory: return Color(red: 0.58, green: 0.50, blue: 0.42)
         }
     }
 }

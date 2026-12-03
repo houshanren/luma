@@ -229,6 +229,7 @@ extension LibraryStore {
         switch scope {
         case .local: return "local"
         case .mount(let id): return "mount-\(id.uuidString)"
+        case .allMounts: return "all"
         }
     }
 

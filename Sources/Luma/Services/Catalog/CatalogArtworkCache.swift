@@ -1,6 +1,7 @@
 import AppKit
 import Foundation
 import ImageIO
+import LumaSourceKit
 
 /// 海报缓存：下载 → 解密 → 解码 → 落盘两级缩略图。
 /// 与网盘缩略图一致，网格滚动只读本地文件，不在主线程做解密或大图解码。
@@ -15,7 +16,7 @@ actor CatalogArtworkCache {
 
     /// 用户调小上限后立即按最久未使用淘汰一次。
     static func trimToLimit() {
-        CatalogDatabase.shared.evictArtwork(targetBytes: maxDiskBytes)
+        CatalogDatabase.shared.evictArtwork(targetBytes: maxDiskBytes, force: true)
     }
 
     /// 海报缓存键：视图只拿键做内存命中判断，不自己拼缓存路径。

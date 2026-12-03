@@ -9,6 +9,8 @@ Luma-*-macOS-dev.zip
 Vendor/ffmpeg/
 # 由 Tools/build/make_vendor_runtime.sh 生成（ffmpeg-full + libplacebo + MoltenVK，约 95MB）
 Vendor/ffmpeg-dv/
+# 内置 BT 引擎（rqbit 通用二进制，约 36MB；构建时按需下载，不入库）
+Vendor/rqbit/
 
 # Python 缓存与原始抓取数据（可重建，不入库）
 __pycache__/
@@ -29,5 +31,15 @@ docs/ai/qwen-events/
 # 本地验收 / 评测的临时输出（可重建，不入库）
 /build/
 
+# .NET 构建产物（Windows 客户端）
+Luma.Windows/**/bin/
+Luma.Windows/**/obj/
+Contract/csharp/bin/
+Contract/csharp/obj/
+
 # 资源站抓取与整理资料（含站点数据，不随仓库上传）
 /docs/catalog/
+
+# Xcode 用户级数据（每个开发者自己的 scheme/断点）
+xcuserdata/
+.swiftpm/

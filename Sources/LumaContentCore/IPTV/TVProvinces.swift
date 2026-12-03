@@ -63,9 +63,23 @@ public enum TVProvinces {
 
     /// 频道的聚合分区：央视 / 省份 / 其他。
     public static func section(for name: String, key: String = "") -> String {
-        if isCentral(name) { return central }
-        return province(for: name, key: key) ?? other
+        // 省 / 城市名匹配要扫几百条规则；同名频道跨源大量重复，结论按台名缓存。
+        cacheLock.lock()
+        if let cached = sectionCache[name] {
+            cacheLock.unlock()
+            return cached
+        }
+        cacheLock.unlock()
+        let value = isCentral(name) ? central : (province(for: name, key: key) ?? other)
+        cacheLock.lock()
+        if sectionCache.count < 50_000 { sectionCache[name] = value }
+        cacheLock.unlock()
+        return value
     }
+
+    private static let cacheLock = NSLock()
+    private static var normalizedCache: [String: String] = [:]
+    private static var sectionCache: [String: String] = [:]
 
     public static func rank(_ section: String) -> Int {
         ordered.firstIndex(of: section) ?? ordered.count
@@ -79,6 +93,21 @@ public enum TVProvinces {
     // MARK: - 规则数据
 
     private static func normalize(_ raw: String) -> String {
+        // 同一台名会被 isCentral / province / isSatellite 反复归一化，缓存一次即可。
+        cacheLock.lock()
+        if let cached = normalizedCache[raw] {
+            cacheLock.unlock()
+            return cached
+        }
+        cacheLock.unlock()
+        let value = computeNormalized(raw)
+        cacheLock.lock()
+        if normalizedCache.count < 50_000 { normalizedCache[raw] = value }
+        cacheLock.unlock()
+        return value
+    }
+
+    private static func computeNormalized(_ raw: String) -> String {
         var value = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         // 去掉译名后缀「（日本）」与画质标记，避免干扰省市匹配。
         if let bracket = value.firstIndex(where: { $0 == "（" || $0 == "(" }) {

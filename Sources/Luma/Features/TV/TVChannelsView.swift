@@ -3,6 +3,7 @@ import AppKit
 import AVFoundation
 import UniformTypeIdentifiers
 import LumaContentCore
+import LumaDomain
 
 // MARK: - 关闭态
 struct TVDisabledView: View {
@@ -43,7 +44,7 @@ struct TVChannelsView: View {
         var symbol: String { self == .wall ? "square.grid.2x2" : "list.bullet" }
     }
 
-    @AppStorage("luma.tv.channelDensity") private var densityRaw = Density.wall.rawValue
+    @AppStorage(SettingsKeys.tvChannelDensity) private var densityRaw = Density.wall.rawValue
     private var density: Density {
         get { Density(rawValue: densityRaw) ?? .wall }
         nonmutating set { densityRaw = newValue.rawValue }

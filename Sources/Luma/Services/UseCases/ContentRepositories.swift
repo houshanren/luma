@@ -1,5 +1,6 @@
 import Foundation
 import LumaContentCore
+import LumaSourceKit
 
 /// 网盘只读内容仓库：直接调用 `CloudService`，不依赖当前 UI 是否已经加载过目录。
 /// 这是 `ContentRepository` 的第一个真实实现，后续资源 / 影院 / 电视按同一形状接入。
@@ -299,6 +300,7 @@ struct CinemaContentRepository: ContentRepository {
         switch scope {
         case .local: return .localCinema
         case .mount(let id): return .mountCinema(id)
+        case .allMounts: return .localCinema
         }
     }
 

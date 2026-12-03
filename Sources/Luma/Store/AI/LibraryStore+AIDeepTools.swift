@@ -497,7 +497,7 @@ extension LibraryStore {
             let isCinema = cinemaIDs.contains(record.sourceID)
             let isResource = resourceIDs.contains(record.sourceID)
             guard isCinema || isResource else { continue }
-            guard record.seconds > 3, record.fraction < 0.95 else { continue }
+            guard PlaybackProgressPolicy.hasPosition(record.seconds), record.fraction < 0.95 else { continue }
             let item = CatalogItem(id: record.itemID,
                                    title: record.title,
                                    coverURL: record.coverURL,

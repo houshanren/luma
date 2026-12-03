@@ -119,6 +119,7 @@ extension PhotoViewerView {
 
     func load() async {
         stopLivePhoto()
+        imageLoadFailed = false
         zoom = 1
         offset = .zero
         baseOffset = .zero
@@ -130,6 +131,13 @@ extension PhotoViewerView {
             return
         }
         let fullHDR = settings.viewFullHDR
+        // 连翻的观感取决于「当前这张还在解码时，邻居是否已经在解码」。
+        // 以前预取排在当前这张出图之后，按方向键的每一次都要从零等一遍；
+        // 现在先排预取再做当前这张，翻过去时通常已经命中缓存。
+        if !photo.isVideo, store.catalogGalleryContext(for: photo.id) == nil {
+            prefetchQuickNeighbors(of: photo)
+            prefetchNeighbors(of: photo, fullHDR: fullHDR)
+        }
         if photo.isVideo {
             image = nil
             animatedImage = nil
@@ -169,7 +177,6 @@ extension PhotoViewerView {
                 }.value
                 guard !Task.isCancelled, viewer.viewerID == target.id else { return }
                 if let medium { placeholder = medium }
-                prefetchQuickNeighbors(of: target)
                 let loaded = await Task.detached(priority: .userInitiated) {
                     ImageLoader.displayImage(for: target, sdr: !fullHDR)
                 }.value
@@ -194,8 +201,17 @@ extension PhotoViewerView {
                 animatedImage = animated
             }
         }
-        // 图集的相邻原图已在开图时开始预取，这里只补普通照片的邻居。
-        prefetchNeighbors(of: photo, fullHDR: fullHDR)
+        // 图片与原图都没拿到：文件可能已被删除或格式不受支持，明确提示而不是一直转圈。
+        if !photo.isVideo, image == nil, placeholder == nil, !livePlaying {
+            if photo.isCloud {
+                imageLoadFailureHint = store.cloudImageFailureHint(for: photo)
+            } else {
+                imageLoadFailureHint = ("文件可能已被删除，或格式不受支持", false)
+            }
+            imageLoadFailed = true
+        }
+        // 画面到位：把窗口矩形交给 App 侧，关闭时才缩得回格子。
+        publishStageSnapshot(for: photo)
     }
 
     /// 全尺寸图就绪后直接替换占位层：切换照片不做淡入 / 位移，连翻时更干脆。

@@ -1,4 +1,3 @@
-import AppKit
 import Foundation
 import LumaContentCore
 
@@ -55,17 +54,29 @@ extension IPTVBrowserModel {
                 ? Self.aggregationKey(TVChannel.normalizedName(channel.name))
                 : Self.aggregationKey(channel.name)
             if let position = positions[key] {
+                let current = list[position]
+                var updated = current
                 if mergeQualityVariants {
-                    let current = list[position]
                     let newRank = Self.qualityRank(channel)
                     let oldRank = Self.qualityRank(current)
                     let newPreferred = channel.playlistID == preferredPlaylistID
                     let oldPreferred = current.playlistID == preferredPlaylistID
                     // 画质高的优先；画质相同时优选源的代表条目优先。
                     if newRank > oldRank || (newRank == oldRank && newPreferred && !oldPreferred) {
-                        list[position] = channel
+                        updated = channel
                     }
                 }
+                // 回看能力跟着频道走，而不是跟着某一条线路走：代表条目没声明回看时，
+                // 从同名频道的其它源补上，避免「默认最优源」合并画质后回看一起消失。
+                if (updated.catchUpSource ?? "").isEmpty {
+                    for donor in [channel, current] where !(donor.catchUpSource ?? "").isEmpty {
+                        updated.catchUpSource = donor.catchUpSource
+                        if updated.catchUpDays == nil { updated.catchUpDays = donor.catchUpDays }
+                        break
+                    }
+                }
+                if updated.tvgID == nil { updated.tvgID = channel.tvgID ?? current.tvgID }
+                list[position] = updated
                 continue
             }
             positions[key] = list.count

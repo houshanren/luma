@@ -1,5 +1,6 @@
 import Foundation
 import LumaContentCore
+import LumaSourceKit
 
 /// 图集分页与「视频 / 图集」类型筛选。
 ///

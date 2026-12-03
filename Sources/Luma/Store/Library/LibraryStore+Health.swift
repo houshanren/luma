@@ -1,5 +1,5 @@
 import Foundation
-import SwiftUI
+
 import LumaContentCore
 
 /// 图库体检：模糊照片、相似连拍备选、过大视频，以及「值得重看」范围。

@@ -161,10 +161,11 @@ struct SidebarSectionHeader<MenuContent: View>: View {
     /// 一级模块（图库 / 网络存储 / 网络资源 / 网络影院 / 网络电视）：标题更大、行更高，
     /// 末尾常驻一枚箭头，明确表达「整行可点，进入该模块主页」。
     var isModule: Bool = false
-    var isHovered: Bool = false
     var onOpen: (() -> Void)?
     let onToggle: () -> Void
     let menu: () -> MenuContent
+    /// 悬停状态由标题自己持有：侧边栏有上百行，父视图不参与鼠标移动的重算。
+    @State private var hovered = false
 
     init(title: String,
          collapsed: Bool,
@@ -172,7 +173,6 @@ struct SidebarSectionHeader<MenuContent: View>: View {
          topPadding: CGFloat = 12,
          indent: CGFloat = 0,
          isModule: Bool = false,
-         isHovered: Bool = false,
          onOpen: (() -> Void)? = nil,
          onToggle: @escaping () -> Void,
          @ViewBuilder menu: @escaping () -> MenuContent = { EmptyView() }) {
@@ -182,7 +182,6 @@ struct SidebarSectionHeader<MenuContent: View>: View {
         self.topPadding = topPadding
         self.indent = indent
         self.isModule = isModule
-        self.isHovered = isHovered
         self.onOpen = onOpen
         self.onToggle = onToggle
         self.menu = menu
@@ -222,7 +221,7 @@ struct SidebarSectionHeader<MenuContent: View>: View {
 
             // 「更多」与收起 / 展开按钮浮在整行点击区之上，各自响应自己的点击。
             HStack(spacing: 2) {
-                if isHovered {
+                if hovered {
                     Menu {
                         Button(collapsed ? "展开" : "收起") { onToggle() }
                         menu()
@@ -238,11 +237,11 @@ struct SidebarSectionHeader<MenuContent: View>: View {
                     .frame(width: 16)
                     .help("更多")
                 }
-                if isHovered || collapsed || isModule {
+                if hovered || collapsed || isModule {
                     Button(action: onToggle) {
                         Image(systemName: "chevron.down")
                             .font(.system(size: 9, weight: .semibold))
-                            .foregroundStyle(isModule && !isHovered
+                            .foregroundStyle(isModule && !hovered
                                              ? Color.secondary.opacity(0.65)
                                              : Color.secondary)
                             .rotationEffect(.degrees(collapsed ? -90 : 0))
@@ -258,10 +257,11 @@ struct SidebarSectionHeader<MenuContent: View>: View {
         .padding(.top, topPadding)
         .padding(.bottom, isModule ? 2 : 3)
         .contentShape(Rectangle())
+        .onHover { hovered = $0 }
         .background {
             if isModule {
                 RoundedRectangle(cornerRadius: 8, style: .continuous)
-                    .fill(isHovered
+                    .fill(hovered
                           ? Color.primary.opacity(0.06)
                           : (active ? Color.accentColor.opacity(0.10) : Color.clear))
                     .padding(.horizontal, 2)

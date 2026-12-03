@@ -1,0 +1,212 @@
+name: Luma
+options:
+  bundleIdPrefix: ai.luma
+  deploymentTarget:
+    iOS: "18.0"
+  createIntermediateGroups: true
+
+packages:
+  Luma:
+    path: ..
+
+targets:
+  # iPhone：单列 / 三列网格，底部 Tab。
+  LumaMobile:
+    type: application
+    platform: iOS
+    sources:
+      - path: ../Sources/LumaMobile
+    info:
+      path: ../Sources/LumaMobile/Info.plist
+      properties:
+        CFBundleDisplayName: 拾光
+        CFBundleShortVersionString: "0.2"
+        CFBundleVersion: "3"
+        # 系统开屏与自制「拾光」开屏同色，避免启动瞬间闪一下白。
+        UILaunchScreen:
+          UIColorName: LaunchBackground
+        UISupportedInterfaceOrientations:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
+        # 局域网发现主机：不写这两项，真机上 Bonjour 会直接被系统拒绝。
+        NSLocalNetworkUsageDescription: 用于发现同一局域网内的拾光主机，浏览图库与播放视频。
+        NSBonjourServices:
+          - _luma._tcp
+        # 本机相册：与主机条目合并显示、点开看大图。
+        NSPhotoLibraryUsageDescription: 用于把本机照片和视频与 Mac 图库合并显示，点开即可查看大图。
+        # 源站多为 http / 自签证书，播放与抓取都要求放开 ATS。
+        NSAppTransportSecurity:
+          NSAllowsArbitraryLoads: true
+        # 后台与画中画播放：锁屏 / 切走后音轨不断。
+        UIBackgroundModes:
+          - audio
+        # 允许「文件」App 直接把 Luma-*.json 放进拾光目录。
+        UIFileSharingEnabled: true
+        LSSupportsOpeningDocumentsInPlace: true
+        # 扫码配对：Mac 上显示 luma://pair?addr=…&code=…，手机相机扫一下就带地址与配对码打开 App。
+        CFBundleURLTypes:
+          - CFBundleURLName: ai.luma.pair
+            CFBundleURLSchemes:
+              - luma
+        CFBundleDocumentTypes:
+          - CFBundleTypeName: Luma 源配置
+            LSHandlerRank: Alternate
+            LSItemContentTypes:
+              - public.json
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: ai.luma.LumaMobile
+        TARGETED_DEVICE_FAMILY: "1"
+        SWIFT_VERSION: "5.0"
+        GENERATE_INFOPLIST_FILE: NO
+        CODE_SIGN_STYLE: Automatic
+    entitlements:
+      path: ../Resources/LumaMobile.entitlements
+    dependencies:
+      - package: Luma
+        product: LumaMobileUI
+      - package: Luma
+        product: LumaMobileKit
+      - package: Luma
+        product: LumaRemoteClient
+      - package: Luma
+        product: LumaDomain
+      - target: LumaMobileWidgets
+
+  # iPad：同一套界面，列数与侧栏留白不同；单独 target 便于后续改三栏。
+  LumaPad:
+    type: application
+    platform: iOS
+    sources:
+      - path: ../Sources/LumaPad
+    info:
+      path: ../Sources/LumaPad/Info.plist
+      properties:
+        CFBundleDisplayName: 拾光
+        CFBundleShortVersionString: "0.2"
+        CFBundleVersion: "2"
+        UILaunchScreen: {}
+        UISupportedInterfaceOrientations~ipad:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationPortraitUpsideDown
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
+        NSLocalNetworkUsageDescription: 用于发现同一局域网内的拾光主机，浏览图库与播放视频。
+        NSBonjourServices:
+          - _luma._tcp
+        # 本机相册：与主机条目合并显示、点开看大图（与 iPhone 一致）。
+        NSPhotoLibraryUsageDescription: 用于把本机照片和视频与 Mac 图库合并显示，点开即可查看大图。
+        NSAppTransportSecurity:
+          NSAllowsArbitraryLoads: true
+        UIBackgroundModes:
+          - audio
+        UIFileSharingEnabled: true
+        LSSupportsOpeningDocumentsInPlace: true
+        # 扫码配对：和 iPhone 同一条 luma://pair 链接。
+        CFBundleURLTypes:
+          - CFBundleURLName: ai.luma.pair
+            CFBundleURLSchemes:
+              - luma
+        CFBundleDocumentTypes:
+          - CFBundleTypeName: Luma 源配置
+            LSHandlerRank: Alternate
+            LSItemContentTypes:
+              - public.json
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: ai.luma.LumaPad
+        TARGETED_DEVICE_FAMILY: "2"
+        SWIFT_VERSION: "5.0"
+        GENERATE_INFOPLIST_FILE: NO
+        CODE_SIGN_STYLE: Automatic
+    entitlements:
+      path: ../Resources/LumaMobile.entitlements
+    dependencies:
+      - package: Luma
+        product: LumaMobileUI
+      - package: Luma
+        product: LumaMobileKit
+      - package: Luma
+        product: LumaRemoteClient
+      - package: Luma
+        product: LumaDomain
+      - target: LumaPadWidgets
+
+  # 小组件扩展：与主 App 共享 App Group，只读 App 写好的快照。
+  # 两个 App 的 bundle id 不同，扩展必须按宿主分别建 target，否则真机安装会校验失败。
+  LumaMobileWidgets:
+    type: app-extension
+    platform: iOS
+    sources:
+      - path: ../Sources/LumaWidgetIOS
+        excludes:
+          - "Info-*.plist"
+    info:
+      path: ../Sources/LumaWidgetIOS/Info-Mobile.plist
+      properties:
+        CFBundleDisplayName: 拾光
+        CFBundleShortVersionString: "0.2"
+        CFBundleVersion: "3"
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: ai.luma.LumaMobile.widget
+        TARGETED_DEVICE_FAMILY: "1,2"
+        SWIFT_VERSION: "5.0"
+        GENERATE_INFOPLIST_FILE: NO
+        CODE_SIGN_STYLE: Automatic
+        SKIP_INSTALL: YES
+        MARKETING_VERSION: "0.2"
+        CURRENT_PROJECT_VERSION: "3"
+    entitlements:
+      path: ../Resources/LumaMobileWidget.entitlements
+    dependencies:
+      - package: Luma
+        product: LumaWidgetUI
+
+  LumaPadWidgets:
+    type: app-extension
+    platform: iOS
+    sources:
+      - path: ../Sources/LumaWidgetIOS
+        excludes:
+          - "Info-*.plist"
+    info:
+      path: ../Sources/LumaWidgetIOS/Info-Pad.plist
+      properties:
+        CFBundleDisplayName: 拾光
+        CFBundleShortVersionString: "0.2"
+        CFBundleVersion: "2"
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: ai.luma.LumaPad.widget
+        TARGETED_DEVICE_FAMILY: "1,2"
+        SWIFT_VERSION: "5.0"
+        GENERATE_INFOPLIST_FILE: NO
+        CODE_SIGN_STYLE: Automatic
+        SKIP_INSTALL: YES
+        MARKETING_VERSION: "0.2"
+        CURRENT_PROJECT_VERSION: "2"
+    entitlements:
+      path: ../Resources/LumaMobileWidget.entitlements
+    dependencies:
+      - package: Luma
+        product: LumaWidgetUI
+
+schemes:
+  LumaMobile:
+    build:
+      targets:
+        LumaMobile: all
+    run:
+      config: Debug
+  LumaPad:
+    build:
+      targets:
+        LumaPad: all
+    run:
+      config: Debug

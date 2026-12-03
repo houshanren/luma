@@ -1,4 +1,5 @@
 import Foundation
+import LumaSourceKit
 
 /// 内置的 AV 女优 / 片商资料库，数据来自仓库里的 `Resources/Catalog/catalog.sqlite`。
 ///

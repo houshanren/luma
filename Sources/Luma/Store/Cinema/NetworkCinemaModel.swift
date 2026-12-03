@@ -2,6 +2,7 @@ import Observation
 import Foundation
 import Combine
 import LumaContentCore
+import LumaSourceKit
 
 /// 网络影院的数据：把已启用的影视源（苹果CMS）聚合到电影 / 电视剧 / 最近更新三页，
 /// 再用 TMDB 补齐海报、评分与简介。只读网络源，不改动「网络存储」的影院数据。

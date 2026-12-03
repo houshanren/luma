@@ -903,7 +903,7 @@ Ref 规则：
 | 讲述：时间轴、人物、地点、行程、回忆影片、幻灯片、足迹回放、导出 | 已具备 | `search` + `play` + `deliver` | ● |
 | 讲述：AI 剪辑 / 配乐 / 旁白 / 字幕 | 规划中 | `deliver(memory_movie, spec={edit,music,voice,subtitle})` | ○ |
 | 讲述：主题短片、可分享链接、家庭共享 | 规划中 | `deliver(type=link/share)`；权限与分享边界单列 | ○ |
-| 五个模块（图库 / 影院 / 资源 / 网络影院 / 电视） | 已具备 | `search / get / understand / navigate / play / operate` 统一覆盖 | ● |
+| 六个模块（图库 / 本地存储 / 网络存储 / 资源 / 网络影院 / 电视） | 已具备 | `search / get / understand / navigate / play / operate` 统一覆盖；本地目录与网盘共用一个「云」检索来源，结果按模块开关过滤 | ● |
 | AI 助手：计划、审批、撤销、成果物、记忆、MCP、技能 | 已具备（2.2） | 这些是编排与元能力，不是业务工具；保持独立 | ● |
 
 **结论**：README 里「已经具备」的部分，用 11 个能力可以全覆盖；「在路上」的部分不需要新工具，只需要给 `search` 加来源、给 `get` 加 resolver、给 `understand` 加 insight 投影、给 `operate` 加动作、给 `deliver` 加类型。

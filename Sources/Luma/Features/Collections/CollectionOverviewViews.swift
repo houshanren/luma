@@ -139,9 +139,11 @@ struct SystemFolderOverviewView: View {
     /// 网格样式只展示 1 张封面，列表 / 拼贴需要 4 张。
     var coverLimit: Int { store.albumDisplayStyle == .grid ? 1 : 4 }
 
-    /// 结构变化或显示样式变化才重取。
+    /// 结构变化、显示样式变化或索引就绪才重取。
+    /// 索引未就绪时相簿成员还没读出来（`assetIDs` 为空），封面必然取不到；
+    /// 等索引建好后必须再跑一次，否则相簿墙会一直是占位插画。
     var coverBatchKey: String {
-        "\(store.systemStructureRevision)#\(folderID.map(String.init) ?? "root")#\(String(describing: store.albumDisplayStyle))"
+        "\(store.systemStructureRevision)#\(folderID.map(String.init) ?? "root")#\(String(describing: store.albumDisplayStyle))#\(store.systemIndexReady)"
     }
 
     // MARK: - 头部
@@ -1326,8 +1328,10 @@ struct LibraryResourcesView: View {
                                    title: "系统「照片」缩略图",
                                    subtitle: "\(systemCacheSize > 0 ? formatFileSize(systemCacheSize) : "暂无缓存") · 清理后会自动重建") {
                         Button("清理") {
-                            store.clearSystemThumbnailCache()
-                            Task { await refreshSizes() }
+                            Task {
+                                await store.clearSystemThumbnailCache()
+                                await refreshSizes()
+                            }
                         }
                         .controlSize(.small)
                         .disabled(systemCacheSize == 0)
@@ -1339,8 +1343,10 @@ struct LibraryResourcesView: View {
                                    title: "网盘缩略图",
                                    subtitle: "\(cacheSize > 0 ? formatFileSize(cacheSize) : "暂无缓存") · 清理后会自动重建") {
                         Button("清理") {
-                            store.clearCloudThumbnailCache()
-                            Task { await refreshSizes() }
+                            Task {
+                                await store.clearCloudThumbnailCache()
+                                await refreshSizes()
+                            }
                         }
                         .controlSize(.small)
                         .disabled(cacheSize == 0)

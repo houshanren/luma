@@ -1,0 +1,2119 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>拾光 Luma · Android 手机</title>
+<link rel="stylesheet" href="../../assets/proto/base.css">
+<style>
+/* ================= 外壳 ================= */
+body{
+  min-height:100vh;display:flex;align-items:center;justify-content:center;
+  padding:32px 16px;
+  background:
+    radial-gradient(900px 620px at 12% -8%, rgba(47,107,255,.10), transparent 62%),
+    radial-gradient(820px 560px at 100% 0%, rgba(140,90,255,.07), transparent 58%),
+    var(--stage);
+}
+.phone{
+  --safe-b:22px;--safe-t:0px;
+  position:relative;width:393px;height:852px;flex:none;
+  background:var(--bg);border-radius:34px;overflow:hidden;
+  display:flex;flex-direction:column;
+  box-shadow:0 0 0 1px rgba(16,24,40,.13),0 0 0 9px #1b1d22,0 0 0 10px rgba(255,255,255,.09),
+             0 44px 90px -32px rgba(16,24,40,.62);
+}
+.punch{
+  position:absolute;top:13px;left:50%;transform:translateX(-50%);
+  width:11px;height:11px;border-radius:50%;background:#08090b;z-index:60;
+  box-shadow:0 0 0 1.5px rgba(255,255,255,.10);
+}
+.statusbar{
+  height:46px;flex:none;display:flex;align-items:flex-end;justify-content:space-between;
+  padding:0 22px 5px;font-size:12.5px;font-weight:600;letter-spacing:.15px;z-index:55;
+}
+.statusbar .r{display:flex;align-items:center;gap:5px}
+.statusbar .bars{display:flex;align-items:flex-end;gap:2px;height:8px}
+.statusbar .bars i{width:2.5px;background:var(--text);border-radius:1px}
+.statusbar .bars i:nth-child(1){height:3px}
+.statusbar .bars i:nth-child(2){height:5px}
+.statusbar .bars i:nth-child(3){height:6.5px}
+.statusbar .bars i:nth-child(4){height:8px}
+.statusbar .batt{width:21px;height:10.5px;border:1.4px solid var(--text);border-radius:3px;position:relative;opacity:.85}
+.statusbar .batt::before{content:"";position:absolute;inset:1.5px;right:4px;background:var(--text);border-radius:1px}
+.statusbar .batt::after{content:"";position:absolute;right:-3.5px;top:2.6px;width:1.5px;height:4px;background:var(--text);border-radius:0 1px 1px 0}
+
+.viewport{position:relative;flex:1;overflow:hidden}
+
+/* ================= 屏幕 ================= */
+.screen{
+  position:absolute;inset:0;display:flex;flex-direction:column;
+  background:var(--bg);
+  opacity:0;pointer-events:none;transform:translateX(18px);
+  transition:opacity .24s ease,transform .24s cubic-bezier(.25,.9,.3,1);
+}
+.screen.on{opacity:1;pointer-events:auto;transform:none}
+.screen.root{transform:none}
+.screen.root:not(.on){transform:translateX(-14px)}
+
+/* ================= 顶部标题 ================= */
+.nav{flex:none;padding:2px 18px 10px;display:flex;align-items:flex-end;gap:10px}
+.nav .ttl{flex:1;min-width:0}
+.nav h1{font-size:29px;font-weight:700;letter-spacing:-.7px;line-height:1.14}
+.nav .sub{font-size:12px;color:var(--text-3);margin-top:3px;letter-spacing:-.05px}
+.nav .act{display:flex;align-items:center;gap:7px;flex:none}
+.txtbtn{font-size:14px;font-weight:600;color:var(--accent);padding:6px 2px;letter-spacing:-.1px}
+.txtbtn.mute{color:var(--text-3);font-weight:550}
+
+/* 返回条 */
+.backbar{flex:none;display:flex;align-items:center;gap:4px;padding:2px 12px 6px}
+.backbar button{
+  display:flex;align-items:center;gap:1px;height:32px;
+  font-size:15px;font-weight:600;color:var(--accent);padding:0 4px 0 0;letter-spacing:-.2px;
+}
+.backbar .sp{flex:1}
+.backbar .ib{width:32px;height:32px;background:var(--surface)}
+
+/* ================= 图库 ================= */
+.segwrap{flex:none;padding:0 18px 12px}
+.photos-wrap{flex:1;position:relative}
+.selectbar{
+  position:absolute;left:12px;right:12px;bottom:12px;z-index:30;
+  display:none;gap:2px;padding:8px 6px;border-radius:20px;
+  background:rgba(255,255,255,.94);backdrop-filter:blur(24px) saturate(160%);
+  border:.5px solid var(--line-2);box-shadow:0 14px 34px -16px rgba(16,24,40,.45);
+}
+.selectbar.on{display:flex}
+.selectbar button{
+  flex:1;display:flex;flex-direction:column;align-items:center;gap:4px;
+  font-size:10px;font-weight:550;color:var(--text-2);padding:4px 0;border-radius:14px;
+}
+.selectbar button:active{background:var(--surface-2)}
+.selectbar button.danger{color:var(--danger)}
+.selectbar button svg.i{width:19px;height:19px}
+
+/* 相簿 */
+.albums{display:grid;grid-template-columns:1fr 1fr;gap:14px 12px;padding:2px 18px 26px}
+.album{background:var(--surface);border:.5px solid var(--line);border-radius:var(--r);overflow:hidden;
+  box-shadow:var(--shadow-1);text-align:left;transition:transform .16s ease}
+.album:active{transform:scale(.976)}
+.album .cover{position:relative;aspect-ratio:1.06;background:var(--surface-2)}
+.album .cover img{width:100%;height:100%;object-fit:cover}
+.album .cover .g{position:absolute;inset:0;background:linear-gradient(180deg,transparent 52%,rgba(8,10,14,.28))}
+.album .cover .lk{position:absolute;left:8px;top:8px;color:#fff;background:rgba(8,10,14,.34);
+  backdrop-filter:blur(8px);border-radius:7px;padding:3px 5px;display:flex}
+.album .meta{padding:10px 12px 12px}
+.album .meta b{display:block;font-size:13px;font-weight:600;letter-spacing:-.1px}
+.album .meta span{display:block;font-size:11px;color:var(--text-4);margin-top:2px}
+
+/* 搜索 */
+.searchbox{margin:0 18px 12px;display:flex;align-items:center;gap:9px;
+  height:42px;padding:0 14px;border-radius:12px;background:var(--surface-2);flex:none}
+.searchbox input{flex:1;border:0;background:none;outline:none;font-size:14px;letter-spacing:-.1px}
+.searchbox input::placeholder{color:var(--text-4)}
+.chiprow{display:flex;flex-wrap:wrap;gap:7px;padding:0 18px 14px}
+.chiprow .chip{font-size:12px}
+.searchhint{padding:6px 19px 6px;font-size:11px;font-weight:600;letter-spacing:.06em;color:var(--text-4)}
+
+/* ================= 影院 ================= */
+.cont{display:flex;gap:12px;padding:2px 18px 18px}
+.pgrid3{display:grid;grid-template-columns:repeat(3,1fr);gap:16px 12px;padding:2px 18px 26px}
+.pgrid3 .pcard{width:auto}
+
+/* ================= 详情 ================= */
+.hero{position:relative;flex:none;height:268px;overflow:hidden;background:var(--surface-2)}
+.hero img{width:100%;height:100%;object-fit:cover}
+.hero .veil{position:absolute;inset:0;
+  background:linear-gradient(180deg,rgba(8,10,14,.44) 0%,rgba(8,10,14,0) 36%,rgba(246,247,249,.08) 74%,var(--bg) 98%)}
+.hero .bar{position:absolute;top:6px;left:12px;right:12px;display:flex;gap:8px}
+.hero .bar .sp{flex:1}
+.hero .hb{width:32px;height:32px;border-radius:50%;display:grid;place-items:center;color:#fff;
+  background:rgba(8,10,14,.34);backdrop-filter:blur(14px)}
+.dbody{padding:0 20px 30px}
+.dbody h2{font-size:25px;font-weight:700;letter-spacing:-.55px;line-height:1.2;margin-top:-6px}
+.dmeta{display:flex;flex-wrap:wrap;align-items:center;gap:7px;margin:10px 0 14px}
+.tagline{font-size:11.5px;color:var(--text-2);background:var(--surface-2);border-radius:7px;padding:3.5px 9px;font-weight:550}
+.tagline.rate{color:var(--warn);background:var(--warn-soft);font-weight:650}
+.syn{font-size:13px;line-height:1.75;color:var(--text-2);letter-spacing:-.05px}
+.dact{display:flex;gap:9px;margin:18px 0 4px}
+.dact .btn{height:46px;border-radius:13px;font-size:14.5px}
+.dact .play{flex:1;background:var(--text);color:#fff;border-color:transparent}
+.eprow{display:flex;gap:8px;overflow-x:auto;padding:4px 0 18px}
+.eprow::-webkit-scrollbar{height:0}
+.epc{flex:none;min-width:66px;padding:10px 12px;border-radius:11px;background:var(--surface);
+  border:.5px solid var(--line);text-align:center;transition:.14s}
+.epc b{display:block;font-size:12.5px;font-weight:600;letter-spacing:-.1px}
+.epc span{display:block;font-size:9.5px;color:var(--text-4);margin-top:2px}
+.epc.on{background:var(--accent-soft);border-color:var(--accent-line)}
+.epc.on b,.epc.on span{color:var(--accent)}
+.kv{display:flex;justify-content:space-between;gap:16px;padding:9px 0;font-size:12px;border-top:.5px solid var(--line)}
+.kv:first-of-type{border-top:0}
+.kv .k{color:var(--text-4);flex:none}
+.kv .v{color:var(--text);font-weight:550;text-align:right;word-break:break-all;letter-spacing:-.05px}
+
+/* ---- 详情：评分 / 类型 / 剧集 / 技术 / 演职员 ---- */
+.rates{display:flex;gap:8px;margin:14px 0 12px}
+.ratebox{
+  flex:1;background:var(--surface);border:.5px solid var(--line);border-radius:11px;
+  padding:9px 8px 10px;text-align:center;box-shadow:var(--shadow-1);
+}
+.ratebox b{display:block;font-size:16px;font-weight:700;letter-spacing:-.4px;font-variant-numeric:tabular-nums}
+.ratebox span{display:block;font-size:9px;font-weight:600;letter-spacing:.06em;color:var(--text-4);margin-top:2px;text-transform:uppercase}
+.ratebox.hot b{color:var(--ok)}
+.genreline{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:12px}
+.gen{font-size:11.5px;font-weight:550;color:var(--text-2);background:var(--surface-2);
+  border-radius:6px;padding:4px 9px}
+.syn{font-size:13px;line-height:1.78;color:var(--text-2);letter-spacing:-.03px}
+.syn.clamp{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.synmore{display:inline-flex;align-items:center;gap:3px;font-size:12px;font-weight:600;
+  color:var(--accent);margin-top:7px}
+
+.seasonbar{display:flex;gap:6px;overflow-x:auto;padding:2px 0 10px}
+.seasonbar::-webkit-scrollbar{height:0}
+.seasonbar button{
+  flex:none;font-size:12px;font-weight:600;color:var(--text-2);
+  background:var(--surface);border:.5px solid var(--line-2);
+  padding:6px 13px;border-radius:999px;
+}
+.seasonbar button.on{background:var(--accent-soft);border-color:var(--accent-line);color:var(--accent)}
+
+.eplist{display:flex;flex-direction:column;gap:2px}
+.epitem{display:flex;align-items:center;gap:11px;padding:7px 4px;border-radius:11px;text-align:left;width:100%;transition:.13s}
+.epitem:active{background:var(--surface-2)}
+.epitem .th{position:relative;width:104px;height:59px;border-radius:8px;overflow:hidden;flex:none;background:var(--surface-2)}
+.epitem .th img{width:100%;height:100%;object-fit:cover}
+.epitem .th .pb{position:absolute;left:0;right:0;bottom:0;height:2.5px;background:rgba(255,255,255,.3)}
+.epitem .th .pb i{display:block;height:100%;background:var(--accent)}
+.epitem .th .no{position:absolute;left:5px;top:5px;font-size:8.5px;font-weight:700;color:#fff;
+  background:rgba(8,10,14,.55);backdrop-filter:blur(6px);padding:1.5px 5px;border-radius:4px}
+.epitem .et{flex:1;min-width:0}
+.epitem .et b{display:block;font-size:13px;font-weight:600;letter-spacing:-.1px;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.epitem .et span{display:block;font-size:11px;color:var(--text-4);margin-top:3px}
+.epitem.now .et b{color:var(--accent)}
+.epitem .go{color:var(--text-4);flex:none}
+
+.techgrid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.techitem{background:var(--surface);border:.5px solid var(--line);border-radius:10px;padding:9px 11px}
+.techitem span{display:block;font-size:9.5px;font-weight:600;letter-spacing:.05em;color:var(--text-4);text-transform:uppercase}
+.techitem b{display:block;font-size:12px;font-weight:620;margin-top:3px;letter-spacing:-.05px;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+
+.castrow{display:flex;gap:15px;overflow-x:auto;padding:2px 0 4px}
+.castrow::-webkit-scrollbar{height:0}
+.castrow .pc{flex:none;width:64px;text-align:center}
+.castrow .pc img{width:64px;height:64px;border-radius:50%;object-fit:cover;
+  box-shadow:0 6px 16px -10px rgba(16,24,40,.6)}
+.castrow .pc b{display:block;font-size:10.5px;font-weight:600;margin-top:7px;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.castrow .pc span{display:block;font-size:9.5px;color:var(--text-4);margin-top:1px}
+
+/* ================= 电视 ================= */
+.tvgrp{padding:14px 19px 4px;font-size:10.5px;font-weight:650;letter-spacing:.1em;color:var(--text-4);text-transform:uppercase}
+.chn{display:flex;align-items:center;gap:12px;padding:8px 10px;border-radius:13px;width:100%;text-align:left;transition:.14s}
+.chn:active{background:var(--surface-2)}
+.chn .num{width:20px;text-align:right;font-size:11px;font-weight:600;color:var(--text-4);font-family:var(--mono);flex:none}
+.chn .logo{width:40px;height:40px;border-radius:11px;display:grid;place-items:center;flex:none;
+  font-size:10px;font-weight:700;letter-spacing:-.02em;line-height:1.1;text-align:center}
+.chn .tx{flex:1;min-width:0}
+.chn .tx b{display:block;font-size:13.5px;font-weight:550;letter-spacing:-.1px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.chn .tx .now{display:flex;align-items:center;gap:5px;margin-top:3px}
+.chn .tx .now i{width:4px;height:4px;border-radius:50%;background:#e0403c;flex:none}
+.chn .tx .now span{font-size:11px;color:var(--text-3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.chn .prog{width:36px;height:3px;border-radius:2px;background:var(--surface-3);overflow:hidden;flex:none}
+.chn .prog i{display:block;height:100%;background:var(--accent)}
+
+/* ================= 助手 ================= */
+.chat{flex:1;overflow-y:auto;padding:6px 18px 8px;display:flex;flex-direction:column;gap:13px}
+.chat::-webkit-scrollbar{width:0}
+.m{max-width:86%;font-size:13.5px;line-height:1.62;letter-spacing:-.05px}
+.m.ai{align-self:flex-start}
+.m.ai .bub{background:var(--surface);border:.5px solid var(--line);border-radius:15px 15px 15px 5px;
+  padding:11px 14px;box-shadow:var(--shadow-1)}
+.m.me{align-self:flex-end}
+.m.me .bub{background:var(--text);color:#fff;border-radius:15px 15px 5px 15px;padding:11px 14px}
+.m .who{font-size:10px;font-weight:600;letter-spacing:.05em;color:var(--text-4);margin-bottom:5px;text-transform:uppercase}
+.m .cards{display:flex;flex-direction:column;gap:7px;margin-top:9px}
+.m .qc{display:flex;align-items:center;gap:9px;padding:8px;border-radius:11px;background:var(--surface-2);text-align:left;width:100%}
+.m .qc img{width:42px;height:42px;border-radius:8px;object-fit:cover;flex:none}
+.m .qc .qq{min-width:0;flex:1}
+.m .qc .qq b{display:block;font-size:12px;font-weight:600}
+.m .qc .qq span{display:block;font-size:10.5px;color:var(--text-3);margin-top:1px}
+.plan{border:.5px solid var(--line);border-radius:13px;background:var(--surface);padding:12px 13px;margin-top:9px}
+.plan .ph{display:flex;align-items:center;gap:7px;font-size:12.5px;font-weight:650;margin-bottom:9px}
+.plan .ph .sp{flex:1}
+.plan .step{display:flex;gap:8px;padding:5px 0;font-size:11.5px;color:var(--text-2)}
+.plan .step b{width:16px;height:16px;border-radius:50%;background:var(--surface-2);display:grid;place-items:center;
+  font-size:8.5px;color:var(--text-3);flex:none;margin-top:1px}
+.plan .step .g{flex:1}
+.plan .step strong{display:block;font-weight:600;color:var(--text);font-size:11.5px}
+.plan .step small{font-size:10px;color:var(--text-4)}
+.plan .btns{display:flex;gap:7px;margin-top:11px}
+.plan .btns .btn{flex:1;height:34px;font-size:12.5px}
+.quick{display:flex;gap:7px;overflow-x:auto;padding:0 18px 10px;flex:none}
+.quick::-webkit-scrollbar{height:0}
+.quick button{flex:none;font-size:12px;font-weight:550;color:var(--text-2);background:var(--surface);
+  border:.5px solid var(--line-2);padding:7px 12px;border-radius:999px;white-space:nowrap}
+.composer{flex:none;display:flex;gap:9px;align-items:center;padding:8px 18px calc(10px + var(--safe-b));
+  border-top:.5px solid var(--line);background:rgba(255,255,255,.86);backdrop-filter:blur(22px)}
+.composer .field{flex:1;display:flex;align-items:center;gap:8px;background:var(--surface-2);border-radius:20px;padding:0 14px;height:40px}
+.composer input{flex:1;border:0;background:none;outline:none;font-size:13.5px;letter-spacing:-.1px}
+.composer input::placeholder{color:var(--text-4)}
+.composer .send{width:40px;height:40px;border-radius:50%;background:var(--accent);color:#fff;
+  display:grid;place-items:center;box-shadow:0 6px 16px -8px rgba(47,107,255,.9);transition:.15s}
+.composer .send:active{transform:scale(.92)}
+.composer .mic{width:38px;height:38px;border-radius:50%;flex:none;display:grid;place-items:center;
+  color:var(--text-2);background:var(--surface-2);border:.5px solid var(--line);transition:.14s}
+.composer .mic:active{transform:scale(.92);color:var(--accent)}
+.composer .mic svg.i{width:17px;height:17px}
+.voicebig{
+  width:84px;height:84px;border-radius:50%;margin:6px auto 0;display:grid;place-items:center;
+  background:linear-gradient(140deg,#2f6bff,#7a5cff 60%,#ff9d5c);color:#fff;position:relative;
+  box-shadow:0 16px 34px -16px rgba(47,107,255,.9)}
+.voicebig svg.i{width:30px;height:30px}
+.voicebig::before,.voicebig::after{content:"";position:absolute;inset:-8px;border-radius:50%;
+  border:1.5px solid rgba(47,107,255,.35);animation:vpulse 2.2s ease-out infinite}
+.voicebig::after{animation-delay:1.1s}
+@keyframes vpulse{0%{transform:scale(.9);opacity:.9}100%{transform:scale(1.5);opacity:0}}
+.voicehint{text-align:center;font-size:12px;color:var(--text-3);margin-top:12px}
+.vchips{display:flex;flex-direction:column;gap:7px;margin-top:14px}
+.vchip{display:flex;align-items:center;gap:9px;padding:11px 13px;border-radius:12px;
+  background:var(--surface-2);border:.5px solid var(--line);font-size:12.5px;text-align:left}
+.vchip svg.i{width:15px;height:15px;color:var(--accent);flex:none}
+
+/* ================= Tab bar ================= */
+.tabbar{
+  flex:none;display:flex;align-items:center;padding:6px 10px calc(8px + var(--safe-b));
+  background:rgba(255,255,255,.92);backdrop-filter:blur(26px) saturate(170%);
+  border-top:.5px solid var(--line);z-index:40;position:relative;
+}
+.tabbar.hide{display:none}
+.tabbar button{flex:1;display:flex;flex-direction:column;align-items:center;gap:2px;
+  padding:2px 0;color:var(--text-3);transition:.16s}
+.tabbar button .pillwrap{
+  width:54px;height:30px;border-radius:15px;display:grid;place-items:center;transition:.18s;
+}
+.tabbar button span{font-size:10.5px;font-weight:550;letter-spacing:-.02em}
+.tabbar button svg.i{width:21px;height:21px}
+.tabbar button.on{color:var(--text)}
+.tabbar button.on .pillwrap{background:var(--accent-soft)}
+.tabbar button.on svg.i{stroke-width:1.9;color:var(--accent)}
+.tabbar button.on span{font-weight:650}
+/* 手势条 */
+.gesture{
+  position:absolute;left:50%;bottom:6px;transform:translateX(-50%);
+  width:108px;height:3.5px;border-radius:2px;background:rgba(16,20,30,.32);z-index:45;
+}
+/* FAB */
+.fab{
+  position:absolute;right:18px;bottom:calc(78px + var(--safe-b));z-index:46;
+  width:52px;height:52px;border-radius:17px;display:grid;place-items:center;
+  color:#fff;background:var(--accent);
+  box-shadow:0 10px 24px -8px rgba(47,107,255,.75),0 3px 8px rgba(16,24,40,.16);
+  transition:transform .16s ease,opacity .16s ease;
+}
+.fab:active{transform:scale(.94)}
+.fab.hide{opacity:0;pointer-events:none;transform:scale(.8)}
+.fab svg.i{width:24px;height:24px;stroke-width:1.9}
+
+/* Mac 连接条 */
+.macbar{
+  flex:none;display:flex;align-items:center;gap:9px;margin:0 18px 2px;
+  padding:9px 12px;border-radius:11px;background:var(--surface);
+  border:.5px solid var(--line);box-shadow:var(--shadow-1);
+}
+.macbar .dot{width:6px;height:6px;border-radius:50%;background:var(--ok);flex:none;
+  box-shadow:0 0 0 3px rgba(23,151,106,.14)}
+.macbar .t{flex:1;min-width:0;font-size:11.5px;color:var(--text-2);letter-spacing:-.05px}
+.macbar .t b{color:var(--text);font-weight:600}
+
+/* ============================================================
+   影院 / 电视：暗房影调
+   ============================================================ */
+.screen.dark{
+  --text:#F3EFE6;--text-2:rgba(243,239,230,.72);--text-3:rgba(243,239,230,.52);--text-4:rgba(243,239,230,.34);
+  --surface:#16181F;--surface-2:#1D2028;--surface-3:#262A34;
+  --line:rgba(255,255,255,.075);--line-2:rgba(255,255,255,.14);--line-3:rgba(255,255,255,.24);
+  --accent:#E8B467;--accent-soft:rgba(232,180,103,.14);--accent-line:rgba(232,180,103,.42);
+  --ok:#7FD1B9;--ok-soft:rgba(127,209,185,.12);
+  background:#0B0C10;color:var(--text);
+}
+.screen.dark .nav h1{color:var(--text)}
+.screen[data-s="film"]{transition:none}
+.screen.dark .nav .sub{color:var(--text-3)}
+.screen.dark .seg{background:rgba(255,255,255,.06)}
+.screen.dark .seg button{color:var(--text-3)}
+.screen.dark .seg button.on{background:rgba(255,255,255,.12);color:var(--text);box-shadow:none}
+.screen.dark .pcard .t{color:var(--text)}
+.screen.dark .pcard .s{color:var(--text-3)}
+.screen.dark .pcard .poster{border-color:rgba(255,255,255,.10);box-shadow:0 14px 30px -18px rgba(0,0,0,.9)}
+.pcard .poster .scorebadge{position:absolute;left:7px;top:7px;font-size:9px;font-weight:700;color:#0B0C10;
+  background:rgba(232,180,103,.94);padding:2px 5px;border-radius:4px;letter-spacing:.02em}
+.poster-grid .pcard{width:auto;min-width:0}
+.tabbar.dark{background:rgba(11,12,16,.94);border-top-color:rgba(255,255,255,.08)}
+.tabbar.dark button{color:rgba(243,239,230,.42)}
+.tabbar.dark button.on{color:#F3EFE6}
+.tabbar.dark button.on .pillwrap{background:rgba(232,180,103,.16)}
+.tabbar.dark button.on svg.i{color:#E8B467}
+
+.cin-sub{display:flex;align-items:center;gap:7px;padding:0 18px 10px;flex:none}
+.cin-sub .chip{font-size:11px;padding:5px 10px;background:rgba(255,255,255,.06);border-color:rgba(255,255,255,.10);color:var(--text-3)}
+.cin-sub .chip.on{background:var(--accent-soft);border-color:var(--accent-line);color:var(--accent)}
+.cin-sub .grow{flex:1}
+
+.cont-rail{display:flex;gap:12px;overflow-x:auto;padding:2px 18px 18px}
+.cont-rail::-webkit-scrollbar{height:0}
+.ccard{flex:none;width:262px;text-align:left;position:relative;border-radius:14px;overflow:hidden;
+  background:#16181F;border:.5px solid rgba(255,255,255,.08);box-shadow:0 18px 40px -24px #000}
+.ccard .im{position:relative;aspect-ratio:16/9;overflow:hidden}
+.ccard .im img{width:100%;height:100%;object-fit:cover;transition:transform .5s cubic-bezier(.2,.8,.2,1)}
+.ccard:active .im img{transform:scale(1.03)}
+.ccard .im::after{content:"";position:absolute;inset:0;background:linear-gradient(180deg,transparent 38%,rgba(8,9,12,.88))}
+.ccard .play{position:absolute;left:12px;bottom:12px;width:34px;height:34px;border-radius:50%;
+  background:rgba(255,255,255,.92);color:#101116;display:grid;place-items:center;z-index:2}
+.ccard .play svg{width:15px;height:15px;fill:currentColor;stroke:none}
+.ccard .tagpill{position:absolute;right:10px;top:10px;z-index:2;font-size:9px;font-weight:700;letter-spacing:.04em;
+  color:#0B0C10;background:var(--accent);padding:3px 7px;border-radius:5px}
+.ccard .tx{padding:11px 13px 12px}
+.ccard .tx b{display:block;font-size:13.5px;font-weight:650;letter-spacing:-.1px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ccard .tx span{display:block;font-size:10.5px;color:var(--text-3);margin-top:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ccard .pb{height:2.5px;background:rgba(255,255,255,.14)}
+.ccard .pb i{display:block;height:100%;background:var(--accent)}
+
+.sec2{display:flex;align-items:baseline;gap:8px;padding:22px 18px 9px}
+.sec2 b{font-size:13.5px;font-weight:650;letter-spacing:-.1px}
+.sec2 .n{font-size:10.5px;color:var(--text-4)}
+.sec2 .grow{flex:1}
+.sec2 .more{font-size:11.5px;color:var(--accent);font-weight:600}
+
+/* 电影 / 剧集详情 */
+.film-scroll{flex:1;overflow-y:auto;overflow-x:hidden}
+.film-scroll::-webkit-scrollbar{width:0}
+.film-hero{position:relative;height:330px;overflow:hidden;background:#101116}
+.film-hero>img{width:100%;height:100%;object-fit:cover;transform:scale(1.03)}
+.film-hero .veil{position:absolute;inset:0;
+  background:linear-gradient(180deg,rgba(6,7,10,.50) 0%,rgba(6,7,10,.04) 34%,rgba(11,12,16,.55) 72%,#0B0C10 100%)}
+.film-top{position:absolute;top:calc(8px + var(--safe-t));left:12px;right:12px;z-index:3;display:flex;align-items:center;gap:8px}
+.film-top .sp{flex:1}
+.film-top .hb{width:34px;height:34px;border-radius:50%;display:grid;place-items:center;color:#fff;
+  background:rgba(8,9,12,.42);backdrop-filter:blur(16px);border:.5px solid rgba(255,255,255,.10)}
+.film-head{position:absolute;left:18px;right:18px;bottom:14px;z-index:3;display:flex;align-items:flex-end;gap:14px}
+.film-cover{width:104px;height:156px;border-radius:11px;overflow:hidden;flex:none;
+  border:.5px solid rgba(255,255,255,.18);box-shadow:0 20px 40px -18px #000}
+.film-cover img{width:100%;height:100%;object-fit:cover}
+.film-head .hi{flex:1;min-width:0;padding-bottom:2px}
+.film-kicker{font-size:9px;font-weight:700;letter-spacing:.14em;color:var(--accent);text-transform:uppercase}
+.film-head h2{font-family:"Songti SC","New York",Georgia,serif;font-size:28px;font-weight:700;letter-spacing:-.8px;line-height:1.06;margin-top:6px}
+.film-orig{font-size:9px;font-weight:600;letter-spacing:.18em;color:var(--text-3);margin-top:6px;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.film-meta{display:flex;flex-wrap:wrap;gap:5px;margin-top:9px}
+.film-meta span{font-size:10px;color:var(--text-2);background:rgba(255,255,255,.07);
+  border:.5px solid rgba(255,255,255,.09);padding:3px 7px;border-radius:5px;white-space:nowrap}
+.film-body{padding:0 18px 40px}
+.score3{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:4px}
+.score{background:rgba(255,255,255,.045);border:.5px solid rgba(255,255,255,.075);border-radius:10px;padding:9px 6px 10px;text-align:center}
+.score b{display:block;font-size:17px;font-weight:700;letter-spacing:-.5px;font-variant-numeric:tabular-nums;color:var(--text)}
+.score span{display:block;font-size:8px;font-weight:700;letter-spacing:.1em;color:var(--text-4);margin-top:2px;text-transform:uppercase}
+.score.mine b{color:var(--accent)}
+.score small{display:block;font-size:8px;color:var(--text-4);margin-top:2px}
+.statuschip{display:inline-flex;align-items:center;gap:5px;font-size:10px;font-weight:650;
+  color:var(--ok);background:rgba(127,209,185,.10);padding:4px 9px;border-radius:999px;margin-top:10px}
+.statuschip i{width:4px;height:4px;border-radius:50%;background:currentColor}
+.genreline{display:flex;flex-wrap:wrap;gap:6px;margin:12px 0 10px}
+.genreline span{font-size:10.5px;color:var(--text-2);background:rgba(255,255,255,.06);padding:4px 9px;border-radius:6px}
+.syn{font-size:13px;line-height:1.8;color:var(--text-2);letter-spacing:-.02px}
+.syn.clamp{display:-webkit-box;-webkit-line-clamp:4;-webkit-box-orient:vertical;overflow:hidden}
+.synmore{display:inline-flex;align-items:center;gap:3px;font-size:11.5px;font-weight:600;color:var(--accent);margin-top:7px}
+.actbar{display:flex;gap:8px;margin:18px 0 4px}
+.actbar .main{flex:1;height:48px;border-radius:13px;background:var(--accent);color:#0B0C10;font-size:14.5px;font-weight:700;
+  display:flex;align-items:center;justify-content:center;gap:7px;box-shadow:0 12px 28px -14px rgba(232,180,103,.85)}
+.actbar .main svg{width:17px;height:17px;fill:currentColor;stroke:none}
+.actbar .round{width:48px;height:48px;border-radius:13px;background:rgba(255,255,255,.07);
+  border:.5px solid rgba(255,255,255,.11);display:grid;place-items:center;color:var(--text-2)}
+.actbar .round.on{color:var(--accent);background:var(--accent-soft);border-color:var(--accent-line)}
+.actbar .round svg{width:19px;height:19px}
+.facts2{display:grid;grid-template-columns:1fr 1fr;gap:1px;background:rgba(255,255,255,.06);border-radius:10px;overflow:hidden}
+.fact{background:#111319;padding:10px 12px}
+.fact span{display:block;font-size:8.5px;font-weight:650;letter-spacing:.06em;color:var(--text-4);text-transform:uppercase}
+.fact b{display:block;font-size:11.5px;font-weight:600;color:var(--text);margin-top:4px;line-height:1.35}
+.cast2{display:flex;gap:14px;overflow-x:auto;padding:2px 0 2px}
+.cast2::-webkit-scrollbar{height:0}
+.cast2 .p{flex:none;width:64px;text-align:center}
+.cast2 .p img{width:64px;height:86px;border-radius:9px;object-fit:cover;border:.5px solid rgba(255,255,255,.10)}
+.cast2 .p b{display:block;font-size:10px;font-weight:600;margin-top:6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cast2 .p span{display:block;font-size:8.5px;color:var(--text-4);margin-top:1px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.techbadges{display:flex;flex-wrap:wrap;gap:6px}
+.techbadges span{font-size:9.5px;font-weight:650;letter-spacing:.02em;color:var(--text-2);
+  background:rgba(255,255,255,.06);border:.5px solid rgba(255,255,255,.08);padding:4px 8px;border-radius:5px}
+.pathrow{display:flex;justify-content:space-between;gap:14px;padding:8px 0;border-top:.5px solid rgba(255,255,255,.06);font-size:10.5px}
+.pathrow:first-child{border-top:0}
+.pathrow .k{color:var(--text-4);flex:none}
+.pathrow .v{color:var(--text-2);text-align:right;word-break:break-all}
+.seasonbar2{display:flex;gap:6px;overflow-x:auto;padding:0 0 4px}
+.seasonbar2::-webkit-scrollbar{height:0}
+.seasonbar2 button{flex:none;font-size:11px;font-weight:650;color:var(--text-3);
+  background:rgba(255,255,255,.05);border:.5px solid rgba(255,255,255,.09);padding:7px 12px;border-radius:999px}
+.seasonbar2 button.on{color:var(--accent);background:var(--accent-soft);border-color:var(--accent-line)}
+.eplist2{display:flex;flex-direction:column;gap:2px}
+.epcard{display:flex;align-items:center;gap:11px;padding:7px 4px;border-radius:11px;text-align:left;width:100%}
+.epcard:active{background:rgba(255,255,255,.05)}
+.epcard .th{position:relative;width:118px;height:66px;border-radius:8px;overflow:hidden;flex:none;background:#1B1E25}
+.epcard .th img{width:100%;height:100%;object-fit:cover}
+.epcard .th .no{position:absolute;left:6px;top:6px;font-size:8px;font-weight:700;color:#fff;
+  background:rgba(6,7,10,.62);backdrop-filter:blur(6px);padding:2px 5px;border-radius:4px}
+.epcard .th .pb{position:absolute;left:0;right:0;bottom:0;height:2.5px;background:rgba(255,255,255,.22)}
+.epcard .th .pb i{display:block;height:100%;background:var(--accent)}
+.epcard .et{flex:1;min-width:0}
+.epcard .et b{display:block;font-size:12.5px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.epcard .et span{display:block;font-size:10px;color:var(--text-4);margin-top:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.epcard .st{font-size:8.5px;font-weight:700;color:var(--text-3);background:rgba(255,255,255,.07);padding:2px 6px;border-radius:4px;flex:none}
+.epcard .st.done{color:var(--ok);background:rgba(127,209,185,.10)}
+.epcard .st.now{color:var(--accent);background:var(--accent-soft)}
+.epcard .moreinfo{width:30px;height:30px;border-radius:50%;display:grid;place-items:center;color:var(--text-3);
+  background:rgba(255,255,255,.05);flex:none}
+.simrow2{display:flex;gap:10px;overflow-x:auto;padding-bottom:2px}
+.simrow2::-webkit-scrollbar{height:0}
+.simrow2 .pcard{width:96px}
+
+/* 夜航 / 回看 */
+.tvseg{margin:0 18px 10px}
+.nightcard{margin:12px 18px 0;border-radius:16px;overflow:hidden;position:relative;border:.5px solid rgba(255,255,255,.09)}
+.nightcard img{width:100%;height:150px;object-fit:cover;opacity:.72}
+.nightcard .ov{position:absolute;inset:0;background:linear-gradient(90deg,rgba(8,9,12,.94) 18%,rgba(8,9,12,.18));padding:16px}
+.nightcard .ov b{display:block;font-size:15px;font-weight:650;letter-spacing:-.2px}
+.nightcard .ov span{display:block;font-size:10.5px;color:var(--text-3);margin-top:5px;line-height:1.55}
+.nightcard .ov .acts{display:flex;gap:7px;margin-top:12px}
+.nightcard .ov .acts .btn{height:30px;font-size:11.5px;background:rgba(255,255,255,.10);border-color:rgba(255,255,255,.12);color:var(--text)}
+.nightcard .ov .acts .btn.primary{background:var(--accent);color:#0B0C10;border-color:transparent}
+.tvgrid{display:flex;flex-direction:column;gap:2px;padding:0 12px}
+.tv-pick{display:flex;align-items:center;gap:10px;padding:10px 6px;border-radius:11px;text-align:left;width:100%}
+.tv-pick:active{background:rgba(255,255,255,.05)}
+.tv-pick .time{width:42px;flex:none;font-family:var(--mono);font-size:10.5px;color:var(--text-3)}
+.tv-pick .tx{flex:1;min-width:0}
+.tv-pick .tx b{display:block;font-size:12.5px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tv-pick .tx span{display:block;font-size:10px;color:var(--text-4);margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tv-pick .state{font-size:8.5px;font-weight:700;padding:2px 6px;border-radius:4px;flex:none}
+.tv-pick .state.live{color:#fff;background:#e0403c}
+.tv-pick .state.next{color:var(--accent);background:var(--accent-soft)}
+.tv-pick .state.past{color:var(--text-3);background:rgba(255,255,255,.06)}
+.heat{display:flex;gap:4px;padding:0 18px}
+.heat .h{flex:1;text-align:center}
+.heat .bar{height:34px;border-radius:5px;background:linear-gradient(180deg,var(--accent),rgba(232,180,103,.28));opacity:.85}
+.heat .lbl{font-size:8px;color:var(--text-4);margin-top:4px;font-family:var(--mono)}
+.night-overlay{position:absolute;inset:0;z-index:90;pointer-events:none;display:none;
+  background:radial-gradient(120% 100% at 50% 0%,rgba(255,146,64,.10),transparent 62%);
+  box-shadow:inset 0 0 0 9999px rgba(0,0,0,.24)}
+.phone.night .night-overlay{display:block}
+.phone.night{filter:saturate(.82) brightness(.78)}
+
+/* ============================================================
+   我的 / 设置
+   ============================================================ */
+.me-hero{margin:4px 18px 6px;padding:16px 18px;border-radius:18px;position:relative;overflow:hidden;
+  background:linear-gradient(135deg,rgba(47,107,255,.10),rgba(140,90,255,.08) 58%,rgba(255,157,92,.08));
+  border:.5px solid var(--line)}
+.me-hero .row1{display:flex;align-items:center;gap:13px}
+.me-hero .ava{width:52px;height:52px;border-radius:16px;flex:none;display:grid;place-items:center;
+  background:linear-gradient(140deg,#2f6bff,#7a5cff 58%,#ff9d5c);color:#fff;
+  box-shadow:0 10px 22px -12px rgba(47,107,255,.85)}
+.me-hero .ava svg.i{width:26px;height:26px;stroke-width:1.9}
+.me-hero .who b{display:block;font-size:16px;font-weight:700;letter-spacing:-.3px}
+.me-hero .who span{display:block;font-size:11.5px;color:var(--text-3);margin-top:3px}
+.me-hero .stat3{display:flex;gap:1px;margin-top:15px;background:var(--line);border-radius:11px;overflow:hidden}
+.me-hero .stat3 div{flex:1;background:rgba(255,255,255,.62);padding:9px 4px;text-align:center}
+.me-hero .stat3 b{display:block;font-size:15px;font-weight:700;font-variant-numeric:tabular-nums;letter-spacing:-.3px}
+.me-hero .stat3 span{display:block;font-size:9px;color:var(--text-4);margin-top:2px}
+.me-sec{margin:16px 18px 0}
+.me-sec h4{font-size:11px;font-weight:700;letter-spacing:.08em;color:var(--text-4);text-transform:uppercase;padding:0 4px 7px}
+.me-card{background:var(--surface);border:.5px solid var(--line);border-radius:14px;overflow:hidden;box-shadow:var(--shadow-1)}
+.me-card .r{display:flex;align-items:center;gap:11px;padding:12px 13px;border-bottom:.5px solid var(--line);width:100%;text-align:left}
+.me-card .r:last-child{border-bottom:0}
+.me-card .r .ico{width:30px;height:30px;border-radius:9px;flex:none;display:grid;place-items:center;
+  background:var(--surface-2);color:var(--text-2)}
+.me-card .r .ico.tint{background:var(--accent-soft);color:var(--accent)}
+.me-card .r .ico.ok{background:var(--ok-soft);color:var(--ok)}
+.me-card .r .tx{flex:1;min-width:0}
+.me-card .r .tx b{display:block;font-size:13px;font-weight:550;letter-spacing:-.05px}
+.me-card .r .tx span{display:block;font-size:10.5px;color:var(--text-4);margin-top:2px;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.me-card .r .val{font-size:11.5px;color:var(--text-3);flex:none;margin-right:2px}
+.me-card .r .chev{color:var(--text-4);flex:none}
+.me-foot{text-align:center;font-size:10.5px;color:var(--text-4);padding:20px 18px 30px;line-height:1.7}
+.me-hero .ava{border:0;padding:0}
+.me-hero .more{width:30px;height:30px;border-radius:50%;background:rgba(255,255,255,.72);color:var(--text-2);flex:none}
+.me-card .r:active{background:var(--surface-2)}
+.swatches{display:flex;gap:9px;margin:12px 0 4px}
+.swatches button{width:34px;height:34px;border-radius:50%;border:2px solid transparent;box-shadow:0 4px 12px -6px rgba(16,24,40,.4)}
+.swatches button.on{border-color:var(--text)}
+.remote-pad{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:14px 0 4px}
+.remote-pad button{height:46px;border-radius:13px;background:var(--surface-2);border:.5px solid var(--line);
+  display:grid;place-items:center;font-size:13px;font-weight:650;color:var(--text);transition:.12s}
+.remote-pad button:active{transform:scale(.96);background:var(--accent-soft);color:var(--accent)}
+.remote-pad button.ok{background:var(--text);color:#fff;border-color:transparent}
+.remote-pad button.ghost{visibility:hidden}
+.remote-meta{display:flex;align-items:center;gap:8px;margin-top:10px;padding:10px 12px;border-radius:11px;
+  background:var(--surface-2);font-size:11px;color:var(--text-3)}
+.remote-meta i{width:6px;height:6px;border-radius:50%;background:var(--ok);flex:none}
+
+/* ============================================================
+   主题：默认浅色；深色 / 跟随系统由「我的 → 深浅模式」切换
+   ============================================================ */
+.phone.theme-light{
+  --bg:#FFFFFF;--surface:#FFFFFF;--surface-2:#F4F5F7;--surface-3:#E9EBF0;
+  --line:rgba(16,20,30,.08);--line-2:rgba(16,20,30,.15);--line-3:rgba(16,20,30,.24);
+  --text:#14171D;--text-2:#5D6472;--text-3:#8F97A5;--text-4:#B3BAC6;
+}
+.phone.theme-dark{
+  --bg:#0B0C10;--surface:#14161C;--surface-2:#1C1F27;--surface-3:#252933;
+  --line:rgba(255,255,255,.08);--line-2:rgba(255,255,255,.14);--line-3:rgba(255,255,255,.24);
+  --text:#F3EFE6;--text-2:rgba(243,239,230,.72);--text-3:rgba(243,239,230,.52);--text-4:rgba(243,239,230,.34);
+  --ok:#7FD1B9;--ok-soft:rgba(127,209,185,.12);--warn:#E8B467;--warn-soft:rgba(232,180,103,.14);
+  --shadow-1:0 1px 2px rgba(0,0,0,.25);--shadow-3:0 24px 60px -24px rgba(0,0,0,.7);
+}
+.phone.theme-dark .screen{background:var(--bg)}
+.phone.theme-dark .tabbar{background:rgba(11,12,16,.94);border-top-color:rgba(255,255,255,.08)}
+.phone.theme-dark .tabbar button{color:rgba(243,239,230,.42)}
+.phone.theme-dark .tabbar button.on{color:#F3EFE6}
+.phone.theme-dark .selectbar{background:rgba(22,24,31,.94);border-color:rgba(255,255,255,.1);box-shadow:0 14px 34px -16px #000}
+.phone.theme-dark .selectbar button{color:var(--text-2)}
+.phone.theme-dark .sheet{background:#14161C}
+.phone.theme-dark .me-hero .stat3 div{background:rgba(255,255,255,.06)}
+.phone.theme-dark .me-hero .more{background:rgba(255,255,255,.08);color:var(--text-2)}
+.phone.theme-dark .me-card .r .ico{background:var(--surface-2);color:var(--text-2)}
+.phone.theme-dark .searchbox{background:var(--surface-2)}
+.phone.theme-dark .album{background:var(--surface);border-color:var(--line)}
+.phone.theme-dark .hero .veil{background:linear-gradient(180deg,rgba(8,10,14,.5) 0%,rgba(8,10,14,0) 36%,rgba(11,12,16,.55) 74%,var(--bg) 98%)}
+</style>
+</head>
+<body>
+
+<div id="sprite" hidden></div>
+
+<div class="phone">
+  <div class="punch"></div>
+  <div class="statusbar">
+    <span>9:41</span>
+    <span class="r">
+      <span class="bars"><i></i><i></i><i></i><i></i></span>
+      <svg class="i" style="width:14px;height:14px"><use href="#i-wifi"/></svg>
+      <span class="batt"></span>
+    </span>
+  </div>
+
+  <div class="viewport">
+    <div class="night-overlay"></div>
+
+    <!-- ============ 图库 ============ -->
+    <section class="screen root on" data-s="library">
+      <div class="nav">
+        <div class="ttl">
+          <h1 id="libTitle">图库</h1>
+          <div class="sub" id="libSub">1,247 张照片 · 86 段视频</div>
+        </div>
+        <div class="act">
+          <button class="txtbtn" id="selBtn">选择</button>
+          <button class="ib" onclick="openLibMenu()"><svg class="i"><use href="#i-more"/></svg></button>
+        </div>
+      </div>
+      <div class="segwrap">
+        <div class="seg" id="libSeg">
+          <button class="on" data-t="photos">照片</button>
+          <button data-t="albums">相簿</button>
+          <button data-t="search">搜索</button>
+        </div>
+      </div>
+
+      <div class="photos-wrap scroll" id="libScroll">
+        <div id="libPhotos"></div>
+        <div id="libAlbums" style="display:none"></div>
+        <div id="libSearch" style="display:none">
+          <div class="searchbox">
+            <svg class="i" style="width:16px;height:16px;color:var(--text-4)"><use href="#i-search"/></svg>
+            <input id="q" placeholder="照片、人物、地点、相簿" autocomplete="off">
+          </div>
+          <div class="chiprow" id="chips"></div>
+          <div class="searchhint" id="qhint">最近搜索</div>
+          <div id="qres"></div>
+        </div>
+      </div>
+
+      <div class="selectbar" id="selBar">
+        <button onclick="bulk('share')"><svg class="i"><use href="#i-share"/></svg>分享</button>
+        <button onclick="bulk('fav')"><svg class="i"><use href="#i-heart"/></svg>收藏</button>
+        <button onclick="bulk('album')"><svg class="i"><use href="#i-folder"/></svg>相簿</button>
+        <button onclick="bulk('info')"><svg class="i"><use href="#i-info"/></svg>信息</button>
+        <button class="danger" onclick="bulk('delete')"><svg class="i"><use href="#i-trash"/></svg>删除</button>
+      </div>
+    </section>
+
+    <!-- ============ 影院 ============ -->
+    <section class="screen root" data-s="cinema">
+      <div class="nav">
+        <div class="ttl">
+          <h1>影院</h1>
+          <div class="sub">本地 328 · 网盘 96 · 资源 214 · 影院 58</div>
+        </div>
+        <div class="act">
+          <button class="ib tint" onclick="openAdd()"><svg class="i"><use href="#i-plus"/></svg></button>
+        </div>
+      </div>
+      <div class="segwrap">
+        <div class="seg" id="cinSeg">
+          <button class="on" data-t="local">本地</button>
+          <button data-t="cloud">网盘</button>
+          <button data-t="catalog">资源</button>
+          <button data-t="netcinema">影院</button>
+        </div>
+      </div>
+      <div class="scroll" id="cinScroll"></div>
+    </section>
+
+    <!-- ============ 电视 ============ -->
+    <section class="screen root" data-s="tv">
+      <div class="nav">
+        <div class="ttl">
+          <h1>电视</h1>
+          <div class="sub" id="tvSub">3 个源 · 86 个频道</div>
+        </div>
+        <div class="act">
+          <button class="ib" onclick="toggleNight()" id="nightBtn"><svg class="i"><use href="#i-moon"/></svg></button>
+          <button class="ib" onclick="go('sources')"><svg class="i"><use href="#i-server"/></svg></button>
+        </div>
+      </div>
+      <div class="segwrap tvseg">
+        <div class="seg" id="tvSeg">
+          <button class="on" data-t="live">直播</button>
+          <button data-t="tonight">夜航</button>
+          <button data-t="guide">回看</button>
+        </div>
+      </div>
+      <div class="scroll" id="tvList"></div>
+    </section>
+
+    <!-- ============ 助手 ============ -->
+    <section class="screen root" data-s="assistant">
+      <div class="nav">
+        <div class="ttl">
+          <h1>助手</h1>
+          <div class="sub">DeepSeek · 标准 · 4 项能力已开启</div>
+        </div>
+        <div class="act">
+          <button class="ib" onclick="openAsstMenu()"><svg class="i"><use href="#i-more"/></svg></button>
+        </div>
+      </div>
+      <div class="chat" id="chat"></div>
+      <div class="quick" id="quick"></div>
+      <div class="composer">
+        <div class="field">
+          <svg class="i" style="width:17px;height:17px;color:var(--text-4)"><use href="#i-spark"/></svg>
+          <input id="chatIn" placeholder="问点什么，例如：找出云海的照片" autocomplete="off">
+        </div>
+        <button class="mic" onclick="openVoiceAsst()" title="语音输入"><svg class="i"><use href="#i-volume"/></svg></button>
+        <button class="send" onclick="send()"><svg class="i" style="width:17px;height:17px"><use href="#i-up"/></svg></button>
+      </div>
+    </section>
+
+    <!-- ============ 我的 ============ -->
+    <section class="screen root" data-s="me">
+      <div class="nav" style="padding-bottom:6px">
+        <div class="ttl"><div style="display:flex;align-items:center;gap:8px"><img src="../../assets/brand/icon_128.png" alt="Luma" style="width:24px;height:24px;border-radius:7px;object-fit:cover"><h1>我的</h1></div><div class="sub">设置、连接与设备都在这里</div></div>
+      </div>
+      <div class="scroll" id="meScroll"></div>
+    </section>
+
+    <!-- ============ 影院详情 ============ -->
+    <section class="screen" data-s="film" id="filmScr"></section>
+
+    <!-- ============ 相簿详情 ============ -->
+    <section class="screen" data-s="album" id="albumScr"></section>
+
+    <!-- ============ 直播源 ============ -->
+    <section class="screen" data-s="sources" id="srcScr"></section>
+  </div>
+
+  <!-- Tab bar -->
+  <button class="fab hide" id="fab" onclick="openAdd()"><svg class="i"><use href="#i-plus"/></svg></button>
+  <nav class="tabbar" id="tabbar">
+    <button class="on" data-go="library"><span class="pillwrap"><svg class="i"><use href="#i-photos"/></svg></span><span>图库</span></button>
+    <button data-go="cinema"><span class="pillwrap"><svg class="i"><use href="#i-film"/></svg></span><span>影院</span></button>
+    <button data-go="tv"><span class="pillwrap"><svg class="i"><use href="#i-tv"/></svg></span><span>电视</span></button>
+    <button data-go="assistant"><span class="pillwrap"><svg class="i"><use href="#i-spark"/></svg></span><span>助手</span></button>
+    <button data-go="me"><span class="pillwrap"><svg class="i"><use href="#i-user"/></svg></span><span>我的</span></button>
+  </nav>
+  <div class="gesture"></div>
+
+  <!-- ============ 照片查看器 ============ -->
+  <div class="viewer media" id="viewer">
+    <div class="vt">
+      <button class="mib" onclick="closeViewer()"><svg class="i" style="width:18px;height:18px"><use href="#i-back"/></svg></button>
+      <span class="sp"></span>
+      <span class="vn" id="vCount">1 / 40</span>
+      <button class="mib" id="vFav" onclick="toggleFav()"><svg class="i" style="width:18px;height:18px"><use href="#i-heart"/></svg></button>
+      <button class="mib" onclick="openEdit()"><svg class="i" style="width:17px;height:17px"><use href="#i-edit"/></svg></button>
+      <button class="mib" onclick="toggleInfo()"><svg class="i" style="width:18px;height:18px"><use href="#i-info"/></svg></button>
+    </div>
+    <div class="vstage">
+      <button class="vnav l" onclick="step(-1)"><svg class="i" style="width:24px;height:24px"><use href="#i-back"/></svg></button>
+      <img id="vImg" alt="">
+      <button class="vnav r" onclick="step(1)"><svg class="i" style="width:24px;height:24px"><use href="#i-right"/></svg></button>
+    </div>
+    <div class="vinfo" id="vInfo"></div>
+    <div class="vstrip" id="vStrip"></div>
+    <div class="vfoot">
+      <button class="mib" onclick="openShare()"><svg class="i" style="width:19px;height:19px"><use href="#i-share"/></svg></button>
+      <button class="mib" onclick="startSlides()"><svg class="i" style="width:19px;height:19px"><use href="#i-slideshow"/></svg></button>
+      <button class="mib" onclick="openAlbPick()"><svg class="i" style="width:19px;height:19px"><use href="#i-folder"/></svg></button>
+      <span class="sp"></span>
+      <button class="mib" onclick="askPhoto()"><svg class="i" style="width:19px;height:19px"><use href="#i-spark"/></svg></button>
+      <button class="mib" onclick="openDelete()"><svg class="i" style="width:19px;height:19px"><use href="#i-trash"/></svg></button>
+    </div>
+  </div>
+
+  <!-- ============ 播放器 ============ -->
+  <div class="player" id="player">
+    <img class="pl-blur" id="plBlur" alt="">
+    <div class="pl-stage"><img id="plImg" alt=""></div>
+    <div class="pl-scrim-t"></div>
+    <div class="pl-scrim-b"></div>
+
+    <div class="pl-top">
+      <button class="mib" onclick="closePlayer()"><svg class="i" style="width:18px;height:18px"><use href="#i-back"/></svg></button>
+      <div class="tt"><b id="plTitle">—</b><span id="plSub">—</span></div>
+      <span class="sp"></span>
+      <button class="mib" onclick="openCast()"><svg class="i" style="width:18px;height:18px"><use href="#i-cast"/></svg></button>
+      <button class="mib" onclick="openPlMenu()"><svg class="i" style="width:18px;height:18px"><use href="#i-more"/></svg></button>
+    </div>
+
+    <div class="pl-center">
+      <button class="pl-skip" onclick="seekBy(-15)"><svg class="i"><use href="#i-back15"/></svg></button>
+      <button class="pl-play" id="plPlay" onclick="togglePlay()"><svg class="i" id="plIco"><use href="#i-pause"/></svg></button>
+      <button class="pl-skip" onclick="seekBy(15)"><svg class="i"><use href="#i-fwd15"/></svg></button>
+    </div>
+
+    <div class="pl-next" id="plNext" onclick="playNext()">
+      <img id="plNextImg" alt="">
+      <div><div class="n">即将播放</div><b id="plNextT">—</b></div>
+    </div>
+
+    <div class="pl-bottom">
+      <div class="pl-seek" id="plSeek">
+        <div class="track">
+          <div class="buf" id="plBuf"></div>
+          <div class="fill" id="plFill"></div>
+          <div class="knob" id="plKnob"></div>
+        </div>
+      </div>
+      <div class="pl-times"><span id="plCur">00:00</span><span id="plDur">00:00</span></div>
+      <div class="pl-chips" id="plChips"></div>
+      <div class="pl-tools">
+        <button onclick="openEpisodes()"><svg class="i"><use href="#i-list"/></svg>选集</button>
+        <button onclick="openOpt('sub')"><svg class="i"><use href="#i-cc"/></svg>字幕</button>
+        <button onclick="openOpt('quality')"><svg class="i"><use href="#i-hd"/></svg>画质</button>
+        <button onclick="openOpt('speed')"><svg class="i"><use href="#i-speed"/></svg>倍速</button>
+        <button onclick="openOpt('audio')"><svg class="i"><use href="#i-volume"/></svg>音轨</button>
+        <button onclick="toggleFs()"><svg class="i"><use href="#i-expand"/></svg>全屏</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Sheet / Toast -->
+  <div class="sheet-wrap" id="sheetWrap">
+    <div class="sheet-bg" onclick="closeSheet()"></div>
+    <div class="sheet" id="sheet"></div>
+  </div>
+  <div class="toast" id="toast"></div>
+</div>
+
+<script>window.ASSET_BASE='../../assets/photos/';</script>
+<script src="../../assets/proto/icons.js"></script>
+<script src="../../assets/proto/data.js"></script>
+<script>
+document.getElementById('sprite').innerHTML = '<svg width="0" height="0" style="position:absolute">' + LUMA_ICONS + '</svg>';
+
+const D = LumaData;
+const P = D.PHOTOS, F = D.FILMS, C = D.CHANNELS, S = D.SOURCES;
+
+const st = {
+  screen: 'library',
+  stack: [],
+  libTab: 'photos',
+  cinTab: 'local',
+  selMode: false,
+  sel: new Set(),
+  fav: new Set(P.filter(p => p.fav).map(p => p.id)),
+  vi: 0,
+  film: null,
+  pl: { t: 0, d: 0, playing: false, mode: 'vod', film: null, ch: null },
+  timer: null,
+  osdTimer: null,
+  osdOff: false,
+  curAlbum: null
+};
+
+/* ---------- 基础 ---------- */
+const $ = s => document.querySelector(s);
+const $$ = s => Array.from(document.querySelectorAll(s));
+let toastT;
+function toast(msg) {
+  const t = $('#toast');
+  t.textContent = msg; t.classList.add('on');
+  clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('on'), 1800);
+}
+function openSheet(html) { $('#sheet').innerHTML = '<div class="handle"></div>' + html; $('#sheetWrap').classList.add('on'); }
+function closeSheet() { $('#sheetWrap').classList.remove('on'); }
+function fmt(s) {
+  s = Math.max(0, Math.floor(s));
+  const h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60), x = s % 60;
+  const mm = String(m).padStart(2, '0'), ss = String(x).padStart(2, '0');
+  return h ? h + ':' + mm + ':' + ss : mm + ':' + ss;
+}
+
+/* ---------- 主题：默认浅色 ---------- */
+let themeMode = 'light';
+const themeMedia = window.matchMedia('(prefers-color-scheme: dark)');
+function isDarkTheme() { return themeMode === 'dark' || (themeMode === 'auto' && themeMedia.matches); }
+function themeLabel() { return themeMode === 'light' ? '浅色' : themeMode === 'dark' ? '深色' : '跟随系统'; }
+function setTheme(mode, silent) {
+  themeMode = mode;
+  const dark = isDarkTheme();
+  const root = document.querySelector('.phone');
+  root.classList.toggle('theme-dark', dark);
+  root.classList.toggle('theme-light', !dark);
+  document.querySelectorAll('.screen').forEach(s => {
+    const media = ['cinema', 'tv', 'film'].includes(s.dataset.s);
+    s.classList.toggle('dark', dark && media);
+  });
+  const tab = document.querySelector('#tabbar');
+  if (tab) tab.classList.toggle('dark', dark);
+  if (!silent) toast('主题已切换 · ' + themeLabel());
+  if (st.screen === 'me') renderMe();
+}
+themeMedia.addEventListener('change', () => { if (themeMode === 'auto') setTheme('auto', true); });
+
+/* ---------- 路由 ---------- */
+const ROOTS = ['library', 'cinema', 'tv', 'assistant', 'me'];
+function go(name) {
+  if (!ROOTS.includes(name) && st.screen !== name) st.stack.push(st.screen);
+  $$('.screen').forEach(s => s.classList.remove('on'));
+  const el = $('.screen[data-s="' + name + '"]');
+  if (el) el.classList.add('on');
+  st.screen = name;
+  $('#tabbar').classList.toggle('hide', !ROOTS.includes(name));
+  $('#tabbar').classList.toggle('dark', isDarkTheme());
+  $$('.tabbar button').forEach(b => b.classList.toggle('on', b.dataset.go === name));
+  if (ROOTS.includes(name)) st.stack = [];
+  const fab = document.getElementById('fab');
+  if (fab) fab.classList.toggle('hide', name !== 'cinema' && name !== 'library');
+  if (name === 'me') renderMe();
+}
+function back() {
+  const prev = st.stack.pop() || 'library';
+  $$('.screen').forEach(s => s.classList.remove('on'));
+  $('.screen[data-s="' + prev + '"]').classList.add('on');
+  st.screen = prev;
+  $('#tabbar').classList.toggle('hide', !ROOTS.includes(prev));
+  $('#tabbar').classList.toggle('dark', isDarkTheme());
+  $$('.tabbar button').forEach(b => b.classList.toggle('on', b.dataset.go === prev));
+}
+$$('.tabbar button').forEach(b => b.onclick = () => go(b.dataset.go));
+
+/* ============================================================
+   我的
+   ============================================================ */
+function meRow(icon, title, sub, val, onclick, extra) {
+  return '<button class="r" onclick="' + (onclick || "toast('演示项')") + '">'
+    + '<span class="ico' + (extra || '') + '"><svg class="i" style="width:16px;height:16px"><use href="#' + icon + '"/></svg></span>'
+    + '<span class="tx"><b>' + title + '</b><span>' + sub + '</span></span>'
+    + (val ? '<span class="val">' + val + '</span>' : '')
+    + '<svg class="i chev" style="width:15px;height:15px"><use href="#i-right"/></svg></button>';
+}
+function meToggle(icon, title, sub, on, extra) {
+  return '<div class="r"><span class="ico' + (extra || '') + '"><svg class="i" style="width:16px;height:16px"><use href="#' + icon + '"/></svg></span>'
+    + '<span class="tx"><b>' + title + '</b><span>' + sub + '</span></span>'
+    + '<span class="tgl' + (on ? ' on' : '') + '" onclick="this.classList.toggle(\'on\');toast(this.classList.contains(\'on\')?\'已开启 · ' + title + '\':\'已关闭 · ' + title + '\')"></span></div>';
+}
+/* ---------- 功能 / 源 / 主机 / 设备 ---------- */
+const androidFeatures = { cinema: true, tv: true, library: true, assistant: true, catalog: true, cloud: true, remote: true, upload: true };
+function applyAndroidFeatures() {
+  $$('.tabbar button').forEach(b => {
+    const v = b.dataset.go;
+    let show = true;
+    if (v === 'cinema') show = androidFeatures.cinema;
+    if (v === 'tv') show = androidFeatures.tv;
+    if (v === 'library') show = androidFeatures.library;
+    if (v === 'assistant') show = androidFeatures.assistant;
+    b.style.display = show ? '' : 'none';
+  });
+  if ((st.screen === 'cinema' && !androidFeatures.cinema) || (st.screen === 'tv' && !androidFeatures.tv) || (st.screen === 'library' && !androidFeatures.library) || (st.screen === 'assistant' && !androidFeatures.assistant)) go('me');
+}
+function openFeatures() {
+  const row = (id, name, sub) => '<div class="srow"><span class="st"><b>' + name + '</b><span>' + sub + '</span></span><span class="tgl' + (androidFeatures[id] ? ' on' : '') + '" onclick="androidFeatures[\'' + id + '\']=!androidFeatures[\'' + id + '\'];this.classList.toggle(\'on\');applyAndroidFeatures()"></span></div>';
+  openSheet('<h3>功能拾起</h3><p class="sh-sub">只保留你真正用的模块；关闭后底部标签与入口即时隐藏，数据不删除。</p>'
+    + '<div class="sh-body">' + row('cinema', '影院', '电影 / 电视剧 / 七分类') + row('tv', '网络电视 IPTV', '直播 / EPG / 回看') + row('library', '图库', '照片 / 相簿 / 回传') + row('assistant', 'AI 助手', '工具执行回传 Mac') + row('catalog', '网络资源', '资源站海报墙') + row('cloud', '网络存储', '网盘媒体墙') + row('remote', '电视遥控', '方向键 / 语音 / 投屏') + row('upload', '相册回传', '仅 Wi-Fi · 后台续传') + '</div>'
+    + '<div class="sh-actions"><button class="btn btn-primary" onclick="closeSheet();toast(\'功能设置已保存\')">完成</button></div>');
+}
+let androidHost = 'mac';
+function openHosts() {
+  const h = (id, name, sub) => '<button class="srow" style="width:100%" onclick="androidHost=\'' + id + '\';openHosts();toast(\'已切换主机 · ' + name + '\')"><span class="st"><b>' + name + '</b><span>' + sub + '</span></span>' + (androidHost === id ? '<span class="chip on">当前</span>' : '<span class="chip">切换</span>') + '</button>';
+  openSheet('<h3>主机</h3><p class="sh-sub">手机同一时刻只连一台主机；切换后缓存与进度按主机分区。</p>'
+    + '<div class="sh-body">' + h('mac', '客厅 Mac mini', '已连接 · 1,247 项 · 12 ms') + h('win', '书房 Windows 主机', '在线 · 只读索引 · 4K 直链') + h('local', '本机内容', '本机照片 / 视频 · 可回传主机') + '</div>');
+}
+function openDevices() {
+  openSheet('<h3>设备状态</h3><p class="sh-sub">客厅多端实时状态；绿色在线，金色播放中，蓝色同步中。</p>'
+    + '<div class="sh-body">'
+      + '<div class="srow"><span class="st"><b>客厅 Mac mini</b><span>主机 · 在线 · 1,247 项</span></span><span class="pill ok">在线</span></div>'
+      + '<div class="srow"><span class="st"><b>客厅电视</b><span>在线 · 空闲 · 可投屏</span></span><span class="pill">空闲</span></div>'
+      + '<div class="srow"><span class="st"><b>iPhone · Baymax</b><span>同步中 · 6 / 12 · 12.4 MB/s</span></span><span class="pill">同步中</span></div>'
+      + '<div class="srow"><span class="st"><b>iPad · 客厅</b><span>播放中 · 繁花 S01E12 · 62%</span></span><span class="pill">播放中</span></div>'
+    + '</div><div class="sh-actions"><button class="btn btn-primary" onclick="closeSheet()">知道了</button></div>');
+}
+function openSkill() {
+  openSheet('<h3>技能码添加源</h3><p class="sh-sub">码面只有密文与签名，客户端在内存中解密；支持一次添加一组，也可以只选其中一个。</p>'
+    + '<div class="frow"><label>技能码</label><input id="skillInput" inputmode="numeric" maxlength="5" placeholder="5 位数字 · 如 80427" style="letter-spacing:4px;font-weight:650"></div>'
+    + '<div class="sh-actions"><button class="btn" onclick="closeSheet()">取消</button><button class="btn btn-primary" onclick="resolveSkillAndroid()">解析</button></div>');
+}
+function resolveSkillAndroid() {
+  const code = ($('#skillInput') && $('#skillInput').value.trim()) || '80427';
+  if (!/^[0-9]{5}$/.test(code)) { toast('技能码是 5 位数字'); return; }
+  openSheet('<h3>已解析 · 3 个源</h3><p class="sh-sub">技能码 ' + code + ' · 有效期至 2026-12-01 18:00 · 绑定当前主机。</p>'
+    + '<div class="sh-body">'
+      + '<div class="srow"><span class="st"><b>网络影院 · 客厅 Emby 4K</b><span>电影 / 电视剧 · 4K HDR</span></span><span class="tgl on" onclick="this.classList.toggle(\'on\')"></span></div>'
+      + '<div class="srow"><span class="st"><b>网络资源 · 影视资源站 A</b><span>CMS 接口 · 214 部</span></span><span class="tgl on" onclick="this.classList.toggle(\'on\')"></span></div>'
+      + '<div class="srow"><span class="st"><b>网络电视 · 央视 + 卫视</b><span>86 个频道 · 3 天回看</span></span><span class="tgl on" onclick="this.classList.toggle(\'on\')"></span></div>'
+    + '</div><div class="sh-actions"><button class="btn" onclick="closeSheet()">取消</button><button class="btn btn-primary" onclick="closeSheet();toast(\'已添加 3 个源到主机\')">添加到主机</button></div>');
+}
+function renderMe() {
+  $('#meScroll').innerHTML =
+    '<div class="me-hero">'
+      + '<div class="row1"><span class="ava"><svg class="i"><use href="#i-user"/></svg></span>'
+      + '<div class="who"><b>Baymax</b><span>客厅 Mac mini · 已连接 · 12 ms</span></div>'
+      + '<span style="flex:1"></span><button class="more" onclick="openAbout()"><svg class="i" style="width:16px;height:16px"><use href="#i-settings"/></svg></button></div>'
+      + '<div class="stat3"><div><b>1,247</b><span>照片</span></div><div><b>328</b><span>影片</span></div><div><b>86h</b><span>观看</span></div></div>'
+    + '</div>'
+    + '<div class="me-sec"><h4>设备与遥控</h4><div class="me-card">'
+      + meRow('i-mac', 'Mac 主机', '客厅 Mac mini · 图库已挂载', '已连接', 'openMac()', ' ok')
+      + meRow('i-tv', '客厅电视', '拾光 TV · 同一局域网', '在线', 'openTVRemote()', ' tint')
+      + meRow('i-cast', '电视遥控器', '方向键、键盘、语音、投屏', '已配对', 'openTVRemote()')
+      + meRow('i-volume', '语音操作', '按住说话 · 搜索、播放、整理', '已启用', 'openVoiceAsst()', ' tint')
+    + '</div></div>'
+    + '<div class="me-sec"><h4>功能与源</h4><div class="me-card">'
+      + meRow('i-grid', '功能拾起', '影院 / 电视 / 图库 / 助手 / 遥控 / 回传', '自定义', 'openFeatures()', ' tint')
+      + meRow('i-keyboard', '技能码添加源', '网络影院 / 资源 / 电视 · 批量或单选', '', 'openSkill()', ' tint')
+      + meRow('i-mac', '主机', 'Mac / Windows / 本机内容', androidHost === 'mac' ? '客厅 Mac mini' : androidHost === 'win' ? 'Windows 主机' : '本机', 'openHosts()')
+      + meRow('i-wifi', '设备状态', 'Mac / 电视 / 手机 / iPad', '4 台在线', 'openDevices()')
+    + '</div></div>'
+    + '<div class="me-sec"><h4>观看</h4><div class="me-card">'
+      + meRow('i-hd', '播放与字幕', '默认画质 4K · 简中 · 原声', '', 'openPlaybackPrefs()', ' tint')
+      + meRow('i-download', '缓存与清理', '已用 ' + androidCacheTotal().toFixed(1) + ' GB · 分项清理', '', 'openCache()')
+      + meToggle('i-moon', '夜览', '22:30 自动降低亮度与色温', true)
+      + meRow('i-clock', '睡眠定时', '播放结束自动暂停', '关闭', "openInfo('睡眠定时','当前关闭。可选 30 / 60 / 90 分钟，电视端同步倒计时。')")
+    + '</div></div>'
+    + '<div class="me-sec"><h4>相册回传</h4><div class="me-card">'
+      + meToggle('i-upload', '自动回传', '打开 App 即续传 · 已回传 1,235 张', true, ' tint')
+      + meToggle('i-wifi', '仅 Wi-Fi 回传', '避免消耗移动流量', true)
+      + meRow('i-photos', '待回传', '12 项 · 含 1 段 4K 视频', '12', 'openUploads()')
+      + meRow('i-edit', '编辑副本', '永不覆盖原图 · 回传质量：高', '', 'openEditPrefs()')
+    + '</div></div>'
+    + '<div class="me-sec"><h4>外观</h4><div class="me-card">'
+      + meRow('i-spark', '动态取色', 'Material You · 跟随壁纸', '开启', 'openAppearance()', ' tint')
+      + meRow('i-moon', '深浅模式', '默认浅色 · 可跟随系统', themeLabel(), 'openTheme()')
+      + meToggle('i-grid', '主题图标', '主屏图标跟随系统着色', true)
+    + '</div></div>'
+    + '<div class="me-sec"><h4>系统能力</h4><div class="me-card">'
+      + meRow('i-calendar', '通知', '开播提醒、回传完成、转码完成', '全部开启', 'openSystem()')
+      + meToggle('i-expand', '画中画', '播放中按 Home 自动进入', true)
+      + meToggle('i-tv', '锁屏控制', '封面、进度、下一集', true)
+      + meRow('i-grid', '桌面小组件', '继续观看 · 今晚节目 · 回传进度', '已添加', "openInfo('桌面小组件','已在主屏添加 2 个小组件：继续观看、今晚节目。长按可调整尺寸。')")
+    + '</div></div>'
+    + '<div class="me-sec"><h4>关于</h4><div class="me-card">'
+      + meRow('i-info', '版本', '拾光 Android 1.0 · build 260', '', 'openAbout()')
+      + meRow('i-keyboard', '开源许可', '第三方组件与字体', '', "openInfo('开源许可','Media3、Coil、OkHttp、kotlinx.serialization 等，完整列表随安装包提供。')")
+      + meRow('i-server', '诊断日志', '连接、播放、回传最近 7 天', '', "openInfo('诊断日志','已生成 1.8 MB 日志，可分享给开发者。日志不包含照片内容与令牌。')")
+      + meRow('i-x', '退出连接', '清除本机令牌与只读缓存', '', "openInfo('退出连接','退出后需重新配对。Mac 上的照片与影片不会被删除。')")
+    + '</div></div>'
+    + '<div class="me-foot">拾光把索引、转码与刮削留在 Mac；手机只做渲染、交互、上传与播放。<br>Made for Luma · 2026</div>';
+}
+
+function openTVRemote() {
+  openSheet('<h3>电视遥控器</h3><p class="sh-sub">客厅电视 · 已连接 · 配对码 704 218。方向键、键盘、语音与投屏都在这里。</p>'
+    + '<div class="remote-pad">'
+      + '<button class="ghost"></button><button onclick="remoteKey(\'上\')">↑</button><button class="ghost"></button>'
+      + '<button onclick="remoteKey(\'左\')">←</button><button class="ok" onclick="remoteKey(\'确认\')">OK</button><button onclick="remoteKey(\'右\')">→</button>'
+      + '<button onclick="remoteKey(\'返回\')">返回</button><button onclick="remoteKey(\'下\')">↓</button><button onclick="remoteKey(\'主页\')">主页</button>'
+    + '</div>'
+    + '<div class="remote-meta"><i></i>客厅电视正在播放《繁花》第 12 集 · 已看 62%</div>'
+    + '<div class="sh-actions"><button class="btn" onclick="closeSheet();toast(\'已打开手机键盘\')"><svg class="i"><use href="#i-keyboard"/></svg>键盘</button>'
+      + '<button class="btn" onclick="closeSheet();toast(\'请按住说话\')"><svg class="i"><use href="#i-volume"/></svg>语音</button>'
+      + '<button class="btn btn-primary" onclick="closeSheet();toast(\'已投屏到客厅电视\')"><svg class="i"><use href="#i-cast"/></svg>投屏</button></div>');
+}
+function remoteKey(k) {
+  toast('已发送 · ' + k);
+  if (navigator.vibrate) navigator.vibrate(8);
+}
+function openPlaybackPrefs() {
+  openSheet('<h3>播放与字幕</h3><p class="sh-sub">这些默认值会影响影院、电视与图库视频；单次播放仍可在播放器里临时切换。</p>'
+    + '<div class="sh-body">'
+      + '<div class="srow"><span class="st"><b>默认画质</b><span>弱网自动降码率</span></span><span class="chip on">4K HDR</span></div>'
+      + '<div class="srow"><span class="st"><b>默认字幕</b><span>外挂优先，内嵌兜底</span></span><span class="chip on">简体中文</span></div>'
+      + '<div class="srow"><span class="st"><b>默认音轨</b><span>无原声时回退国语</span></span><span class="chip on">原声</span></div>'
+      + '<div class="srow"><span class="st"><b>默认倍速</b></span><span class="chip on">1.0×</span></div>'
+    + '</div><div class="sh-actions"><button class="btn btn-primary" onclick="closeSheet();toast(\'已保存播放偏好\')">保存</button></div>');
+}
+let androidCache = { thumb: 2.6, video: 8.1, dl: 1.6, log: 0.1 };
+function androidCacheTotal() { return androidCache.thumb + androidCache.video + androidCache.dl + androidCache.log; }
+function openCache() {
+  const row = (k, n, sub) => '<div class="srow"><span class="st"><b>' + n + '</b><span>' + sub + '</span></span>'
+    + '<span class="sv" style="margin-right:10px">' + androidCache[k].toFixed(1) + ' GB</span>'
+    + '<button class="chip' + (androidCache[k] > 0 ? ' on' : '') + '" onclick="clearCachePhone(\'' + k + '\',\'' + n + '\')">' + (androidCache[k] > 0 ? '清理' : '已清') + '</button></div>';
+  openSheet('<h3>缓存与清理</h3><p class="sh-sub">共 ' + androidCacheTotal().toFixed(1) + ' GB。缩略图与日志可随时重建；视频与下载清理后需重新拉取，不影响 Mac 原片。</p>'
+    + '<div class="sh-body">'
+      + row('thumb', '缩略图缓存', '网格、人物与地点预览')
+      + row('video', '视频缓存', '边看边存的分片与转码片')
+      + row('dl', '已下载影片', '沙丘 2 · 繁花 S01E12')
+      + row('log', '诊断日志', '连接、播放、回传最近 7 天')
+      + '<div class="srow"><span class="st"><b>仅 Wi-Fi 下载</b><span>避免消耗移动流量</span></span><span class="tgl on" onclick="this.classList.toggle(\'on\')"></span></div>'
+    + '</div><div class="sh-actions"><button class="btn" onclick="closeSheet()">关闭</button>'
+      + '<button class="btn btn-primary" onclick="purgeCachePhone()">全部清理</button></div>');
+}
+function clearCachePhone(k, n) {
+  const v = androidCache[k];
+  androidCache[k] = 0;
+  openCache();
+  renderMe();
+  toast('已清理' + n + ' · 释放 ' + v.toFixed(1) + ' GB');
+}
+function purgeCachePhone() {
+  const t = androidCacheTotal();
+  androidCache = { thumb: 0, video: 0, dl: 0, log: 0 };
+  closeSheet();
+  renderMe();
+  toast('已清理全部缓存 · 释放 ' + t.toFixed(1) + ' GB');
+}
+function openVoiceAsst() {
+  openSheet('<div class="voicebig"><svg class="i"><use href="#i-volume"/></svg></div>'
+    + '<div class="voicehint">按住说话，松开即执行；也可以直接点一句</div>'
+    + '<div class="vchips">'
+      + '<button class="vchip" onclick="voiceAsk(\'把选中的照片做成相簿\')"><svg class="i"><use href="#i-spark"/></svg>把选中的照片做成相簿</button>'
+      + '<button class="vchip" onclick="voiceAsk(\'找出云海的照片\')"><svg class="i"><use href="#i-spark"/></svg>找出云海的照片</button>'
+      + '<button class="vchip" onclick="voiceAsk(\'今晚有什么好看的\')"><svg class="i"><use href="#i-spark"/></svg>今晚有什么好看的</button>'
+    + '</div><div class="sh-actions"><button class="btn" onclick="closeSheet()">取消</button></div>');
+}
+function voiceAsk(q) {
+  closeSheet(); go('assistant');
+  setTimeout(() => { const i = $('#chatIn'); if (i) { i.value = q; send(); } }, 240);
+  toast('已转为文字 · ' + q);
+}
+function openUploads() {
+  openSheet('<h3>待回传 · 12 项</h3><p class="sh-sub">包含 11 张照片与 1 段 4K 视频。回传在 Mac 入库并生成缩略图，重复项会自动跳过。</p>'
+    + '<div class="sh-body">'
+      + '<div class="srow"><span class="st"><b>2026-11-30 09:12</b><span>IMG_4821.HEIC · 4.2 MB</span></span><span class="sv">等待</span></div>'
+      + '<div class="srow"><span class="st"><b>2026-11-30 09:12</b><span>IMG_4822.HEIC · 3.8 MB</span></span><span class="sv">等待</span></div>'
+      + '<div class="srow"><span class="st"><b>2026-11-29 22:40</b><span>VID_4820.MP4 · 1.6 GB · 4K</span></span><span class="sv">分块 8 MB</span></div>'
+    + '</div><div class="sh-actions"><button class="btn" onclick="closeSheet()">稍后</button><button class="btn btn-primary" onclick="startUploadDemo()">立即回传</button></div>');
+}
+function startUploadDemo() {
+  closeSheet();
+  toast('开始回传 · 12 项 · 可在通知栏查看进度');
+  setTimeout(() => toast('已回传 6 / 12 · 视频分块上传中'), 900);
+  setTimeout(() => toast('回传完成 · 0 重复 · 已写入 Mac 图库'), 1900);
+}
+function openEditPrefs() {
+  openSheet('<h3>编辑副本</h3><p class="sh-sub">编辑永远生成副本，经 /v1/imports 回传 Mac 入库，不覆盖原图。</p>'
+    + '<div class="sh-body">'
+      + '<div class="srow"><span class="st"><b>保留原图</b><span>关闭则只保留编辑副本</span></span><span class="tgl on" onclick="this.classList.toggle(\'on\')"></span></div>'
+      + '<div class="srow"><span class="st"><b>回传质量</b><span>HEIC 原图 / JPEG 高质量</span></span><span class="chip on">高质量</span></div>'
+      + '<div class="srow"><span class="st"><b>视频编辑</b><span>Media3 Transformer · 仅裁剪</span></span><span class="sv">已启用</span></div>'
+    + '</div><div class="sh-actions"><button class="btn btn-primary" onclick="closeSheet();toast(\'已保存编辑偏好\')">保存</button></div>');
+}
+function openAppearance() {
+  openSheet('<h3>安卓专属外观</h3><p class="sh-sub">Material You 从壁纸取色；影院深色仍保留暖金强调，不被动态色覆盖。</p>'
+    + '<div class="swatches">'
+      + '<button class="on" style="background:linear-gradient(140deg,#2f6bff,#7a5cff)" onclick="setAccent(\'#2f6bff\',this)"></button>'
+      + '<button style="background:linear-gradient(140deg,#e8b467,#ef7c5b)" onclick="setAccent(\'#c98a3c\',this)"></button>'
+      + '<button style="background:linear-gradient(140deg,#14b8a6,#0ea5e9)" onclick="setAccent(\'#0f9f8f\',this)"></button>'
+      + '<button style="background:linear-gradient(140deg,#d946ef,#8b5cf6)" onclick="setAccent(\'#a855f7\',this)"></button>'
+    + '</div>'
+    + '<div class="sh-body">'
+      + '<div class="srow"><span class="st"><b>动态取色</b><span>跟随壁纸生成主色与容器色</span></span><span class="tgl on" onclick="this.classList.toggle(\'on\');toast(\'动态取色已切换\')"></span></div>'
+      + '<div class="srow"><span class="st"><b>边到边</b><span>状态栏与导航栏透明</span></span><span class="tgl on" onclick="this.classList.toggle(\'on\')"></span></div>'
+      + '<div class="srow"><span class="st"><b>折叠屏双栏</b><span>展开态列表 + 详情</span></span><span class="tgl on" onclick="this.classList.toggle(\'on\')"></span></div>'
+    + '</div><div class="sh-actions"><button class="btn btn-primary" onclick="closeSheet();toast(\'外观已应用\')">完成</button></div>');
+}
+function setAccent(hex, el) {
+  const box = document.querySelector('.phone');
+  box.style.setProperty('--accent', hex);
+  box.style.setProperty('--accent-soft', hex + '1f');
+  box.style.setProperty('--accent-line', hex + '66');
+  document.querySelectorAll('.swatches button').forEach(b => b.classList.toggle('on', b === el));
+  toast('已切换主色 · Material You');
+}
+function openTheme() {
+  openSheet('<h3>深浅模式</h3><p class="sh-sub">默认浅色。Material You 动态取色只改变强调色，不改变深浅；播放器始终深色。</p>'
+    + '<div class="sh-body">'
+      + '<button class="srow" style="width:100%" onclick="setTheme(\'light\');closeSheet()"><span class="st"><b>浅色</b><span>默认 · 纯白</span></span>' + (themeMode === 'light' ? '<span class="chip on">当前</span>' : '<span class="chip">使用</span>') + '</button>'
+      + '<button class="srow" style="width:100%" onclick="setTheme(\'dark\');closeSheet()"><span class="st"><b>深色</b><span>影院暗房 · 低亮环境</span></span>' + (themeMode === 'dark' ? '<span class="chip on">当前</span>' : '<span class="chip">使用</span>') + '</button>'
+      + '<button class="srow" style="width:100%" onclick="setTheme(\'auto\');closeSheet()"><span class="st"><b>跟随系统</b><span>随 Android 外观自动切换</span></span>' + (themeMode === 'auto' ? '<span class="chip on">当前</span>' : '<span class="chip">使用</span>') + '</button>'
+    + '</div>');
+}
+function openSystem() {
+  openSheet('<h3>系统能力</h3><p class="sh-sub">全部使用 Android 原生能力，不依赖 Google 服务。</p>'
+    + '<div class="sh-body">'
+      + '<div class="srow"><span class="st"><b>开播提醒</b><span>节目开始前 5 分钟</span></span><span class="tgl on" onclick="this.classList.toggle(\'on\')"></span></div>'
+      + '<div class="srow"><span class="st"><b>回传 / 转码进度</b><span>前台服务通知</span></span><span class="tgl on" onclick="this.classList.toggle(\'on\')"></span></div>'
+      + '<div class="srow"><span class="st"><b>分享入库</b><span>从系统分享面板直接发到拾光</span></span><span class="tgl on" onclick="this.classList.toggle(\'on\')"></span></div>'
+      + '<div class="srow"><span class="st"><b>深链</b><span>luma://cinema · luma://tv · luma://remote</span></span><span class="sv">已启用</span></div>'
+    + '</div><div class="sh-actions"><button class="btn btn-primary" onclick="closeSheet();toast(\'系统能力已更新\')">完成</button></div>');
+}
+function openAbout() {
+  openSheet('<h3>关于拾光</h3><p class="sh-sub">拾光 Android 1.0 · build 260 · 与 Mac 1.x / iOS 1.0 共用 /v1 协议。</p>'
+    + '<div class="sh-body">'
+      + '<div class="srow"><span class="st"><b>唯一数据源</b><span>客厅 Mac mini · 局域网 192.168.1.12</span></span><span class="sv">已连接</span></div>'
+      + '<div class="srow"><span class="st"><b>协议版本</b><span>v1 · 能力位 2026-11</span></span><span class="sv">最新</span></div>'
+      + '<div class="srow"><span class="st"><b>开源许可</b><span>Media3、Coil、OkHttp、kotlinx.serialization</span></span><span class="sv">查看</span></div>'
+    + '</div><div class="sh-actions"><button class="btn" onclick="closeSheet()">关闭</button><button class="btn btn-primary" onclick="closeSheet();toast(\'已复制诊断信息\')">复制诊断</button></div>');
+}
+function openMac() {
+  openInfo('Mac 主机', '客厅 Mac mini · 已连接 · 12 ms\n图库：Luma 主库 · 1,247 张照片 / 328 部影片\n协议：/v1 · TLS · Bearer Token\n外网：Tailscale 已启用');
+}
+function openInfo(title, body) {
+  openSheet('<h3>' + title + '</h3><p class="sh-sub" style="white-space:pre-line">' + body + '</p>'
+    + '<div class="sh-actions"><button class="btn btn-primary" onclick="closeSheet()">知道了</button></div>');
+}
+
+/* ============================================================
+   图库
+   ============================================================ */
+function renderPhotos() {
+  const groups = {};
+  P.forEach(p => { (groups[p.day] = groups[p.day] || []).push(p); });
+  let html = '<div class="chips" style="padding:0 0 10px"><button class="chip on" onclick="toast(\'只看主机图库 · 1,247 项\')">主机 · 1,247</button><button class="chip" onclick="toast(\'只看本机照片 · 12 项 · 可回传主机\')">本机 · 12</button></div>';
+  Object.keys(groups).forEach(day => {
+    const items = groups[day];
+    html += '<div class="day"><b>' + day + '</b><span>' + items.length + ' 项</span></div>';
+    html += '<div class="pgrid' + (st.selMode ? ' sel' : '') + '" data-grid="1">';
+    items.forEach(p => {
+      html += '<div class="cell' + (st.sel.has(p.id) ? ' on' : '') + '" data-id="' + p.id + '" onclick="tapCell(' + p.id + ')">'
+        + '<img src="' + p.src + '" alt="" loading="lazy">'
+        + '<span class="shade"></span>'
+        + (p.video ? '<span class="flag">' + p.duration + '</span>' : '')
+        + (st.fav.has(p.id) ? '<span class="fav"><svg viewBox="0 0 24 24"><use href="#i-heart"/></svg></span>' : '')
+        + '<span class="pick"><svg class="i" style="width:12px;height:12px"><use href="#i-check"/></svg></span>'
+        + '</div>';
+    });
+    html += '</div><div class="day-gap"></div>';
+  });
+  $('#libPhotos').innerHTML = html;
+  $('#libSub').textContent = P.length + ' 张可见 · 1,247 张照片 · 86 段视频';
+}
+function renderAlbums() {
+  $('#libAlbums').innerHTML = '<div class="albums">' + D.ALBUMS.map(a =>
+    '<button class="album" onclick="openAlbum(\'' + a.id + '\')">'
+    + '<div class="cover"><img src="' + a.cover + '" alt=""><div class="g"></div>'
+    + (a.lock ? '<span class="lk"><svg class="i" style="width:12px;height:12px"><use href="#i-lock"/></svg></span>' : '')
+    + '</div><div class="meta"><b>' + a.name + '</b><span>' + a.count.toLocaleString() + ' 项 · ' + a.sub + '</span></div>'
+    + '</button>').join('') + '</div>';
+}
+function tapCell(id) {
+  if (st.selMode) {
+    st.sel.has(id) ? st.sel.delete(id) : st.sel.add(id);
+    syncSel();
+    if (st.sel.size === 0) { /* 保持选择模式 */ }
+    return;
+  }
+  const p = P.find(x => x.id === id);
+  if (p.video) { playVideoPhoto(p); } else { openViewer(P.indexOf(p)); }
+}
+function syncSel() {
+  $$('#libPhotos .cell').forEach(c => c.classList.toggle('on', st.sel.has(+c.dataset.id)));
+  $('#selBtn').textContent = st.selMode ? (st.sel.size ? '完成 ' + st.sel.size : '完成') : '选择';
+}
+$('#selBtn').onclick = () => {
+  st.selMode = !st.selMode;
+  if (!st.selMode) st.sel.clear();
+  $('#selBar').classList.toggle('on', st.selMode);
+  $('#libScroll').style.paddingBottom = st.selMode ? '84px' : '0';
+  $$('#libPhotos .pgrid').forEach(g => g.classList.toggle('sel', st.selMode));
+  syncSel();
+};
+function bulk(kind) {
+  const n = st.sel.size;
+  if (!n) return toast('先选几张照片');
+  if (kind === 'delete') {
+    openSheet('<h3>移入最近删除</h3><p class="sh-sub">' + n + ' 项将在 30 天后自动清除，期间可随时恢复。</p>'
+      + '<div class="sh-actions"><button class="btn btn-lg" onclick="closeSheet()">取消</button>'
+      + '<button class="btn btn-lg btn-danger" onclick="doBulkDelete()">删除</button></div>');
+    return;
+  }
+  if (kind === 'fav') { st.sel.forEach(id => st.fav.add(id)); }
+  const map = { share: '已分享 ' + n + ' 项', fav: '已收藏 ' + n + ' 项', album: '已加入相簿 · ' + n + ' 项', info: n + ' 项信息已汇总' };
+  toast(map[kind]);
+  if (kind === 'fav') renderPhotos();
+  exitSel();
+}
+function doBulkDelete() {
+  const n = st.sel.size;
+  closeSheet(); toast('已移入最近删除 · ' + n + ' 项'); exitSel();
+}
+function exitSel() {
+  st.sel.clear(); st.selMode = false;
+  $('#selBar').classList.remove('on');
+  $('#libScroll').style.paddingBottom = '0';
+  renderPhotos(); syncSel();
+}
+$('#libSeg').addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return;
+  st.libTab = b.dataset.t;
+  $$('#libSeg button').forEach(x => x.classList.toggle('on', x === b));
+  $('#libPhotos').style.display = st.libTab === 'photos' ? '' : 'none';
+  $('#libAlbums').style.display = st.libTab === 'albums' ? '' : 'none';
+  $('#libSearch').style.display = st.libTab === 'search' ? '' : 'none';
+  $('#libTitle').textContent = st.libTab === 'photos' ? '图库' : st.libTab === 'albums' ? '相簿' : '搜索';
+  $('#selBtn').style.visibility = st.libTab === 'photos' ? 'visible' : 'hidden';
+  if (st.libTab === 'search') renderSearch('');
+});
+function renderSearch(q) {
+  $('#chips').innerHTML = D.CHIPS.map(c =>
+    '<button class="chip' + (q === c ? ' on' : '') + '" onclick="doSearch(\'' + c + '\')">' + c + '</button>').join('');
+  const res = q ? P.filter(p => p.tags.some(t => t.includes(q)) || p.title.includes(q) || p.place.includes(q)) : [];
+  $('#qhint').textContent = q ? '找到 ' + res.length + ' 项' : '最近搜索';
+  $('#qres').innerHTML = res.length
+    ? '<div class="pgrid">' + res.map(p =>
+        '<div class="cell" onclick="openViewer(' + P.indexOf(p) + ')"><img src="' + p.src + '" loading="lazy" alt=""></div>').join('')
+      + '</div><div class="day-gap"></div>'
+    : (q ? '<div class="empty" style="margin:18px"><b>没有匹配</b><p>试试「云海」「猫」或「城市夜景」</p></div>' : '');
+}
+function doSearch(q) { $('#q').value = q; renderSearch(q); }
+$('#q').addEventListener('input', e => renderSearch(e.target.value.trim()));
+
+function openLibMenu() {
+  openSheet('<h3>图库</h3>'
+    + '<div class="sh-body">'
+    + '<button class="srow" onclick="closeSheet();toast(\'正在重新扫描 · 1,247 项\')"><span class="st"><b>重新扫描图库</b><span>刚刚同步自 Mac · 4 秒前</span></span><svg class="i" style="width:16px;height:16px;color:var(--text-4)"><use href="#i-refresh"/></svg></button>'
+    + '<button class="srow" onclick="closeSheet();toast(\'已切换为紧凑网格\')"><span class="st"><b>网格密度</b><span>舒适</span></span><svg class="i" style="width:16px;height:16px;color:var(--text-4)"><use href="#i-grid"/></svg></button>'
+    + '<button class="srow" onclick="openLibSettings()"><span class="st"><b>图库设置</b><span>识别、备份与同步</span></span><svg class="i" style="width:16px;height:16px;color:var(--text-4)"><use href="#i-right"/></svg></button>'
+    + '<button class="srow" onclick="openConnect()"><span class="st"><b>连接 Mac</b><span>当前：客厅 Mac mini · 已连接</span></span><svg class="i" style="width:16px;height:16px;color:var(--text-4)"><use href="#i-mac"/></svg></button>'
+    + '<button class="srow" onclick="closeSheet();toast(\'正在生成「2025 年度回忆」\')"><span class="st"><b>生成年度回忆</b><span>按时间与地点自动编排</span></span><svg class="i" style="width:16px;height:16px;color:var(--text-4)"><use href="#i-spark"/></svg></button>'
+    + '</div>');
+}
+function openLibSettings() {
+  openSheet('<h3>图库设置</h3><p class="sh-sub">识别与索引在 Mac 端完成，手机端只读这些开关的状态。</p>'
+    + '<div class="sh-body">'
+    + '<div class="srow"><span class="st"><b>人脸识别</b><span>已识别 12 人 · 2,103 张</span></span><span class="tgl on" onclick="this.classList.toggle(\'on\')"></span></div>'
+    + '<div class="srow"><span class="st"><b>场景与地点标签</b><span>23 处地点</span></span><span class="tgl on" onclick="this.classList.toggle(\'on\')"></span></div>'
+    + '<div class="srow"><span class="st"><b>自动备份到网盘</b><span>阿里云盘 · 每晚 03:00</span></span><span class="tgl" onclick="this.classList.toggle(\'on\')"></span></div>'
+    + '<div class="srow" onclick="closeSheet();toast(\'已从 Mac 拉取最新设置\')"><span class="st"><b>从 Mac 重新同步</b></span><svg class="i" style="width:16px;height:16px;color:var(--text-4)"><use href="#i-refresh"/></svg></div>'
+    + '</div>');
+}
+function openConnect() {
+  openSheet('<h3>连接 Mac</h3><p class="sh-sub">拾光的唯一数据源是 Mac。手机端通过局域网访问它的 /v1 接口。</p>'
+    + '<div class="sh-body">'
+    + '<div class="srow"><span class="st"><b>客厅 Mac mini</b><span>192.168.1.6 · 延迟 8 ms</span></span><span class="pill ok">已连接</span></div>'
+    + '<div class="srow" onclick="closeSheet();toast(\'正在扫描局域网设备…\')"><span class="st"><b>扫描附近的 Mac</b><span>同一 Wi-Fi 下自动发现</span></span><svg class="i" style="width:16px;height:16px;color:var(--text-4)"><use href="#i-wifi"/></svg></div>'
+    + '<div class="frow" style="margin-top:6px"><label>配对码</label><input placeholder="6 位数字，显示在 Mac 端"></div>'
+    + '<div class="frow"><label>备用地址</label><input value="luma.local:7788"></div>'
+    + '</div>'
+    + '<div class="sh-actions"><button class="btn btn-lg" onclick="closeSheet()">取消</button>'
+    + '<button class="btn btn-lg btn-primary" onclick="closeSheet();toast(\'配对成功 · 已同步 1,247 项\')">配对</button></div>');
+}
+
+/* ---------- 相簿详情 ---------- */
+function openAlbum(id) {
+  const a = D.ALBUMS.find(x => x.id === id);
+  st.curAlbum = a;
+  const items = P.slice(0, 15);
+  $('#albumScr').innerHTML =
+      '<div class="backbar"><button onclick="back()"><svg class="i" style="width:20px;height:20px"><use href="#i-back"/></svg>相簿</button><span class="sp"></span>'
+    + '<button class="ib" onclick="toast(\'相簿已分享\')"><svg class="i" style="width:16px;height:16px"><use href="#i-share"/></svg></button></div>'
+    + '<div style="padding:0 18px 12px"><h1 style="font-size:25px;font-weight:700;letter-spacing:-.5px">' + a.name + '</h1>'
+    + '<div class="sub" style="margin-top:3px">' + a.count.toLocaleString() + ' 项 · ' + a.sub + '</div></div>'
+    + '<div class="scroll"><div class="pgrid">' + items.map(p =>
+        '<div class="cell" onclick="openViewer(' + P.indexOf(p) + ')"><img src="' + p.src + '" loading="lazy" alt=""></div>').join('')
+    + '</div><div class="day-gap"></div></div>';
+  go('album');
+}
+
+/* ============================================================
+   查看器
+   ============================================================ */
+function openViewer(i) {
+  st.vi = (i + P.length) % P.length;
+  paintViewer();
+  buildStrip();
+  $('#viewer').classList.add('on');
+}
+function paintViewer() {
+  const p = P[st.vi];
+  $('#vImg').src = p.full;
+  $('#vCount').textContent = (st.vi + 1) + ' / ' + P.length;
+  $('#vFav').classList.toggle('on', st.fav.has(p.id));
+  $('#vInfo').innerHTML =
+      '<div class="vr"><span class="k">文件</span><span class="v">IMG_' + (7420 + p.id) + '.HEIC</span></div>'
+    + '<div class="vr"><span class="k">尺寸 / 大小</span><span class="v">' + p.res + ' · ' + p.size + '</span></div>'
+    + '<div class="vr"><span class="k">拍摄时间</span><span class="v">' + p.when + '</span></div>'
+    + '<div class="vr"><span class="k">设备</span><span class="v">' + p.camera + '</span></div>'
+    + '<div class="vr"><span class="k">镜头</span><span class="v">' + p.lens + '</span></div>'
+    + '<div class="vr"><span class="k">地点</span><span class="v">' + p.place + '</span></div>'
+    + '<div class="vr"><span class="k">自动标签</span><span class="v">' + p.tags.join(' · ') + '</span></div>';
+  $$('#vStrip button').forEach((b, k) => b.classList.toggle('on', k === st.vi));
+}
+function buildStrip() {
+  $('#vStrip').innerHTML = P.slice(0, 20).map((p, k) =>
+    '<button class="' + (k === st.vi ? 'on' : '') + '" onclick="st.vi=' + k + ';paintViewer()"><img src="' + p.src + '" alt=""></button>').join('');
+}
+function closeViewer() {
+  $('#viewer').classList.remove('on');
+  $('#vInfo').classList.remove('on');
+  $('#vStrip').classList.remove('on');
+  clearInterval(st.slideT);
+}
+function step(d) { st.vi = (st.vi + d + P.length) % P.length; paintViewer(); }
+function toggleFav() {
+  const p = P[st.vi];
+  st.fav.has(p.id) ? st.fav.delete(p.id) : st.fav.add(p.id);
+  paintViewer(); renderPhotos();
+  toast(st.fav.has(p.id) ? '已收藏' : '已取消收藏');
+}
+function toggleInfo() {
+  const el = $('#vInfo');
+  el.classList.toggle('on');
+  if (el.classList.contains('on')) $('#vStrip').classList.remove('on');
+}
+function openEdit() {
+  openSheet('<h3>编辑照片</h3><p class="sh-sub">编辑作用于副本，原图始终保留。</p>'
+    + '<div class="sh-body">'
+    + '<button class="srow" onclick="closeSheet();toast(\'进入裁剪 · 可旋转与拉直\')"><span class="st"><b>裁剪与旋转</b><span>自由比例 / 1:1 / 4:3</span></span><svg class="i" style="width:16px;height:16px;color:var(--text-4)"><use href="#i-right"/></svg></button>'
+    + '<button class="srow" onclick="closeSheet();toast(\'已应用自动增强\')"><span class="st"><b>自动增强</b><span>平衡高光与阴影</span></span></button>'
+    + '<button class="srow" onclick="closeSheet();toast(\'滤镜：暖调\')"><span class="st"><b>滤镜</b><span>原片</span></span></button>'
+    + '<button class="srow" onclick="closeSheet();toast(\'已开启降噪\')"><span class="st"><b>降噪与锐化</b><span>中等</span></span></button>'
+    + '</div>'
+    + '<div class="sh-actions"><button class="btn btn-lg" onclick="closeSheet()">取消</button>'
+    + '<button class="btn btn-lg btn-primary" onclick="closeSheet();toast(\'已保存为新副本\')">保存副本</button></div>');
+}
+function openShare() {
+  openSheet('<h3>分享</h3>'
+    + '<div class="sh-body">'
+    + '<button class="srow" onclick="closeSheet();toast(\'已发送到信息\')"><span class="st"><b>信息</b></span></button>'
+    + '<button class="srow" onclick="closeSheet();toast(\'已拷贝链接\')"><span class="st"><b>拷贝链接</b><span>有效期 7 天</span></span></button>'
+    + '<button class="srow" onclick="closeSheet();toast(\'已导出原图\')"><span class="st"><b>导出原图</b></span><span class="sv" id="shSize"></span></button>'
+    + '<button class="srow" onclick="closeSheet();toast(\'已存储到「文件」\')"><span class="st"><b>存储到「文件」</b></span></button>'
+    + '<button class="srow" onclick="closeSheet();toast(\'已加入共享相簿\')"><span class="st"><b>加入共享相簿</b></span></button>'
+    + '</div>');
+  document.getElementById('shSize').textContent = P[st.vi].size;
+}
+function startSlides() {
+  const start = st.vi;
+  closeViewer(); openViewer(start);
+  toast('幻灯片播放中 · 每 2 秒');
+  let n = 0;
+  clearInterval(st.slideT);
+  st.slideT = setInterval(() => {
+    if (!$('#viewer').classList.contains('on') || n++ > 12) { clearInterval(st.slideT); return; }
+    step(1);
+  }, 2000);
+}
+function openAlbPick() {
+  openSheet('<h3>加入相簿</h3>'
+    + '<div class="sh-body">' + D.ALBUMS.filter(a => !a.lock).map(a =>
+      '<button class="srow" onclick="closeSheet();toast(\'已加入「' + a.name + '」\')"><span class="st"><b>' + a.name + '</b><span>' + a.count.toLocaleString() + ' 项</span></span><svg class="i" style="width:16px;height:16px;color:var(--text-4)"><use href="#i-plus"/></svg></button>').join('')
+    + '</div>'
+    + '<div class="sh-actions"><button class="btn btn-lg" onclick="closeSheet()">取消</button>'
+    + '<button class="btn btn-lg btn-primary" onclick="closeSheet();toast(\'已新建相簿并加入\')">新建相簿</button></div>');
+}
+function askPhoto() {
+  const p = P[st.vi];
+  closeViewer(); go('assistant');
+  addMe('帮我看看这张' + p.tags[0] + '照片');
+  setTimeout(() => addAI('这是 <b>' + p.title + '</b>，' + p.when + ' 拍摄于' + p.place + '，设备 ' + p.camera + '。'
+    + '<div class="cards"><button class="qc" onclick="openViewer(' + p.id + ')"><img src="' + p.src + '"><div class="qq"><b>' + p.title + '</b><span>' + p.tags.join(' · ') + '</span></div></button></div>'
+    + '画面明暗过渡比较柔和，如果想让层次更明显，可以把高光压 5%、阴影提 8%。要生成一张副本吗？'), 700);
+}
+function openDelete() {
+  openSheet('<h3>删除这张照片？</h3><p class="sh-sub">会同步从 Mac 图库移入最近删除，30 天内可恢复。</p>'
+    + '<div class="sh-actions"><button class="btn btn-lg" onclick="closeSheet()">取消</button>'
+    + '<button class="btn btn-lg btn-danger" onclick="closeSheet();closeViewer();toast(\'已移入最近删除\')">删除</button></div>');
+}
+
+/* ============================================================
+   影院
+   ============================================================ */
+const CIN_META = {
+  local: { empty: '本地影库为空', desc: '本地影片由 Mac 端扫描，手机端直接串流播放。', btn: '请求 Mac 扫描' },
+  cloud: { empty: '还没有接入网盘', desc: '接入阿里云盘、百度网盘或 WebDAV，直接播放网盘里的影片。', btn: '接入网盘' },
+  catalog: { empty: '还没有添加资源站', desc: '资源站只提供索引，播放仍走原站，不落地下载。', btn: '添加资源站' },
+  netcinema: { empty: '还没有连接影院服务器', desc: '连接 Emby / Jellyfin 或局域网影院，同步海报与播放进度。', btn: '连接影院' }
+};
+const CIN_CATS = ['全部', '电影', '电视剧', '综艺', '纪录片', '演唱会', '动漫', '动画片'];
+function cinemaList(tab) {
+  const base = F.filter(f => f.src === tab);
+  const cat = st.cinCat || '全部';
+  if (cat === '全部') return base;
+  if (cat === '电影') return base.filter(f => f.type === '电影');
+  if (cat === '电视剧') return base.filter(f => f.type === '剧集');
+  return base.filter(f => f.type === cat);
+}
+function setCinCat(cat) { st.cinCat = cat; renderCinema(); toast('分类 · ' + cat); }
+function renderCinema() {
+  const tab = st.cinTab, meta = CIN_META[tab];
+  const listAll = F.filter(f => f.src === tab);
+  const list = cinemaList(tab);
+  const box = $('#cinScroll');
+  if (!listAll.length) {
+    const ico = tab === 'cloud' ? 'i-cloud' : tab === 'catalog' ? 'i-link' : tab === 'netcinema' ? 'i-server' : 'i-film';
+    box.innerHTML = '<div class="empty" style="background:var(--surface);border-color:var(--line)"><div class="eic" style="background:var(--surface-2);color:var(--text-3)"><svg class="i" style="width:22px;height:22px"><use href="#' + ico + '"/></svg></div>'
+      + '<b style="color:var(--text)">' + meta.empty + '</b><p style="color:var(--text-3)">' + meta.desc + '</p>'
+      + '<button class="btn btn-primary" onclick="openAdd(\'' + tab + '\')">' + meta.btn + '</button></div>';
+    return;
+  }
+  const catBar = '<div class="chips" style="padding:2px 18px 10px">' + CIN_CATS.map(c => '<button class="chip' + (c === (st.cinCat || '全部') ? ' on' : '') + '" onclick="setCinCat(\'' + c + '\')">' + c + '</button>').join('') + '</div>';
+  if (!list.length) {
+    box.innerHTML = catBar + '<div class="empty" style="margin:18px"><div class="eic"><svg class="i" style="width:22px;height:22px"><use href="#i-film"/></svg></div><b>还没有「' + (st.cinCat || '全部') + '」内容</b><p>用技能码添加网络影院 / 资源 / 电视源，或到主机设置里开启该分类。</p><button class="btn btn-primary" onclick="openSkill()">用技能码添加源</button></div>';
+    return;
+  }
+  const cont = list.filter(f => f.progress > 0 && f.progress < 0.995);
+  let html = catBar + '<div class="cin-sub"><span class="chip on">全部 ' + list.length + '</span>'
+    + '<span class="chip">4K ' + list.filter(f => f.res === '4K').length + '</span>'
+    + '<span class="chip">已看 ' + list.filter(f => f.progress >= 1).length + '</span>'
+    + '<span class="grow"></span><span class="chip" onclick="toast(\'排序：最近添加\')">最近添加</span></div>';
+  if (cont.length) {
+    html += '<div class="sec2" style="padding-top:6px"><b>继续观看</b><span class="n">' + cont.length + ' 部待续播</span><span class="grow"></span><span class="more" onclick="toast(\'已展开全部续看\')">全部</span></div>'
+      + '<div class="cont-rail">' + cont.map(f => {
+        const pct = Math.round(f.progress * 100);
+        const label = f.type === '剧集' ? f.sub.split(' · ')[0] : (pct >= 100 ? '已看完' : '剩余 ' + Math.max(1, Math.round((1 - f.progress) * f.mins)) + ' 分钟');
+        return '<button class="ccard" onclick="openFilm(\'' + f.id + '\')">'
+          + '<div class="im"><img src="' + f.stillUrl + '" alt="">'
+          + '<span class="tagpill">' + (f.type === '剧集' ? '第 ' + (f.sub.match(/\d+/) || ['—'])[0] + ' 集' : '电影') + '</span>'
+          + '<span class="play"><svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg></span></div>'
+          + '<div class="pb"><i style="width:' + pct + '%"></i></div>'
+          + '<div class="tx"><b>' + f.title + '</b><span>' + label + ' · ' + f.res + ' · ' + f.year + '</span></div></button>';
+      }).join('') + '</div>';
+  }
+  html += '<div class="sec2" style="padding-top:' + (cont.length ? '10' : '20') + 'px"><b>' + (tab === 'local' ? '本地影库' : tab === 'cloud' ? '网盘影片' : tab === 'catalog' ? '资源推荐' : '影院片库') + '</b>'
+    + '<span class="n">' + list.length + ' 部</span><span class="grow"></span>'
+    + '<span class="more" onclick="openAdd(\'' + tab + '\')">+ 添加</span></div>'
+    + '<div class="poster-grid">' + list.map(f => pcard(f)).join('') + '</div>';
+  box.innerHTML = html;
+}
+function pcard(f) {
+  const pct = Math.round((f.progress || 0) * 100);
+  const ep = f.type === '剧集' ? (f.sub.match(/第\s*\d+\s*集/) || ['全 ' + f.eps + ' 集'])[0] : (f.versions && f.versions.length > 1 ? f.versions.length + ' 版本' : '');
+  return '<button class="pcard" onclick="openFilm(\'' + f.id + '\')">'
+    + '<div class="poster"><img src="' + f.posterUrl + '" alt="" loading="lazy">'
+    + '<span class="scorebadge">★ ' + (f.douban || f.tmdb || '-') + '</span>'
+    + (pct ? '<div class="bar"><i style="width:' + pct + '%"></i></div>' : '')
+    + (ep ? '<span class="ep">' + ep + '</span>' : '')
+    + '</div><div class="t">' + f.title + '</div>'
+    + '<div class="s">' + f.year + ' · ' + f.res + (pct ? ' · ' + pct + '%' : '') + '</div></button>';
+}
+$('#cinSeg').addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return;
+  st.cinTab = b.dataset.t;
+  $$('#cinSeg button').forEach(x => x.classList.toggle('on', x === b));
+  renderCinema(); $('#cinScroll').scrollTop = 0;
+});
+function openFilm(id) {
+  const f = F.find(x => x.id === id);
+  st.film = f;
+  st.season = 0;
+  const srcLabel = { local: '本地影片库', cloud: f.provider, catalog: '资源站 · ' + f.site, netcinema: f.server }[f.src];
+  const pct = Math.round((f.progress || 0) * 100);
+  const t = f.tech || {};
+  const isSeries = f.type === '剧集';
+  const totalEps = (f.seasons || []).reduce((a, s) => a + s.eps.length, 0);
+  const epNo = isSeries ? parseInt((f.sub.match(/\d+/) || [12])[0], 10) : 0;
+  const facts = isSeries ? [
+    ['首播', f.year + ' · ' + f.country],
+    ['季数', (f.seasons || []).length + ' 季'],
+    ['集数', '全 ' + f.eps + ' 集'],
+    ['单集时长', f.mins + ' 分钟'],
+    ['动态范围', t.hdr || '—'],
+    ['音轨', t.audio || '—'],
+    ['类型', (f.genres || []).slice(0, 3).join(' / ')],
+    ['分级', f.cert || '未分级'],
+    ['语言', f.lang],
+    ['制作', f.studio || '—']
+  ] : [
+    ['上映', f.year + ' · ' + f.country],
+    ['片长', f.mins + ' 分钟'],
+    ['动态范围', t.hdr || '—'],
+    ['音轨', t.audio || '—'],
+    ['帧率', (t.fps || '—') + ' fps'],
+    ['类型', (f.genres || []).slice(0, 3).join(' / ')],
+    ['分级', f.cert || '未分级'],
+    ['语言', f.lang],
+    ['制作', f.studio || '—'],
+    ['评分', 'TMDB ' + f.tmdb + ' · 豆瓣 ' + f.douban]
+  ];
+  const factsHTML = '<div class="facts2">' + facts.map(x =>
+    '<div class="fact"><span>' + x[0] + '</span><b>' + x[1] + '</b></div>').join('') + '</div>';
+
+  const curVer = (f.versions || []).find(v => v.current) || (f.versions || [])[0] || {};
+  const versionsHTML = f.versions ? '<div class="sec2"><b>版本</b><span class="n">' + f.versions.length + ' 个文件</span></div>'
+    + '<button class="btn btn-block" style="height:46px;justify-content:space-between;background:rgba(255,255,255,.06);border-color:rgba(255,255,255,.10);color:var(--text)" onclick="openVersions()">'
+    + '<span style="display:flex;align-items:center;gap:8px"><b style="font-size:11.5px">当前 · ' + curVer.res + '</b><span style="font-size:10px;color:var(--text-3)">' + curVer.size + '</span></span>'
+    + '<span style="font-size:11px;color:var(--accent)">' + f.versions.length + ' 个版本 ›</span></button>' : '';
+
+  const techHTML = '<div class="sec2"><b>技术信息</b><span class="n">' + (t.res || '') + ' · ' + (t.size || '') + '</span></div>'
+    + '<div class="techbadges" style="margin-bottom:10px">'
+    + [t.res, t.hdr, t.codec, t.audio, t.container, t.fps && (t.fps + ' fps')].filter(Boolean).map(x => '<span>' + x + '</span>').join('')
+    + '</div>'
+    + '<div class="pathrow"><span class="k">文件</span><span class="v">' + (f.path ? f.path.split('/').pop() : '—') + '</span></div>'
+    + '<div class="pathrow"><span class="k">路径</span><span class="v">' + f.path + '</span></div>'
+    + '<div class="pathrow"><span class="k">大小 / 时长</span><span class="v">' + (t.size || '—') + ' · ' + f.mins + ' 分钟</span></div>'
+    + '<div class="pathrow"><span class="k">添加时间</span><span class="v">2026-11-24 21:06</span></div>'
+    + '<div class="pathrow"><span class="k">刮削</span><span class="v" style="color:var(--ok)">已匹配 · TMDB ' + (f.tmdb ? (f.tmdb * 1000 | 0) : '—') + ' · ' + (f.match || 100) + '%</span></div>'
+    + '<div class="pathrow"><span class="k">来源</span><span class="v">' + srcLabel + '</span></div>';
+
+  const castHTML = '<div class="sec2"><b>演职员</b><span class="n">导演 ' + f.director + ' · 编剧 ' + f.writers + '</span></div>'
+    + '<div class="cast2">' + (f.castNames || []).map(c =>
+      '<button class="p" onclick="toast(\'打开 ' + c.name + ' 的人物页\')"><img src="' + c.src + '" alt=""><b>' + c.name + '</b><span>' + (c.role || '主演') + '</span></button>').join('') + '</div>';
+
+  const episodesHTML = isSeries ? '<div class="sec2"><b>剧集</b><span class="n">' + (f.seasons || []).length + ' 季 · 已入库 ' + totalEps + ' 集</span><span class="grow"></span><span class="more" onclick="openIntro()">片头尾</span></div>'
+    + '<div class="seasonbar2">' + (f.seasons || []).map((s, i) =>
+      '<button class="' + (i === 0 ? 'on' : '') + '" onclick="pickSeason(' + i + ')">' + s.label + ' · ' + s.eps.length + ' 集</button>').join('') + '</div>'
+    + '<div class="eplist2" id="epList">' + epListHTML(f, 0) + '</div>' : '';
+
+  const similarHTML = '<div class="sec2"><b>相似推荐</b><span class="n">猜你喜欢</span></div>'
+    + '<div class="simrow2">' + (f.similar || []).map(sid => { const sf = byId(sid); return sf ? pcard(sf) : ''; }).join('') + '</div>';
+
+  $('#filmScr').innerHTML =
+      '<div class="film-scroll">'
+    + '<div class="film-hero"><img src="' + f.stillUrl + '" alt=""><div class="veil"></div>'
+    + '<div class="film-top"><button class="hb" onclick="back()"><svg class="i" style="width:19px;height:19px"><use href="#i-back"/></svg></button><span class="sp"></span>'
+    + '<button class="hb" onclick="toast(\'已分享 ' + f.title + '\')"><svg class="i" style="width:16px;height:16px"><use href="#i-share"/></svg></button>'
+    + '<button class="hb" onclick="openFilmMenu()"><svg class="i" style="width:17px;height:17px"><use href="#i-more"/></svg></button></div>'
+    + '<div class="film-head"><div class="film-cover"><img src="' + f.posterUrl + '" alt=""></div>'
+    + '<div class="hi"><div class="film-kicker">' + (isSeries ? '剧集档案' : '影片档案') + ' · ' + f.res + '</div>'
+    + '<h2>' + f.title + '</h2><div class="film-orig">' + f.en + '</div>'
+    + '<div class="film-meta"><span>' + f.year + '</span><span>' + f.mins + ' 分钟</span><span>' + (f.cert || '未分级') + '</span><span>' + f.country + '</span></div>'
+    + '</div></div></div>'
+    + '<div class="film-body">'
+    + '<div class="score3">'
+    + '<div class="score"><b>' + (f.tmdb ? f.tmdb.toFixed(1) : '—') + '</b><span>TMDB</span><small>' + (f.tmdb ? '2.1 万人' : '') + '</small></div>'
+    + '<div class="score"><b>' + (f.douban ? f.douban.toFixed(1) : '—') + '</b><span>豆瓣</span><small>' + (f.douban ? '38.6 万人' : '') + '</small></div>'
+    + '<div class="score mine"><b>' + (f.rating ? f.rating.toFixed(1) : '—') + '</b><span>我的</span><small>' + (f.rating ? '已评分' : '未评分') + '</small></div>'
+    + '</div>'
+    + '<div class="statuschip"><i></i>' + f.status + '</div>'
+    + '<div class="genreline">' + (f.genres || f.tags).map(g => '<span>' + g + '</span>').join('') + '</div>'
+    + '<p class="syn clamp" id="synText">' + f.syn + '</p>'
+    + '<button class="synmore" id="synMore" onclick="toggleSyn()">展开简介<svg class="i" style="width:13px;height:13px"><use href="#i-down"/></svg></button>'
+    + '<div class="actbar"><button class="main" onclick="playFilm(\'' + f.id + '\')">'
+    + '<svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>' + (pct ? (isSeries ? '继续播放 · 第 ' + epNo + ' 集' : '继续播放 · ' + pct + '%') : (isSeries ? '从第 1 集开始' : '立即播放')) + '</button>'
+    + '<button class="round" onclick="this.classList.toggle(\'on\');toast(this.classList.contains(\'on\')?\'已收藏\':\'已取消收藏\')"><svg class="i"><use href="#i-heart"/></svg></button>'
+    + '<button class="round" onclick="toast(\'已缓存 · ' + (t.size || '1.2 GB') + '（只读副本）\')"><svg class="i"><use href="#i-download"/></svg></button>'
+    + '<button class="round" onclick="toast(\'已加入我的清单\')"><svg class="i"><use href="#i-plus"/></svg></button></div>'
+    + (isSeries ? '<div class="cin-sub" style="padding:0;margin-top:10px"><span class="chip on" onclick="openIntro()">✂ 跳过片头尾 · 90s / 75s</span><span class="chip" onclick="toast(\'已标记为想看\')">想看</span><span class="chip" onclick="toast(\'评分已记录\')">我的评分</span></div>' : '')
+    + episodesHTML
+    + '<div class="sec2"><b>' + (isSeries ? '剧集资料' : '影片资料') + '</b><span class="n">' + f.year + '</span></div>' + factsHTML
+    + castHTML
+    + versionsHTML
+    + techHTML
+    + similarHTML
+    + '</div></div>';
+  go('film');
+  const sc = $('#filmScr .film-scroll');
+  if (sc) sc.scrollTop = 0;
+}
+const byId = id => F.find(x => x.id === id);
+function epListHTML(f, si) {
+  const s = f.seasons[si];
+  if (!s) return '';
+  const curEp = parseInt((f.sub.match(/\d+/) || [12])[0], 10);
+  return s.eps.map(e => {
+    const isNow = e.no === curEp;
+    const watched = e.no < curEp;
+    const epPct = isNow ? Math.round((f.progress || 0) * 100) : (watched ? 100 : 0);
+    const st = watched ? '已看完' : (isNow ? '看到 ' + epPct + '%' : '未看');
+    const cls = watched ? 'done' : (isNow ? 'now' : '');
+    return '<div class="epcard" onclick="playFilm(\'' + f.id + '\',\'第 ' + e.no + ' 集 · ' + e.title + '\',\'' + e.thumb + '\')">'
+      + '<span class="th"><img src="' + e.thumb + '" alt=""><span class="no">第 ' + e.no + ' 集</span>'
+      + '<span class="pb"><i style="width:' + epPct + '%"></i></span></span>'
+      + '<span class="et"><b>' + e.title + '</b><span>' + e.mins + ' 分钟 · ' + e.air + ' · ' + (e.syn || '') + '</span></span>'
+      + '<span class="st ' + cls + '">' + st + '</span>'
+      + '<button class="moreinfo" onclick="event.stopPropagation();openEpInfo(\'' + f.id + '\',' + si + ',' + e.no + ')"><svg class="i" style="width:14px;height:14px"><use href="#i-info"/></svg></button>'
+      + '</div>';
+  }).join('');
+}
+function pickSeason(i) {
+  st.season = i;
+  $$('.seasonbar2 button').forEach((b, k) => b.classList.toggle('on', k === i));
+  $('#epList').innerHTML = epListHTML(st.film, i);
+}
+function toggleSyn() {
+  const s = $('#synText'), b = $('#synMore');
+  const cl = s.classList.toggle('clamp');
+  b.innerHTML = cl ? '展开简介<svg class="i" style="width:13px;height:13px"><use href="#i-down"/></svg>'
+                   : '收起<svg class="i" style="width:13px;height:13px"><use href="#i-up"/></svg>';
+}
+function openEpInfo(id, si, no) {
+  const f = byId(id); const e = f.seasons[si].eps.find(x => x.no === no);
+  if (!e) return;
+  openSheet('<h3>第 ' + e.no + ' 集 · ' + e.title + '</h3>'
+    + '<p class="sh-sub">' + f.title + ' · ' + e.mins + ' 分钟 · ' + e.air + '</p>'
+    + '<img src="' + e.thumb + '" style="width:100%;aspect-ratio:16/9;object-fit:cover;border-radius:12px;margin-top:12px" alt="">'
+    + '<p style="font-size:12.5px;line-height:1.7;color:var(--text-2);margin-top:12px">' + (e.syn || f.syn) + '</p>'
+    + '<div class="sh-body">'
+    + '<div class="srow"><span class="st"><b>规格</b><span>' + f.tech.res + ' · ' + f.tech.hdr + ' · ' + f.tech.audio + '</span></span></div>'
+    + '<div class="srow"><span class="st"><b>来源</b><span>' + f.path + '</span></span></div>'
+    + '</div>'
+    + '<div class="sh-actions"><button class="btn btn-lg" onclick="closeSheet();toast(\'已标记为已看\')">标记已看</button>'
+    + '<button class="btn btn-lg btn-dark" onclick="closeSheet();playFilm(\'' + f.id + '\',\'第 ' + e.no + ' 集 · ' + e.title + '\',\'' + e.thumb + '\')">播放本集</button></div>');
+}
+function openIntro() {
+  openSheet('<h3>跳过片头尾</h3><p class="sh-sub">开播时自动跳到片头结束；进入片尾区间时直接跳到结尾。</p>'
+    + '<div class="sh-body">'
+    + '<div class="srow"><span class="st"><b>片头</b><span>90 秒 · 整部剧</span></span><span class="sv">已启用</span></div>'
+    + '<div class="srow"><span class="st"><b>片尾</b><span>75 秒 · 整部剧</span></span><span class="sv">已启用</span></div>'
+    + '<div class="srow" onclick="closeSheet();toast(\'已开始自动识别片头尾\')"><span class="st"><b>自动识别</b><span>在线库优先，本地静音检测兜底</span></span><svg class="i" style="width:16px;height:16px;color:var(--text-4)"><use href="#i-spark"/></svg></div>'
+    + '</div>'
+    + '<div class="sh-actions"><button class="btn btn-lg" onclick="closeSheet();toast(\'已清除片头尾\')">清除</button>'
+    + '<button class="btn btn-lg btn-dark" onclick="closeSheet();toast(\'已保存\')">保存</button></div>');
+}
+function openVersions() {
+  const f = st.film; if (!f || !f.versions) return;
+  openSheet('<h3>版本 · ' + f.versions.length + ' 个文件</h3><p class="sh-sub">同一部影片的不同片源，播放进度各自独立。</p>'
+    + '<div class="sh-body">' + f.versions.map(v =>
+      '<button class="srow" onclick="closeSheet();playFilm(\'' + f.id + '\')">'
+      + '<span class="st"><b>' + v.file + '</b><span>' + v.res + ' · ' + v.size + ' · ' + v.mins + ' 分钟</span></span>'
+      + (v.current ? '<span class="pill ok">当前</span>' : (v.def ? '<span class="pill accent">默认</span>' : '<span class="sv">播放</span>'))
+      + '</button>').join('') + '</div>'
+    + '<div class="sh-actions"><button class="btn btn-lg" onclick="closeSheet()">关闭</button>'
+    + '<button class="btn btn-lg btn-dark" onclick="closeSheet();toast(\'已设为默认版本\')">设为默认</button></div>');
+}
+function openFilmMenu() {
+  const f = st.film; if (!f) return;
+  openSheet('<h3>' + f.title + '</h3>'
+    + '<div class="sh-body">'
+    + '<button class="srow" onclick="closeSheet();toast(\'已标记为已看\')"><span class="st"><b>标记为已看</b></span></button>'
+    + '<button class="srow" onclick="closeSheet();toast(\'已加入想看\')"><span class="st"><b>加入想看</b></span></button>'
+    + '<button class="srow" onclick="closeSheet();toast(\'已加入我的清单\')"><span class="st"><b>加入清单</b><span>周末片单</span></span></button>'
+    + '<button class="srow" onclick="closeSheet();toast(\'已刷新元数据\')"><span class="st"><b>重新刮削</b><span>TMDb · 上次 3 天前</span></span><svg class="i" style="width:16px;height:16px;color:var(--text-4)"><use href="#i-refresh"/></svg></button>'
+    + '<button class="srow" onclick="closeSheet();toast(\'已在 Mac 端打开所在文件夹\')"><span class="st"><b>在 Mac 端显示文件</b></span><svg class="i" style="width:16px;height:16px;color:var(--text-4)"><use href="#i-mac"/></svg></button>'
+    + '<button class="srow danger" onclick="closeSheet();toast(\'已从列表移除\')"><span class="st"><b>从列表移除</b></span></button>'
+    + '</div>');
+}
+function openAdd(tab) {
+  const t = tab || st.cinTab;
+  const H = {
+    cloud: {
+      title: '接入网盘', sub: '授权后只读取你选择的目录，不修改网盘文件。',
+      prov: ['阿里云盘', '百度网盘', 'WebDAV', 'SMB 共享'],
+      fields: [['显示名称', '我的阿里云盘'], ['授权码 / Token', '扫码或粘贴'], ['影片目录', '/影视']],
+      btn: '连接并索引'
+    },
+    catalog: {
+      title: '添加资源站', sub: '资源站只做索引，播放仍走原站，不落地下载。',
+      prov: ['资源站 A', '资源站 B', '自定义 RSS'],
+      fields: [['站点名称', '资源站 A'], ['接口地址', 'https://api.example.com'], ['访问密钥', '可选']],
+      btn: '添加站点'
+    },
+    netcinema: {
+      title: '连接影院服务器', sub: '支持 Emby、Jellyfin、Plex 与局域网 HTTP 影院。',
+      prov: ['Emby', 'Jellyfin', 'Plex', '自定义'],
+      fields: [['服务器名称', '客厅 Emby'], ['服务器地址', 'http://192.168.1.10:8096'], ['用户名 / 密码', '输入账号']],
+      btn: '连接服务器'
+    },
+    local: {
+      title: '添加本地影片', sub: '本地影片由 Mac 端统一扫描，手机端只读播放。',
+      prov: [],
+      fields: [['文件夹名称', '例如：动画电影'], ['Mac 上的路径', '/Volumes/Media/Movies']],
+      btn: '请求 Mac 扫描'
+    }
+  }[t];
+  let html = '<h3>' + H.title + '</h3><p class="sh-sub">' + H.sub + '</p>';
+  if (H.prov.length) {
+    html += '<div class="sh-body"><div class="chips" id="provChips">' + H.prov.map((p, i) =>
+      '<button class="chip' + (i === 0 ? ' on' : '') + '" onclick="pickProv(this)">' + p + '</button>').join('') + '</div></div>';
+  }
+  html += '<div class="sh-body">' + H.fields.map(fd =>
+    '<div class="frow"><label>' + fd[0] + '</label><input placeholder="' + fd[1] + '"></div>').join('') + '</div>'
+    + '<div class="sh-actions"><button class="btn btn-lg" onclick="closeSheet()">取消</button>'
+    + '<button class="btn btn-lg btn-primary" onclick="finishAdd(\'' + t + '\')">' + H.btn + '</button></div>';
+  openSheet(html);
+}
+function pickProv(el) {
+  Array.from(el.parentNode.children).forEach(x => x.classList.remove('on'));
+  el.classList.add('on');
+}
+function finishAdd(t) {
+  closeSheet();
+  const msg = {
+    cloud: '网盘已连接 · 已索引 96 部影片',
+    catalog: '资源站已添加 · 214 部可播放',
+    netcinema: '影院已连接 · 正在同步海报',
+    local: '已通知 Mac 扫描 · 完成后自动出现'
+  }[t];
+  toast(msg);
+  if (t !== 'local') { st.cinTab = t; $$('#cinSeg button').forEach(x => x.classList.toggle('on', x.dataset.t === t)); renderCinema(); }
+}
+
+/* ============================================================
+   播放器
+   ============================================================ */
+function playFilm(id, epLabel) {
+  const f = F.find(x => x.id === id);
+  st.film = f;
+  const ep = typeof epLabel === 'string' ? epLabel : f.sub;
+  st.pl = {
+    t: (f.progress || 0) * f.dur, d: f.dur, playing: true, mode: 'vod', film: f, ch: null
+  };
+  $('#plImg').src = f.stillUrl; $('#plBlur').src = f.stillUrl;
+  $('#plTitle').textContent = f.title;
+  $('#plSub').textContent = (ep ? ep + ' · ' : '') + f.res;
+  $('#plChips').innerHTML = '<span class="pl-chip">' + f.res + '</span><span class="pl-chip">' + f.lang + '</span>'
+    + '<span class="pl-chip">' + (f.type === '剧集' ? '自动连播' : '单集') + '</span>';
+  $('#plNextImg').src = f.stillUrl;
+  const nf = F[(F.indexOf(f) + 1) % F.length];
+  $('#plNextT').textContent = f.type === '剧集'
+    ? ('第 ' + ((f.seasons[0] && f.seasons[0].eps[1]) ? f.seasons[0].eps[1].no : 13) + ' 集')
+    : '推荐 · ' + nf.title;
+  $('#player').classList.remove('live');
+  $('#player').classList.add('on');
+  syncPlayer(); startTick(); showOsd(true);
+}
+function playChannel(ch) {
+  st.pl = { t: 0, d: ch.dur, playing: true, mode: 'live', film: null, ch };
+  $('#plImg').src = P[(C.indexOf(ch) * 3) % P.length].full; $('#plBlur').src = $('#plImg').src;
+  $('#plTitle').textContent = ch.name;
+  $('#plSub').textContent = '直播 · ' + ch.now;
+  $('#plChips').innerHTML = '<span class="pl-chip">直播</span><span class="pl-chip">回看 7 天</span><span class="pl-chip">' + ch.group + '</span>';
+  $('#plNextImg').src = P[(C.indexOf(ch) * 5 + 2) % P.length].src;
+  $('#plNextT').textContent = ch.next;
+  $('#player').classList.add('live', 'on');
+  syncPlayer(); startTick(); showOsd(true);
+}
+function playVideoPhoto(p) {
+  st.pl = { t: 0, d: 26, playing: true, mode: 'vod', film: null, ch: null, photo: p };
+  $('#plImg').src = p.full; $('#plBlur').src = p.full;
+  $('#plTitle').textContent = 'IMG_' + (7420 + p.id) + '.MOV';
+  $('#plSub').textContent = p.when + ' · ' + p.place;
+  $('#plChips').innerHTML = '<span class="pl-chip">4K · 60fps</span><span class="pl-chip">HDR</span>';
+  $('#plNextImg').src = P[(p.id + 1) % P.length].src;
+  $('#plNextT').textContent = 'IMG_' + (7421 + p.id) + '.MOV';
+  $('#player').classList.remove('live');
+  $('#player').classList.add('on');
+  syncPlayer(); startTick(); showOsd(true);
+}
+function syncPlayer() {
+  const pl = st.pl;
+  const pct = Math.min(100, pl.t / pl.d * 100);
+  $('#plFill').style.width = pct + '%';
+  $('#plKnob').style.left = pct + '%';
+  $('#plBuf').style.width = Math.min(100, pct + 16) + '%';
+  $('#plCur').textContent = pl.mode === 'live' ? '直播' : fmt(pl.t);
+  $('#plDur').textContent = pl.mode === 'live' ? '回看 -00:30' : '-' + fmt(pl.d - pl.t);
+  $('#plIco').innerHTML = pl.playing ? '<use href="#i-pause"/>' : '<use href="#i-play"/>';
+  $('#plNext').classList.toggle('on', pl.mode === 'vod' && pl.t / pl.d > 0.94);
+  if (pl.film) pl.film.progress = Math.min(1, pl.t / pl.d);
+}
+function startTick() {
+  clearInterval(st.timer);
+  st.timer = setInterval(() => {
+    if (!st.pl.playing) return;
+    st.pl.t += 1;
+    if (st.pl.t >= st.pl.d) { st.pl.t = st.pl.d; st.pl.playing = false; }
+    syncPlayer();
+  }, 1000);
+}
+function togglePlay() { st.pl.playing = !st.pl.playing; syncPlayer(); showOsd(true); }
+function seekBy(s) {
+  st.pl.t = Math.max(0, Math.min(st.pl.d, st.pl.t + s));
+  syncPlayer(); showOsd(true);
+}
+function closePlayer() {
+  clearInterval(st.timer);
+  $('#player').classList.remove('on');
+  clearTimeout(st.osdTimer);
+  if (st.screen === 'film' && st.film) openFilm(st.film.id);
+  if (ROOTS.includes(st.screen)) renderCinema();
+}
+function showOsd(keep) {
+  const p = $('#player');
+  p.classList.remove('ui-off'); st.osdOff = false;
+  clearTimeout(st.osdTimer);
+  st.osdTimer = setTimeout(() => {
+    if (st.pl.playing) { p.classList.add('ui-off'); st.osdOff = true; }
+  }, keep ? 3600 : 3000);
+}
+$('#player').addEventListener('click', e => {
+  if (e.target.closest('button') || e.target.closest('.pl-seek') || e.target.closest('.pl-next')) return;
+  if (st.osdOff) { showOsd(true); }
+  else { clearTimeout(st.osdTimer); $('#player').classList.add('ui-off'); st.osdOff = true; }
+});
+(function seekDrag() {
+  const box = $('#plSeek');
+  let drag = false;
+  const apply = e => {
+    const r = box.getBoundingClientRect();
+    const x = Math.min(r.width, Math.max(0, (e.touches ? e.touches[0].clientX : e.clientX) - r.left));
+    st.pl.t = x / r.width * st.pl.d;
+    syncPlayer();
+  };
+  box.addEventListener('pointerdown', e => { drag = true; box.setPointerCapture(e.pointerId); apply(e); });
+  box.addEventListener('pointermove', e => { if (drag) apply(e); });
+  box.addEventListener('pointerup', () => {
+    if (!drag) return;
+    drag = false;
+    showOsd(true);
+    toast(st.pl.mode === 'live' ? '已切到回看 ' + fmt(st.pl.t) : '已跳转到 ' + fmt(st.pl.t));
+  });
+})();
+function playNext() {
+  $('#plNext').classList.remove('on');
+  const nf = st.pl.film;
+  if (nf && nf.seasons && nf.seasons.length) {
+    const e = nf.seasons[0].eps[1] || nf.seasons[0].eps[0];
+    playFilm(nf.id, '第 ' + e.no + ' 集 · ' + e.title); toast('正在播放下一集');
+  }
+  else { st.pl.t = 0; st.pl.playing = true; syncPlayer(); toast('已从头开始'); }
+}
+function openEpisodes() {
+  const f = st.film;
+  if (!f || !f.seasons || !f.seasons.length) return toast('这是一部电影，没有选集');
+  const eps = f.seasons[0].eps;
+  openSheet('<h3>选集</h3><p class="sh-sub">' + f.title + ' · 共 ' + f.eps + ' 集</p>'
+    + '<div class="sh-body">' + eps.map((e, i) =>
+      '<button class="srow" onclick="closeSheet();playFilm(\'' + f.id + '\',\'第 ' + e.no + ' 集 · ' + e.title + '\')"><span class="st"><b>第 ' + e.no + ' 集 · ' + e.title + '</b><span>' + e.mins + ' 分钟 · ' + (f.tech ? f.tech.res : f.res) + '</span></span>'
+      + (e.no === 12 ? '<span class="pill accent">上次</span>' : '') + '</button>').join('') + '</div>');
+}
+const OPT = {
+  sub: { title: '字幕', items: ['关闭', '简体中文', '繁體中文', 'English'], cur: 1 },
+  quality: { title: '画质', items: ['自动（推荐）', '4K HDR', '1080P', '720P'], cur: 0 },
+  speed: { title: '播放速度', items: ['0.5×', '0.75×', '1.0×', '1.25×', '1.5×', '2.0×'], cur: 2 },
+  audio: { title: '音轨', items: ['国语 5.1', '原声', '国语 立体声'], cur: 0 }
+};
+function openOpt(k) {
+  const o = OPT[k];
+  openSheet('<h3>' + o.title + '</h3><div class="sh-body">' + o.items.map((it, i) =>
+    '<div class="opt' + (i === o.cur ? ' on' : '') + '" onclick="pickOpt(\'' + k + '\',' + i + ')">'
+    + '<div class="ot"><b>' + it + '</b></div><svg class="i chk" style="width:17px;height:17px"><use href="#i-check"/></svg></div>').join('')
+    + '</div>' + (k === 'sub' ? '<button class="srow" style="border-top:.5px solid var(--line);margin-top:6px" onclick="closeSheet();toast(\'字幕样式：中号 · 半透明底\')"><span class="st"><b>字幕样式</b></span><span class="sv">中号</span></button>' : ''));
+}
+function pickOpt(k, i) { OPT[k].cur = i; closeSheet(); toast(OPT[k].title + '：' + OPT[k].items[i]); }
+function toggleFs() {
+  const p = $('#player');
+  p.classList.toggle('ui-off');
+  st.osdOff = p.classList.contains('ui-off');
+  toast(st.osdOff ? '已进入沉浸播放 · 轻点恢复控制' : '已显示控制条');
+}
+function openCast() {
+  openSheet('<h3>投屏</h3>'
+    + '<div class="sh-body">'
+    + '<button class="srow" onclick="closeSheet();toast(\'正在连接 客厅电视\')"><span class="st"><b>客厅电视</b><span>Apple TV 4K · 在线</span></span><span class="pill ok">在线</span></button>'
+    + '<button class="srow" onclick="closeSheet();toast(\'正在连接 卧室投影\')"><span class="st"><b>卧室投影</b><span>AirPlay · 在线</span></span><span class="pill ok">在线</span></button>'
+    + '<button class="srow" onclick="closeSheet();toast(\'未发现其他设备\')"><span class="st"><b>查找更多设备</b></span><svg class="i" style="width:16px;height:16px;color:var(--text-4)"><use href="#i-search"/></svg></button>'
+    + '</div>');
+}
+function openPlMenu() {
+  openSheet('<h3>播放设置</h3>'
+    + '<div class="sh-body">'
+    + '<div class="srow"><span class="st"><b>自动播放下一集</b></span><span class="tgl on" onclick="this.classList.toggle(\'on\')"></span></div>'
+    + '<div class="srow"><span class="st"><b>记忆播放位置</b></span><span class="tgl on" onclick="this.classList.toggle(\'on\')"></span></div>'
+    + '<div class="srow"><span class="st"><b>硬件解码</b><span>H.265 / AV1</span></span><span class="tgl on" onclick="this.classList.toggle(\'on\')"></span></div>'
+    + '<button class="srow" onclick="closeSheet();toast(\'画面比例：适应\')"><span class="st"><b>画面比例</b></span><span class="sv">适应</span></button>'
+    + '<button class="srow" onclick="closeSheet();toast(\'已开始下载本集\')"><span class="st"><b>下载本集</b><span>约 1.2 GB</span></span><svg class="i" style="width:16px;height:16px;color:var(--text-4)"><use href="#i-download"/></svg></button>'
+    + '</div>');
+}
+
+/* ============================================================
+   电视
+   ============================================================ */
+function renderTV() {
+  const groups = {};
+  C.forEach(c => { (groups[c.group] = groups[c.group] || []).push(c); });
+  let html = '';
+  Object.keys(groups).forEach(g => {
+    html += '<div class="tvgrp">' + g + ' · ' + groups[g].length + '</div><div class="rows" style="padding:0 10px">';
+    groups[g].forEach(c => {
+      html += '<button class="chn" onclick="playChannel(C[' + C.indexOf(c) + '])">'
+        + '<span class="num">' + c.num + '</span>'
+        + '<span class="logo" style="background:' + c.tint + '1a;color:' + c.tint + '">' + c.mono + '</span>'
+        + '<span class="tx"><b>' + c.name + '</b><span class="now"><i></i><span>' + c.now + '</span></span></span>'
+        + '<span class="prog"><i style="width:' + (c.prog * 100) + '%"></i></span>'
+        + '<span class="pill live">LIVE</span></button>';
+    });
+    html += '</div>';
+  });
+  html += '<div class="sec"><b>今晚节目单</b><span class="n">21:00 后</span><span class="grow"></span>'
+    + '<span class="more" onclick="go(\'sources\')">直播源</span></div><div class="rows" style="padding:0 10px 26px">'
+    + C.slice(4, 7).map(c =>
+      '<button class="row" onclick="openEpg(C[' + C.indexOf(c) + '])">'
+      + '<span class="ic"><svg class="i" style="width:19px;height:19px"><use href="#i-clock"/></svg></span>'
+      + '<span class="tx"><b>' + c.name + '</b><span>' + c.now + ' · 接下来 ' + c.next + '</span></span>'
+      + '<span class="chev"><svg class="i" style="width:15px;height:15px"><use href="#i-right"/></svg></span></button>').join('')
+    + '</div>';
+  $('#tvList').innerHTML = html;
+  $('#tvSub').textContent = S.length + ' 个源 · ' + S.reduce((s, x) => s + x.ch, 0) + ' 个频道';
+}
+function openEpg(c) {
+  const progs = [
+    [c.now, '正在直播', true],
+    [c.next, '接下来', false],
+    ['晚间新闻', '22:00', false],
+    ['深夜剧场', '23:10', false]
+  ];
+  openSheet('<h3>' + c.name + '</h3><p class="sh-sub">' + c.group + ' · 节目单</p>'
+    + '<div class="sh-body">' + progs.map(p =>
+      '<button class="srow" onclick="closeSheet();' + (p[2] ? 'playChannel(C[' + C.indexOf(c) + '])' : 'toast(\'已预约回看 · ' + p[0] + '\')') + '">'
+      + '<span class="st"><b>' + p[0] + '</b><span>' + p[1] + '</span></span>'
+      + (p[2] ? '<span class="pill live">LIVE</span>' : '<span class="sv">回看</span>') + '</button>').join('')
+    + '</div>'
+    + '<div class="sh-actions"><button class="btn btn-lg" onclick="closeSheet()">关闭</button>'
+    + '<button class="btn btn-lg btn-primary" onclick="closeSheet();playChannel(C[' + C.indexOf(c) + '])">观看直播</button></div>');
+}
+function renderSources() {
+  $('#srcScr').innerHTML =
+      '<div class="backbar"><button onclick="back()"><svg class="i" style="width:20px;height:20px"><use href="#i-back"/></svg>电视</button><span class="sp"></span>'
+    + '<button class="ib tint" onclick="openAddSource()"><svg class="i" style="width:17px;height:17px"><use href="#i-plus"/></svg></button></div>'
+    + '<div style="padding:0 18px 14px"><h1 style="font-size:25px;font-weight:700;letter-spacing:-.5px">直播源</h1>'
+    + '<div class="sub" style="margin-top:3px">源与节目单在 Mac 端统一配置，手机端只读</div></div>'
+    + '<div class="scroll"><div class="rows" style="padding:0 10px">'
+    + S.map(s =>
+      '<button class="row" onclick="openSourceDetail(\'' + s.id + '\')">'
+      + '<span class="ic tint"><svg class="i" style="width:19px;height:19px"><use href="#i-server"/></svg></span>'
+      + '<span class="tx"><b>' + s.name + '</b><span>' + s.type + ' · ' + s.url + '</span></span>'
+      + '<span class="end"><span class="pill ' + (s.status === 'ok' ? 'ok' : 'warn') + '">' + (s.status === 'ok' ? '正常' : '需授权') + '</span>'
+      + '<span>' + s.ch + '</span></span></button>').join('')
+    + '</div><div style="padding:8px 18px 30px"><button class="btn btn-block" onclick="toast(\'已刷新全部源 · 86 个频道\')">'
+    + '<svg class="i"><use href="#i-refresh"/></svg>刷新全部源</button></div></div>';
+}
+function openSourceDetail(id) {
+  const s = S.find(x => x.id === id);
+  openSheet('<h3>' + s.name + '</h3><p class="sh-sub">' + s.type + ' · ' + s.ch + ' 个频道</p>'
+    + '<div class="sh-body">'
+    + '<div class="kv"><span class="k">播放列表</span><span class="v">' + s.url + '</span></div>'
+    + '<div class="kv"><span class="k">节目单</span><span class="v">' + s.epg + '</span></div>'
+    + '<div class="kv"><span class="k">状态</span><span class="v">' + (s.status === 'ok' ? '正常 · 8 分钟前验证' : '需要重新授权') + '</span></div>'
+    + '</div>'
+    + '<div class="sh-actions"><button class="btn btn-lg" onclick="closeSheet();toast(\'已重新验证 · 42 个频道可用\')">重新验证</button>'
+    + '<button class="btn btn-lg btn-primary" onclick="closeSheet();go(\'tv\')">浏览频道</button></div>');
+}
+function openAddSource() {
+  openSheet('<h3>添加直播源</h3><p class="sh-sub">支持 M3U / M3U8 播放列表与 UDPXY 组播地址。源保存在 Mac 端。</p>'
+    + '<div class="sh-body">'
+    + '<div class="frow"><label>源名称</label><input placeholder="例如：家庭 IPTV"></div>'
+    + '<div class="frow"><label>播放列表地址</label><input placeholder="http://192.168.1.8:5140/playlist.m3u"></div>'
+    + '<div class="frow"><label>节目单地址（可选）</label><input placeholder="http://epg.local/e.xml"></div>'
+    + '<div class="srow" style="margin-top:6px"><span class="st"><b>自动更新节目单</b><span>每天 04:00</span></span><span class="tgl on" onclick="this.classList.toggle(\'on\')"></span></div>'
+    + '<div class="srow"><span class="st"><b>只允许局域网访问</b></span><span class="tgl on" onclick="this.classList.toggle(\'on\')"></span></div>'
+    + '</div>'
+    + '<div class="sh-actions"><button class="btn btn-lg" onclick="closeSheet()">取消</button>'
+    + '<button class="btn btn-lg btn-primary" onclick="closeSheet();toast(\'已添加 · 正在拉取频道列表\')">添加并验证</button></div>');
+}
+
+/* ============================================================
+   助手
+   ============================================================ */
+const QUICK = ['找出云海的照片', '把选中的照片做成相簿', '今晚有什么好看的', '继续看《夜行》'];
+function renderQuick() {
+  $('#quick').innerHTML = QUICK.map(q => '<button onclick="quickAsk(\'' + q + '\')">' + q + '</button>').join('');
+}
+function quickAsk(q) { $('#chatIn').value = q; send(); }
+function scrollChat() { const c = $('#chat'); c.scrollTop = c.scrollHeight; }
+function addMe(t) {
+  const d = document.createElement('div');
+  d.className = 'm me';
+  d.innerHTML = '<div class="bub">' + t + '</div>';
+  $('#chat').appendChild(d); scrollChat();
+}
+function addAI(t) {
+  const d = document.createElement('div');
+  d.className = 'm ai';
+  d.innerHTML = '<div class="who">拾光助手</div><div class="bub">' + t + '</div>';
+  $('#chat').appendChild(d); scrollChat();
+  return d;
+}
+function send() {
+  const inp = $('#chatIn');
+  const q = inp.value.trim(); if (!q) return;
+  inp.value = ''; addMe(q);
+  const typing = document.createElement('div');
+  typing.className = 'm ai';
+  typing.innerHTML = '<div class="bub" style="display:flex;gap:4px;align-items:center;padding:14px"><span class="dot"></span></div>';
+  typing.innerHTML = '<div class="bub"><span style="display:inline-block;width:5px;height:5px;border-radius:50%;background:var(--text-4);margin-right:4px"></span><span style="display:inline-block;width:5px;height:5px;border-radius:50%;background:var(--text-4);margin-right:4px"></span><span style="display:inline-block;width:5px;height:5px;border-radius:50%;background:var(--text-4)"></span></div>';
+  $('#chat').appendChild(typing); scrollChat();
+  setTimeout(() => { typing.remove(); reply(q); }, 850);
+}
+function reply(q) {
+  if (q.includes('云海') || q.includes('雪山')) {
+    const hit = P.filter(p => p.tags.includes('云海') || p.tags.includes('雪山'));
+    addAI('找到 ' + (hit.length + 11) + ' 张与「云海」相关的照片，主要在 10 月中旬的清晨。'
+      + '<div class="cards">' + hit.slice(0, 2).map(p =>
+        '<button class="qc" onclick="openViewer(' + P.indexOf(p) + ')"><img src="' + p.src + '"><div class="qq"><b>' + p.title + '</b><span>' + p.when + ' · ' + p.place + '</span></div></button>').join('') + '</div>'
+      + '要我把它们整理成一个「云海」相簿吗？');
+  } else if (q.includes('相簿')) {
+    addAI('已按「地点 + 月份」分组，计划包含 <b>1 个可撤销写操作</b>：创建 3 个相簿，放入 23 张照片。'
+      + '<div class="plan"><div class="ph">执行计划 <span class="pill warn">待批准</span><span class="sp"></span></div>'
+      + '<div class="step"><b>1</b><div class="g"><strong>筛选 2025 年照片</strong><small>只读 · 486 项</small></div></div>'
+      + '<div class="step"><b>2</b><div class="g"><strong>按地点分为 3 组</strong><small>只读 · 不改原图</small></div></div>'
+      + '<div class="step"><b>3</b><div class="g"><strong>创建相簿并放入</strong><small>可逆 · 支持撤销</small></div></div>'
+      + '<div class="btns"><button class="btn" onclick="rejectPlan(this)">取消</button>'
+      + '<button class="btn btn-primary" onclick="approvePlan(this)">批准执行</button></div></div>');
+  } else if (q.includes('今晚') || q.includes('好看')) {
+    addAI('今晚 20:00 湖南卫视《快乐大本营》，21:00 东方卫视《极限挑战》，22:00 CCTV-5 英超第 14 轮。'
+      + '<div class="cards"><button class="qc" onclick="playChannel(C[4])"><img src="' + P[9].src + '"><div class="qq"><b>东方卫视 · 极限挑战</b><span>21:00 开播 · 可预约</span></div></button></div>'
+      + '另外你的影院里《夜行》第 12 集还剩 38% 没看完。');
+  } else if (q.includes('夜行') || q.includes('继续')) {
+    addAI('你有 3 部在追：<br>· 《夜行》第 12 集 · 62%<br>· 《云海之上》第 3 集 · 35%<br>· 《秋日来客》· 80%<br><br>要直接从《夜行》继续吗？'
+      + '<div class="cards"><button class="qc" onclick="playFilm(\'f1\')"><img src="' + F[0].posterUrl + '"><div class="qq"><b>夜行 · 第 12 集</b><span>4K HDR · 续播 17:12</span></div></button></div>');
+  } else {
+    addAI('我理解你在问「' + q + '」。<br>我可以搜图、整理相簿、找片、管理直播源。写操作会先生成计划，等你批准再执行，并且可以撤销。');
+  }
+}
+function approvePlan(el) {
+  const plan = el.closest('.plan');
+  plan.querySelector('.ph .pill').outerHTML = '<span class="pill ok">已批准</span>';
+  plan.querySelector('.btns').outerHTML = '<div style="font-size:11.5px;color:var(--text-3);margin-top:10px">已创建 3 个相簿 · 23 张照片 · 可撤销</div>';
+  toast('已执行 · 创建 3 个相簿');
+}
+function rejectPlan(el) {
+  const plan = el.closest('.plan');
+  plan.querySelector('.ph .pill').outerHTML = '<span class="pill">已取消</span>';
+  plan.querySelector('.btns').remove();
+  toast('已取消计划');
+}
+$('#chatIn').addEventListener('keydown', e => { if (e.key === 'Enter') send(); });
+function openAsstMenu() {
+  openSheet('<h3>助手设置</h3>'
+    + '<div class="sh-body">'
+    + '<div class="srow"><span class="st"><b>写操作需批准</b><span>高风险操作永不记忆</span></span><span class="tgl on" onclick="this.classList.toggle(\'on\')"></span></div>'
+    + '<div class="srow"><span class="st"><b>图片理解</b><span>可理解当前查看的照片</span></span><span class="tgl on" onclick="this.classList.toggle(\'on\')"></span></div>'
+    + '<button class="srow" onclick="closeSheet();toast(\'模型：DeepSeek · 标准\')"><span class="st"><b>模型</b></span><span class="sv">DeepSeek 标准</span></button>'
+    + '<button class="srow danger" onclick="closeSheet();clearChat()"><span class="st"><b>清空会话</b></span></button>'
+    + '</div>');
+}
+function clearChat() {
+  $('#chat').innerHTML = '';
+  addAI('会话已清空。可以继续问我照片、影片或直播源。');
+  toast('已清空会话');
+}
+
+/* ============================================================
+   初始化
+   ============================================================ */
+document.getElementById('sprite').innerHTML = '<svg width="0" height="0" style="position:absolute">' + LUMA_ICONS + '</svg>';
+renderPhotos(); renderAlbums(); renderCinema(); renderTV(); renderSources(); renderQuick(); renderSearch('');
+setTheme('light', true);
+applyAndroidFeatures();
+addAI('你好，我是拾光助手。<br>可以帮你搜照片、整理相簿、找片、管理直播源。<br><br>所有写操作都会先生成计划，经你批准才执行。');
+
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape') {
+    if ($('#sheetWrap').classList.contains('on')) closeSheet();
+    else if ($('#player').classList.contains('on')) closePlayer();
+    else if ($('#viewer').classList.contains('on')) closeViewer();
+    else if (!ROOTS.includes(st.screen)) back();
+  }
+  if ($('#viewer').classList.contains('on')) {
+    if (e.key === 'ArrowRight') step(1);
+    if (e.key === 'ArrowLeft') step(-1);
+  }
+  if ($('#player').classList.contains('on')) {
+    if (e.key === ' ') { e.preventDefault(); togglePlay(); }
+    if (e.key === 'ArrowRight') seekBy(10);
+    if (e.key === 'ArrowLeft') seekBy(-10);
+  }
+  if (/^[1-4]$/.test(e.key) && ROOTS.includes(st.screen)) go(ROOTS[+e.key - 1]);
+});
+</script>
+</body>
+</html>

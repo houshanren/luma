@@ -1,5 +1,6 @@
 import SwiftUI
 import AppKit
+import LumaMemories
 
 /// 全窗口幻灯片：自动轮播、暂停、上一张/下一张与间隔设置。
 struct SlideshowView: View {
@@ -7,6 +8,10 @@ struct SlideshowView: View {
 
     @AppStorage("slideshowInterval") private var interval: Double = 3
     @AppStorage("slideshowKenBurns") private var kenBurnsEnabled = true
+    /// 主题：经典 / 电影 / 清新（与回忆影片共用同一套 `MemoryStyle`）。
+    @AppStorage("slideshowTheme") private var themeRaw = MemoryStyle.classic.rawValue
+    /// 本地配乐文件路径；空表示无配乐。
+    @AppStorage("slideshowMusicPath") private var musicPath = ""
     @State private var index = 0
     @State private var isPlaying = true
     @State private var progress: Double = 0
@@ -16,6 +21,11 @@ struct SlideshowView: View {
     @State private var pagedCurrent: PhotoItem?
     @State private var keyMonitor: Any?
     @State private var kenBurnsPhase = false
+
+    /// 当前主题：控制 Ken Burns 幅度、电影黑边与整体观感。
+    private var theme: MemoryStyle {
+        MemoryStyle(rawValue: themeRaw) ?? .classic
+    }
 
     private let timer = Timer.publish(every: 0.05, on: .main, in: .common).autoconnect()
 
@@ -45,9 +55,12 @@ struct SlideshowView: View {
                     .aspectRatio(contentMode: .fit)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .padding(24)
-                    .scaleEffect(kenBurnsEnabled ? (kenBurnsPhase ? 1.10 : 1.02) : 1)
-                    .offset(x: kenBurnsEnabled ? (kenBurnsPhase ? 14 : -14) : 0,
-                            y: kenBurnsEnabled ? (kenBurnsPhase ? -8 : 8) : 0)
+                    // 主题决定 Ken Burns 的缩放幅度与平移方向。
+                    .scaleEffect(kenBurnsEnabled
+                                 ? (kenBurnsPhase ? theme.zoomRange.end : theme.zoomRange.start)
+                                 : 1)
+                    .offset(x: kenBurnsEnabled ? (kenBurnsPhase ? theme.panAmount * 700 : -theme.panAmount * 700) : 0,
+                            y: kenBurnsEnabled ? (kenBurnsPhase ? -theme.panAmount * 400 : theme.panAmount * 400) : 0)
                     .animation(.easeInOut(duration: max(4, interval * 1.4)), value: kenBurnsPhase)
                     .transition(.opacity)
             } else {
@@ -55,6 +68,25 @@ struct SlideshowView: View {
                     .controlSize(.large)
                     .tint(.white)
             }
+
+            // 电影主题：上下黑边 + 轻微暗角，观感和回忆影片一致。
+            if theme.showsLetterbox {
+                GeometryReader { proxy in
+                    VStack(spacing: 0) {
+                        Color.black.frame(height: proxy.size.height * 0.085)
+                        Spacer(minLength: 0)
+                        Color.black.frame(height: proxy.size.height * 0.085)
+                    }
+                }
+                .ignoresSafeArea()
+                .allowsHitTesting(false)
+            }
+            RadialGradient(colors: [.clear, .black.opacity(theme == .fresh ? 0.12 : 0.35)],
+                           center: .center,
+                           startRadius: 240,
+                           endRadius: 900)
+                .ignoresSafeArea()
+                .allowsHitTesting(false)
 
             VStack {
                 topBar
@@ -84,9 +116,15 @@ struct SlideshowView: View {
             }
             loadImage()
             installKeyMonitor()
+            // 配乐：上次选过的文件还在就接着用。
+            if !musicPath.isEmpty, FileManager.default.fileExists(atPath: musicPath) {
+                MemoryAudioPlayer.shared.load(URL(fileURLWithPath: musicPath))
+                MemoryAudioPlayer.shared.play()
+            }
         }
         .onDisappear {
             removeKeyMonitor()
+            MemoryAudioPlayer.shared.pause()
         }
         .onReceive(timer) { _ in
             tick()
@@ -146,7 +184,7 @@ struct SlideshowView: View {
 
                 controlButton(isPlaying ? "pause.fill" : "play.fill",
                               help: isPlaying ? "暂停 (空格)" : "播放 (空格)") {
-                    isPlaying.toggle()
+                    setPlaying(!isPlaying)
                 }
 
                 controlButton("forward.end.fill", help: "下一张 (→)") {
@@ -157,6 +195,49 @@ struct SlideshowView: View {
                               help: kenBurnsEnabled ? "关闭 Ken Burns 动态效果" : "开启 Ken Burns 动态效果") {
                     kenBurnsEnabled.toggle()
                 }
+
+                // 主题：经典 / 电影 / 清新。
+                Menu {
+                    ForEach(MemoryStyle.allCases) { style in
+                        Button {
+                            themeRaw = style.rawValue
+                        } label: {
+                            Label(style.title, systemImage: style.icon)
+                        }
+                    }
+                } label: {
+                    Label(theme.title, systemImage: theme.icon)
+                        .font(.system(size: 11.5))
+                        .foregroundStyle(.white.opacity(0.85))
+                }
+                .menuStyle(.borderlessButton)
+                .fixedSize()
+                .help("幻灯片主题")
+
+                // 本地配乐：选一首电脑上的音频循环播放。
+                Menu {
+                    Button("选择本地音乐…") {
+                        if let url = MemoryAudioPlayer.shared.chooseFile() {
+                            musicPath = url.path
+                            MemoryAudioPlayer.shared.load(url)
+                            if isPlaying { MemoryAudioPlayer.shared.play() }
+                        }
+                    }
+                    if !musicPath.isEmpty {
+                        Button("移除配乐") {
+                            musicPath = ""
+                            MemoryAudioPlayer.shared.clear()
+                        }
+                    }
+                } label: {
+                    Label(MemoryAudioPlayer.shared.title ?? "配乐",
+                          systemImage: musicPath.isEmpty ? "music.note" : "music.note.list")
+                        .font(.system(size: 11.5))
+                        .foregroundStyle(.white.opacity(0.85))
+                }
+                .menuStyle(.borderlessButton)
+                .fixedSize()
+                .help(musicPath.isEmpty ? "选择本地音乐作为配乐" : "当前配乐：\(MemoryAudioPlayer.shared.title ?? "")")
 
                 Spacer()
 
@@ -205,6 +286,16 @@ struct SlideshowView: View {
     }
 
     // MARK: - 播放
+
+    /// 播放状态与配乐一起切换：暂停画面时音乐也停。
+    private func setPlaying(_ playing: Bool) {
+        isPlaying = playing
+        if playing {
+            MemoryAudioPlayer.shared.play()
+        } else {
+            MemoryAudioPlayer.shared.pause()
+        }
+    }
 
     private func tick() {
         guard isPlaying, image != nil else { return }
@@ -324,7 +415,7 @@ struct SlideshowView: View {
                 return nil
             }
             if ShortcutStore.matches(event, .slideshowToggle) {
-                isPlaying.toggle()
+                setPlaying(!isPlaying)
                 return nil
             }
             guard flags.intersection([.option, .control]).isEmpty else { return event }
@@ -337,7 +428,7 @@ struct SlideshowView: View {
                 advance(1)
                 return nil
             case 49:
-                isPlaying.toggle()
+                setPlaying(!isPlaying)
                 return nil
             default:
                 return event

@@ -133,6 +133,8 @@ package enum CloudWizardFlow: String, CaseIterable, Identifiable {
     case smb
     case webdav
     case alist
+    /// 本机目录：微信 / 钉钉 / 飞书容器或任意文件夹，只读扫描。
+    case localDirectory
 
     package var id: String { rawValue }
 
@@ -145,6 +147,7 @@ package enum CloudWizardFlow: String, CaseIterable, Identifiable {
         case .smb: return "SMB 共享"
         case .webdav: return "WebDAV"
         case .alist: return "AList 聚合"
+        case .localDirectory: return "本机目录"
         }
     }
 
@@ -157,6 +160,7 @@ package enum CloudWizardFlow: String, CaseIterable, Identifiable {
         case .smb: return "群晖 / TrueNAS · 只读浏览"
         case .webdav: return "填地址与账号，直连 NAS"
         case .alist: return "夸克 / 115 / 其他网盘"
+        case .localDirectory: return "微信 / 钉钉 / 飞书 · 本机只读"
         }
     }
 
@@ -169,17 +173,18 @@ package enum CloudWizardFlow: String, CaseIterable, Identifiable {
         case .smb: return "network"
         case .webdav: return "externaldrive.connected.to.line.below"
         case .alist: return "wand.and.stars"
+        case .localDirectory: return "folder"
         }
     }
 
-    /// 官方网盘的品牌图标；SMB / WebDAV / AList 用系统符号。
+    /// 官方网盘的品牌图标；SMB / WebDAV / AList / 本地目录用系统符号。
     package var brand: CloudBrand? {
         switch self {
         case .aliyunCookie: return .aliyun
         case .baidu: return .baidu
         case .quark: return .quark
         case .pan115: return .pan115
-        case .smb, .webdav, .alist: return nil
+        case .smb, .webdav, .alist, .localDirectory: return nil
         }
     }
 
@@ -192,6 +197,7 @@ package enum CloudWizardFlow: String, CaseIterable, Identifiable {
         case .smb: return .smb
         case .webdav: return .webdav
         case .alist: return nil
+        case .localDirectory: return .localDirectory
         }
     }
 
@@ -201,6 +207,7 @@ package enum CloudWizardFlow: String, CaseIterable, Identifiable {
         case .aliyunCookie, .quark, .pan115: return ["粘贴 Cookie", "确认添加"]
         case .smb, .webdav: return ["填写连接", "确认添加"]
         case .alist: return ["选择网盘", "连接 AList", "在 AList 中添加", "确认"]
+        case .localDirectory: return ["选择来源", "确认添加"]
         }
     }
 

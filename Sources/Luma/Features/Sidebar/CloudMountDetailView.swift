@@ -1,4 +1,5 @@
 import SwiftUI
+import LumaSourceKit
 
 /// 打开中的网盘的分类入口：与拾光图库侧边栏一致 ——
 /// 媒体类型 / 更多项目 / 场景 / 相簿（文件夹即相簿）。
@@ -12,14 +13,17 @@ struct CloudMountDetailView: View {
 
     /// 网盘里只常用「影院」：媒体类型 / 更多项目 / 场景 / 相簿全部默认收起。
     @State private var collapsed: Set<String> = ["media", "more", "scenes", "albums"]
-    @State private var hoveredSection: String?
     @State private var expandedFolders: Set<String> = []
     @State private var hoveredFolder: String?
-    @State private var hoveredCinema = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 1) {
-            cinemaRow
+            // 影院入口已收敛到网络存储分区层（全局唯一一个），
+            // 每盘树里不再重复出现，树只保留媒体类型 / 更多项目 / 场景 / 相簿。
+            // 微信本机目录：来源与「聊天图片 · 按月」虚拟相簿，先于通用分类出现。
+            if isWeChatMount, !store.weChatLocalSummary.isEmpty {
+                weChatSection
+            }
             // 与系统图库同一套层级：影院（网盘自有）→ 媒体类型 → 更多项目 → 场景 → 相簿。
             // 与系统图库一致：没有可用媒体类型且没有 EXIF 待读时，整个分区不占位。
             if !visibleMediaTypes.isEmpty
@@ -98,6 +102,102 @@ struct CloudMountDetailView: View {
         !store.cloudRootFolders.isEmpty || cloud.scanPhase.isScanning
     }
 
+    /// 当前展开的是否为微信本机目录。
+    private var isWeChatMount: Bool {
+        guard let mount = store.cloudMounts.first(where: { $0.id == mountID }) else { return false }
+        return mount.kind == .localDirectory && WeChatLocalCatalog.isWeChat(root: mount.baseURL)
+    }
+
+    // MARK: - 微信来源与按月相簿
+
+    /// 微信目录的物理结构对用户没有意义，这里把来源与月份直接铺成可点的一层。
+    /// 只读统计来自已扫描清单，不额外访问磁盘。
+    @ViewBuilder
+    private var weChatSection: some View {
+        let summary = store.weChatLocalSummary
+        sectionHeader("微信", key: "wechat", topPadding: 8)
+        if !collapsed.contains("wechat") {
+            weChatRow("全部内容", icon: "tray.full", count: summary.contentCount, filter: nil,
+                      help: "聊天图片、聊天视频、朋友圈与收藏；不含缓存缩略图与孤儿封面")
+            if summary.count(.chatImages) > 0 {
+                weChatRow(WeChatLocalSource.chatImages.title,
+                          icon: WeChatLocalSource.chatImages.symbol,
+                          count: summary.count(.chatImages),
+                          filter: .source(.chatImages))
+            }
+            if summary.count(.chatVideos) > 0 {
+                weChatRow(WeChatLocalSource.chatVideos.title,
+                          icon: WeChatLocalSource.chatVideos.symbol,
+                          count: summary.count(.chatVideos),
+                          filter: .source(.chatVideos))
+            }
+            if summary.count(.moments) > 0 {
+                weChatRow(WeChatLocalSource.moments.title,
+                          icon: WeChatLocalSource.moments.symbol,
+                          count: summary.count(.moments),
+                          filter: .source(.moments))
+            }
+            if summary.count(.favorites) > 0 {
+                weChatRow(WeChatLocalSource.favorites.title,
+                          icon: WeChatLocalSource.favorites.symbol,
+                          count: summary.count(.favorites),
+                          filter: .source(.favorites))
+            }
+            if summary.count(.cacheThumbs) > 0 {
+                weChatRow(WeChatLocalSource.cacheThumbs.title,
+                          icon: WeChatLocalSource.cacheThumbs.symbol,
+                          count: summary.count(.cacheThumbs),
+                          filter: .source(.cacheThumbs),
+                          help: "微信缓存里的明文缩略图，分辨率较低，只作最近内容的快速预览")
+            }
+            if summary.count(.videoCovers) > 0 {
+                weChatRow(WeChatLocalSource.videoCovers.title,
+                          icon: WeChatLocalSource.videoCovers.symbol,
+                          count: summary.count(.videoCovers),
+                          filter: .source(.videoCovers),
+                          help: "视频本体已被微信清理，只剩封面帧")
+            }
+            if !summary.months.isEmpty {
+                Text("聊天图片 · 按月")
+                    .font(.system(size: 10))
+                    .foregroundStyle(.tertiary)
+                    .padding(.horizontal, 12)
+                    .padding(.top, 4)
+                ForEach(summary.months) { item in
+                    weChatRow(item.month, icon: "calendar", count: item.count,
+                              filter: .month(item.month),
+                              indent: 18,
+                              help: "聊天图片 · \(item.month)")
+                }
+            }
+        }
+    }
+
+    private func weChatRow(_ title: String,
+                           icon: String,
+                           count: Int,
+                           filter: WeChatLocalFilter?,
+                           indent: CGFloat = 8,
+                           help: String? = nil) -> some View {
+        let isActive = isBrowsingThisMount
+            && cloud.overview == nil
+            && store.cloudSelectedFolderPath == nil
+            && cloud.localFilter == filter
+        return SidebarCategoryRow(
+            icon: icon,
+            title: title,
+            iconColor: .accentColor,
+            trailingIcon: nil,
+            count: count > 0 ? count : nil,
+            isActive: isActive,
+            helpText: help ?? title,
+            leadingIndent: indent
+        ) {
+            leaveCinemaIfNeeded()
+            store.cloud.selectWeChatLocalFilter(filter)
+        }
+    }
+
     private var collapsedKey: String {
         SidebarStateStorage.Key.cloudDetailSections(mountID)
     }
@@ -121,77 +221,6 @@ struct CloudMountDetailView: View {
     private func openOverview(_ section: CloudOverviewSection) {
         leaveCinemaIfNeeded()
         store.openCloudOverview(section)
-    }
-
-    // MARK: - 影院（归属这个网盘）
-
-    private var cinemaRow: some View {
-        let scope = CinemaScope.mount(mountID)
-        let isActive = store.sidebarItem == .cloudCinema(mountID)
-        let count = store.cinemaMatchedCount(for: scope)
-        let scraping = store.cinemaScrapeRunning && store.cinemaScrapeScope == scope
-
-        return Button {
-            store.activateCinemaScope(scope)
-            store.navigate(to: .cloudCinema(mountID))
-        } label: {
-            HStack(spacing: LumaMetrics.sidebarRowSpacing) {
-                Image(systemName: "film.stack")
-                    .font(.system(size: LumaMetrics.sidebarIconSize))
-                    .foregroundStyle(LumaBrand.violet)
-                    .frame(width: LumaMetrics.sidebarIconColumn)
-                Text("影院")
-                    .font(.system(size: LumaMetrics.sidebarTextSize))
-                    .lineLimit(1)
-                Spacer(minLength: 0)
-                if scraping {
-                    Text("\(store.cinemaScrapeDone)/\(store.cinemaScrapeTotal)")
-                        .font(.system(size: 9.5, design: .monospaced))
-                        .foregroundStyle(.tertiary)
-                    ProgressView()
-                        .controlSize(.mini)
-                } else if count > 0 {
-                    Text("\(count)")
-                        .font(.system(size: 9.5, design: .monospaced))
-                        .foregroundStyle(.tertiary)
-                }
-            }
-            .padding(.horizontal, 8)
-            .padding(.top, 6)
-            .padding(.bottom, 2)
-            .contentShape(Rectangle())
-            .background {
-                LumaRowHighlight(active: isActive, hovered: hoveredCinema)
-            }
-        }
-        .buttonStyle(.plain)
-        .onHover { hoveredCinema = $0 }
-        .help("这个网盘自己的电影与剧集：海报、刮削与播放入口")
-        .contextMenu {
-            Button("打开影院") {
-                store.activateCinemaScope(scope)
-                store.navigate(to: .cloudCinema(mountID))
-            }
-            Divider()
-            // 网盘目录扫描与影院是两件事：这里也要能扫，否则相簿分区收起时找不到入口。
-            Button(store.isCloudScanning ? "停止扫描网盘" : "重新扫描网盘") {
-                if store.isCloudScanning {
-                    store.stopCloudAlbumScan()
-                } else {
-                    store.beginCloudAlbumScan(mountID: mountID, forceFull: true)
-                }
-            }
-            Divider()
-            Button("刮削新视频") {
-                store.startCinemaScrape(for: scope)
-            }
-            Button("重新刮削全部") {
-                store.startCinemaScrape(for: scope, force: true)
-            }
-            Button("清除刮削结果", role: .destructive) {
-                store.clearCinemaIndex(for: scope)
-            }
-        }
     }
 
     // MARK: - 更多项目（与系统图库同一套条目、顺序与显示条件）
@@ -275,6 +304,8 @@ struct CloudMountDetailView: View {
 
     @ViewBuilder
     private var sceneBody: some View {
+        // 识别过程中也把已命中的场景实时列出来：整本相簿要跑几分钟，
+        // 只显示一条进度条会让人以为「没有场景」。
         if cloud.isAnalyzing {
             HStack(spacing: 7) {
                 ProgressView(value: cloud.analysisProgress)
@@ -287,6 +318,18 @@ struct CloudMountDetailView: View {
             }
             .padding(.horizontal, 10)
             .padding(.vertical, 4)
+        }
+
+        let counts = store.cloudScopeCounts
+        let visible = SceneCatalog.categories.filter { (counts.scenes[$0.id] ?? 0) > 0 }
+        if !visible.isEmpty {
+            ForEach(visible) { category in
+                scopeRow(.scene(category.id), count: counts.scenes[category.id] ?? 0)
+            }
+        }
+
+        if cloud.isAnalyzing {
+            // 识别中已经给出进度与实时命中的场景，这里不再重复「识别内容 / 继续识别」入口。
         } else if cloud.analysis.isEmpty {
             Button {
                 store.analyzeCloudContent()
@@ -312,20 +355,13 @@ struct CloudMountDetailView: View {
                 .foregroundStyle(.tertiary)
                 .padding(.horizontal, 12)
                 .padding(.vertical, 2)
+        } else if visible.isEmpty {
+            Text("未识别到常见场景")
+                .font(.system(size: 10.5))
+                .foregroundStyle(.tertiary)
+                .padding(.horizontal, 12)
+                .padding(.vertical, 3)
         } else {
-            let counts = store.cloudScopeCounts
-            let visible = SceneCatalog.categories.filter { (counts.scenes[$0.id] ?? 0) > 0 }
-            if visible.isEmpty {
-                Text("未识别到常见场景")
-                    .font(.system(size: 10.5))
-                    .foregroundStyle(.tertiary)
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 3)
-            } else {
-                ForEach(visible) { category in
-                    scopeRow(.scene(category.id), count: counts.scenes[category.id] ?? 0)
-                }
-            }
             let pending = store.cloudPendingAnalysisCount
             if pending > 0 {
                 Button {
@@ -503,14 +539,10 @@ struct CloudMountDetailView: View {
             collapsed: collapsed.contains(key),
             active: section.map { cloud.overview == $0 } ?? false,
             topPadding: topPadding,
-            isHovered: hoveredSection == key,
             onOpen: openAction,
             onToggle: { toggle(key) },
             menu: menu
         )
-        .onHover { inside in
-            hoveredSection = inside ? key : (hoveredSection == key ? nil : hoveredSection)
-        }
     }
 
     private func toggle(_ key: String) {

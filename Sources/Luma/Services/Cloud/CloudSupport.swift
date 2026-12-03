@@ -6,6 +6,7 @@ import AVFoundation
 import Network
 import NetFS
 import LumaContentCore
+import LumaSourceKit
 
 enum CloudIdentity {
     static func id(mountID: UUID, path: String) -> UUID {

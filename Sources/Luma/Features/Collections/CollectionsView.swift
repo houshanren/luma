@@ -94,13 +94,17 @@ struct CollectionsView: View {
         return store.photos.filter { $0.deletedAt == nil && !$0.isHidden && !ids.contains($0.id) }
     }
 
-    /// 置顶的「那年今日」，取最近的一年。
+    /// 置顶的「那年今日」，取最近的一年（两天内看过的先让位）。
     var throwbackHero: PhotoMemory? {
-        store.memories.first { $0.kind == .throwback }
+        let feedback = MemoryFeedbackStore.shared
+        return store.memories.first { $0.kind == .throwback && feedback.shouldRecommend($0.id) }
     }
 
     var memoriesToShow: [PhotoMemory] {
-        store.memories.filter { $0.id != throwbackHero?.id }
+        let feedback = MemoryFeedbackStore.shared
+        return store.memories.filter {
+            $0.id != throwbackHero?.id && feedback.shouldRecommend($0.id)
+        }
     }
 
     var body: some View {
@@ -119,6 +123,14 @@ struct CollectionsView: View {
                                 .font(.system(size: 11))
                                 .foregroundStyle(.secondary)
                             Spacer()
+                            if MemoryFeedbackStore.shared.hasHidden {
+                                Button("恢复已隐藏的回忆") {
+                                    MemoryFeedbackStore.shared.restoreAllHidden()
+                                }
+                                .buttonStyle(.plain)
+                                .font(.system(size: 11))
+                                .foregroundStyle(.secondary)
+                            }
                         }
                         ScrollView(.horizontal, showsIndicators: false) {
                             HStack(spacing: 14) {
@@ -165,11 +177,15 @@ struct CollectionsView: View {
             .padding(24)
         }
         // 只存取本图库的起名结果；切图库后自动换成另一份。
-        .task { store.restoreAIStoryTitles() }
+        .task {
+            MemoryFeedbackStore.shared.refreshIfNeeded()
+            store.restoreAIStoryTitles()
+        }
     }
 
     func throwbackBanner(_ memory: PhotoMemory) -> some View {
         Button {
+            MemoryFeedbackStore.shared.markSeen(memory.id)
             store.activeMemory = memory
         } label: {
             ZStack(alignment: .bottomLeading) {
@@ -217,6 +233,11 @@ struct CollectionsView: View {
             }
         }
         .buttonStyle(.plain)
+        .contextMenu {
+            Button("不再显示这条回忆") {
+                MemoryFeedbackStore.shared.hide(memory.id)
+            }
+        }
         .help("播放那年今日")
     }
 
@@ -280,6 +301,7 @@ struct CollectionsView: View {
     func memoryCard(_ memory: PhotoMemory) -> some View {
         let aiTitle = store.aiStoryTitle(for: memory)
         return Button {
+            MemoryFeedbackStore.shared.markSeen(memory.id)
             store.activeMemory = memory
         } label: {
             ZStack(alignment: .bottomLeading) {
@@ -331,6 +353,10 @@ struct CollectionsView: View {
         .contextMenu {
             Button(aiTitle == nil ? "AI 起名与旁白" : "重新 AI 起名") {
                 Task { await store.generateAIStoryTitle(for: memory) }
+            }
+            Divider()
+            Button("不再显示这条回忆") {
+                MemoryFeedbackStore.shared.hide(memory.id)
             }
         }
         .help("播放回忆影片 · 右键可用 AI 起名")

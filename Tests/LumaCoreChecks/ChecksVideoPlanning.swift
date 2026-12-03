@@ -73,6 +73,17 @@ func runVideoPlanningChecks() {
     let smoothRemote = StreamPlanner.arguments(for: baseRequest(isRemote: true, bufferProfile: .smooth))
         .joined(separator: " ")
     expect(smoothRemote.contains("-readrate 10"), "流畅档远端 readrate 10")
+    // readrate 会把首个分片按节奏读满整段时长才落盘（实测长 GOP 4.4s、远端 1.4s）。
+    // 只有磁力流开启起步预读；网盘 / 直链保持原样，不多拉数据。
+    expect(!smoothRemote.contains("-readrate_initial_burst"), "网盘不开启步预读")
+    let torrentRemote = StreamPlanner.arguments(
+        for: baseRequest(isRemote: true, bufferProfile: .smooth, prefetchBurst: true))
+        .joined(separator: " ")
+    expect(torrentRemote.contains("-readrate_initial_burst 8"), "磁力流起步预读 8 秒（上限）")
+    let thriftyTorrent = StreamPlanner.arguments(
+        for: baseRequest(isRemote: true, bufferProfile: .thrifty, prefetchBurst: true))
+        .joined(separator: " ")
+    expect(thriftyTorrent.contains("-readrate_initial_burst 4"), "省流档磁力流起步预读 4 秒")
 
 
 

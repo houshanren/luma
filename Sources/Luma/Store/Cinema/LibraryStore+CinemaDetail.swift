@@ -1,7 +1,8 @@
 import Foundation
-import AppKit
+
 import Combine
 import LumaContentCore
+import LumaSourceKit
 
 /// 影院的详情与辅助面板：详情补全、推荐、通知、搜索、任务与家长控制。
 
@@ -131,7 +132,7 @@ extension LibraryStore {
     func cinemaPersonWorks(named name: String) -> [CinemaEntry] {
         let scope = cinemaActiveScope
         var best: [String: CinemaEntry] = [:]
-        for entry in (cinemaIndexes[scope] ?? [:]).values where entry.matched {
+        for entry in cinemaEntryIndex(for: scope).values where entry.matched {
             guard !cinemaIsRestricted(entry) else { continue }
             let hit = (entry.cast ?? []).contains { $0.name == name }
                 || (entry.directors ?? []).contains(name)
@@ -156,7 +157,7 @@ extension LibraryStore {
     /// 人物页「全部作品」里的一条如果本库有文件，直接对应到可播放条目。
     func cinemaEntry(forCredit credit: CinemaPersonCredit) -> CinemaEntry? {
         let scope = cinemaActiveScope
-        let candidates = (cinemaIndexes[scope] ?? [:]).values.filter {
+        let candidates = cinemaEntryIndex(for: scope).values.filter {
             $0.matched && $0.tmdbID == credit.tmdbID && $0.kind == (credit.isTV ? .tv : .movie)
         }
         guard var pick = candidates.first else { return nil }
@@ -184,7 +185,7 @@ extension LibraryStore {
     /// 外部打开豆瓣条目：豆瓣推荐没有 TMDB ID，只能跳网页。
     func openDoubanPage(doubanID: String) {
         guard let url = URL(string: "https://movie.douban.com/subject/\(doubanID)/") else { return }
-        NSWorkspace.shared.open(url)
+        SystemUIActions.openExternal(url)
     }
 
     // MARK: 推荐分组（详情页 tab）
@@ -396,13 +397,13 @@ extension LibraryStore {
                     showToast("这个网盘暂不能直接在访达中显示，请用「导出」保存到本地")
                     return
                 }
-                NSWorkspace.shared.activateFileViewerSelecting([url])
+                SystemUIActions.revealInFinder([url])
             }
             return
         }
         let url = LibraryPaths.sourceURL(for: photo)
         if FileManager.default.fileExists(atPath: url.path) {
-            NSWorkspace.shared.activateFileViewerSelecting([url])
+            SystemUIActions.revealInFinder([url])
         } else {
             showToast("源文件不在本地：\(photo.displayFilename)")
         }
@@ -510,7 +511,7 @@ extension LibraryStore {
         guard keyword.count >= 1 else { return ([], [], []) }
         let scope = cinemaActiveScope
         var best: [String: CinemaEntry] = [:]
-        for entry in (cinemaIndexes[scope] ?? [:]).values {
+        for entry in cinemaEntryIndex(for: scope).values {
             guard !cinemaIsRestricted(entry) else { continue }
             guard entry.matched || includeUnmatched else { continue }
             guard entry.matched ? cinemaMatches(entry, keyword)
@@ -537,7 +538,7 @@ extension LibraryStore {
         // 人物：从已刮削条目的演员 / 导演里按名字匹配，并按名字去重。
         var people: [CinemaCastMember] = []
         var seenNames = Set<String>()
-        for entry in (cinemaIndexes[scope] ?? [:]).values where entry.matched {
+        for entry in cinemaEntryIndex(for: scope).values where entry.matched {
             guard !cinemaIsRestricted(entry) else { continue }
             for member in entry.cast ?? [] where member.name.lowercased().contains(keyword) {
                 guard seenNames.insert(member.name).inserted else { continue }
@@ -545,7 +546,7 @@ extension LibraryStore {
             }
             for director in entry.directors ?? [] where director.lowercased().contains(keyword) {
                 guard seenNames.insert(director).inserted else { continue }
-                let profile = (cinemaIndexes[scope] ?? [:]).values
+                let profile = cinemaEntryIndex(for: scope).values
                     .compactMap { $0.cast?.first { $0.name == director } }
                     .first
                 people.append(CinemaCastMember(name: director,
@@ -572,15 +573,17 @@ extension LibraryStore {
 
     /// 当前作用域的全部观看记录（含已看完），按最近观看排序。
     func cinemaHistory(for scope: CinemaScope) -> [CinemaProgressRecord] {
-        let mountID: UUID?
-        switch scope {
-        case .local: mountID = nil
-        case .mount(let id): mountID = id
-        }
-        return cinemaProgress.values
+        cinemaProgress.values
             .filter { record in
-                guard record.mountID == mountID else { return false }
-                if let entry = cinemaIndexes[scope]?[record.photoID], cinemaIsRestricted(entry) {
+                switch scope {
+                case .local:
+                    guard record.mountID == nil else { return false }
+                case .mount(let id):
+                    guard record.mountID == id else { return false }
+                case .allMounts:
+                    break
+                }
+                if let entry = cinemaEntryIndex(for: scope)[record.photoID], cinemaIsRestricted(entry) {
                     return false
                 }
                 return true
@@ -621,11 +624,13 @@ extension LibraryStore {
         switch scope {
         case .local: return "local"
         case .mount(let id): return id.uuidString
+        case .allMounts: return "all"
         }
     }
 
     func cinemaScope(forKey key: String) -> CinemaScope? {
         if key == "local" { return .local }
+        if key == "all" { return .allMounts }
         guard let id = UUID(uuidString: key) else { return nil }
         return .mount(id)
     }
@@ -634,6 +639,7 @@ extension LibraryStore {
         switch scope {
         case .local: return "本地图库"
         case .mount(let id): return cloudMounts.first { $0.id == id }?.name ?? "网络存储"
+        case .allMounts: return "全部存储"
         }
     }
 
@@ -846,7 +852,7 @@ extension LibraryStore {
 
         for scope in scopes {
             persistCinemaIndex(for: scope)
-            let scopeMatched = (cinemaIndexes[scope] ?? [:]).values.filter { $0.matched }.count
+            let scopeMatched = cinemaEntryIndex(for: scope).values.filter { $0.matched }.count
             if let taskID = taskIDs[scope] {
                 finishCinemaTask(taskID,
                                  matched: scopeMatched,
@@ -902,7 +908,7 @@ extension LibraryStore {
 
     func cinemaRestrictedCount(for scope: CinemaScope) -> Int {
         guard cinemaParentalLocked else { return 0 }
-        return (cinemaIndexes[scope] ?? [:]).values.filter {
+        return cinemaEntryIndex(for: scope).values.filter {
             $0.matched && !AppSettings.shared.cinemaParentalLevel.allows(certification: $0.certification)
         }.count
     }

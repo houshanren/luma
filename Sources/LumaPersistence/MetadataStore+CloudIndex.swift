@@ -357,7 +357,12 @@ package extension MetadataStore {
                        a.codec AS cover_codec, a.captured_at AS cover_captured
                 FROM cloud_index_folders f
                 LEFT JOIN cloud_index_assets a
-                       ON a.mount_id = f.mount_id AND a.path = f.cover_path
+                       ON a.mount_id = f.mount_id
+                      AND a.path = COALESCE(NULLIF(f.cover_path, ''),
+                                           (SELECT a2.path FROM cloud_index_assets a2
+                                            WHERE a2.mount_id = f.mount_id AND a2.folder_path = f.path
+                                            ORDER BY a2.captured_at DESC, a2.path DESC
+                                            LIMIT 1))
                 WHERE f.mount_id = ?
                 """, [mountID.uuidString]) else { return [] }
             return rows.map { row in

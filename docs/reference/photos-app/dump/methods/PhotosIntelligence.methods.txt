@@ -1,0 +1,1169 @@
+## _TtCO18PhotosIntelligence16MessagesBackdrop19SuggestionProcessor : _TtCs12_SwiftObject
+## PhotosIntelligence.SpatialAnalyticsUtils : _TtCs12_SwiftObject
+## PhotosIntelligence.PersonalTraitSelector : _TtCs12_SwiftObject
+## PhotosIntelligence.StoryAppleIntelligenceEventReporter : _TtCs12_SwiftObject
+## PhotosIntelligence.PromptSuggestionEmbeddingCalculator : _TtCs12_SwiftObject
+## PhotosIntelligence.LibraryUnderstandingAvailabilityMonitor : _TtCs12_SwiftObject
+## PhotosIntelligence.TitleCompletionGeneration : _TtCs12_SwiftObject
+## PhotosIntelligence.MusicLocalizer : _TtCs12_SwiftObject
+## PhotosIntelligence.PersonalTraitLibraryUnderstandingDataSource : _TtCs12_SwiftObject
+## PhotosIntelligence.SafeTokenAnalyzer : _TtCs12_SwiftObject
+## PhotosIntelligence.PromptSuggestionSafetyValidator : _TtCs12_SwiftObject
+## PhotosIntelligence.FeaturedPhotoFetcher : _TtCs12_SwiftObject
+## PhotosIntelligence.StoryMusicCurator : _TtCs12_SwiftObject
+## PhotosIntelligence.StoryDiagnosticsUtils : _TtCs12_SwiftObject
+## _TtCC18PhotosIntelligence22PersonalTraitGenerator13MomentSampler : _TtCs12_SwiftObject
+## _TtCC18PhotosIntelligence22PersonalTraitGenerator14VUAssetSampler : _TtCs12_SwiftObject
+## PhotosIntelligence.TraitCompletionProcessor : _TtCs12_SwiftObject
+## PhotosIntelligence.TitlingAdapterPromptGenerator : _TtCs12_SwiftObject
+## PhotosIntelligence.CompletionParser : _TtCs12_SwiftObject
+## PhotosIntelligence.PromptSuggestionSearchDataSource : _TtCs12_SwiftObject
+## PhotosIntelligence.QueryUnderstandingStatistics : _TtCs12_SwiftObject
+## _TtCC18PhotosIntelligence7AjaxLLMP33_72909E56B06CA988A9E0242EA665377221DawTokenAuthenticator : _TtCs12_SwiftObject
+## PhotosIntelligence.AjaxLLM : _TtCs12_SwiftObject
+## PhotosIntelligence.MusicKeywordsPromptGenerator : _TtCs12_SwiftObject
+## PhotosIntelligence.StoryDiversityController : _TtCs12_SwiftObject
+## PhotosIntelligence.MusicKeywordsGeneratorEmbedded : _TtCs12_SwiftObject
+## PhotosIntelligence.FileLock : _TtCs12_SwiftObject
+## PhotosIntelligence.AssetCurationPromptGenerator : _TtCs12_SwiftObject
+## PhotosIntelligence.StoryAnalyticsSender : _TtCs12_SwiftObject
+## PhotosIntelligence.MomentExpansionProcessor : _TtCs12_SwiftObject
+## PhotosIntelligence.FreeformStoryGenerator : _TtCs12_SwiftObject
+## _TtCCV18PhotosIntelligence8Hastings19ClusterAssetElector18DiagnosticReporter : _TtCs12_SwiftObject
+## _TtCV18PhotosIntelligence8Hastings19ClusterAssetElector : _TtCs12_SwiftObject
+## PhotosIntelligence.DynamicLifeContextGenerator : _TtCs12_SwiftObject
+## PhotosIntelligence.AssetCurationUtilities : _TtCs12_SwiftObject
+## _TtCCV18PhotosIntelligence8Hastings24RoundRobinElectionHelper18DiagnosticReporter : _TtCs12_SwiftObject
+## _TtCV18PhotosIntelligence8Hastings24RoundRobinElectionHelper : _TtCs12_SwiftObject
+## _TtCV18PhotosIntelligence8Hastings20ClusterElectionState : _TtCs12_SwiftObject
+## _TtCVCV18PhotosIntelligence8Hastings19ClusterAssetElector20ElectedAssetIterator18DiagnosticReporter : _TtCs12_SwiftObject
+## _TtCVV18PhotosIntelligence8Hastings7Elector18DiagnosticReporter : _TtCs12_SwiftObject
+## PhotosIntelligence.MemoryCreationAvailabilityMonitorObservable : _TtCs12_SwiftObject
+  - stateDidChangeWithMonitor:
+## PhotosIntelligence.Random : _TtCs12_SwiftObject
+## PhotosIntelligence.CollectionFetcherOptions : _TtCs12_SwiftObject
+## PhotosIntelligence.FreeformStoryChapterGenerator : _TtCs12_SwiftObject
+## PhotosIntelligence.AsyncStreamWorker : _TtCs12_SwiftObject
+## PhotosIntelligence.PromptSuggestionProvider : _TtCs12_SwiftObject
+## PhotosIntelligence.LLMConfigurationProvider : _TtCs12_SwiftObject
+## PhotosIntelligence.LLMWrapperUtils : _TtCs12_SwiftObject
+## PhotosIntelligence.PerformanceMeasure : _TtCs12_SwiftObject
+## PhotosIntelligence.MaestroKeywordResolver : _TtCs12_SwiftObject
+## PhotosIntelligence.PersonalTraitEntityNetDataSource : _TtCs12_SwiftObject
+## PhotosIntelligence.MusicKeywordCompletion : _TtCs12_SwiftObject
+## PhotosIntelligence.PromptSuggestionPersister : _TtCs12_SwiftObject
+## _TtCV18PhotosIntelligence8Hastings15FeatureProvider : _TtCs12_SwiftObject
+## PhotosIntelligence.FinalTokenGenerator : _TtCs12_SwiftObject
+## PhotosIntelligence.PromptSanitizer : _TtCs12_SwiftObject
+## PhotosIntelligence.ExtendedTokenGenerator : _TtCs12_SwiftObject
+## PhotosIntelligence.FreeformStoryRequestGenerator : _TtCs12_SwiftObject
+## PhotosIntelligence.GlobalTraitPromptGenerator : _TtCs12_SwiftObject
+## PhotosIntelligence.PhotosSearchQueryManagerProxy : _TtCs12_SwiftObject
+## PhotosIntelligence.FeatureSurveySection : _TtCs12_SwiftObject
+## PhotosIntelligence.PersonalizationProfileBuilder : _TtCs12_SwiftObject
+## PhotosIntelligence.SuggestionPersister : _TtCs12_SwiftObject
+## PhotosIntelligence.GlobalTraitGenerator : _TtCs12_SwiftObject
+## PhotosIntelligence.PersonFetcher : _TtCs12_SwiftObject
+## PhotosIntelligence.StoryGenerationEventRecorder : _TtCs12_SwiftObject
+## PhotosIntelligence.PromptLocalizableStringBuilder : _TtCs12_SwiftObject
+## PhotosIntelligence.GlobalTraitCompletionGeneration : _TtCs12_SwiftObject
+## _TtCC18PhotosIntelligence28FreeformStoryKeyAssetElector7Context : _TtCs12_SwiftObject
+## PhotosIntelligence.FreeformStoryKeyAssetElector : _TtCs12_SwiftObject
+## PhotosIntelligence.UIPromptSuggestionSourceStatistics : _TtCs12_SwiftObject
+## PhotosIntelligence.PromptSuggestionStatistics : _TtCs12_SwiftObject
+## PhotosIntelligence.StoryCompletionProcessor : _TtCs12_SwiftObject
+## PhotosIntelligence.SocialGroupFetcher : _TtCs12_SwiftObject
+## PhotosIntelligence.FeatureSurveyDataSource : _TtCs12_SwiftObject
+## PhotosIntelligence.FreeformStorySurveyDataSource : PhotosIntelligence.FeatureSurveyDataSource
+## PhotosIntelligence.FreeformStoryAssetElector : _TtCs12_SwiftObject
+## _TtCC18PhotosIntelligence17StoryOrchestrator15DelegateChannel : _TtCs12_SwiftObject
+## PhotosIntelligence.StoryOrchestrator : _TtCs12_SwiftObject
+## _TtCV18PhotosIntelligence10StoryAsset7Manager : _TtCs12_SwiftObject
+## _TtCV18PhotosIntelligence8Hastings18DiagnosticReporter : _TtCs12_SwiftObject
+## PhotosIntelligence.AssetCurationPromptGeneratorConfiguration : _TtCs12_SwiftObject
+## PhotosIntelligence.FreeformStoryChapterCurator : _TtCs12_SwiftObject
+## PhotosIntelligence.StoryState : _TtCs12_SwiftObject
+## PhotosIntelligence.Connection : _TtCs12_SwiftObject
+## PhotosIntelligence.KMeans : _TtCs12_SwiftObject
+## PhotosIntelligence.AgglomerativeKMeans : PhotosIntelligence.KMeans
+## PhotosIntelligence.ErrorStatistics : _TtCs12_SwiftObject
+## PhotosIntelligence.MemoryStatistics : _TtCs12_SwiftObject
+## PhotosIntelligence.TraitsStatistics : _TtCs12_SwiftObject
+## PhotosIntelligence.StoryStatistics : _TtCs12_SwiftObject
+## PhotosIntelligence.MusicMoodRanker : _TtCs12_SwiftObject
+## PhotosIntelligence.StorylineAndImageSurveyUtility : _TtCs12_SwiftObject
+## PhotosIntelligence.StoryGenerationDiagnosticContext : _TtCs12_SwiftObject
+## PhotosIntelligence.PromptSuggestionRanker : _TtCs12_SwiftObject
+## PhotosIntelligence.DailyMemoryFetcher : _TtCs12_SwiftObject
+## PhotosIntelligence.TraitGenerator : _TtCs12_SwiftObject
+## PhotosIntelligence.PromptSuggestionCache : _TtCs12_SwiftObject
+## PhotosIntelligence.Spatial3DAssetResourceUtils : _TtCs12_SwiftObject
+## _TtCC18PhotosIntelligence10Dendrogram11LinkageNode : _TtCs12_SwiftObject
+## PhotosIntelligence.FreeformStoryDiagnosticsGenerator : _TtCs12_SwiftObject
+## PhotosIntelligence.MusicCurationDiagnosticsGenerator : _TtCs12_SwiftObject
+## PhotosIntelligence.EventFetcher : _TtCs12_SwiftObject
+## PhotosIntelligence.LLMAssetCache : _TtCs12_SwiftObject
+## _TtCV18PhotosIntelligence26Spatial3DResourceGeneratorP33_DB40652AF95023C545E196DA7FCE215C36PendingMXIScenePersistenceDictionary : _TtCs12_SwiftObject
+## PhotosIntelligence.StoryGenerationCache : _TtCs12_SwiftObject
+## PhotosIntelligence.OptionalizedTokensDataSource : _TtCs12_SwiftObject
+## PhotosIntelligence.CollectionScorer : _TtCs12_SwiftObject
+## PhotosIntelligence.FreeformStoryChapterValidator : _TtCs12_SwiftObject
+## PhotosIntelligence.TripFetcher : _TtCs12_SwiftObject
+## PhotosIntelligence.Story : _TtCs12_SwiftObject
+## _TtCVV18PhotosIntelligence8Hastings18TimeBasedClusterer18DiagnosticReporter : _TtCs12_SwiftObject
+## _TtCVV18PhotosIntelligence8Hastings17ClusterComparator18DiagnosticReporter : _TtCs12_SwiftObject
+## PhotosIntelligence.MomentGroundingProcessor : _TtCs12_SwiftObject
+## PhotosIntelligence.TripHighlightUtilities : _TtCs12_SwiftObject
+## PhotosIntelligence.TripHighlightFetcher : _TtCs12_SwiftObject
+## PhotosIntelligence.DayEventsFetcher : _TtCs12_SwiftObject
+## PhotosIntelligence.DayFetcher : _TtCs12_SwiftObject
+## PhotosIntelligence.MonthFetcher : _TtCs12_SwiftObject
+## PhotosIntelligence.YearFetcher : _TtCs12_SwiftObject
+## PhotosIntelligence.PersonalTraitGenerator : _TtCs12_SwiftObject
+## _TtCCV18PhotosIntelligence8Hastings10Summarizer18DiagnosticReporter : _TtCs12_SwiftObject
+## PhotosIntelligence.ChapterStatistics : _TtCs12_SwiftObject
+## PhotosIntelligence.AppleMusicSmartSearch : _TtCs12_SwiftObject
+## PhotosIntelligence.MusicStatistics : _TtCs12_SwiftObject
+## PhotosIntelligence.FeatureSurveyQuestion : _TtCs12_SwiftObject
+## PhotosIntelligence.FeatureSurveyStringQuestion : PhotosIntelligence.FeatureSurveyQuestion
+## PhotosIntelligence.FeatureSurveySmileyQuestion : PhotosIntelligence.FeatureSurveyQuestion
+## PhotosIntelligence.FeatureSurveyYesNoQuestion : PhotosIntelligence.FeatureSurveyQuestion
+## PhotosIntelligence.SafetyController : _TtCs12_SwiftObject
+## PhotosIntelligence.FreeformStoryCurator : _TtCs12_SwiftObject
+## _TtCV18PhotosIntelligence32FreeformStoryCompletionGenerator11Diagnostics : _TtCs12_SwiftObject
+## _TtGC18PhotosIntelligence12AssetElectorCSo17PHAssetCollection_ : NSObject
+  - .cxx_destruct
+  - init
+## _TtGC18PhotosIntelligence12AssetElectorCSo17PHPhotosHighlight_ : NSObject
+  - .cxx_destruct
+  - init
+## _TtGC18PhotosIntelligence12AssetElectorCSo8PHMemory_ : NSObject
+  - .cxx_destruct
+  - init
+## _TtGC18PhotosIntelligence12AssetElectorCSo8PHPerson_ : NSObject
+  - .cxx_destruct
+  - init
+## PNWidgetAssetsSuggester : NSObject
+  - .cxx_destruct
+  - _predicateForFeaturedSuggestions
+  - assets
+  - createSuggestions
+  - fetchSuggestionsWithOptions:
+  - initWithAssets:photoLibrary:widgetIdentifier:
+  - photoLibrary
+  - removePreviousSuggestions
+  - widgetIdentifier
+## PNDateGroundingProcessor : NSObject
+## PNMADGenerationServiceWrapper : NSObject
+  - .cxx_destruct
+  - generationService
+  - init
+  - requestAlchemistProcessingForPixelBuffer:options:progressHandler:completionHandler:
+  - requestAlchemistProcessingForURL:options:progressHandler:completionHandler:
+## MemoryCreationAvailabilityMonitorWrapper : NSObject
+## PNCropUtilitiesWrapper : NSObject
+## PNLocationCurationWrapper : NSObject
+## CLSFaceInformation : NSObject
+  - .cxx_destruct
+  - _initWithFaceSize:faceQuality:isKnownPerson:isHiddenPerson:faceSizeIsGood:faceIsGood:faceIsOk:traits:
+  - _propertyListRepresentationOfTraits
+  - description
+  - dictionaryRepresentation
+  - faceIsGood
+  - faceIsOk
+  - faceQuality
+  - faceSize
+  - faceSizeIsGood
+  - initForHiddenPersonWithFaceSize:faceQuality:faceSizeIsGood:faceIsGood:faceIsOk:traits:
+  - initForKnownPersonWithFaceSize:faceQuality:faceSizeIsGood:faceIsGood:faceIsOk:traits:
+  - initForUnknownPersonWithFaceSize:faceQuality:faceSizeIsGood:faceIsGood:faceIsOk:traits:
+  - initWithDictionaryRepresentation:
+  - isHiddenPerson
+  - isKnownPerson
+  - traits
+## CLSAssetFaceInformationSummary : NSObject
+  - .cxx_destruct
+  - _dictionaryRepresentationForFaceInformationByPersonLocalIdentifier:
+  - averageFaceQuality
+  - averageFaceQualityIncludingPets
+  - averageFaceQualityOfVerifiedPersons
+  - dictionaryRepresentation
+  - faceInformationByConsolidatedPersonLocalIdentifier
+  - faceInformationByPersonLocalIdentifier
+  - initWithDictionaryRepresentation:
+  - initWithNumberOfFaces:numberOfFacesIncludingPets:numberOfFacesOfVerifiedPersons:numberOfFacesOfHiddenPersons:numberOfGoodFaces:numberOfGoodFacesIncludingPets:numberOfGoodFacesOfVerifiedPersons:averageFaceQuality:averageFaceQualityIncludingPets:averageFaceQualityOfVerifiedPersons:userFeedbackScore:faceInformationByPersonLocalIdentifier:faceInformationByConsolidatedPersonLocalIdentifier:
+  - numberOfFaces
+  - numberOfFacesIncludingPets
+  - numberOfFacesOfHiddenPersons
+  - numberOfFacesOfVerifiedPersons
+  - numberOfGoodFaces
+  - numberOfGoodFacesIncludingPets
+  - numberOfGoodFacesOfVerifiedPersons
+  - userFeedbackScore
+## PNCropVariant : NSObject
+  - aspectRatio
+  - cropRect
+  - cropScore
+  - cropType
+  - initWithAspectRatio:scaleFactor:cropScore:cropType:cropRect:
+  - scaleFactor
+## PNDetailsViewSampler : NSObject
+## PNTripFetcherWrapper : NSObject
+## PNPersonDeduper : NSObject
+  - .cxx_destruct
+  - _executeStepsInSequences:forPersons:andOtherPersons:updateBlock:resultBlock:
+  - basicSequence
+  - dedupeNewVerifiedPersons:withExistingVerifiedPersons:updateBlock:
+  - dedupeUnverifiedPersons:updateBlock:
+  - dedupeUnverifiedPersons:withVerifiedPersons:updateBlock:
+  - delegate
+  - initWithPersonClusterManager:andInvalidCandidatesMapping:profile:
+  - personPromoter
+  - petPromoter
+  - setDelegate:
+  - setPersonPromoter:
+  - setPetPromoter:
+## PNPersonDeduperProfile : NSObject
+  - copyWithZone:
+  - faceProcessingVersion
+  - fuzzyMaximumDistance
+  - init
+  - initForDetectionType:
+  - normalMaximumDistance
+  - setFaceProcessingVersion:
+  - setFuzzyMaximumDistance:
+  - setNormalMaximumDistance:
+  - setShouldRelaxThreshold:
+  - setStrictMaximumDistance:
+  - shouldAdjustThresholdOnAgeType
+  - shouldRelaxThreshold
+  - strictMaximumDistance
+## PNAssetFetcherWrapper : NSObject
+## PNLibraryProcessingProgressProvider : NSObject
+## PNStoryPersonalTraitsGraphEntityNames : NSObject
+  - .cxx_destruct
+  - configurationVersion
+  - dominantRequiredSceneNames
+  - init
+  - meaningNames
+  - sceneNames
+## PNVisionHelper : NSObject
+  - distanceBetweenFaceObservation:andFaceObservation:error:
+  - faceObservationFromFace:
+  - representativenessFromFaceObservations:error:
+## PNUserUtilities : NSObject
+## PNPersonClusterManager : NSObject
+  - .cxx_destruct
+  - _adjustDistanceFactorForPerson:andPerson:forAgeType:andAgeType:
+  - _mapPersonClustersToFaceGroups:
+  - _mapPersonClustersToPersons:
+  - _minimiumDistanceRequiredForCommonAssetDistanceForAgeType:
+  - _representativeFaceObservationForPerson:ageType:inAssetCollections:
+  - animalprintBasedDistanceBetweenPetFaces:andPetFaces:
+  - assetsOverlapBetweenPerson:andPerson:
+  - assetsOverlapBetweenPersonAssetIdentifiers:andPersonAssetIdentifiers:
+  - assetsToIgnore
+  - clearCaches
+  - detectionType
+  - distanceBetweenHuman:andHuman:useCommonMoments:minAgeType:updateBlock:error:
+  - distanceBetweenPerson:andPerson:useCommonMoments:minAgeType:updateBlock:error:
+  - distanceBetweenPet:andPet:useCommonMoments:
+  - distanceBetweenPetFaces:andPetFaces:
+  - distanceWithOverlapCheckBetweenPerson:andPerson:useCommonMoments:minAgeType:updateBlock:error:
+  - initWithPhotoLibrary:
+  - initWithPhotoLibrary:detectionType:promoterDelegate:
+  - invalidateCachesForPerson:
+  - mergeConfidenceBetweenPersonLocalIdentifier:andCandidateLocalIdentifiers:
+  - mergePersons:withPerson:
+  - minAgeTypeForFaceAgeType:andFaceAgeType:
+  - momentBasedDistanceBetweenPet:andPet:
+  - numberOfAssetsInCommonBetweenPerson:andPerson:
+  - numberOfAssetsInCommonBetweenPersonAssetIdentifiers:andPersonAssetIdentifiers:
+  - numberOfMomentsInCommonBetweenPerson:andPerson:
+  - personClusters
+  - photoLibrary
+  - pn_faceProcessingProgress
+  - pn_fetchAssetsForFaceGroup:
+  - pn_fetchAssetsForFaceLocalIdentifiers:
+  - pn_fetchAssetsForPerson:
+  - pn_fetchAssetsInMoment:
+  - pn_fetchAssetsWithLocalIdentifiers:
+  - pn_fetchCandidatePersonsForPerson:
+  - pn_fetchFaceGroups
+  - pn_fetchFaceGroupsForPerson:
+  - pn_fetchFacesForFaceGroup:
+  - pn_fetchFacesForPerson:
+  - pn_fetchFacesForPerson:inMoment:
+  - pn_fetchFacesForPersonLocalIdentifiers:inMoment:
+  - pn_fetchFacesGroupedByAssetLocalIdentifierForAssets:
+  - pn_fetchFacesWithLocalIdentifiers:
+  - pn_fetchInvalidAssetIdentifiersForCommonComparison
+  - pn_fetchInvalidCandidatePersonsForPerson:
+  - pn_fetchMoments
+  - pn_fetchMomentsForAssetsWithLocalIdentifiers:
+  - pn_fetchMomentsForPerson:
+  - pn_fetchMomentsWithLocalIdentifiers:
+  - pn_fetchPersonsGroupedByAssetLocalIdentifierForAssets:
+  - pn_fetchPersonsInMoment:
+  - pn_fetchPersonsWithLocalIdentifiers:
+  - pn_fetchPersonsWithType:
+  - pn_lastAssetDate
+  - pn_numberOfFacesWithFaceprints
+  - pn_performChangesAndWait:error:
+  - pn_persistentStorageDirectoryURL
+  - representativeFaceObservationForFaces:ageType:inPerson:
+  - representativeFaceObservationForPerson:ageType:
+  - setAssetsToIgnore:
+  - setDetectionType:
+  - setPersonClusters:
+  - setPhotoLibrary:
+  - setVisionHelper:
+  - updateConfidenceCacheBetweenPersonLocalIdentifier:andOtherPersonLocalIdentifier:withDistance:
+  - visionHelper
+## GenerativeMemoryPhotosGraphDataWrapper : NSObject
+## PNScoreConfiguration : NSObject
+  - .cxx_destruct
+  - dataType
+  - initWithScoreConfigurationDataType:scoreConfigurationThemeType:
+  - name
+  - themeType
+## CLSSceneConfidenceThresholdHelper : NSObject
+  - .cxx_destruct
+  - _commonInitWithSceneNames:thresholdType:
+  - confidenceThresholdBySceneIdentifierWithCurationModel:
+  - initForEntityNetWithSceneNames:thresholdType:
+  - initWithSceneNames:thresholdType:
+## PNWidgetAlbumSuggester : NSObject
+  - .cxx_destruct
+  - _assetFetchOptions
+  - _assetIndexesForDate:count:from:
+  - _makeSuggestionsFromAssets:numberOfSuggestions:date:
+  - _mutableAssetIndexesForAssetCount:
+  - _predicateForFeaturedSuggestions
+  - _shuffleAssetIndexes:
+  - assetCollection
+  - fetchSuggestionsWithOptions:
+  - initWithAlbumLocalIdentifier:widgetIdentifier:photoLibrary:
+  - photoLibrary
+  - removeSuggestionsNotRelevantForDate:
+  - sourceIdentifier
+  - suggestionContext
+  - suggestionSubtype
+  - suggestions
+  - updatedSuggestionLocalIdentifiersForDate:numberOfSuggestions:
+  - widgetIdentifier
+## CLSCurationContext : NSObject
+  - .cxx_destruct
+  - _loadNonPetFacedPersonLocalIdentifiers
+  - _loadPersonAndMergeCandidateUUIDs
+  - _mergeCandidateUUIDsForPerson:
+  - curationSession
+  - description
+  - hiddenOrBlockedPersonUUIDs
+  - initWithPhotoLibrary:
+  - initWithPhotoLibrary:curationSession:
+  - initWithUserFeedbackCalculator:curationSession:
+  - nonPetFacedPersonLocalIdentifiers
+  - personUUIDByMergeCandidateUUID
+  - photoLibrary
+  - userFeedbackCalculator
+  - verifiedPersonUUIDs
+## CLSAssetScoringContext : NSObject
+  - aestheticScoreThresholdToBeAwesome
+  - audioClassificationsToEmphasize
+  - playCountThreshold
+  - setAestheticScoreThresholdToBeAwesome:
+  - setAudioClassificationsToEmphasize:
+  - setPlayCountThreshold:
+  - setShouldEmphasizeAdjusted:
+  - setShouldEmphasizeBurst:
+  - setShouldEmphasizeLive:
+  - setShouldEmphasizePanorama:
+  - setShouldEmphasizeSDOF:
+  - setShouldEmphasizeShared:
+  - setViewCountThreshold:
+  - shouldEmphasizeAdjusted
+  - shouldEmphasizeBurst
+  - shouldEmphasizeLive
+  - shouldEmphasizePanorama
+  - shouldEmphasizeSDOF
+  - shouldEmphasizeShared
+  - viewCountThreshold
+## PNWallpaperCrop : NSObject
+  - adaptiveCropRect
+  - adaptiveHeadroom
+  - cropScore
+  - cropZoomRatio
+  - description
+  - headroomEngaged
+  - initWithAsset:orientation:classification:
+  - initWithAsset:orientation:classification:headroomFeasible:
+  - initWithAsset:orientation:classification:headroomFeasible:withFaceRegions:
+  - layoutVariant
+  - maxClockShift
+  - notificationRoom
+  - passesClockOverlap
+## PNWallpaperCropResult : NSObject
+  - .cxx_destruct
+  - cropForOrientation:
+  - dictionaryRepresentation
+  - initWithAsset:classification:
+  - initWithAsset:classification:headroomFeasible:
+  - initWithAsset:classification:headroomFeasible:withFaceRegions:
+  - landscapeCrop
+  - portraitCrop
+## CLSCurationModelSpecification : NSObject
+  - contentClassificationVersion
+  - copyWithZone:
+  - faceAnalysisVersion
+  - hash
+  - initWithAsset:
+  - initWithItemInfo:options:
+  - initWithSceneAnalysisVersion:mediaAnalysisVersion:faceAnalysisVersion:
+  - initWithSceneAnalysisVersion:mediaAnalysisVersion:faceAnalysisVersion:contentClassificationVersion:
+  - isEqual:
+  - mediaAnalysisVersion
+  - sceneAnalysisVersion
+## CLSCurationUtilities : NSObject
+## PNPersonSuggestion : NSObject
+  - .cxx_destruct
+  - attribution
+  - autonamingFeedbackStandardNameRepresentation
+  - contactIdentifier
+  - description
+  - isMe
+  - nameComponents
+  - nameString
+  - personLocalIdentifier
+  - setAttribution:
+  - setContactIdentifier:
+  - setIsMe:
+  - setNameComponents:
+  - setNameString:
+  - setPersonLocalIdentifier:
+  - setSuggestionSource:
+  - suggestionSource
+## PNFaceCropUtilities : NSObject
+## PNImagePlaygroundCurationFetchHelper : NSObject
+## PNAssetSafeForDisplayModelSet : NSObject
+  - .cxx_destruct
+  - initWithSceneAnalysisVersion:
+  - ivsNSFWModel
+  - nsfwModel
+  - sceneAnalysisVersion
+  - tabooEventModel
+## PNAssetCurationUtilities : NSObject
+## PNSuggestionWallpaperUtilities : NSObject
+## PNTCCCollectionFetcherWrapper : NSObject
+## PNSuggestionWallpaperShuffleUtilities : NSObject
+## CLSSceneTaxonomyHierarchy : NSObject
+  - .cxx_destruct
+  - initForSceneNetOnly:
+  - nodeExistsForName:
+  - nodeForIdentifier:
+  - nodeForName:
+  - rootNode
+## CLSSceneTaxonomyHierarchyNode : NSObject
+  - .cxx_destruct
+  - identifier
+  - initWithSceneTaxonomyNodeRef:inSceneTaxonomy:forSceneNetOnly:
+  - isIndexed
+  - localizedName
+  - localizedSynonyms
+  - name
+  - traverseChildrenUsingNameBlock:
+  - visitChildrenUsingNameBlock:
+  - visitParentsUsingNameBlock:
+## PNAmbientSuggestionUtilities : NSObject
+## PNPersonPromoterEvaluation : NSObject
+## PNPersonParameter : NSObject
+  - .cxx_destruct
+  - description
+  - endValue
+  - incrementValue
+  - init
+  - isValid
+  - name
+  - setEndValue:
+  - setIncrementValue:
+  - setName:
+  - setStartValue:
+  - startValue
+## PNPromoterFaceGroupFetchResult : NSObject
+  - .cxx_destruct
+  - count
+  - countByEnumeratingWithState:objects:count:
+  - fetchedObjectIDs
+  - fetchedObjects
+  - initWithFaceGroups:
+  - photoLibrary
+## PNPromoterFaceGroup : NSObject
+  - .cxx_destruct
+  - faceCountInFaceGroup
+  - initWithGroupIdentifier:andFaceIdentifiers:
+  - isDirty
+  - localIdentifier
+## PNPersonSuggester : NSObject
+## PNPersonCluster : NSObject
+  - .cxx_destruct
+  - _cacheDates
+  - _cacheDatesWithoutOutliersWithMaximumDistanceBetweenMoments:
+  - anonymizedName
+  - backingAssetIdentifiers
+  - backingFaceIdentifiers
+  - backingFaceIdentifiersByMomentIdentifiers
+  - backingMomentIdentifiers
+  - description
+  - detectionType
+  - faceCount
+  - favorite
+  - fetchAssets
+  - fetchFaces
+  - fetchMoments
+  - firstSeenDate
+  - firstSeenDateWithoutOutliersForAgeType:
+  - hash
+  - hidden
+  - highlyInteresting
+  - initWithFaceGroup:inPhotoLibrary:
+  - initWithPerson:inPhotoLibrary:
+  - interestingScore
+  - invalidateCaches
+  - isEqual:
+  - isVerified
+  - keyFace
+  - lastSeenDate
+  - libraryTimespan
+  - localIdentifier
+  - manualOrder
+  - mergedPersonIdentifiers
+  - personLocalIdentifiers
+  - photoLibrary
+  - pn_addMergeCandidatePersons:
+  - quarantined
+  - representativeFaceByFaceIdentifiers
+  - setBackingAssetIdentifiers:
+  - setBackingFaceIdentifiers:
+  - setBackingFaceIdentifiersByMomentIdentifiers:
+  - setBackingMomentIdentifiers:
+  - setFirstSeenDate:
+  - setHighlyInteresting:
+  - setInterestingScore:
+  - setIsVerified:
+  - setKeyFace:
+  - setLastSeenDate:
+  - setManualOrder:
+  - setMergedPersonIdentifiers:
+  - setPhotoLibrary:
+  - setQuarantined:
+  - setRepresentativeFaceByFaceIdentifiers:
+  - setSourceFaceGroup:
+  - setSourcePerson:
+  - setSourcePersonBackingAssetIdentifiers:
+  - sideFaceRatio
+  - sourceFaceGroup
+  - sourcePerson
+  - sourcePersonBackingAssetIdentifiers
+  - verifiedType
+## PNFreeformStoryDiagnosticsProvider : NSObject
+## PNPersonPromoter : NSObject
+  - .cxx_destruct
+  - _graphOrderedPersonsWithPersons:withAllPersons:updateBlock:
+  - _interestingPersonsFromVerifiedPersons:unverifiedPersons:updateBlock:
+  - _newPersonDeduperWithVerifiedPersons:
+  - _personClusterShouldBeVerified:
+  - _personTimespan:
+  - _promoteInterestingPersons:updateBlock:
+  - _promoteUnverifiedPersons:withVerifiedPersons:updateBlock:
+  - _sortedSocialGroups:withPersonsByLocalIdentifier:
+  - _sortedUnverifiedPersonsToDedupForVerifiedPersons:type:updateBlock:
+  - _verifiedPersonsToProcess
+  - advancedStatus
+  - deduperProfile
+  - delegate
+  - evaluatePersonPromoterWithUpdateBlock:
+  - faceProcessingProgress
+  - incrementMetricForKey:withValue:
+  - initWithPhotoLibrary:andDelegate:
+  - interestingPersonsFromPersons:detectionType:updateBlock:
+  - interestingPersonsFromPersons:updateBlock:
+  - isInQuiescentState
+  - metricsReport
+  - personClusterManager
+  - photoLibrary
+  - promoteUnverifiedPersonsWithUpdateBlock:
+  - promoterProfile
+  - quiescentState
+  - reportMetrics
+  - setDeduperProfile:
+  - setDelegate:
+  - setFaceProcessingProgress:
+  - setPersonClusterManager:
+  - setPhotoLibrary:
+  - setPromoterProfile:
+  - setQuiescentState:
+## PNPersonPromoterProfile : NSObject
+  - highlyInterestingPersonFacesCumulativeNormalDistributionUpperTail
+  - highlyInterestingPersonLastSeenCumulativeNormalDistributionLowerTail
+  - highlyInterestingPersonLastSeenCumulativeNormalDistributionUpperTail
+  - highlyInterestingPersonMomentsCumulativeNormalDistributionUpperTail
+  - highlyInterestingPersonNormalDistributionsToMatch
+  - highlyInterestingPersonTimeCumulativeNormalDistributionUpperTail
+  - init
+  - interestingPersonFacesCumulativeNormalDistributionUpperTail
+  - interestingPersonFacesNormalDistributionSigmaFactor
+  - interestingPersonLastSeenCumulativeNormalDistributionLowerTail
+  - interestingPersonLastSeenCumulativeNormalDistributionUpperTail
+  - interestingPersonLastSeenNormalDistributionSigmaFactor
+  - interestingPersonMomentsCumulativeNormalDistributionUpperTail
+  - interestingPersonMomentsNormalDistributionSigmaFactor
+  - interestingPersonNormalDistributionsToMatch
+  - interestingPersonTimeCumulativeNormalDistributionUpperTail
+  - interestingPersonTimeNormalDistributionSigmaFactor
+  - setHighlyInterestingPersonFacesCumulativeNormalDistributionUpperTail:
+  - setHighlyInterestingPersonLastSeenCumulativeNormalDistributionLowerTail:
+  - setHighlyInterestingPersonLastSeenCumulativeNormalDistributionUpperTail:
+  - setHighlyInterestingPersonMomentsCumulativeNormalDistributionUpperTail:
+  - setHighlyInterestingPersonNormalDistributionsToMatch:
+  - setHighlyInterestingPersonTimeCumulativeNormalDistributionUpperTail:
+  - setInterestingPersonFacesCumulativeNormalDistributionUpperTail:
+  - setInterestingPersonFacesNormalDistributionSigmaFactor:
+  - setInterestingPersonLastSeenCumulativeNormalDistributionLowerTail:
+  - setInterestingPersonLastSeenCumulativeNormalDistributionUpperTail:
+  - setInterestingPersonLastSeenNormalDistributionSigmaFactor:
+  - setInterestingPersonMomentsCumulativeNormalDistributionUpperTail:
+  - setInterestingPersonMomentsNormalDistributionSigmaFactor:
+  - setInterestingPersonNormalDistributionsToMatch:
+  - setInterestingPersonTimeCumulativeNormalDistributionUpperTail:
+  - setInterestingPersonTimeNormalDistributionSigmaFactor:
+## PNPromoterPhotoLibrary : NSObject
+  - .cxx_destruct
+  - _defaultAssetFetchOptions
+  - _defaultFetchOptions
+  - _progressFromWorkerStatesDictionary:
+  - includesPets
+  - initWithPhotoLibrary:
+  - initWithPhotoLibrary:rawClusters:includesPets:
+  - photoLibrary
+  - pn_faceProcessingProgress
+  - pn_fetchAssetsForFaceGroup:
+  - pn_fetchAssetsForFaceLocalIdentifiers:
+  - pn_fetchAssetsForPerson:
+  - pn_fetchAssetsInMoment:
+  - pn_fetchAssetsWithLocalIdentifiers:
+  - pn_fetchCandidatePersonsForPerson:
+  - pn_fetchFaceGroups
+  - pn_fetchFaceGroupsForPerson:
+  - pn_fetchFacesForFaceGroup:
+  - pn_fetchFacesForPerson:
+  - pn_fetchFacesForPerson:inMoment:
+  - pn_fetchFacesForPersonLocalIdentifiers:inMoment:
+  - pn_fetchFacesGroupedByAssetLocalIdentifierForAssets:
+  - pn_fetchFacesWithLocalIdentifiers:
+  - pn_fetchInvalidAssetIdentifiersForCommonComparison
+  - pn_fetchInvalidCandidatePersonsForPerson:
+  - pn_fetchMoments
+  - pn_fetchMomentsForAssetsWithLocalIdentifiers:
+  - pn_fetchMomentsForPerson:
+  - pn_fetchMomentsWithLocalIdentifiers:
+  - pn_fetchPersonsGroupedByAssetLocalIdentifierForAssets:
+  - pn_fetchPersonsInMoment:
+  - pn_fetchPersonsWithLocalIdentifiers:
+  - pn_fetchPersonsWithType:
+  - pn_lastAssetDate
+  - pn_numberOfFacesWithFaceprints
+  - pn_performChangesAndWait:error:
+  - pn_persistentStorageDirectoryURL
+  - rawClusters
+  - setPhotoLibrary:
+  - setRawClusters:
+## PNPersonDeduperStep : NSObject
+  - .cxx_destruct
+  - _resolveMergeCandidate:forPerson:
+  - addPotentialMergeCandidateForPerson:withOtherPerson:updateBlock:
+  - adjustedThreshold:forMinAgeType:
+  - dedupePersons:withOtherPersons:updateBlock:resultBlock:
+  - delegate
+  - initWithPersonClusterManager:invalidCandidatesMapping:profile:
+  - invalidCandidatesMapping
+  - isPersonSimilar:withOtherPerson:withDistance:minAgeType:
+  - mergeCandidatePersonsWithUpdateBlock:
+  - mergeRelations
+  - metricsKey
+  - name
+  - personClusterManager
+  - profile
+  - progress
+  - setDelegate:
+  - setProgress:
+  - setShouldStop:
+  - shouldStop
+  - shouldStopWithUpdateBlock:
+## PNPersonDeduperSocialGroupTimeWarpingStep : PNPersonDeduperStep
+  - dedupePersons:withOtherPersons:updateBlock:resultBlock:
+  - isPersonSimilar:withOtherPerson:withDistance:minAgeType:
+  - metricsKey
+  - name
+## PNPersonDeduperLocationStep : PNPersonDeduperStep
+  - dedupePersons:withOtherPersons:updateBlock:resultBlock:
+  - isPersonSimilar:withOtherPerson:withDistance:minAgeType:
+  - metricsKey
+  - momentWithBestLocationForPersons:andOtherPersons:personsByMomentLocalIdentifiersCache:
+  - name
+## PNPersonDeduperSocialGroupComplementStep : PNPersonDeduperStep
+  - dedupePersons:withOtherPersons:updateBlock:resultBlock:
+  - isPersonSimilar:withOtherPerson:withDistance:minAgeType:
+  - metricsKey
+  - name
+## PNPersonDeduperTimeStep : PNPersonDeduperStep
+  - dedupePersons:withOtherPersons:updateBlock:resultBlock:
+  - isPersonSimilar:withOtherPerson:withDistance:minAgeType:
+  - metricsKey
+  - name
+## PNPersonDeduperSocialGroupOverlaps : PNPersonDeduperStep
+  - dedupePersons:withOtherPersons:updateBlock:resultBlock:
+  - isPersonSimilar:withOtherPerson:withDistance:minAgeType:
+  - mergePersons:otherPersonLocalIdentifiers:personsFetchResult:mergeSocialGroupPersonIdentifiers:
+  - metricsKey
+  - name
+## PNUserDefaults : NSObject
+## CLSCurationSession : NSObject
+  - .cxx_destruct
+  - _curationModelWithSpecification:
+  - curationModelForAsset:
+  - curationModelForItemInfo:options:
+  - curationModelWithSpecification:
+  - init
+  - prepareAssets:
+## PNSafeAssetAnalyzer : NSObject
+  - .cxx_destruct
+  - eligibilityStateWithAsset:curationContext:
+  - initWithPhotoLibrary:
+## PNSpatial3DGeneratorUtils : NSObject
+## PNPetPromoterWrapper : NSObject
+  - .cxx_destruct
+  - initWithLibrary:andDelegate:
+  - promoteUnverifiedPetsWithUpdateBlock:
+## PNPersonCurationWrapper : NSObject
+## PNPhotosChallengeUtils : NSObject
+## PNTimelineEntry : NSObject
+  - .cxx_destruct
+  - _initWithTimelineEntry:
+  - _localTimeFormatter
+  - _utcTimeFormatter
+  - assetLocalIdentifier
+  - contentType
+  - copyWithZone:
+  - deeplink
+  - description
+  - dictionaryRepresentation
+  - endTime
+  - hash
+  - initWithAlbumFeaturedPhoto:localAlbumIdentifier:andFeaturedPhotoKeyAsset:suggestedCrop:
+  - initWithFeaturedPhoto:andFeaturedPhotoKeyAsset:
+  - initWithFeaturedPhoto:andFeaturedPhotoKeyAsset:suggestedCrop:
+  - initWithMemory:andMemoryKeyAsset:
+  - initWithTitle:subtitle:localIdentifier:assetLocalIdentifier:deeplink:contentType:sourceIdentifier:relevanceScore:proactiveCriterion:suggestedCrop:rejectReason:
+  - isEqual:
+  - localIdentifier
+  - proactiveCriterion
+  - rejectReason
+  - relevanceScore
+  - setEndTime:
+  - setProactiveCriterion:
+  - setRejectReason:
+  - setStartTime:
+  - setSuggestedCrop:
+  - sourceIdentifier
+  - sourceType
+  - startTime
+  - subtitle
+  - suggestedCrop
+  - title
+## PNTimelineDataSource : NSObject
+  - .cxx_destruct
+  - _defaultSortDescriptorsForMemories
+  - _defaultSortDescriptorsForSuggestions
+  - _fetchAssetsWithLocalIdentifiers:
+  - _fetchFallbackMemoriesAndSetFeatured
+  - _fetchFallbackSuggestionsAndSetFeatured
+  - _fetchMemoriesWithFeaturedState:
+  - _fetchMemoriesWithFeaturedState:fetchLimit:
+  - _fetchMomentByAssetUUIDForAssets:
+  - _fetchSuggestionsWithFeaturedState:
+  - _fetchSuggestionsWithFeaturedState:fetchLimit:
+  - _gatedCropSpecBySuggestionLocalIdentiferFromSuggestions:
+  - _gatedKeyAssetByMemoryLocalIdentifierWithMemories:
+  - _gatedKeyAssetBySuggestionLocalIdentifierWithSuggestions:
+  - _initializeAssets:
+  - _initializeFeaturedCandidatesWithMemoryResult:suggestionResult:
+  - _initializeWithForceEntryUUID:
+  - _isAcceptableUserFeedbackForAssetCollection:personUUIDs:asset:
+  - assets
+  - featuredMemories
+  - featuredPhotoCandidates
+  - featuredPhotos
+  - filteredContent
+  - initWithAlbumLocalIdentifier:widgetIdentifier:widgetSize:photoLibrary:
+  - initWithAssetIdentifiers:widgetIdentifier:widgetSize:photoLibrary:
+  - initWithPhotoLibrary:
+  - initWithPhotoLibrary:forWidgetSize:
+  - initWithPhotoLibrary:options:
+  - keyAssetByFeaturedPhotoLocalIdentifier
+  - keyAssetByMemoryLocalIdentifier
+  - keyAssetFetchOptions
+  - memories
+  - memoryCandidates
+  - options
+  - photoLibrary
+  - setFeaturedPhotoCandidates:
+  - setFilteredContent:
+  - setMemoryCandidates:
+  - setOptions:
+  - setUserFeedbackCalculator:
+  - sourceIdentifier
+  - sourceType
+  - suggestedCropByFeaturedPhotoLocalIdentifier
+  - userFeedbackCalculator
+## PNTimelineDataSourceOptions : NSObject
+  - includeAssets
+  - includeSuggestions
+  - initForWatchShuffle
+  - initForWidgetWithSize:
+  - initWithMemoriesOnly
+  - setIncludeAssets:
+  - setIncludeSuggestions:
+  - setWidgetSize:
+  - widgetSize
+## PNTimelineDataItem : NSObject
+  - .cxx_destruct
+  - assetCollection
+  - initWithAssetCollection:suggestedCrop:
+  - setAssetCollection:
+  - setSuggestedCrop:
+  - suggestedCrop
+## PNTimelineCrop : NSObject
+  - cropRect
+  - cropScore
+  - description
+  - initWithCrop:score:
+## CLSAssetProcessedSignals_v1 : NSObject
+## CLSAssetProcessedSignals_v3 : CLSAssetProcessedSignals_v1
+  - isNSFWExplicit
+  - isPreciselyNSFWExplicit
+  - isRecallinglyNSFWExplicit
+  - setIsNSFWExplicit:
+  - setIsPreciselyNSFWExplicit:
+  - setIsRecallinglyNSFWExplicit:
+## CLSAssetProcessedSignals_v4 : CLSAssetProcessedSignals_v3
+  - isVeryPreciselyIVSNSFWExplicit
+  - setIsVeryPreciselyIVSNSFWExplicit:
+## CLSAssetProcessedSignals_v5 : CLSAssetProcessedSignals_v4
+  - isShowcasingFood
+  - setIsShowcasingFood:
+## CLSAssetProcessedSignals_v6 : CLSAssetProcessedSignals_v5
+## CLSAssetProcessedSignals : CLSAssetProcessedSignals_v6
+## PNVisualOutliersWrapper : NSObject
+## PNExternalAssetRelevanceUtilities : NSObject
+## _TtCVO18PhotosIntelligence17Spatial3DCuration18WallpaperSuggester19SuggestionCandidate : NSObject
+  - .cxx_destruct
+  - creationDate
+  - hash
+  - init
+  - isEqual:
+  - score
+## PNSpatialAnalyticsUtils : NSObject
+  - init
+  - sendToggleEventEnabled:asset:
+  - sendToggleEventEnabled:asset:isNavigationSourceWidget:
+## PNParallaxSpatialPhotoProducer : NSObject
+  - .cxx_destruct
+  - _spatialPhotoSceneFor:cacheKey:focalLengthPx:portraitNormalizedTimeRect:landscapeNormalizedTimeRect:isInteractive:error:progressHandler:isCanceledHandler:
+  - allowBackgroundDownload
+  - createSpatialPhotoSceneAnalyzer
+  - enableBackgroundDownload
+  - focalLengthPxForFocalLengthIn35mm:pixelSize:
+  - generateSpatialPhotoSceneForPixelBuffer:cacheKey:focalLengthPx:portraitNormalizedTimeRect:landscapeNormalizedTimeRect:isInteractive:progressHandler:isCanceledHandler:error:
+  - init
+  - isEligibleForSpatialGenerationWithPixelSize:
+  - setAllowBackgroundDownload:
+  - zoomInPercentage
+## PNUserDefaultsChapterCuratorFeatureTypeForDistribution : NSObject
+  - .cxx_destruct
+  - init
+  - initWithRawValue:
+## PNAssetFetcherLimiter : NSObject
+  - init
+  - initWithType:limit:
+  - limit
+  - limitType
+  - type
+## _PNSafeAssetAnalyzer : NSObject
+  - .cxx_destruct
+  - eligibilityStateWithAsset:curationContext:
+  - init
+  - initWithPhotoLibrary:computeIsUtilityForMemories:
+## PNLocationCuration : NSObject
+  - init
+## TCCCollectionFetcher : NSObject
+  - .cxx_destruct
+  - fetchAssetsForTCCWithLimit:seed:
+  - init
+  - init:
+## PNAssetCaptionGenerator : NSObject
+  - .cxx_destruct
+  - init
+## CLSCurationModel_v1 : NSObject
+  - .cxx_destruct
+  - aestheticsModel
+  - asset:isAestheticallyAwesomeWithContext:
+  - assetIsJunkWithSceneClassifications:confidenceThresholdBySceneIdentifierForScenesPreventingJunking:confidenceThresholdBySceneIdentifierForJunkingScenes:confidenceThresholdBySceneIdentifierForScenesPreventingSceneBasedJunking:forMemories:
+  - avoidIfPossibleForKeyAssetWithAsset:statistics:
+  - avoidIfPossibleForMemoryKeyAssetWithAsset:
+  - confidenceThresholdBySceneIdentifierForBabyChildTeenAdultAndPetScenes
+  - confidenceThresholdBySceneIdentifierForBabyScenes
+  - confidenceThresholdBySceneIdentifierForInterestingScenes
+  - confidenceThresholdBySceneIdentifierForUtilityScenes
+  - confidenceThresholdBySceneIdentifierForWhiteboardScenes
+  - enumerateClassificationBasedSignalModelsUsingBlock:
+  - enumerateSignalModelsUsingBlock:
+  - faceInformationSummaryWithFaces:detectionTraitsByFaceLocalIdentifier:verifiedPersonUUIDs:hiddenPersonUUIDs:personUUIDByMergeCandidateUUID:userFeedbackCalculator:assetUUID:
+  - faceModel
+  - faceSizeLowerLimit
+  - faceSizeUpperLimit
+  - hasInterestingAudioClassificationWithAsset:
+  - hasInterestingScenesWithAsset:
+  - hasPoorResolutionWithAsset:
+  - imageAssetIsJunkForMemoriesFromSceneAndJunkClassifications:forKeyAsset:forMemories:
+  - imageAssetIsJunkFromSceneAndJunkClassifications:
+  - initForTesting
+  - initWithCurationModelSpecification:
+  - interestingAudioClassificationsWithAsset:
+  - isAestheticallyAwesomeWithAsset:
+  - isAestheticallyPrettyGoodWithAsset:
+  - isBadQualityForImageKeyAssetWithAsset:statistics:
+  - isBlurryWithAsset:
+  - isInhabitedWithAsset:
+  - isInterestingHDRWithAsset:
+  - isInterestingLivePhotoWithAsset:
+  - isInterestingPanoramaWithAsset:
+  - isInterestingSDOFWithAsset:
+  - isInterestingVideoWithAsset:
+  - isJunkWithJunkClassification:
+  - isJunkWithSignal:isReliable:
+  - isNonMemorableWithAsset:
+  - isTragicFailureWithImageAsset:
+  - isUtilityForImageAsset:
+  - isUtilityForMemoriesForImageAsset:
+  - isUtilityForMemoriesWithAsset:userFeedbackCalculator:
+  - isUtilityForMemoriesWithVideoAsset:
+  - isUtilityForSyndicationWithAsset:
+  - isUtilityForVideoAsset:
+  - isUtilityWithAsset:
+  - junkClassificationModel
+  - mediaAnalysisModel
+  - mediaPreAnalysisModel
+  - minimumDurationForHighFramerateVideoToNotBeJunk
+  - minimumDurationForTimelapseVideoToNotBeJunk
+  - minimumDurationForVideoToNotBeJunk
+  - sceneIdentifiersOfInterestingScenes
+  - sceneModel
+  - scoreWithAsset:inContext:
+## CLSCurationModel_v3 : CLSCurationModel_v1
+  - .cxx_destruct
+  - avoidIfPossibleForKeyAssetWithAsset:statistics:
+  - avoidIfPossibleForKeyAssetWithProcessedSignals:statistics:
+  - avoidIfPossibleForKeyAssetWithSignals:statistics:
+  - enumerateClassificationBasedSignalModelsUsingBlock:
+  - enumerateSignalModelsUsingBlock:
+  - filterForFoodieWithClassification:
+  - hasPoorResolutionWithAsset:
+  - initWithCurationModelSpecification:
+  - isJunkWithJunkClassification:
+  - isShowcasingFoodWithSceneClassification:
+  - isTragicFailureWithImageAsset:
+  - isUtilityForMemoriesWithAsset:userFeedbackCalculator:
+  - isUtilityForMemoriesWithProcessedSignals:
+  - nsfwModel
+  - potentialLandmarkModel
+  - processedSignalsFromSignals:
+  - sdModel
+  - tabooEventModel
+## CLSCurationModel_v4 : CLSCurationModel_v3
+  - .cxx_destruct
+  - assetIsJunkWithSceneClassifications:confidenceThresholdBySceneIdentifierForScenesPreventingJunking:confidenceThresholdBySceneIdentifierForJunkingScenes:confidenceThresholdBySceneIdentifierForScenesPreventingSceneBasedJunking:forMemories:
+  - avoidIfPossibleForKeyAssetWithAsset:statistics:
+  - enumerateClassificationBasedSignalModelsUsingBlock:
+  - enumerateSignalModelsUsingBlock:
+  - faceInformationSummaryWithFaces:detectionTraitsByFaceLocalIdentifier:verifiedPersonUUIDs:hiddenPersonUUIDs:personUUIDByMergeCandidateUUID:userFeedbackCalculator:assetUUID:
+  - initWithCurationModelSpecification:
+  - isMemeExclusiveWithAsset:
+  - isMemeWithAsset:
+  - isSemDevSceneDetectedForIdentifier:withSceneClassification:
+  - isUtilityForMemoriesForImageAsset:
+  - isUtilityForMemoriesWithAsset:userFeedbackCalculator:blockSocialMediaImportedAssets:
+  - isUtilityForMemoriesWithVideoAsset:
+  - isUtilityForSyndicationWithAsset:
+  - isUtilityForVideoAsset:
+  - isVeryPreciselyIVSNSFWExplicitWithAsset:
+  - ivsNSFWModel
+  - memeModel
+  - trendsSceneModel
+## CLSCurationModel_v5 : CLSCurationModel_v4
+  - .cxx_destruct
+  - CLIPprintModel
+  - avoidIfPossibleForKeyAssetWithAsset:statistics:
+  - cityNatureModel
+  - enumerateClassificationBasedSignalModelsUsingBlock:
+  - enumerateSignalModelsUsingBlock:
+  - initWithCurationModelSpecification:
+  - isShowcasingFoodWithAsset:
+  - wallpaperScoreModel
+## CLSCurationModel_v6 : CLSCurationModel_v5
+  - .cxx_destruct
+  - confidenceThresholdBySceneIdentifierForScreenshotScenes
+  - contentClassificationModel
+  - initWithCurationModelSpecification:
+  - isScreenshotWithSceneClassifications:
+  - isUtilityForSyndicationWithAsset:
+## CLSCurationModel : CLSCurationModel_v6
+  - .cxx_destruct
+  - entityNetModel
+  - iconicScoreModel
+  - initWithCurationModelSpecification:
+  - similarityModelVersion
+## PhotosIntelligence.MemoryCreationAvailabilityMonitor : NSObject
+  - .cxx_destruct
+  - dealloc
+  - init
+## PhotosIntelligence.PromptSuggestionValidationObservation : NSObject
+  - .cxx_destruct
+  - init
+  - photoLibraryDidChange:
+## PNBackgroundMemoriesEmbeddingSearcher : NSObject
+  - .cxx_destruct
+  - init
+  - initWithPhotoLibrary:
+  - performSearchWithQueries:retrievalThreshold:completionHandler:
+## PhotosIntelligence.GenerativeMemoryPhotosGraphData : NSObject
+  - .cxx_destruct
+  - init
+## PNFreeformStoryDiagnosticsUtils : NSObject
+  - .cxx_destruct
+  - init
+## _TtCVO18PhotosIntelligence27PersonalEnvironmentCuration28PersonalEnvironmentSuggester19SuggestionCandidate : NSObject
+  - .cxx_destruct
+  - aestheticScore
+  - aestheticScorePenalty
+  - compositeScore
+  - creationDate
+  - curationScore
+  - curationScorePenalty
+  - environmentScorePenalty
+  - hash
+  - init
+  - isEqual:
+  - personalEnvironmentCameraTiltAngleDegrees
+  - personalEnvironmentLandscapeCompositionScore
+  - personalEnvironmentObstructionScore
+  - personalEnvironmentOrientationScore
+  - personalEnvironmentOverallScore
+  - setAestheticScorePenalty:
+  - setCompositeScore:
+  - setCurationScorePenalty:
+  - setEnvironmentScorePenalty:
+  - setPersonalEnvironmentCameraTiltAngleDegrees:
+  - setPersonalEnvironmentLandscapeCompositionScore:
+  - setPersonalEnvironmentObstructionScore:
+  - setPersonalEnvironmentOrientationScore:
+  - setPersonalEnvironmentOverallScore:
+  - setTotalWeightedPenalty:
+  - totalWeightedPenalty
+## PNVisualOutliers : NSObject
+  - init
+## PNDetailsViewAssetFetcher : NSObject
+  - .cxx_destruct
+  - init
+## PNDetailsViewAssetFetcherOptions : NSObject
+  - .cxx_destruct
+  - curationLength
+  - fetchOptions
+  - includeOthersInSocialGroupAssets
+  - init
+  - initWithFetchOptions:
+  - setCurationLength:
+  - setFetchOptions:
+  - setIncludeOthersInSocialGroupAssets:
+  - setSkipKeyAssetInsertion:
+  - skipKeyAssetInsertion
+## PNWallpaperAlbumSuggestionGenerator : NSObject
+  - .cxx_destruct
+  - assetsForDate:numberOfAssets:
+  - init
+  - initWithAssetCollection:photoLibrary:
+  - updateSuggestionsForDate:numberOfSuggestions:
+## PNPetPromoter : NSObject
+  - .cxx_destruct
+  - delegate
+  - incrementMetricForKey:withValue:
+  - init
+  - initWithPhotoLibrary:andDelegate:
+  - metrics
+  - photoLibrary
+  - promoteUnverifiedPetsWithUpdateBlock:
+  - setMetrics:
+## PhotosIntelligence.StoryMusicCache : NSObject
+  - .cxx_destruct
+  - init
+## PNStoryRemoteConfiguration : NSObject
+  - .cxx_destruct
+  - fileURLForFactorKey:error:
+  - init
+## PNAssetFetcherOptions : NSObject
+  - .cxx_destruct
+  - curationContext
+  - curationPredicate
+  - fetchFilters
+  - fetchLimiters
+  - fetchOptions
+  - fetchSources
+  - init
+  - initFetchOptionsWithExcludeUUIDs:minimumSceneVersion:predicate:
+  - initWithFetchOptions:limit:sampleBatchSize:
+  - initWithPhotoLibrary:limit:sampleBatchSize:
+  - limit
+  - limiters
+  - randomGenerator
+  - sampleBatchSize
+  - seed
+  - setCurationContext:
+  - setFetchFilters:
+  - setFetchLimiters:
+  - setFetchSources:
+  - setLimiters:
+  - setSeed:
+## PNCropUtilities : NSObject
+  - init
+## PhotosIntelligence.PersonCuration : NSObject
+  - .cxx_destruct
+  - init
+## PhotosIntelligence.AssetMediaAnalyzer : NSObject
+  - .cxx_destruct
+  - init
+## PhotosIntelligence.LLMDefaults : NSObject
+  - .cxx_destruct
+  - init
+## PhotosIntelligence.Dendrogram : NSObject
+  - .cxx_destruct
+  - init
+## PNTripFetcher : NSObject
+  - init
+## PNAssetElectionOptions : NSObject
+  - .cxx_destruct
+  - init
+## PhotosIntelligence.AssetElectionResult : NSObject
+  - .cxx_destruct
+  - init
+## PNAssetFetcher : NSObject
+  - .cxx_destruct
+  - init

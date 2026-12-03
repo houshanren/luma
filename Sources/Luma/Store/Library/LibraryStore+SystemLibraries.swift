@@ -1,6 +1,4 @@
 import Foundation
-import AppKit
-import SwiftUI
 import CoreLocation
 import UniformTypeIdentifiers
 import LumaContentCore

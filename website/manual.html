@@ -6,7 +6,14 @@
 <meta name="description" content="拾光 Luma 产品使用手册：图库、浏览、组织、端侧智能、值得重看、回忆与旅行、编辑导出、系统「照片」接入、网络存储、设置与快捷键。">
 <title>使用手册 — 拾光 Luma</title>
 <link rel="icon" type="image/png" href="assets/luma-icon-180.png">
-<script>document.documentElement.classList.add('js');</script>
+<script>
+  (function () {
+    try {
+      var t = localStorage.getItem("luma.theme");
+      if (t === "dark") document.documentElement.setAttribute("data-theme", "dark");
+    } catch (e) {}
+  })();
+</script>
 <link rel="stylesheet" href="styles.css">
 <link rel="stylesheet" href="manual.css">
 </head>
@@ -29,6 +36,10 @@
       <button class="doc-print" type="button" id="printDoc" title="打印或导出 PDF">
         <svg class="ico" aria-hidden="true"><use href="#i-copy"/></svg>打印 / PDF
       </button>
+      <button class="theme-toggle doc-theme" id="themeToggle" type="button" aria-label="切换到深色外观" aria-pressed="false" title="切换外观">
+        <svg class="ico ico-sun" aria-hidden="true"><use href="#i-sun"/></svg>
+        <svg class="ico ico-moon" aria-hidden="true"><use href="#i-moon"/></svg>
+      </button>
       <a class="doc-back" href="index.html">返回官网<span>→</span></a>
     </div>
   </div>
@@ -42,6 +53,8 @@
   <symbol id="i-spark" viewBox="0 0 24 24"><path d="M12 3v4M12 17v4M3 12h4M17 12h4M5.6 5.6l2.8 2.8M15.6 15.6l2.8 2.8M18.4 5.6l-2.8 2.8M8.4 15.6l-2.8 2.8"/></symbol>
   <symbol id="i-arrow" viewBox="0 0 24 24"><path d="M5 12h13M13 6l6 6-6 6"/></symbol>
   <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 7"/></symbol>
+  <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4.2"/><path d="M12 2.5v2.4M12 19.1v2.4M2.5 12h2.4M19.1 12h2.4M5.2 5.2l1.7 1.7M17.1 17.1l1.7 1.7M18.8 5.2l-1.7 1.7M6.9 17.1l-1.7 1.7"/></symbol>
+  <symbol id="i-moon" viewBox="0 0 24 24"><path d="M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5Z"/></symbol>
 </svg>
 
 <div class="doc-layout">
@@ -1281,6 +1294,7 @@ open Luma.app        # 运行</code></pre></div>
   </main>
 </div>
 
+<script src="app.js"></script>
 <script src="manual.js"></script>
 </body>
 </html>

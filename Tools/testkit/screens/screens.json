@@ -743,6 +743,66 @@
         "kind": "aiSettings",
         "target": "appearance"
       }
+    },
+    {
+      "id": "sidebar.aggregate.photos",
+      "title": "侧边栏 · 聚合视角 / 图片",
+      "module": "图库",
+      "description": "聚合视角的「图片」分区：全部图片、媒体形态、内容场景（聊天图片 / 朋友圈 / 微信收藏）与时间。",
+      "docSection": "浏览与整理 / 侧边栏",
+      "suggestedCaption": "聚合视角把全部来源的图片汇总到同一个入口，二级只按内容分类，不出现来源。",
+      "action": {
+        "kind": "navigate",
+        "to": "aggregatePhotos"
+      }
+    },
+    {
+      "id": "sidebar.aggregate.videos",
+      "title": "侧边栏 · 聚合视角 / 视频",
+      "module": "图库",
+      "description": "聚合视角的「视频」分区：形态（录屏 / 聊天视频 / 慢动作 / 延时）、时长、画质与时间。",
+      "docSection": "浏览与整理 / 侧边栏",
+      "suggestedCaption": "视频按形态、时长与画质分档，同一档里跨来源合并。",
+      "action": {
+        "kind": "navigate",
+        "to": "aggregateVideos"
+      }
+    },
+    {
+      "id": "sidebar.aggregate.cinema",
+      "title": "侧边栏 · 聚合视角 / 影院",
+      "module": "影院",
+      "description": "聚合视角的「影院」分区：形态、观看状态、年代、类型、评分、片长、画质、规格与地区。",
+      "docSection": "浏览与整理 / 侧边栏",
+      "suggestedCaption": "影院字段最全：刮削到的每一项都是一个可直接进入的内容分类。",
+      "action": {
+        "kind": "navigate",
+        "to": "aggregateCinema"
+      }
+    },
+    {
+      "id": "sidebar.aggregate.resources",
+      "title": "侧边栏 · 聚合视角 / 资源",
+      "module": "资源",
+      "description": "聚合视角的「资源」分区：全部资源与按形态（视频站 / 图集站 / 综合站）分组的站点。",
+      "docSection": "浏览与整理 / 侧边栏",
+      "suggestedCaption": "资源先按内容形态分组，站点作为提供方放在形态下面。",
+      "action": {
+        "kind": "navigate",
+        "to": "aggregateResources"
+      }
+    },
+    {
+      "id": "sidebar.aggregate.television",
+      "title": "侧边栏 · 聚合视角 / 电视",
+      "module": "电视",
+      "description": "聚合视角的「电视」分区：内容类型（频道分组）、地区、收藏与最近观看，源放在最后的「换源」。",
+      "docSection": "浏览与整理 / 侧边栏",
+      "suggestedCaption": "同一个频道在多个源里出现只算一个，二级按频道自己的分类聚合。",
+      "action": {
+        "kind": "navigate",
+        "to": "aggregateTelevision"
+      }
     }
   ]
 }

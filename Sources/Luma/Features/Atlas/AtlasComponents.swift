@@ -126,49 +126,6 @@ struct AtlasRemoteImage: View {
     }
 }
 
-// MARK: - 分页胶囊
-
-struct AtlasModeBar: View {
-    @Binding var mode: AtlasMode
-    @Namespace private var namespace
-
-    var body: some View {
-        HStack(spacing: 2) {
-            ForEach(AtlasMode.allCases) { item in
-                Button {
-                    withAnimation(.easeOut(duration: 0.18)) { mode = item }
-                } label: {
-                    HStack(spacing: 5) {
-                        Image(systemName: item.symbol)
-                            .font(.system(size: 10, weight: .semibold))
-                        Text(item.title)
-                            .font(.system(size: 12, weight: .semibold))
-                    }
-                    .foregroundStyle(mode == item ? Color.white : Color.secondary)
-                    .padding(.horizontal, 11)
-                    .frame(height: 26)
-                    .background {
-                        if mode == item {
-                            Capsule(style: .continuous)
-                                .fill(Color.accentColor)
-                                .matchedGeometryEffect(id: "atlas-mode", in: namespace)
-                        }
-                    }
-                    .contentShape(Capsule(style: .continuous))
-                }
-                .buttonStyle(.plain)
-                .help(item.subtitle)
-            }
-        }
-        .padding(2)
-        .background(Color.primary.opacity(0.06), in: Capsule(style: .continuous))
-        .overlay {
-            Capsule(style: .continuous)
-                .strokeBorder(Color.primary.opacity(0.08), lineWidth: 0.5)
-        }
-    }
-}
-
 // MARK: - 作品卡
 
 struct AtlasWorkCard: View {

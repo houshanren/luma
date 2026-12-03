@@ -26,6 +26,10 @@ extension CinemaLibraryView {
             if !series.isEmpty {
                 seriesShelf("剧集", series)
             }
+            // 聚合影院专属：每个网盘一行的识别汇总，替代原来分散在各盘影院里的计数。
+            if scope.isAggregate, !store.cloudMounts.isEmpty {
+                mountSummaryShelf
+            }
             collectionShelves
             if !store.cinemaLists.isEmpty {
                 myListsShelf
@@ -398,6 +402,78 @@ extension CinemaLibraryView {
         guard let entry = store.cinemaEntries(for: scope)[record.photoID] else { return }
         // 从影院里点任何一张卡都先看详情，播放交给详情页的「继续播放」。
         openDetail(entry)
+    }
+
+    // MARK: 每个存储（聚合影院专属）
+
+    /// 聚合书架的第三段：每个网盘一行，计数来自 Store 的快照缓存。
+    var mountSummaryShelf: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("每个存储")
+                .font(.system(size: 14, weight: .semibold))
+            VStack(spacing: 0) {
+                let buckets = store.cinemaMountBuckets()
+                ForEach(buckets) { bucket in
+                    mountSummaryRow(bucket)
+                    if bucket.id != buckets.last?.id {
+                        Divider().padding(.leading, 42)
+                    }
+                }
+            }
+            .background(Color.primary.opacity(0.035),
+                        in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+        }
+    }
+
+    func mountSummaryRow(_ bucket: CinemaMountBucket) -> some View {
+        HStack(spacing: 10) {
+            Image(systemName: "externaldrive.fill")
+                .font(.system(size: 12, weight: .semibold))
+                .foregroundStyle(LumaBrand.violet)
+                .frame(width: 20)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(bucket.name)
+                    .font(.system(size: 12, weight: .medium))
+                    .lineLimit(1)
+                Text(mountSummaryDetail(bucket))
+                    .font(.system(size: 10, design: .monospaced))
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+            }
+            .layoutPriority(1)
+            Spacer(minLength: 8)
+            Button("打开") {
+                withAnimation(.easeOut(duration: 0.16)) {
+                    store.cinemaSourceLock = bucket.id
+                }
+            }
+            .buttonStyle(.plain)
+            .font(.system(size: 11, weight: .medium))
+            .foregroundStyle(LumaBrand.amber)
+            .fixedSize()
+            .help("锁定这个存储，只看它的影片")
+
+            Button("刮削") {
+                store.startCinemaScrape(for: .mount(bucket.id))
+            }
+            .buttonStyle(.plain)
+            .font(.system(size: 11, weight: .medium))
+            .foregroundStyle(.secondary)
+            .fixedSize()
+            .disabled(store.cinemaScrapeRunning)
+            .help("只刮削这个存储的新视频")
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 8)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .contentShape(Rectangle())
+    }
+
+    func mountSummaryDetail(_ bucket: CinemaMountBucket) -> String {
+        var parts = ["已识别 \(bucket.matched)", "电影 \(bucket.movies)", "剧集 \(bucket.series)"]
+        if bucket.unmatched > 0 { parts.append("待识别 \(bucket.unmatched)") }
+        return parts.joined(separator: " · ")
     }
 
     // MARK: 我的清单

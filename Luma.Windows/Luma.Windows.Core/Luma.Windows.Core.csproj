@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <!-- 纯逻辑层：不碰 WinUI / WinRT，因此可以在 macOS 上直接 dotnet build 校验契约与加解密。 -->
+    <TargetFramework>net9.0</TargetFramework>
+    <RootNamespace>Luma.Windows.Core</RootNamespace>
+    <AssemblyName>Luma.Windows.Core</AssemblyName>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- 契约单一真源：由 Tools/contract/gen_csharp.py 从 LumaDomain 的 Codable 生成，不手写。 -->
+    <Compile Include="..\..\Contract\csharp\LumaContract.cs" Link="Contract\LumaContract.cs" />
+  </ItemGroup>
+
+</Project>

@@ -2,6 +2,7 @@ import SwiftUI
 import AppKit
 import UniformTypeIdentifiers
 import LumaCore
+import LumaUI
 
 /// 图库的键盘操作：快捷键与上下移动。
 
@@ -46,6 +47,8 @@ extension GalleryView {
         guard window.attachedSheet == nil else { return false }
         guard isGridScope || showsWindowSearchGrid,
               !isFavoritesDigestHub,
+              // 助手浮窗打开时把键盘交给浮窗：空格 / 方向键不能操作后面的网格。
+              store.aiSurfaceMode != .floating,
               store.viewerID == nil,
               store.editorID == nil,
               !store.showSlideshow,
@@ -138,7 +141,16 @@ extension GalleryView {
         case 36, 49:
             // 搜索框等文本输入中，空格与回车要正常输入文字。
             if isEditingText { return false }
-            guard !selectionModel.ids.isEmpty else { return false }
+            // 没有选中项时不必先点一次：直接打开指针下的那一格；
+            // 指针不在网格里就打开当前视图的第一张（空格 / 回车只按一次）。
+            if selectionModel.ids.isEmpty {
+                let target = PhotoWallRegistry.pointerPhotoID
+                    ?? gridHost.hoveredPhotoID
+                    ?? store.visiblePhotos.first?.id
+                guard let target else { return false }
+                store.openViewer(target)
+                return true
+            }
             store.openSelectionInViewer()
             return true
         case 53:
@@ -172,6 +184,13 @@ extension GalleryView {
     /// 上下方向键按单元格的真实位置找「下一排」，落在正下方。
     /// 正方形与瀑布流、跨分段边界都适用；找不到可用行时退回按列数步进。
     func moveSelectionVertically(_ direction: Int) {
+        // 自绘墙是等宽正方形网格，没有逐格的 SwiftUI frame 缓存：
+        // 走下面的几何分支只会落到「±1」的兜底，按上下看起来就是左右移动。
+        // 墙自己知道列数，直接按一整行跨。
+        if let columns = PhotoWallRegistry.columnCount {
+            moveSelectionByRows(direction, columns: columns)
+            return
+        }
         let frames = frameCache.frames
         guard let currentID = navigationAnchorID(), let current = frames[currentID] else {
             store.moveSelection(by: direction)
@@ -205,6 +224,27 @@ extension GalleryView {
         selectionModel.ids = [best.key]
         store.selectionAnchorID = best.key
         store.scrollTargetID = best.key
+    }
+
+    /// 自绘墙没有逐格坐标，按整行跨：↑/↓ 正好移动一行，停在同一列。
+    func moveSelectionByRows(_ direction: Int, columns: Int) {
+        // 「图库」页新照片在底部时，数据顺序与视觉顺序相反，步进方向跟着翻。
+        let step = store.timelineShowsNewestAtBottom ? -direction : direction
+        guard let currentID = navigationAnchorID() else {
+            store.moveSelection(by: step > 0 ? 1 : -1)
+            return
+        }
+        let total = store.visibleCount
+        guard total > 0 else { return }
+        // 序号算不出来（窗口还在换页）时也按整行跨，只是少了边界判断。
+        guard let current = store.viewerQueryIndex(of: currentID) else {
+            store.moveSelection(by: step * columns)
+            return
+        }
+        // 已经在首 / 尾行时原地不动：不能顺移到另一行的最后一格。
+        let target = current + step * columns
+        guard target >= 0, target < total else { return }
+        store.moveSelection(by: step * columns)
     }
 
     func navigationAnchorID() -> UUID? {

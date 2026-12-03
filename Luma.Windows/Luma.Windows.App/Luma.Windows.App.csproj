@@ -1,0 +1,32 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net9.0-windows10.0.19041.0</TargetFramework>
+    <TargetPlatformMinVersion>10.0.17763.0</TargetPlatformMinVersion>
+    <RootNamespace>Luma.Windows.App</RootNamespace>
+    <AssemblyName>Luma</AssemblyName>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <Platforms>x64;ARM64</Platforms>
+    <RuntimeIdentifiers>win-x64;win-arm64</RuntimeIdentifiers>
+    <UseWinUI>true</UseWinUI>
+    <!-- 非打包（unpackaged）形态：首版不依赖 MSIX，直接双击 exe 就能连 Mac 主机。
+         WindowsAppSDKSelfContained 让 WinUI 运行时随应用走，机器上不用预装 Windows App Runtime。 -->
+    <WindowsPackageType>None</WindowsPackageType>
+    <WindowsAppSDKSelfContained>true</WindowsAppSDKSelfContained>
+    <EnableMsixTooling>false</EnableMsixTooling>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- 1.8 起 PRI 生成不再依赖 Visual Studio 的 AppxPackage MSBuild 任务，
+         因此只装 .NET SDK 的机器也能 `dotnet build` 出 WinUI 3 应用。 -->
+    <PackageReference Include="Microsoft.WindowsAppSDK" Version="1.8.260921001" />
+    <!-- 不单独引 Microsoft.Windows.SDK.BuildTools：WindowsAppSDK 已经带了匹配版本，
+         再显式指定会触发 NU1605 包降级。 -->
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Luma.Windows.Core\Luma.Windows.Core.csproj" />
+  </ItemGroup>
+
+</Project>

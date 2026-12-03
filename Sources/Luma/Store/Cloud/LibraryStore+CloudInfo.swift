@@ -1,7 +1,7 @@
 import Foundation
-import AppKit
 import CoreGraphics
 import LumaContentCore
+import LumaSourceKit
 
 /// 网盘的 EXIF 元数据读取与派生范围（地图 / 位置 / 人物 / 值得重看 / 重复项目）。
 ///
@@ -104,6 +104,14 @@ extension LibraryStore {
            let client = SMBClient(mount: mount, password: cloudPassword(for: mount.id)) {
             _ = try? await client.ensureMounted()
             guard let url = client.fileURL(path: path) else { return nil }
+            return await Task.detached(priority: .utility) {
+                CloudEXIF.metadata(fromFile: url)
+            }.value
+        }
+
+        // 本机目录就在磁盘上：和 SMB 一样只读文件头部 256KB，不把整张原图读进内存。
+        if mount.kind == .localDirectory,
+           let url = LocalDirectoryClient.resolve(root: mount.baseURL, relativePath: path) {
             return await Task.detached(priority: .utility) {
                 CloudEXIF.metadata(fromFile: url)
             }.value
@@ -513,6 +521,22 @@ extension LibraryStore {
         scanCloudPeople()
     }
 
+    /// 当前打开的是否为微信本机目录相簿。
+    var isWeChatLocalAlbum: Bool {
+        guard let mount = cloudMount(for: currentCloudMountID) else { return false }
+        return mount.kind == .localDirectory && WeChatLocalCatalog.isWeChat(root: mount.baseURL)
+    }
+
+    /// 微信本机目录：人物聚类按 300 张一批自动跑完整本相簿，结果与已扫描标记都写进
+    /// `cloud_people` / `cloud_assets`，下次打开直接复用，不必用户反复点「继续识别」。
+    func scanWeChatPeopleIfNeeded() {
+        guard isCloudScope, isWeChatLocalAlbum,
+              !cloudModel.isAnalyzing,
+              !cloudModel.isClusteringPeople,
+              cloudPeoplePendingCount > 0 else { return }
+        scanCloudPeople()
+    }
+
     func scanCloudPeople() {
         guard isCloudScope, !cloudModel.isClusteringPeople else { return }
         let targets = Array(cloudPhotos
@@ -575,6 +599,14 @@ extension LibraryStore {
                     self.finishSourceJob(jobID, message: "分析完成 · \(self.cloudPeople.count) 位人物")
                 }
             }
+            // 微信本机目录：还有剩余就往下一批，整本相簿自动跑完。
+            if !Task.isCancelled, self.isWeChatLocalAlbum, self.cloudPeoplePendingCount > 0 {
+                self.cloudModel.tasks.adopt(.cloudPeopleNextBatch, Task { [weak self] in
+                    try? await Task.sleep(nanoseconds: 800_000_000)
+                    guard let self, !Task.isCancelled else { return }
+                    self.scanWeChatPeopleIfNeeded()
+                })
+            }
         })
     }
 
@@ -623,6 +655,7 @@ extension LibraryStore {
         cloudModel.metadataRevision += 1
 
         cloudModel.tasks.cancel(.cloudPeople)
+        cloudModel.tasks.cancel(.cloudPeopleNextBatch)
         cloudModel.isClusteringPeople = false
         cloudModel.peopleProgress = 0
         cloudModel.people = []

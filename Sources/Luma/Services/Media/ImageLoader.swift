@@ -5,6 +5,7 @@ import UniformTypeIdentifiers
 import AVFoundation
 import CoreImage
 import LumaCore
+import LumaSourceKit
 
 enum ImageLoader {
     /// 双层网格缩略图（快速层 + 目标层）会同时驻留，上限相应放宽。
@@ -374,16 +375,28 @@ enum ImageLoader {
 
     private static func decodeThumbnail(at url: URL, maxPixel: CGFloat) -> NSImage? {
         guard let source = CGImageSourceCreateWithURL(url as CFURL, nil) else { return nil }
+        // 不把小图放大解码：源图本身就比目标档小时按原尺寸解一次即可。
+        // 系统「照片」的 `_imageSizeSatisfiedByThumbnail:` 是同一判断 —— 够大就不再请求更大的图。
+        let pixel = min(maxPixel, sourceMaxPixel(source) ?? maxPixel)
         let options: [CFString: Any] = [
             kCGImageSourceCreateThumbnailFromImageAlways: true,
             kCGImageSourceCreateThumbnailWithTransform: true,
-            kCGImageSourceThumbnailMaxPixelSize: maxPixel,
+            kCGImageSourceThumbnailMaxPixelSize: pixel,
             kCGImageSourceShouldCacheImmediately: true
         ]
         guard let cgImage = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) else {
             return nil
         }
         return NSImage(cgImage: cgImage, size: NSSize(width: cgImage.width, height: cgImage.height))
+    }
+
+    /// 读一次图片头拿到长边像素；读不到时返回 nil，调用方按原目标档处理。
+    private static func sourceMaxPixel(_ source: CGImageSource) -> CGFloat? {
+        guard let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
+              let width = properties[kCGImagePropertyPixelWidth] as? Int,
+              let height = properties[kCGImagePropertyPixelHeight] as? Int,
+              width > 0, height > 0 else { return nil }
+        return CGFloat(max(width, height))
     }
 
     private static let displayCache = MemoryImageCache(totalCostLimit: 192 * 1024 * 1024)
@@ -476,7 +489,7 @@ enum ImageLoader {
                     group.addTask {
                         guard !Task.isCancelled else { return }
                         // 走独立闸门：预取永远排不到可见格子前面。
-                        await ThumbnailDecodeGate.prefetch.acquire()
+                        guard await ThumbnailDecodeGate.prefetch.acquire() else { return }
                         guard !Task.isCancelled else {
                             await ThumbnailDecodeGate.prefetch.release()
                             return

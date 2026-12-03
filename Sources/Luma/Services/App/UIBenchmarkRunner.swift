@@ -1,3 +1,4 @@
+#if DEBUG
 import AppKit
 import Foundation
 import LumaDomain
@@ -367,3 +368,4 @@ enum UIBenchmarkRunner {
         #endif
     }
 }
+#endif

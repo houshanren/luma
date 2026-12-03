@@ -217,6 +217,9 @@ extension LibraryStore {
             return .localCinema
         case .mount(let id):
             return .mountCinema(id)
+        case .allMounts:
+            // 聚合影院没有独立源：任务条落到本地影院源，刮削仍按盘分别记。
+            return .localCinema
         }
     }
 }

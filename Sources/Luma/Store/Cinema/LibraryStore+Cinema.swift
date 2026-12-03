@@ -1,5 +1,5 @@
 import Foundation
-import AppKit
+
 import Combine
 import LumaContentCore
 
@@ -93,6 +93,9 @@ extension LibraryStore {
             return "cinema_index"
         case .mount(let id):
             return "cinema_index_\(id.uuidString)"
+        case .allMounts:
+            // 聚合视图不落盘：各网盘仍按自己的 key 存。
+            return "cinema_index_aggregate"
         }
     }
 
@@ -103,6 +106,8 @@ extension LibraryStore {
             return "cinema_ignored_local"
         case .mount(let id):
             return "cinema_ignored_\(id.uuidString)"
+        case .allMounts:
+            return "cinema_ignored_aggregate"
         }
     }
 
@@ -114,14 +119,14 @@ extension LibraryStore {
     }
 
     func cinemaEntries(for scope: CinemaScope) -> [UUID: CinemaEntry] {
-        guard let entries = cinemaIndexes[scope] else { return [:] }
+        let entries = cinemaEntryIndex(for: scope)
         let ignored = cinemaIgnoredIDs[scope] ?? []
         guard !ignored.isEmpty else { return entries }
         return entries.filter { !ignored.contains($0.key) }
     }
 
     func cinemaMatchedCount(for scope: CinemaScope) -> Int {
-        (cinemaIndexes[scope] ?? [:]).values.filter { $0.matched }.count
+        cinemaEntryIndex(for: scope).values.filter { $0.matched }.count
     }
 
     /// 启动时读取影院索引：当前作用域同步读，其余网盘后台补。
@@ -363,19 +368,21 @@ extension LibraryStore {
 
     /// 当前作用域内可以继续观看的记录：未看完、有实际进度，按最近观看排序。
     func cinemaContinueRecords(for scope: CinemaScope) -> [CinemaProgressRecord] {
-        let mountID: UUID?
-        if case .mount(let id) = scope {
-            mountID = id
-        } else {
-            mountID = nil
-        }
+        let index = cinemaEntryIndex(for: scope)
         return cinemaProgress.values
-            .filter {
-                $0.mountID == mountID
-                    && !$0.isFinished
-                    && $0.position > 3
-                    && $0.duration > 0
-                    && !(cinemaIndexes[scope]?[$0.photoID].map { cinemaIsRestricted($0) } ?? false)
+            .filter { record in
+                if scope.isAggregate {
+                    // 聚合影院：跨盘汇总，本地影院那份记录不混进来。
+                    guard record.mountID != nil else { return false }
+                } else {
+                    let mountID: UUID? = scope.lockedMountID
+                    guard record.mountID == mountID else { return false }
+                }
+                guard !record.isFinished,
+                      PlaybackProgressPolicy.hasPosition(record.position),
+                      record.duration > 0 else { return false }
+                if let entry = index[record.photoID], cinemaIsRestricted(entry) { return false }
+                return true
             }
             .sorted { $0.updatedAt > $1.updatedAt }
     }
@@ -390,7 +397,8 @@ extension LibraryStore {
         return cinemaProgress.values
             .filter { record in
                 guard let mountID = record.mountID, mountIDs.contains(mountID) else { return false }
-                return !record.isFinished && record.position > 3 && record.duration > 0
+                return !record.isFinished && PlaybackProgressPolicy.hasPosition(record.position)
+                    && record.duration > 0
             }
             .sorted { $0.updatedAt > $1.updatedAt }
     }
@@ -753,6 +761,8 @@ extension LibraryStore {
     }
 
     func persistCinemaIndex(for scope: CinemaScope) {
+        // 聚合视图没有自己的索引：写回一律由具体网盘负责，避免落一份重复数据。
+        guard !scope.isAggregate else { return }
         guard let metadataStore else { return }
         metadataStore.saveCinemaEntries(Array((cinemaIndexes[scope] ?? [:]).values),
                                         scope: Self.cinemaSettingKey(for: scope))
@@ -765,10 +775,13 @@ extension LibraryStore {
         switch scope {
         case .local: return .localCinema
         case .mount(let id): return .mountCinema(id)
+        // 聚合视图没有独立源：任务与快照按当前锁定网盘记，未锁定时落到本地影院源。
+        case .allMounts: return .localCinema
         }
     }
 
     func clearCinemaIndex(for scope: CinemaScope) {
+        guard !scope.isAggregate else { return }
         cinemaIndexes[scope] = [:]
         persistCinemaIndex(for: scope)
         cinemaFolderRefreshToken &+= 1

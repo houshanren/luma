@@ -27,13 +27,13 @@ package extension MetadataStore {
 
     func summary(_ query: PhotoQuery) -> PhotoQuerySummary {
         queue.sync {
-            let (whereSQL, binds) = whereClause(query)
+            let plan = plan(query)
             let sql = """
                 SELECT COUNT(*) AS total,
-                       COALESCE(SUM(CASE WHEN kind = 'video' THEN 1 ELSE 0 END), 0) AS videos
-                FROM assets WHERE \(whereSQL)
+                       COALESCE(SUM(CASE WHEN assets.kind = 'video' THEN 1 ELSE 0 END), 0) AS videos
+                FROM \(plan.from) WHERE \(plan.whereSQL)
                 """
-            guard let row = try? db.query(sql, binds).first else {
+            guard let row = try? db.query(sql, plan.binds).first else {
                 return PhotoQuerySummary(total: 0, videos: 0)
             }
             return PhotoQuerySummary(total: row["total"]?.int ?? 0,
@@ -44,13 +44,13 @@ package extension MetadataStore {
     func page(_ query: PhotoQuery, offset: Int, limit: Int) -> [PhotoItem] {
         guard limit > 0 else { return [] }
         return queue.sync {
-            let (whereSQL, binds) = whereClause(query)
+            let plan = plan(query)
             let sql = """
-                SELECT * FROM assets\(indexHint(query)) WHERE \(whereSQL)
-                ORDER BY \(orderExpression(query)) \(query.ascending ? "ASC" : "DESC"), id \(query.ascending ? "ASC" : "DESC")
+                SELECT assets.* FROM \(plan.from) WHERE \(plan.whereSQL)
+                ORDER BY \(plan.orderSQL)
                 LIMIT ? OFFSET ?
                 """
-            guard let rows = try? db.query(sql, binds + [limit, max(0, offset)]) else { return [] }
+            guard let rows = try? db.query(sql, plan.binds + [limit, max(0, offset)]) else { return [] }
             return rows.compactMap { Self.photo(from: $0) }
         }
     }
@@ -76,12 +76,9 @@ package extension MetadataStore {
     /// 当前查询下全部命中项的 ID（用于「全选」，只取 id 列，不解析整行）。
     func allIDs(_ query: PhotoQuery) -> [UUID] {
         queue.sync {
-            let (whereSQL, binds) = whereClause(query)
-            let sql = """
-                SELECT id FROM assets\(indexHint(query)) WHERE \(whereSQL)
-                ORDER BY \(orderExpression(query)) \(query.ascending ? "ASC" : "DESC"), id \(query.ascending ? "ASC" : "DESC")
-                """
-            guard let rows = try? db.query(sql, binds) else { return [] }
+            let plan = plan(query)
+            let sql = "SELECT assets.id FROM \(plan.from) WHERE \(plan.whereSQL) ORDER BY \(plan.orderSQL)"
+            guard let rows = try? db.query(sql, plan.binds) else { return [] }
             return rows.compactMap { $0["id"]?.string.flatMap(UUID.init(uuidString:)) }
         }
     }
@@ -89,6 +86,16 @@ package extension MetadataStore {
     /// 某张照片在当前查询排序中的下标（0 起）。用 COUNT 比较排序键，O(log n) 级别。
     func index(of id: UUID, in query: PhotoQuery) -> Int? {
         queue.sync {
+            // 相簿顺序：直接按 `album_assets.position` 数前面有多少张。
+            if query.usesAlbumOrder, let albumID = query.albumIDs.first {
+                guard let row = try? db.query(
+                    "SELECT position FROM album_assets WHERE album_id = ? AND asset_id = ?",
+                    [albumID.uuidString, id.uuidString]).first,
+                      let position = row["position"]?.int else { return nil }
+                let plan = plan(query)
+                let sql = "SELECT COUNT(*) AS c FROM \(plan.from) WHERE \(plan.whereSQL) AND aa.position < ?"
+                return (try? db.query(sql, plan.binds + [position]).first)?["c"]?.int
+            }
             let expr = orderExpression(query)
             guard let row = try? db.query("SELECT \(expr) AS k FROM assets WHERE id = ?",
                                           [id.uuidString]).first,
@@ -114,6 +121,30 @@ package extension MetadataStore {
     func neighbor(of id: UUID, delta: Int, in query: PhotoQuery) -> PhotoItem? {
         guard abs(delta) == 1 else { return nil }
         return queue.sync {
+            // 相簿顺序：按 `album_assets.position` 前后翻，不受拍摄时间排序影响。
+            if query.usesAlbumOrder, let albumID = query.albumIDs.first {
+                guard let row = try? db.query(
+                    "SELECT position FROM album_assets WHERE album_id = ? AND asset_id = ?",
+                    [albumID.uuidString, id.uuidString]).first,
+                      let position = row["position"]?.int else { return nil }
+                let forward = delta > 0
+                let comparison = forward ? ">" : "<"
+                let direction = forward ? "ASC" : "DESC"
+                let plan = plan(query)
+                let sql = """
+                    SELECT assets.* FROM \(plan.from) WHERE \(plan.whereSQL) AND aa.position \(comparison) ?
+                    ORDER BY aa.position \(direction) LIMIT 1
+                    """
+                if let row = try? db.query(sql, plan.binds + [position]).first,
+                   let photo = Self.photo(from: row) {
+                    return photo
+                }
+                let wrapSQL = """
+                    SELECT assets.* FROM \(plan.from) WHERE \(plan.whereSQL)
+                    ORDER BY aa.position \(direction) LIMIT 1
+                    """
+                return (try? db.query(wrapSQL, plan.binds).first).flatMap { Self.photo(from: $0) }
+            }
             let expr = orderExpression(query)
             guard let row = try? db.query("SELECT \(expr) AS k FROM assets WHERE id = ?",
                                           [id.uuidString]).first,
@@ -280,6 +311,101 @@ package extension MetadataStore {
     }
 
     // MARK: - SQL 片段
+
+    /// 一次查询的 FROM / WHERE / ORDER 组合。
+    /// 相簿范围走 `album_assets` 连接或子查询，避免把整库读进内存再过滤。
+    private struct PhotoQueryPlan {
+        let from: String
+        let whereSQL: String
+        let binds: [Any?]
+        let orderSQL: String
+    }
+
+    private func plan(_ query: PhotoQuery) -> PhotoQueryPlan {
+        let (baseWhere, baseBinds) = whereClause(query)
+        // 单相簿：连接成员表，按用户拖拽顺序排，位置相同再按 id 稳定排序。
+        if query.usesAlbumOrder, let albumID = query.albumIDs.first {
+            return PhotoQueryPlan(
+                from: "assets JOIN album_assets aa ON aa.asset_id = assets.id",
+                whereSQL: "aa.album_id = ? AND \(baseWhere)",
+                binds: [albumID.uuidString as Any?] + baseBinds,
+                orderSQL: "aa.position ASC, assets.id ASC")
+        }
+        var clauses = baseWhere.isEmpty ? [] : [baseWhere]
+        var binds = baseBinds
+        if !query.albumIDs.isEmpty {
+            let marks = query.albumIDs.map { _ in "?" }.joined(separator: ",")
+            clauses.insert("""
+                assets.id IN (SELECT asset_id FROM album_assets WHERE album_id IN (\(marks)))
+                """, at: 0)
+            binds.insert(contentsOf: query.albumIDs.map { $0.uuidString as Any? }, at: 0)
+        }
+        let direction = query.ascending ? "ASC" : "DESC"
+        return PhotoQueryPlan(from: "assets\(indexHint(query))",
+                              whereSQL: clauses.isEmpty ? "1" : clauses.joined(separator: " AND "),
+                              binds: binds,
+                              orderSQL: "\(orderExpression(query)) \(direction), assets.id \(direction)")
+    }
+
+    /// 媒体类型数量：单条聚合 SQL 算完，不再为「全部图片」以外的类型整库遍历。
+    /// 键与 `MediaTypeKey.rawValue` 一致，只包含本地图库会展示的类型。
+    func mediaTypeCounts() -> [String: Int] {
+        let live = "deleted_at IS NULL AND is_hidden = 0"
+        let rawLikes = Self.rawExtensions.map { _ in "lower(original_name) LIKE ?" }.joined(separator: " OR ")
+        let sql = """
+            SELECT
+                SUM(CASE WHEN kind = 'video' THEN 1 ELSE 0 END) AS videos,
+                SUM(CASE WHEN kind <> 'video' AND kind = 'selfie' THEN 1 ELSE 0 END) AS selfies,
+                SUM(CASE WHEN (is_live_photo = 1 OR live_photo_filename IS NOT NULL
+                              OR live_photo_video_path IS NOT NULL) THEN 1 ELSE 0 END) AS livePhotos,
+                SUM(CASE WHEN kind = 'panorama' THEN 1 ELSE 0 END) AS panoramas,
+                SUM(CASE WHEN kind = 'screenshot' THEN 1 ELSE 0 END) AS screenshots,
+                SUM(CASE WHEN (is_animated = 1 OR lower(original_name) LIKE '%.gif') THEN 1 ELSE 0 END) AS animated,
+                SUM(CASE WHEN (\(rawLikes)) THEN 1 ELSE 0 END) AS raws
+            FROM assets WHERE \(live)
+            """
+        let binds: [Any?] = Self.rawExtensions.map { "%.\($0)" as Any? }
+        return queue.sync {
+            guard let row = try? db.query(sql, binds).first else { return [:] }
+            var counts: [String: Int] = [:]
+            for key in ["videos", "selfies", "livePhotos", "panoramas",
+                        "screenshots", "animated", "raws"] {
+                if let value = row[key]?.int, value > 0 {
+                    counts[key] = value
+                }
+            }
+            return counts
+        }
+    }
+
+    /// 指定媒体类型的一张封面：只在需要卡片墙时才查，避免整库扫一遍取样本。
+    func mediaTypeCover(_ rawKey: String) -> PhotoItem? {
+        let live = "deleted_at IS NULL AND is_hidden = 0"
+        let rawLikes = Self.rawExtensions.map { _ in "lower(original_name) LIKE ?" }.joined(separator: " OR ")
+        let condition: String
+        var binds: [Any?] = []
+        switch rawKey {
+        case "videos": condition = "kind = 'video'"
+        case "selfies": condition = "kind <> 'video' AND kind = 'selfie'"
+        case "livePhotos":
+            condition = "(is_live_photo = 1 OR live_photo_filename IS NOT NULL OR live_photo_video_path IS NOT NULL)"
+        case "panoramas": condition = "kind = 'panorama'"
+        case "screenshots": condition = "kind = 'screenshot'"
+        case "animated": condition = "(is_animated = 1 OR lower(original_name) LIKE '%.gif')"
+        case "raws":
+            condition = "(\(rawLikes))"
+            binds = Self.rawExtensions.map { "%.\($0)" as Any? }
+        default: return nil
+        }
+        let sql = """
+            SELECT * FROM assets INDEXED BY idx_assets_live_captured_id
+            WHERE \(live) AND \(condition)
+            ORDER BY captured_at DESC, id DESC LIMIT 1
+            """
+        return queue.sync {
+            (try? db.query(sql, binds).first).flatMap { Self.photo(from: $0) }
+        }
+    }
 
     /// 排序键对应的复合索引。没有统计信息时 SQLite 会误选单列索引并对全表排序，
     /// 这里对「未删除 + 未隐藏 + 常用排序」明确指定索引，保证分页是顺序扫描。

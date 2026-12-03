@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net9.0</TargetFramework>
+    <RootNamespace>Luma.Windows.Checks</RootNamespace>
+    <AssemblyName>Luma.Windows.Checks</AssemblyName>
+    <!-- 检查用例与 App 解耦：不引用 WinUI，纯控制台，能在 Windows / macOS 同时跑。 -->
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Luma.Windows.Core\Luma.Windows.Core.csproj" />
+  </ItemGroup>
+
+</Project>

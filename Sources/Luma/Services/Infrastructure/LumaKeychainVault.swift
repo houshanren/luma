@@ -1,4 +1,5 @@
 import Foundation
+import LumaDomain
 import Security
 
 /// 全应用唯一的凭据保险库：网盘、影院、智能助手、未来的电视源都写进**一个**钥匙串条目。
@@ -12,8 +13,10 @@ import Security
 ///
 /// 数据只存在内存与钥匙串，不落图库数据库、不写 UserDefaults、不打日志。
 enum LumaKeychainVault {
-    private static let service = "com.baymax.luma.credentials"
-    private static let account = "vault"
+    // 条目与值格式在 `LumaDomain/CredentialVault`：mac 与 iPhone / iPad 读写同一条钥匙串，
+    // 字符串各写一份迟早会漂移。
+    private static let service = CredentialVaultFormat.service
+    private static let account = CredentialVaultFormat.account
 
     private static let legacyCloudService = "com.baymax.photosclone.cloudvault"
     private static let legacyCinemaService = "com.baymax.luma.cinema"
@@ -23,7 +26,7 @@ enum LumaKeychainVault {
     /// 旧条目「已读过」标记。升级到 v2 是为了让历史上因钥匙串搜索列表损坏而记下的失败尝试失效，重试一次。
     private static let legacyAttemptPrefix = "__legacy2."
     /// 用户明确放弃迁移（重新保存 / 删除凭据）的标记，跨版本稳定。
-    private static let legacyBlockedPrefix = "__blocked."
+    private static let legacyBlockedPrefix = CredentialVaultFormat.blockedPrefix
 
     private static let lock = NSLock()
     private static var cache: [String: Data]?
@@ -33,6 +36,8 @@ enum LumaKeychainVault {
     /// 首次读取返回「不存在」。真正写入前会再确认一次，防止钥匙串搜索列表异常时
     /// 把「读不到」误判成「没有」，用单条数据覆盖掉原有凭据。
     private static var loadedFromMissing = false
+    /// 「保险库不可读」只在本次运行记一次：保存动作会反复触发写入，逐条记会把日志刷爆。
+    private static var didReportUnreadable = false
 
     // MARK: - 读写
 
@@ -162,7 +167,7 @@ enum LumaKeychainVault {
         var map: [String: Data]
         switch KeychainAccess.read(KeychainAccess.Item(service: service, account: account)) {
         case .data(let data):
-            if let decoded = try? JSONDecoder().decode([String: Data].self, from: data) {
+            if let decoded = CredentialVaultFormat.decode(data) {
                 map = decoded
             } else {
                 Diagnostics.record("统一凭据解码失败，将要求重新授权")
@@ -196,7 +201,10 @@ enum LumaKeychainVault {
             return false
         }
         guard !loadFailed else {
-            Diagnostics.record("统一凭据不可读，已跳过写入")
+            if !didReportUnreadable {
+                didReportUnreadable = true
+                Diagnostics.record("统一凭据不可读，已跳过写入")
+            }
             return false
         }
         var map = incoming
@@ -205,7 +213,7 @@ enum LumaKeychainVault {
             // 首次读取说「没有」，写之前再确认一次：如果其实存在（例如搜索列表刚被修复），
             // 先合并已有数据，避免这一次写入把其它凭据覆盖掉。
             if case .data(let existing) = KeychainAccess.read(KeychainAccess.Item(service: service, account: account)),
-               let decoded = try? JSONDecoder().decode([String: Data].self, from: existing) {
+               let decoded = CredentialVaultFormat.decode(existing) {
                 var merged = decoded
                 for (key, value) in map { merged[key] = value }
                 if merged.count != map.count {
@@ -215,7 +223,7 @@ enum LumaKeychainVault {
             }
         }
         cache = map
-        guard let data = try? JSONEncoder().encode(map) else { return false }
+        guard let data = CredentialVaultFormat.encode(map) else { return false }
         let item = KeychainAccess.Item(service: service, account: account)
         let status = KeychainAccess.write(data, to: item)
         guard status == errSecSuccess else {
@@ -233,9 +241,9 @@ enum LumaKeychainVault {
         guard map[legacyVaultsMarkerKey] == nil else { return false }
 
         if case .data(let data) = KeychainAccess.read(KeychainAccess.Item(service: legacyCloudService, account: account)),
-           let legacy = try? JSONDecoder().decode([String: Data].self, from: data) {
-            for (key, value) in legacy where map["cloud.\(key)"] == nil {
-                map["cloud.\(key)"] = value
+           let legacy = CredentialVaultFormat.decode(data) {
+            for (key, value) in legacy where map[CredentialVaultFormat.cloudPrefix + key] == nil {
+                map[CredentialVaultFormat.cloudPrefix + key] = value
             }
         }
 

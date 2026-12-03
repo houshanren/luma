@@ -121,7 +121,7 @@ extension LibraryStore {
     /// 不读任何照片行就能立刻画出「按年份」卡片墙的准确数量，作为正式汇总到达前的骨架。
     var favoritesQuickYearBuckets: [(year: String, count: Int)] {
         guard isSystemScope,
-              let months = systemIndex?.directCounts?.monthFavorites,
+              let months = systemIndex?.directCounts.value?.monthFavorites,
               !months.isEmpty else { return [] }
         var byYear: [String: Int] = [:]
         for (period, count) in months {
@@ -133,7 +133,7 @@ extension LibraryStore {
 
     /// 快速总览的收藏总数（后台计数快照），没有快照时为 nil。
     var favoritesQuickTotal: Int? {
-        guard isSystemScope, let index = systemIndex, let counts = index.directCounts else { return nil }
+        guard isSystemScope, let index = systemIndex, let counts = index.directCounts.value else { return nil }
         return counts.favorites ?? counts.active
     }
 

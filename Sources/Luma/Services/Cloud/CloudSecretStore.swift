@@ -1,11 +1,13 @@
 import Foundation
+import LumaDomain
 
 /// 云端凭据（OAuth 令牌、网盘 Cookie、NAS 密码）统一走 `LumaKeychainVault`。
 ///
 /// 旧版本这里维护过独立的「cloudvault」条目；现在所有键都加 `cloud.` 前缀，
 /// 首次读取时由保险库静默迁移。读取结果由保险库统一缓存，不再逐项访问钥匙串。
+/// 前缀与键名在 `LumaDomain/CredentialVault`，与 iPhone / iPad 共用同一份。
 enum CloudSecretStore {
-    private static let prefix = "cloud."
+    private static let prefix = CredentialVaultFormat.cloudPrefix
 
     static func data(for key: String) -> Data? {
         LumaKeychainVault.data(for: prefix + key)

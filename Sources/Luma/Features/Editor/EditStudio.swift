@@ -92,7 +92,11 @@ struct EditPreset: Codable, Equatable, Identifiable {
 
 /// 预设持久化：只存自定义预设，内置风格每次从代码生成。
 enum EditPresetStore {
-    static func loadCustom() -> [EditPreset] {
+    /// 同一份 `presets.json` 的写必须按调用顺序落盘：
+    /// 「保存 → 删除 → 再保存」这类连续操作如果并发写，后到的旧快照会盖掉新结果。
+    private static let writeQueue = DispatchQueue(label: "luma.edit-presets.write", qos: .utility)
+
+    nonisolated static func loadCustom() -> [EditPreset] {
         guard let data = try? Data(contentsOf: LibraryPaths.presetsFile),
               let list = try? JSONDecoder().decode([EditPreset].self, from: data) else {
             return []
@@ -100,20 +104,35 @@ enum EditPresetStore {
         return list.filter { !$0.isBuiltin }
     }
 
-    static func saveCustom(_ presets: [EditPreset]) {
+    /// 返回是否真的写进了磁盘：调用方据此决定要不要提示成功。
+    /// 编码 + 原子写在串行后台队列完成，主线程不碰磁盘。
+    nonisolated static func saveCustom(_ presets: [EditPreset]) async -> Bool {
         let custom = presets.filter { !$0.isBuiltin }
-        guard let data = try? JSONEncoder().encode(custom) else { return }
-        let url = LibraryPaths.presetsFile
-        try? FileManager.default.createDirectory(at: url.deletingLastPathComponent(),
-                                                 withIntermediateDirectories: true)
-        try? data.write(to: url, options: .atomic)
+        return await withCheckedContinuation { continuation in
+            writeQueue.async {
+                guard let data = try? JSONEncoder().encode(custom) else {
+                    continuation.resume(returning: false)
+                    return
+                }
+                let url = LibraryPaths.presetsFile
+                do {
+                    try FileManager.default.createDirectory(at: url.deletingLastPathComponent(),
+                                                            withIntermediateDirectories: true)
+                    try data.write(to: url, options: .atomic)
+                } catch {
+                    continuation.resume(returning: false)
+                    return
+                }
+                continuation.resume(returning: true)
+            }
+        }
     }
 
-    static func export(_ presets: [EditPreset]) -> Data? {
+    nonisolated static func export(_ presets: [EditPreset]) -> Data? {
         try? JSONEncoder().encode(presets)
     }
 
-    static func decodeImport(_ data: Data) -> [EditPreset] {
+    nonisolated static func decodeImport(_ data: Data) -> [EditPreset] {
         (try? JSONDecoder().decode([EditPreset].self, from: data)) ?? []
     }
 }

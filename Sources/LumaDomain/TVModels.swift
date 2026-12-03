@@ -331,7 +331,7 @@ package enum TVChannelOrder {
 
     package static func sorted(_ channels: [TVChannel]) -> [TVChannel] {
         channels
-            .map { (key: key(for: $0), channel: $0) }
+            .map { (key: cachedKey(for: $0), channel: $0) }
             .sorted { lhs, rhs in
                 if lhs.key.bucket != rhs.key.bucket { return lhs.key.bucket < rhs.key.bucket }
                 switch lhs.key.bucket {
@@ -350,6 +350,26 @@ package enum TVChannelOrder {
                 return lhs.channel.name.localizedStandardCompare(rhs.channel.name) == .orderedAscending
             }
             .map(\.channel)
+    }
+
+    /// 省名 / 城市名匹配是几百次字符串查找：同名频道在多个源里大量重复，
+    /// 排序键按「台名 + 分组 + 地区 + 省份」缓存，重建与分组两次排序只算一次。
+    private static let cacheLock = NSLock()
+    private static var keyCache: [String: Key] = [:]
+
+    private static func cachedKey(for channel: TVChannel) -> Key {
+        let id = "\(channel.name)|\(channel.group)|\(channel.region.rawValue)|\(channel.province ?? "")"
+        cacheLock.lock()
+        if let cached = keyCache[id] {
+            cacheLock.unlock()
+            return cached
+        }
+        cacheLock.unlock()
+        let value = key(for: channel)
+        cacheLock.lock()
+        if keyCache.count < 50_000 { keyCache[id] = value }
+        cacheLock.unlock()
+        return value
     }
 
     private static func key(for channel: TVChannel) -> Key {
@@ -560,12 +580,29 @@ package enum TVCountries {
                         "美国", "英国", "法国", "德国", "意大利", "新加坡", "其他"]
 
     package static func country(for channel: TVChannel) -> String {
-        let text = "\(channel.group) \(channel.name)".lowercased()
-        for (country, keywords) in table where keywords.contains(where: { text.contains($0) }) {
-            return country
+        let id = "\(channel.group)|\(channel.name)|\(channel.region.rawValue)"
+        // 关键词表有几十条，且同名频道在不同源里大量重复：按台名 + 分组缓存结论。
+        countryLock.lock()
+        if let cached = countryCache[id] {
+            countryLock.unlock()
+            return cached
         }
-        return country(for: channel.region)
+        countryLock.unlock()
+        let text = "\(channel.group) \(channel.name)".lowercased()
+        var result: String?
+        for (country, keywords) in table where keywords.contains(where: { text.contains($0) }) {
+            result = country
+            break
+        }
+        let value = result ?? country(for: channel.region)
+        countryLock.lock()
+        if countryCache.count < 50_000 { countryCache[id] = value }
+        countryLock.unlock()
+        return value
     }
+
+    private static let countryLock = NSLock()
+    private static var countryCache: [String: String] = [:]
 
     package static func country(for region: TVRegion) -> String {
         switch region {

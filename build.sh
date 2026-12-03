@@ -24,6 +24,15 @@ ensure_local_signing() {
         chmod 600 "$SIGNING_PASS_FILE"
     fi
     PASS="$(cat "$SIGNING_PASS_FILE")"
+    # 钥匙串口令与 pass 文件对不上（pass 被重建过）时删掉重建一把。
+    # 不能悄悄退回 ad-hoc：ad-hoc 的代码身份等于二进制哈希，每次重编译 macOS 都当成新 App，
+    # 完全磁盘访问、钥匙串「始终允许」这类授权会全部失效。
+    if [ -f "$SIGNING_KEYCHAIN" ] \
+        && ! security unlock-keychain -p "$PASS" "$SIGNING_KEYCHAIN" >/dev/null 2>&1; then
+        echo "本地签名钥匙串无法解锁，重建中…"
+        security delete-keychain "$SIGNING_KEYCHAIN" >/dev/null 2>&1 || true
+        rm -f "$SIGNING_KEYCHAIN"
+    fi
     if [ ! -f "$SIGNING_KEYCHAIN" ]; then
         security create-keychain -p "$PASS" "$SIGNING_KEYCHAIN" || return 1
         security unlock-keychain -p "$PASS" "$SIGNING_KEYCHAIN" || return 1
@@ -98,12 +107,26 @@ CNF
 # 否则用固定本地身份；两者都不可用时退回 ad-hoc。
 sign_app_bundle() {
     APP_PATH="$1"
+    APPEX="$APP_PATH/Contents/PlugIns/LumaWidget.appex"
     if [ -n "${CODESIGN_IDENTITY:-}" ]; then
         codesign --force --deep --options runtime --timestamp \
             --entitlements Resources/Luma.entitlements \
             --sign "$CODESIGN_IDENTITY" "$APP_PATH"
+        # --deep 会重签小组件并丢掉它的 entitlements：单独补签后再封一次外层。
+        if [ -d "$APPEX" ]; then
+            codesign --force --options runtime --timestamp \
+                --entitlements Resources/LumaWidget.entitlements \
+                --sign "$CODESIGN_IDENTITY" "$APPEX"
+            codesign --force --options runtime --timestamp \
+                --sign "$CODESIGN_IDENTITY" "$APP_PATH"
+        fi
     elif ensure_local_signing; then
         codesign --force --deep --sign "$LOCAL_SIGN_IDENTITY" "$APP_PATH"
+        if [ -d "$APPEX" ]; then
+            codesign --force --sign "$LOCAL_SIGN_IDENTITY" \
+                --entitlements Resources/LumaWidget.entitlements "$APPEX"
+            codesign --force --sign "$LOCAL_SIGN_IDENTITY" "$APP_PATH"
+        fi
         echo "已用固定本地身份签名（${LOCAL_SIGN_IDENTITY}）：重新编译不再重复弹钥匙串授权"
     else
         codesign --force --deep --sign - "$APP_PATH" >/dev/null 2>&1 || true
@@ -121,17 +144,44 @@ if [ "${1:-}" = "preview" ]; then
         exec ./build.sh release
     fi
     echo "快速增量编译…"
-    swift build -c release -Xswiftc -no-whole-module-optimization --product Luma
-    BIN_PATH="$(swift build -c release --show-bin-path)/Luma"
+    # 必须配 --build-system native：新的 Swift Build 引擎不支持关掉 WMO，
+    # 会报 "unable to open dependencies file …-primary.d" 而失败。
+    swift build -c release -Xswiftc -no-whole-module-optimization \
+        --build-system native --product Luma
+    BIN_PATH="$(swift build -c release --build-system native --show-bin-path)/Luma"
     cp "$BIN_PATH" "$APP/Contents/MacOS/$EXEC"
     chmod +x "$APP/Contents/MacOS/$EXEC"
+    # 清单也要跟仓库同步：NSBonjourServices 之类改过却只换二进制的话，
+    # 局域网发现会被系统按旧清单直接拒绝。
+    cp Resources/Info.plist "$APP/Contents/Info.plist"
+    # 桌面小组件（D1）：完整构建时已放入 appex，这里同步替换里面的可执行文件。
+    APPEX="$APP/Contents/PlugIns/LumaWidget.appex"
+    if [ -d "$APPEX" ]; then
+        if swift build -c release -Xswiftc -no-whole-module-optimization \
+            --build-system native --product LumaWidget; then
+            WIDGET_BIN="$(swift build -c release --build-system native --show-bin-path)/LumaWidget"
+            cp "$WIDGET_BIN" "$APPEX/Contents/MacOS/LumaWidget"
+            chmod +x "$APPEX/Contents/MacOS/LumaWidget"
+        else
+            echo "警告：小组件编译失败，沿用上一次的 LumaWidget.appex"
+        fi
+    fi
     # 只替换可执行文件会让包签名失效、回到 ad-hoc 身份：钥匙串会把新包当成另一个
     # App，登录 Cookie / 网盘凭据或统一凭据条目又会逐项弹授权。这里重新签一次。
     sign_app_bundle "$APP"
+    # 只替换仓库里的包会让「点 Dock 图标启动的那个」一直是旧版本：
+    # App 被装到 /Applications 之后，preview 改了像没改。这里一并同步过去。
+    INSTALLED="/Applications/Luma.app"
+    if [ -d "$INSTALLED" ] && [ "$(cd "$INSTALLED" 2>/dev/null && pwd -P)" != "$(cd "$APP" && pwd -P)" ]; then
+        rm -rf "$INSTALLED" && ditto "$APP" "$INSTALLED" \
+            && echo "已同步到 $INSTALLED" \
+            || echo "同步到 $INSTALLED 失败（可忽略，手动复制即可）"
+    fi
     echo "重启 $APP …"
     osascript -e 'quit app "Luma"' >/dev/null 2>&1 || true
+    pkill -x Luma >/dev/null 2>&1 || true
     sleep 1
-    open "$APP"
+    if [ -d "$INSTALLED" ]; then open "$INSTALLED"; else open "$APP"; fi
     exit 0
 fi
 
@@ -144,6 +194,13 @@ EXEC="Luma"
 ARCHS="${ARCHS:-arm64 x86_64}"
 
 BUILT_BINS=""
+BUILT_WIDGET_BINS=""
+# 新的构建引擎（native）把不同 `--triple` 的产物写进同一个 `Products/Release` 目录：
+# 先各自拷一份再编下一个架构，否则后一个架构会覆盖前一个，lipo 只会拿到同一个文件两次
+# （报 `same architectures found`）。
+STAGE_DIR="build/arch-bins"
+rm -rf "$STAGE_DIR"
+mkdir -p "$STAGE_DIR"
 for arch in $ARCHS; do
     TRIPLE="${arch}-apple-macosx14.0"
     echo "编译 ${arch}（${TRIPLE}）…"
@@ -156,7 +213,18 @@ for arch in $ARCHS; do
         echo "找不到 $arch 产物：$ARCH_BIN"
         exit 1
     fi
-    BUILT_BINS="$BUILT_BINS $ARCH_BIN"
+    cp "$ARCH_BIN" "$STAGE_DIR/Luma-$arch"
+    BUILT_BINS="$BUILT_BINS $STAGE_DIR/Luma-$arch"
+    # 桌面小组件（D1）：与主程序同架构，装进 appex。
+    if swift build -c "$CONFIG" --product LumaWidget --triple "$TRIPLE"; then
+        WIDGET_BIN="$(swift build -c "$CONFIG" --triple "$TRIPLE" --show-bin-path)/LumaWidget"
+        if [ -x "$WIDGET_BIN" ]; then
+            cp "$WIDGET_BIN" "$STAGE_DIR/LumaWidget-$arch"
+            BUILT_WIDGET_BINS="$BUILT_WIDGET_BINS $STAGE_DIR/LumaWidget-$arch"
+        fi
+    else
+        echo "警告：${arch} 小组件编译失败"
+    fi
 done
 
 rm -rf "$APP"
@@ -166,6 +234,18 @@ lipo -create $BUILT_BINS -output "$APP/Contents/MacOS/$EXEC"
 lipo -info "$APP/Contents/MacOS/$EXEC"
 cp Resources/Info.plist "$APP/Contents/Info.plist"
 printf 'APPL????' > "$APP/Contents/PkgInfo"
+# 桌面小组件（D1）：LumaWidget.appex 放进 PlugIns，签名交给后面的 --deep。
+if [ -n "$BUILT_WIDGET_BINS" ]; then
+    APPEX="$APP/Contents/PlugIns/LumaWidget.appex"
+    mkdir -p "$APPEX/Contents/MacOS"
+    # shellcheck disable=SC2086
+    lipo -create $BUILT_WIDGET_BINS -output "$APPEX/Contents/MacOS/LumaWidget"
+    chmod +x "$APPEX/Contents/MacOS/LumaWidget"
+    cp Resources/WidgetInfo.plist "$APPEX/Contents/Info.plist"
+    echo "已打包小组件：$APPEX"
+else
+    echo "警告：没有可用的 LumaWidget 产物，本次不打包桌面小组件"
+fi
 if [ -f Resources/AppIcon.icns ]; then
     cp Resources/AppIcon.icns "$APP/Contents/Resources/AppIcon.icns"
 fi
@@ -177,11 +257,7 @@ if [ -d Resources/CloudIcons ]; then
     mkdir -p "$APP/Contents/Resources/CloudIcons"
     cp Resources/CloudIcons/*.png "$APP/Contents/Resources/CloudIcons/"
 fi
-# 星图界面用的 CC0 人体网格（女性人体基础模型），缺失时界面会退回程序化身形。
-if [ -d Resources/Atlas ]; then
-    mkdir -p "$APP/Contents/Resources/Atlas"
-    cp Resources/Atlas/* "$APP/Contents/Resources/Atlas/"
-fi
+
 # 星图资料库（catalog.sqlite）不再随安装包内置：由用户从菜单「星图 › 加载星图资料库…」手动选择。
 # 仓库里的 Resources/Catalog 只供 Tools/catalog_build 生成与本地调试使用。
 # 只内置轻量小模型（YOLO、地点库）。SigLIP2 由用户在设置里按需下载，
@@ -342,6 +418,23 @@ if echo " $ARCHS " | grep -q " x86_64 "; then
     fi
 fi
 
+# BT 引擎（rqbit）：只负责 DHT / tracker / piece 选择，把种子暴露成 Range HTTP 端点；
+# 播放仍走内置 ffmpeg 的转封装链路。通用二进制，Apple 芯片与 Intel 共用一份。
+RQBit_DIR="Vendor/rqbit"
+RQBit_URL="https://github.com/ikatson/rqbit/releases/download/v9.1.0/rqbit-osx-universal"
+mkdir -p "$RQBit_DIR"
+if [ ! -x "$RQBit_DIR/rqbit" ]; then
+    echo "下载内置 BT 引擎 rqbit …"
+    if ! curl -fsSL --retry 3 --max-time 900 -o "$RQBit_DIR/rqbit" "$RQBit_URL"; then
+        rm -f "$RQBit_DIR/rqbit"
+        echo "警告：下载 rqbit 失败，本次构建不内置（磁力播放不可用）"
+    fi
+fi
+if [ -x "$RQBit_DIR/rqbit" ]; then
+    cp "$RQBit_DIR/rqbit" "$APP/Contents/Resources/rqbit"
+    chmod +x "$APP/Contents/Resources/rqbit"
+fi
+
 # 内置二进制必须先单独签名（hardened runtime 不允许未签名的嵌套可执行文件）。
 # dylib 要在 ffmpeg / ffprobe 之前签，最后再签外层 App。
 sign_nested() {
@@ -358,7 +451,8 @@ if [ -d "$APP/Contents/Resources/lib" ]; then
     done
 fi
 for binary in "$APP/Contents/Resources/bin/ffmpeg" "$APP/Contents/Resources/bin/ffprobe" \
-              "$APP/Contents/Resources/bin-x86_64/ffmpeg" "$APP/Contents/Resources/bin-x86_64/ffprobe"; do
+              "$APP/Contents/Resources/bin-x86_64/ffmpeg" "$APP/Contents/Resources/bin-x86_64/ffprobe" \
+              "$APP/Contents/Resources/rqbit"; do
     [ -x "$binary" ] || continue
     sign_nested "$binary"
 done

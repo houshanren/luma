@@ -356,7 +356,7 @@ struct PersonInsightSummaryView: View {
         .padding(.horizontal, 26)
         .padding(.top, 18)
         .padding(.bottom, 60)
-        .frame(maxWidth: 1280, alignment: .leading)
+        // 不再写死最大宽度：窗口越宽，统计卡与图表跟着一起铺满。
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 

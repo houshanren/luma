@@ -21,6 +21,7 @@
 - javrate_actor_details.json          JavRate 演员详情（简介 / 生日 / 身高 / 头像）
 - cn_profiles_coserji.json            COS集（写真 Coser 档案 + 封面）
 - cn_profiles_madouplus.json          麻豆夹（秀人系内购套图 / Coser 作品）
+- cn_profiles_tuimocn.json            BEAUTYLEG 彼得老哥模特档案（机构条目只补字段）
 - jp_profiles_graphis.json            GRAPHIS 月度模特（身高 / 三围 / 罩杯 / 趣味，只补已有）
 - r18_actresses.json / r18_videos.json  R18.dev 女优档案与日本影像作品
 
@@ -802,6 +803,7 @@ def detail_names(detail):
 def apply_actress_details(merged, name_keys, details):
     """把 kkkhai 文章资料合并进已有记录；没有记录的人补成新条目。"""
     # 先把别名过滤干净：国内站点的别名里常混进别人的名字。
+    primary_keys = None
     prepared = []
     for detail in details:
         primary = detail.get("name") or ""
@@ -814,7 +816,15 @@ def apply_actress_details(merged, name_keys, details):
             if not cleaned:
                 continue
             if region in DOMESTIC_REGIONS and not domestic_alias_ok(primary, cleaned):
-                continue
+                # tuimocn 的「别名」是站方档案里明确写的（如「小夜猫（梦小楠）」），
+                # 就算和主名没有一个共同字，只要正好是库内某人的主名，就按同一个人并。
+                if detail.get("source") != "tuimocn":
+                    continue
+                if primary_keys is None:
+                    primary_keys = {merge_key((target.get("name") or "").translate(JP_VARIANTS))
+                                    for target in merged.values()}
+                if merge_key(cleaned.translate(JP_VARIANTS)) not in primary_keys:
+                    continue
             if cleaned not in names:
                 names.append(cleaned)
         prepared.append((detail, names))
@@ -1242,6 +1252,7 @@ def cn_web_profiles():
               "cn_profiles_guoxuezy.json", "cn_profiles_yanmishe.json",
               "cn_profiles_coserji.json", "cn_profiles_madouplus.json",
               "cn_profiles_xsnvshen.json",
+              "cn_profiles_tuimocn.json",
               "cn_profiles_xiurenlu.json",
               "cn_profiles_mms.json",
               "jp_profiles_graphis.json",

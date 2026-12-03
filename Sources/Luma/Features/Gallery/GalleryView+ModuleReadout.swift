@@ -12,28 +12,47 @@ extension GalleryView {
     private var fullReadoutItems: [ModuleReadoutItem] {
         if isNetworkCinemaScope { return cinemaReadoutItems }
         if isTVHubScope { return tvReadoutItems }
+        if isAtlasScope { return atlasReadoutItems }
         if isLibraryHubScope { return libraryReadoutItems }
         if isCatalogHubScope { return catalogReadoutItems }
         if isCloudStoragesHubScope { return cloudReadoutItems }
+        if isAtlasScope { return atlasReadoutItems }
         return []
     }
 
     var moduleReadoutAccent: Color {
         if isTVHubScope { return TVBrand.wave }
         if isNetworkCinemaScope { return LumaBrand.violet }
+        if isAtlasScope { return LumaBrand.amber }
         return .accentColor
     }
 
     /// 只有总览分页显示读数；影院详情页让位给详情标题条。
     var showsModuleReadout: Bool {
         if isNetworkCinemaScope { return store.networkCinemaDetail == nil }
-        return isTVHubScope || isLibraryHubScope || isCatalogHubScope || isCloudStoragesHubScope
+        return isTVHubScope || isLibraryHubScope || isCatalogHubScope
+            || isCloudStoragesHubScope || isAtlasScope
     }
 
-    /// 五个总览模块：分页胶囊与读数合成一组，固定在标题栏最左侧。
+    /// 六个总览模块：分页胶囊与读数合成一组，固定在标题栏最左侧。
     var isHubBarScope: Bool {
         isLibraryHubScope || isCatalogHubScope || isCloudStoragesHubScope
-            || isNetworkCinemaScope || isTVHubScope
+            || isNetworkCinemaScope || isTVHubScope || isAtlasScope
+    }
+
+    private var atlasReadoutItems: [ModuleReadoutItem] {
+        let obs = AtlasStore.shared.observatory
+        return [
+            ModuleReadoutItem("atlas-people", symbol: "person.2.fill",
+                              value: obs.people.formatted(), caption: "人物",
+                              tint: LumaBrand.violet),
+            ModuleReadoutItem("atlas-works", symbol: "square.grid.2x2.fill",
+                              value: obs.works.formatted(), caption: "作品",
+                              tint: LumaBrand.amber),
+            ModuleReadoutItem("atlas-china", symbol: "globe.asia.australia.fill",
+                              value: obs.chinaPeople.formatted(), caption: "国内",
+                              tint: LumaBrand.coral)
+        ]
     }
 
     // MARK: - 图库总览
@@ -207,7 +226,7 @@ extension GalleryView {
     // MARK: - 网络存储
 
     private var cloudReadoutItems: [ModuleReadoutItem] {
-        let mounts = cloud.mounts
+        let mounts = cloud.networkMounts
         guard !mounts.isEmpty else { return [] }
         let writable = mounts.filter { $0.kind.supportsWrite }.count
         let scoped = mounts.filter { !$0.scopeRoots.isEmpty || !$0.excludedRoots.isEmpty }.count

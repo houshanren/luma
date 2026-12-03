@@ -1,5 +1,6 @@
 import SwiftUI
 import CoreImage
+import LumaSourceKit
 
 /// 封面主色：给详情页的模糊底图加一层来自作品本身的色调。
 /// 结果按 URL 缓存在内存里，失败就不再重试。

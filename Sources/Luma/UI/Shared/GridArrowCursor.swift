@@ -40,6 +40,8 @@ struct GridArrowCursor<ID: Hashable>: ViewModifier {
     private func adoptFocus() {
         // 没有可导航的条目（例如列表模式复用了同一个滚动区）时完全不接管键盘。
         guard !ids.isEmpty else { return }
+        // 助手浮窗打开时，方向键 / 回车属于浮窗，网格不抢焦点。
+        guard LibraryStore.current?.aiSurfaceMode != .floating else { return }
         // 搜索框 / 备注正在输入时不要抢焦点，否则方向键与空格会从输入框里被抢走。
         guard !(NSApp.keyWindow?.firstResponder is NSTextView) else { return }
         focused = true
@@ -47,6 +49,7 @@ struct GridArrowCursor<ID: Hashable>: ViewModifier {
 
     private func move(_ delta: Int) -> KeyPress.Result {
         guard !ids.isEmpty else { return .ignored }
+        guard LibraryStore.current?.aiSurfaceMode != .floating else { return .ignored }
         adoptFocus()
         guard let cursor, let index = ids.firstIndex(of: cursor) else {
             self.cursor = delta < 0 ? ids.last : ids.first
@@ -59,6 +62,7 @@ struct GridArrowCursor<ID: Hashable>: ViewModifier {
 
     private func activate() -> KeyPress.Result {
         guard !ids.isEmpty, let cursor else { return .ignored }
+        guard LibraryStore.current?.aiSurfaceMode != .floating else { return .ignored }
         onActivate(cursor)
         return .handled
     }

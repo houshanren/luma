@@ -170,37 +170,48 @@ extension LibraryStore {
                 waited += 40
             }
             guard !Task.isCancelled else { return }
-            let built = await Task.detached(priority: .utility) {
-                () -> (videos: [PhotoItem], data: VideoHubData) in
-                var items: [PhotoItem] = []
-                var offset = 0
-                while true {
-                    let page = index.page(query, offset: offset, limit: pageSize)
-                    if page.isEmpty { break }
-                    items.append(contentsOf: page)
-                    offset += page.count
-                    if page.count < pageSize { break }
-                    if items.count >= 100_000 { break }
-                    await Task.yield()
-                }
-                let all = items
-                    .map {
+            // 边取边画：每翻完一页就先把「已读到的」发布出去，
+            // 一万多条视频的整库扫描不必等全部读完才让用户看到内容。
+            var collected: [PhotoItem] = []
+            var offset = 0
+            while true {
+                let page: [PhotoItem] = await Task.detached(priority: .utility) {
+                    index.page(query, offset: offset, limit: pageSize)
+                }.value
+                if page.isEmpty { break }
+                offset += page.count
+                let mapped: [PhotoItem] = await Task.detached(priority: .utility) {
+                    page.map {
                         LibraryStore.applyingOverlays($0,
                                                       overlays: overlays,
                                                       nativeKeywords: nativeKeywords,
                                                       isNative: isNative)
                     }
                     .filter { $0.isVideo && $0.deletedAt == nil && !$0.isHidden }
-                    .sorted { $0.capturedAt > $1.capturedAt }
-                return (all,
-                        Self.makeVideoHubData(from: all, filter: filter, people: people))
+                }.value
+                collected.append(contentsOf: mapped)
+                collected.sort { $0.capturedAt > $1.capturedAt }
+                if page.count < pageSize || collected.count >= 100_000 { break }
+                guard !Task.isCancelled else { return }
+                let snapshot = collected
+                let data = await Task.detached(priority: .utility) {
+                    Self.makeVideoHubData(from: snapshot, filter: filter, people: people)
+                }.value
+                guard let self, !Task.isCancelled, self.videoHubLoadingToken == token else { return }
+                self.videoHubFullVideos = snapshot
+                self.videoHubData = data
+                self.hasVideoHubSnapshot = true
+            }
+            let all = collected
+            let data = await Task.detached(priority: .utility) {
+                Self.makeVideoHubData(from: all, filter: filter, people: people)
             }.value
             guard let self, !Task.isCancelled else { return }
-            self.videoHubFullVideos = built.videos
+            self.videoHubFullVideos = all
             self.videoHubFullToken = token
             self.videoHubLoadingToken = ""
             self.isVideoHubLoading = false
-            self.videoHubData = built.data
+            self.videoHubData = data
             self.hasVideoHubSnapshot = true
         })
     }

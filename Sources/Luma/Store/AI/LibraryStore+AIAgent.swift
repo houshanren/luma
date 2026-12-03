@@ -1,5 +1,4 @@
 import Foundation
-import SwiftUI
 import LumaContentCore
 
 /// 智能助手：只读问答 + 检索建议。

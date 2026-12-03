@@ -1,5 +1,4 @@
 import Foundation
-import AppKit
 
 /// 智能助手工具的执行入口：所有写操作都走 LibraryStore 现有方法并 `save()`。
 extension LibraryStore {

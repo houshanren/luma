@@ -1,7 +1,7 @@
 import Observation
 import Foundation
 import AppKit
-import SwiftUI
+
 import Combine
 import CoreLocation
 import UniformTypeIdentifiers
@@ -58,6 +58,9 @@ enum SearchScope: String, CaseIterable, Identifiable {
 final class LibraryStore {
     /// 单窗口应用里唯一的主图库：AppDelegate 关窗时用它判断智能助手是否还在后台执行。
     static weak var current: LibraryStore?
+    /// 组合根：各域 model 与长生命周期 service 由它持有，这里只转发。
+    /// 计算属性直接取引用，热路径上没有额外分配或包装。
+    @ObservationIgnored let environment: AppEnvironment
     var photos: [PhotoItem] = [] {
         didSet {
             contentRevision &+= 1
@@ -71,6 +74,11 @@ final class LibraryStore {
     /// 避免小改动立刻重建十万项字典。
     @ObservationIgnored var localPhotoIndex: [UUID: PhotoItem]?
     @ObservationIgnored var localPhotoScanCount = 0
+    /// 侧边栏要显示的隐藏 / 最近删除数量：按内容版本缓存，避免每次界面重算都扫一遍整库。
+    @ObservationIgnored var hiddenCountCacheKey = -1
+    @ObservationIgnored var hiddenCountCacheValue = 0
+    @ObservationIgnored var trashCountCacheKey = -1
+    @ObservationIgnored var trashCountCacheValue = 0
     /// 建索引前的线性扫描次数上限：UI 一次交互通常只查几张，达到阈值才认为进入了批量场景。
     static let localPhotoIndexThreshold = 8
     /// 网盘目录通常只有几百到几千项，超过这个数才值得建索引。
@@ -124,9 +132,43 @@ final class LibraryStore {
             persistCardColumns()
             // 侧边栏记忆：下次打开从当前页面继续。
             persistSidebarItem(sidebarItem)
-            loadSystemLibraryIfNeeded(sidebarItem)
+            // 首次进入系统图库要清空旧索引并读覆盖层：挪到下一拍，
+            // 先让侧边栏高亮与目标页首帧落地，右侧该显示加载态就显示加载态。
+            let target = sidebarItem
+            Task { @MainActor [weak self] in
+                guard let self, self.sidebarItem == target else { return }
+                self.loadSystemLibraryIfNeeded(target)
+            }
         }
     }
+    /// 侧边栏的分组视角：按来源（默认）/ 按内容类型聚合。随当前图库保存。
+    var sidebarLayoutMode: SidebarLayoutMode = .bySource {
+        didSet {
+            guard sidebarLayoutMode != oldValue, !isLoadingViewPreferences else { return }
+            persistViewPreference(SettingsKeys.sidebarLayoutMode, sidebarLayoutMode.rawValue)
+            switchSidebarLayoutMode(from: oldValue)
+        }
+    }
+    /// 两种视角各自记住上次停留的页面：切换视角时互相恢复，互不覆盖。
+    var lastSourceSidebarItem: SidebarItem = .library
+    var lastContentSidebarItem: SidebarItem = .aggregatePhotos(.all)
+    /// 读取图库视图偏好期间不触发视角切换的副作用（导航、落盘）。
+    @ObservationIgnored var isLoadingViewPreferences = false
+    /// 聚合视角的照片集合：本地存储与网络存储索引合并，按拍摄时间倒序。
+    /// 与 `cloudPhotos` 分开存放：后者只装当前打开的挂载，切走就会被替换。
+    var aggregatePhotos: [PhotoItem] = [] {
+        didSet { aggregateRevision &+= 1 }
+    }
+    var aggregateRevision = 0
+    var aggregateLoading = false
+    /// 已载入集合对应的输入指纹（挂载列表 + 各自接入范围 + 索引版本）。
+    var aggregateLoadedKey = ""
+    @ObservationIgnored var aggregateVisibleCacheKey: String?
+    @ObservationIgnored var aggregateVisibleCacheValue: [PhotoItem] = []
+    @ObservationIgnored var aggregateCountsCacheKey: String?
+    @ObservationIgnored var aggregateCountsCacheValue: AggregatePhotoCounts?
+    @ObservationIgnored var aggregatePhotoIndexCache: (revision: Int, index: [UUID: PhotoItem])?
+
     /// 截图工具（TestKitHarness）请求把侧边栏各层级一次性展开：自增即触发一次。
     /// 正常启动不会改变它，展开结果与用户手动逐层点开完全一致。
     var sidebarExpandRequest = 0
@@ -136,24 +178,6 @@ final class LibraryStore {
     var grouping: GridGrouping = .all {
         didSet { persistViewPreference(SettingsKeys.grouping, grouping.rawValue) }
     }
-    /// 网格的堆叠浏览形态：关闭 / 仅连拍 / 连拍与同场景。随当前图库保存。
-    var stackMode: StackMode = .off {
-        didSet {
-            guard stackMode != oldValue else { return }
-            persistViewPreference(SettingsKeys.stackMode, stackMode.rawValue)
-            stackRevision &+= 1
-        }
-    }
-    /// 已展开的堆叠（键为代表图 id）：展开后代表图后面跟着整组成员。
-    var expandedStackIDs: Set<UUID> = []
-    /// 堆叠展开状态版本：`sections` 的缓存键包含它，展开 / 收起立即生效。
-    var stackRevision = 0
-    /// 堆叠分组计划缓存：键为可见集合指纹 + 模式，滚动 / 选中时直接命中。
-    @ObservationIgnored var stackPlanCacheKey: StackPlanCacheKey?
-    @ObservationIgnored var stackPlanCache: StackPlan?
-    /// 堆叠角标表缓存：与 `stackPlan` 同键，网格 body 反复读取时不再重建字典。
-    @ObservationIgnored var stackBadgesCacheKey: StackPlanCacheKey?
-    @ObservationIgnored var stackBadgesCache: [UUID: StackBadge] = [:]
     /// 直连模式：按月缓存的逐天分组（键 = 查询 + 月份），供月总览拼贴使用。
     @ObservationIgnored var directMonthDaysCache: [String: [PhotoDayBucket]] = [:]
     /// 逐天分组的写入顺序（先进先出淘汰，避免整表清空后可见月份全部重查）。
@@ -197,7 +221,7 @@ final class LibraryStore {
     /// 视频页排列方式（海报墙 / 时间轴）。
     var videoHubLayout: VideoHubLayout = .wall
     /// 视频页「视角」维度（精选 / 年份 / 时长 / 地点 / 人物）。
-    var videoHubDimension: VideoHubDimension = .featured
+    var videoHubDimension: VideoHubDimension = .all
     var videoHubCacheToken = ""
     /// 后台汇总用的完整视频列表：只加载一次，筛选在其上内存过滤，不再依赖分页窗口。
     var videoHubFullVideos: [PhotoItem] = []
@@ -299,7 +323,8 @@ final class LibraryStore {
     private func persistThumbSizes() {
         guard let data = try? JSONEncoder().encode(thumbSizes),
               let json = String(data: data, encoding: .utf8) else { return }
-        metadataStore?.setSetting(SettingsKeys.thumbSizes, json)
+        // 异步落盘：切换页面的点击路径上不做同步 SQLite 写入。
+        metadataStore?.setSettingAsync(SettingsKeys.thumbSizes, json)
     }
 
     /// ⌘0 / 菜单「恢复默认缩略图大小」：当前页面回到设置里的默认尺寸。
@@ -351,7 +376,8 @@ final class LibraryStore {
     private func persistCardColumns() {
         guard let data = try? JSONEncoder().encode(cardColumnsByScope),
               let json = String(data: data, encoding: .utf8) else { return }
-        metadataStore?.setSetting(SettingsKeys.cardColumns, json)
+        // 异步落盘：切换页面的点击路径上不做同步 SQLite 写入。
+        metadataStore?.setSettingAsync(SettingsKeys.cardColumns, json)
     }
 
     /// 当前页面是卡片墙而不是照片网格。
@@ -507,8 +533,8 @@ final class LibraryStore {
     var semanticSearchQuery = ""
     /// ⌘F 聚焦请求：自增一次即让顶栏搜索框获得焦点。
     var searchFocusRequest = 0
-    /// 选择状态独立成模型，避免选中项变化导致图库整体刷新。
-    let selectionModel = SelectionModel()
+    /// 选择状态独立成模型，避免选中项变化导致图库整体刷新（模型在 `AppEnvironment`）。
+    var selectionModel: SelectionModel { environment.selectionModel }
     var selection: Set<UUID> {
         get { selectionModel.ids }
         set { selectionModel.ids = newValue }
@@ -522,8 +548,8 @@ final class LibraryStore {
     var scrollTargetSection: String?
     var selectionAnchorID: UUID?
 
-    /// 查看器 / 编辑器状态独立成模型。
-    let viewerModel = ViewerModel()
+    /// 查看器 / 编辑器状态独立成模型（模型在 `AppEnvironment`）。
+    var viewerModel: ViewerModel { environment.viewerModel }
     var viewerID: UUID? {
         get { viewerModel.viewerID }
         set { viewerModel.viewerID = newValue }
@@ -683,6 +709,10 @@ final class LibraryStore {
     var activeMemory: PhotoMemory?
     /// 正在查看的旅行故事线。
     var activeTrip: TripStory?
+    /// 正在编辑的视频（C2 最小集：裁剪 / 静音 / 封面 / 导出副本）。
+    var videoEditPhotoID: UUID?
+    /// 正在编辑的实况照片（C3 最小集：关键帧 / 静音 / 裁剪前 3 秒）。
+    var liveEditPhotoID: UUID?
 
     /// 尚未选择图库：必须先新建或打开一个 .photoslibrary 才能进入主界面。
     var needsLibrarySetup = false
@@ -786,6 +816,9 @@ final class LibraryStore {
     /// 人物摘要缓存：同一个人重复进入时直接命中，不必再算一遍。
     @ObservationIgnored var personInsightCacheKey = ""
     @ObservationIgnored var personInsightCacheValue: PersonInsight?
+    /// 人物照片缓存：详情页的「全部影像」与摘要共用同一份过滤 + 排序结果。
+    @ObservationIgnored var personPhotosCacheKey = ""
+    @ObservationIgnored var personPhotosCacheValue: [PhotoItem] = []
     /// 地点摘要缓存：与人物同理，热门地点重进时直接命中。
     @ObservationIgnored var placeInsightCacheKey = ""
     @ObservationIgnored var placeInsightCacheValue: PlaceInsight?
@@ -850,8 +883,18 @@ final class LibraryStore {
     var cinemaIndexes: [CinemaScope: [UUID: CinemaEntry]] = [:] {
         didSet { cinemaDataRevision &+= 1 }
     }
+    /// 聚合影院的合并索引缓存：签名（数据版本 + 网盘清单）不变时直接复用。
+    /// 聚合只在 Store 层算一次，body 里读取不再逐帧合并各盘（AGENTS.md §11）。
+    @ObservationIgnored var cinemaAggregateIndexCache: (index: [UUID: CinemaEntry], signature: String)?
+    /// 聚合影院「每个存储」汇总行的计数缓存：同样按数据版本 + 网盘清单失效。
+    @ObservationIgnored var cinemaMountBucketCache: (buckets: [CinemaMountBucket], signature: String)?
+    /// 聚合影院各内容维度（形态 / 观看 / 年代 / 类型 / 评分 / 片长 / 画质 / 规格 / 地区）的计数缓存。
+    @ObservationIgnored var cinemaFacetCache: (counts: CinemaFacetCounts, signature: String)?
     /// 当前正在查看的影院作用域。
     var cinemaActiveScope: CinemaScope = .local
+    /// 聚合影院的来源锁定：nil 表示「全部存储」，有值表示只看这一个网盘。
+    /// 只影响影院页的浏览与刮削入口，索引仍按各网盘分开保存。
+    var cinemaSourceLock: UUID?
     /// 影院顶栏的分段（全部 / 电影 / 电视剧），与内容页共用。
     var cinemaTab: CinemaTab = .all
     /// 影院的浏览姿态（书架 / 海报墙 / 列表）；写入本地偏好，下次进入保持。
@@ -1019,12 +1062,12 @@ final class LibraryStore {
     /// 当前从影院打开的视频条目：查看器内的播放进度会写回这条记录。
     var cinemaPlaybackEntry: CinemaEntry?
 
-    /// 网盘状态独立成模型；这里保留同名转发，Store 扩展方法无需改动。
-    let cloudModel = CloudBrowserModel()
+    /// 网盘状态独立成模型（模型在 `AppEnvironment`）；这里保留同名转发，Store 扩展方法无需改动。
+    var cloudModel: CloudBrowserModel { environment.cloudModel }
     /// 网络资源（影视源）状态：与网盘并列，但不参与图库索引与扫描。
-    let catalogModel = CatalogBrowserModel()
+    var catalogModel: CatalogBrowserModel { environment.catalogModel }
     /// 网络电视：默认开启，内置大陆 / 港 / 台三条公开列表。
-    let tvModel = IPTVBrowserModel()
+    var tvModel: IPTVBrowserModel { environment.tvModel }
     /// 网络影院当前分页（影院管理 / 榜单 / 电影 / 电视剧 / 日历 / 足迹 / 关注）：侧边栏快捷行与页面共用。
     var networkCinemaTab: NetworkCinemaTab = NetworkCinemaTab.persisted {
         didSet {
@@ -1050,17 +1093,13 @@ final class LibraryStore {
     var networkCinemaSearchSeed: String?
     /// 跨图库搜索点开的条目：目标图库加载完成后消费，打开照片 / 相簿 / 人物。
     var pendingLibraryOpen: LibraryPendingOpen?
-    /// 网络影院：跨源列表、搜索与 TMDB / 豆瓣资料补全。
-    /// 放在 Store 上是为了切页后探测与补全继续跑，进度在左下角任务条可见。
-    @ObservationIgnored lazy var networkCinemaModel: NetworkCinemaModel = {
-        let model = NetworkCinemaModel()
-        model.jobCenter = sourceJobCenter
-        model.onJobChange = { [weak self] in self?.sourceJobRevision &+= 1 }
-        model.onJobFinished = { [weak self] id in self?.archiveSourceJob(id) }
-        return model
-    }()
-    /// 统一后台任务中心：云盘扫描、资源健康 / 日历、影院刮削共用。
-    let sourceJobCenter = SourceJobCenter()
+    /// 网络影院：跨源列表、搜索与 TMDB / 豆瓣资料补全（模型在 `AppEnvironment`，首次访问才构造）。
+    /// 任务条刷新与任务归档由 `AppEnvironment` 接回当前图库。
+    var networkCinemaModel: NetworkCinemaModel { environment.networkCinemaModel }
+    /// 统一后台任务中心：云盘扫描、资源健康 / 日历、影院刮削共用（在 `AppEnvironment`）。
+    var sourceJobCenter: SourceJobCenter { environment.sourceJobCenter }
+    /// 网盘域模型：连接 / 凭据这一层的动作。构造时就要拿到图库实例，所以不放进 `AppEnvironment`。
+    @ObservationIgnored lazy var cloud = CloudDomain(store: self)
     /// 任务进度变化时自增，界面据此刷新任务条。
     var sourceJobRevision = 0
     /// 统一续播存储：影院与网络资源共用一套读写接口（只适配，不迁移数据）。
@@ -1221,10 +1260,11 @@ final class LibraryStore {
     }
 
     /// 窗口级瞬时 UI 状态（提示条）：单独成模型，避免 toast 变化带动整棵 Store 观察树重算。
-    let chrome = ChromeModel()
+    var chrome: ChromeModel { environment.chrome }
 
     /// 后台任务登记处：导入、压缩、识别、刮削等长耗时任务都放这里，
     /// 同一槽位重新开始时自动取消旧的，退出 / 换库时可一次收干净。
+    /// 它要在非隔离的 `deinit` 里也能拿到，所以仍由 Store 直接持有。
     let tasks = StoreTaskCenter()
 
     var compressionCancelled = false
@@ -1253,6 +1293,10 @@ final class LibraryStore {
     /// 媒体类型总览（数量 + 封面）一次遍历缓存。
     @ObservationIgnored var mediaTypeSummaryCacheKey: String?
     @ObservationIgnored var mediaTypeSummaryCacheValue = MediaTypeSummary()
+    /// 后台聚合媒体类型的进行中标记：同一指纹只排一个任务。
+    @ObservationIgnored var mediaTypeSummaryTaskKey: String?
+    /// 后台算完后自增，让读 `mediaTypeSummary` 的界面重新取值。
+    var mediaTypeSummaryGeneration = 0
     /// 「更多项目」总览卡片封面（按入口缓存，内容版本变化时失效）。
     @ObservationIgnored var moreItemsCoverToken: String?
     @ObservationIgnored var moreItemsCoverCache: [SidebarItem: PhotoItem] = [:]
@@ -1402,7 +1446,7 @@ final class LibraryStore {
     @ObservationIgnored var yearBucketCache: [String: [PhotoPeriodBucket]] = [:]
     @ObservationIgnored var monthGroupCache: [String: [PhotoMonthGroup]] = [:]
 
-    static let windowPageSize = 600
+    static let windowPageSize = 1_200
     /// 超过这个数量才启用窗口化：小图库继续走内存路径，行为完全不变。
     static let windowThreshold = 5_000
     /// 滚动预取当前在跑的那一批：新批次先取消旧的，避免多批同时抢外接盘。
@@ -1470,6 +1514,10 @@ final class LibraryStore {
     var systemAlbumCoverCache: [Int64: PhotoItem] = [:]
     var systemAlbumCoverMisses: Set<Int64> = []
     var systemAlbumCoverLoading: Set<Int64> = []
+    /// 侧边栏文件夹封面：与相簿同一套异步查询与负缓存，避免逐行扫子树。
+    var systemFolderCoverCache: [Int64: PhotoItem] = [:]
+    var systemFolderCoverMisses: Set<Int64> = []
+    var systemFolderCoverLoading: Set<Int64> = []
 
     @ObservationIgnored var viewerPhotoCache: ViewerPhotoCache?
     @ObservationIgnored var viewerIndexCache: ViewerIndexCache?
@@ -1550,7 +1598,10 @@ final class LibraryStore {
     @ObservationIgnored var facePendingCacheKey = ""
     @ObservationIgnored var facePendingCacheValue = 0
 
-    init() {
+    /// 默认参数不能直接写 `AppEnvironment()`：默认实参在调用方的非隔离上下文里求值，
+    /// 而 `AppEnvironment` 是 `@MainActor` 的。这里在 init 体内创建。
+    init(environment: AppEnvironment? = nil) {
+        self.environment = environment ?? AppEnvironment()
         LibraryPaths.configure()
         containerLibraryPath = LibraryPaths.containerLibraryURL?.path
         needsLibrarySetup = LibraryPaths.requiresLibrarySetup
@@ -1650,6 +1701,10 @@ final class LibraryStore {
             metadataStore?.setSetting("system_library_path", container.path)
             sidebarItem = .systemLibrary
         }
+        // 聚合视角没有恢复出页面时落到「全部图片」，不能停在来源视角的图库页。
+        if sidebarLayoutMode == .byContent, !sidebarItem.isAggregateScope {
+            sidebarItem = lastContentSidebarItem
+        }
 
         if !startsWithLibraryPicker, let container = LibraryPaths.containerLibraryURL {
             rememberLibrary(container)
@@ -1711,6 +1766,8 @@ final class LibraryStore {
         }
 
         LibraryStore.current = self
+        // 组合根在这里接回当前图库：需要回指 Store 的模型（网络影院的任务条 / 归档）才有落点。
+        self.environment.attach(to: self)
     }
 
     deinit {
@@ -1766,19 +1823,33 @@ final class LibraryStore {
             // 先让首屏渲染出来，再开始补剩余分片；启动阶段不再被 SQLite 读抢占。
             try? await Task.sleep(nanoseconds: 1_200_000_000)
             if Task.isCancelled { return }
+            let signpost = LumaPerf.log.beginInterval("libraryIndex")
+            defer { LumaPerf.log.endInterval("libraryIndex", signpost) }
             var offset = shard
+            // 攒够 8 片（约 4 万条）再一次性提交：`photos` 每次赋值都会推进内容版本，
+            // 而侧边栏的整库汇总（媒体类型 / 重复 / OCR / 场景）都按内容版本缓存。
+            // 逐片提交会让 130 万张变成 260 次全库重算，启动时间从几秒涨到一分多钟。
+            let batchSize = shard * 8
+            var buffer: [PhotoItem] = []
+            buffer.reserveCapacity(batchSize)
             while offset < total {
                 if Task.isCancelled { return }
                 let page = await Task.detached(priority: .utility) {
                     store.loadAssets(limit: shard, offset: offset)
                 }.value
                 if page.isEmpty { break }
-                guard let self else { return }
-                self.photos.append(contentsOf: page)
+                buffer.append(contentsOf: page)
                 offset += shard
-                await Task.yield()
+                if buffer.count >= batchSize {
+                    guard let self else { return }
+                    self.photos.append(contentsOf: buffer)
+                    buffer.removeAll(keepingCapacity: true)
+                }
             }
             guard let self else { return }
+            if !buffer.isEmpty {
+                self.photos.append(contentsOf: buffer)
+            }
             self.libraryIndexComplete = true
             if self.pendingSaveWhileIndexing {
                 self.pendingSaveWhileIndexing = false
@@ -1798,8 +1869,10 @@ final class LibraryStore {
 
     /// 视图状态（分组、排序、缩略图大小与形式）随当前图库保存，切换图库时一起切换。
     func loadViewPreferences() {
+        // 恢复偏好期间禁止视角切换的副作用：这里只写值，不导航、不落盘。
+        isLoadingViewPreferences = true
+        defer { isLoadingViewPreferences = false }
         var groupingValue: GridGrouping = .all
-        var stackModeValue: StackMode = .off
         var favoritesViewModeValue: FavoritesViewMode = .years
         var aspectValue: ThumbnailAspect = .square
         var albumStyleValue: AlbumDisplayStyle = .grid
@@ -1818,10 +1891,6 @@ final class LibraryStore {
             if let raw = store.setting(SettingsKeys.grouping),
                let value = GridGrouping(rawValue: raw) {
                 groupingValue = value
-            }
-            if let raw = store.setting(SettingsKeys.stackMode),
-               let value = StackMode(rawValue: raw) {
-                stackModeValue = value
             }
             if let raw = store.setting(SettingsKeys.favoritesViewMode),
                let value = FavoritesViewMode(rawValue: raw) {
@@ -1885,8 +1954,6 @@ final class LibraryStore {
         }
 
         grouping = groupingValue
-        stackMode = stackModeValue
-        expandedStackIDs = []
         favoritesViewMode = favoritesViewModeValue
         // 切换图库时旧汇总立即失效，进入收藏页会按新图库重新载入。
         favoritesDigest = nil
@@ -1913,6 +1980,11 @@ final class LibraryStore {
         if cardColumnsByScope[currentScope] == nil {
             cardColumnsByScope[currentScope] = cardColumns
         }
+        // 侧边栏视角随图库保存：不同图库接入的来源不同，视角也要各自独立。
+        if let raw = metadataStore?.setting(SettingsKeys.sidebarLayoutMode),
+           let mode = SidebarLayoutMode(rawValue: raw) {
+            sidebarLayoutMode = mode
+        }
     }
 
     /// 恢复上次停留的侧边栏页面；没有记录或页面已失效时返回 false（走默认页）。
@@ -1924,13 +1996,17 @@ final class LibraryStore {
               let data = Data(base64Encoded: raw),
               let item = try? JSONDecoder().decode(SidebarItem.self, from: data),
               isRestorableSidebarItem(item) else { return false }
+        // 视角与页面必须匹配：上次停在来源页、这次视角是聚合时，恢复到聚合默认页。
+        let matchesLayout = (sidebarLayoutMode == .byContent) == item.isAggregateScope
+        guard matchesLayout else { return false }
         sidebarItem = item
         return true
     }
 
     private func persistSidebarItem(_ item: SidebarItem) {
         guard let data = try? JSONEncoder().encode(item) else { return }
-        persistViewPreference(SettingsKeys.sidebarItem, data.base64EncodedString())
+        // 异步落盘：点击侧边栏先出高亮与页面，不等数据库。
+        metadataStore?.setSettingAsync(SettingsKeys.sidebarItem, data.base64EncodedString())
     }
 
     /// 带 id 的页面要确认对象还在；回收站之类的临时页面不作为启动页。
@@ -1945,10 +2021,15 @@ final class LibraryStore {
         case .folder(let id):
             return folders.contains { $0.id == id }
         case .cloudMount(let id), .cloudCinema(let id):
-            guard AppModules.isEnabled(AppModule.cloud) else { return false }
-            return cloudMounts.contains { $0.id == id }
+            // 本地目录挂在同一个 cloudMount 通道里，模块开关按 kind 归属「本地存储」。
+            let isLocal = cloudMounts.first { $0.id == id }?.kind == .localDirectory
+            return AppModules.isEnabled(isLocal ? AppModule.local : AppModule.cloud)
+        case .cloudCinemaAll:
+            return AppModules.isEnabled(AppModule.cloud)
         case .cloudStorages:
             return AppModules.isEnabled(AppModule.cloud)
+        case .localStorages:
+            return AppModules.isEnabled(AppModule.local)
         case .catalogSources:
             return AppModules.isEnabled(AppModule.catalog)
         case .catalogSource(let id):
@@ -1964,6 +2045,9 @@ final class LibraryStore {
         case .atlas:
             // 星图没有模块开关：资料库是否已加载决定这个页面能不能恢复。
             return AtlasCatalogPaths.isLoaded
+        case .aggregatePhotos, .aggregateVideos:
+            // 聚合页的数据来自本地存储与网络存储：两者都关掉时不再恢复。
+            return AppModules.isEnabled(AppModule.cloud) || AppModules.isEnabled(AppModule.local)
         default:
             return true
         }
@@ -1988,7 +2072,8 @@ final class LibraryStore {
                     SettingsKeys.trashRetentionDays,
                     SettingsKeys.grouping, SettingsKeys.thumbnailAspect,
                     SettingsKeys.sortKey, SettingsKeys.sortAscending, SettingsKeys.thumbSize,
-                    SettingsKeys.moduleCloud, SettingsKeys.moduleCatalog,
+                    SettingsKeys.moduleCloud, SettingsKeys.moduleLocal,
+                    SettingsKeys.moduleCatalog,
                     SettingsKeys.showTelevision, SettingsKeys.moduleCinema]
         for key in keys {
             guard let value = defaults.object(forKey: key) else { continue }
@@ -2012,7 +2097,7 @@ final class LibraryStore {
     }
 
     /// 图库级设置的落盘入口：只写当前图库，不再污染全局 UserDefaults。
-    private func persistViewPreference(_ key: String, _ value: String) {
+    func persistViewPreference(_ key: String, _ value: String) {
         metadataStore?.setSetting(key, value)
     }
 }

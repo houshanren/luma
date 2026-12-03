@@ -60,17 +60,13 @@ extension LibraryStore {
             ))
         }
 
-        if !aiMentionedPhotoIDs.isEmpty || aiMentionedTimecode != nil
-            || !aiMentionedEntities.isEmpty {
+        if !aiMentionedPhotoIDs.isEmpty || aiMentionedTimecode != nil {
             var details: [String] = []
             if !aiMentionedPhotoIDs.isEmpty {
                 details.append("\(aiMentionedPhotoIDs.count) 项")
             }
             if let timecode = aiMentionedTimecode {
                 details.append(Self.aiTimecodeText(timecode))
-            }
-            if !aiMentionedEntities.isEmpty {
-                details.append("\(aiMentionedEntities.count) 个实体")
             }
             capsules.append(AIContextCapsule(
                 kind: .mention,

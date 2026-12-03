@@ -365,7 +365,7 @@ package extension SystemIndex {
 
     /// 官方导入会话：`ZGENERICALBUM.ZKIND = 1506`，数量直接取官方缓存的批次大小。
     func directImportSessions() -> [SystemImportSession] {
-        if let cached = directImportSessionsCache { return cached }
+        if let cached = directImportSessionsCache.value { return cached }
         guard let rows = try? database.query("""
             SELECT Z_PK AS pk, ZCACHEDCOUNT AS count,
                    (ZCREATIONDATE + 978307200) AS created, ZUUID AS uuid
@@ -380,13 +380,13 @@ package extension SystemIndex {
                                        count: row["count"]?.int ?? 0,
                                        uuid: row["uuid"]?.string)
         }
-        directImportSessionsCache = sessions
+        directImportSessionsCache.value = sessions
         return sessions
     }
 
     /// 导入批次的拍摄跨度与视频数量：一次聚合查询，走官方导入会话索引。
     func directImportSessionSummary(_ id: Int64) -> SystemImportSessionSummary? {
-        if let cached = directImportSummaryCache[id] { return cached }
+        if let cached = directImportSummaryCache.value[id] { return cached }
         guard let row = (try? database.query("""
             SELECT MIN(a.ZDATECREATED) AS lo, MAX(a.ZDATECREATED) AS hi,
                    SUM(CASE WHEN a.ZKIND = 1 THEN 1 ELSE 0 END) AS videos,
@@ -402,18 +402,13 @@ package extension SystemIndex {
                                                  latest: date(row["hi"]),
                                                  videoCount: row["videos"]?.int ?? 0,
                                                  totalCount: row["total"]?.int ?? 0)
-        directImportSummaryCache[id] = summary
+        directImportSummaryCache.mutate { $0[id] = summary }
         return summary
     }
 
     /// 会话封面：沿官方导入会话索引取批内第一张，索引前缀查询，常数级开销。
     func directImportSessionCover(_ id: Int64) -> PhotoItem? {
-        directAlbumCacheLock.lock()
-        if let cached = directImportCoverCache[id] {
-            directAlbumCacheLock.unlock()
-            return cached
-        }
-        directAlbumCacheLock.unlock()
+        if let cached = directImportCoverCache.value[id] { return cached }
         let from = directFrom.replacingOccurrences(
             of: "FROM ZASSET a",
             with: "FROM ZASSET a INDEXED BY Z_Asset_forAllPhotosHavingImportSession")
@@ -425,11 +420,11 @@ package extension SystemIndex {
             LIMIT 1
             """, [id]))?.first,
               let photo = directPhoto(from: row) else { return nil }
-        directAlbumCacheLock.lock()
-        if directImportCoverCache.count > 2_000 { directImportCoverCache.removeAll(keepingCapacity: true) }
-        directImportCoverCache[id] = photo
-        directAlbumCacheLock.unlock()
-        return photo
+        return directImportCoverCache.mutate { cache in
+            if cache.count > 2_000 { cache.removeAll(keepingCapacity: true) }
+            cache[id] = photo
+            return photo
+        }
     }
 
     func directFolderAssetIDs(_ folderID: Int64) -> [UUID] {

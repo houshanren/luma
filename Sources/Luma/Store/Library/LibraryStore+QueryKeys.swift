@@ -40,18 +40,10 @@ struct VisibleStateKey: Hashable {
     let favoritesDigestToken: String
 }
 
-/// 分段缓存键：可见集合 + 分组方式 + 堆叠模式与展开版本。
+/// 分段缓存键：可见集合 + 分组方式。
 struct SectionsCacheKey: Hashable {
     let visible: VisibleStateKey
     let grouping: GridGrouping
-    let stackMode: StackMode
-    let stackRevision: Int
-}
-
-/// 堆叠计划 / 角标缓存键：只看可见集合与堆叠模式（展开状态不影响分组结果）。
-struct StackPlanCacheKey: Hashable {
-    let visible: VisibleStateKey
-    let stackMode: StackMode
 }
 
 /// 查看器位置 / 序号缓存的键：分页窗口（`pagedKey`）与普通可见集合是两套来源，

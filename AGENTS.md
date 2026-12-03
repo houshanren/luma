@@ -79,6 +79,19 @@ SwiftUI View ──读取 @Published / 调用方法──▶ LibraryStore ──
 - `Domain` 只放可序列化模型；新增模型不得 `import AppKit`，`NSImage` 只允许出现在展示层类型里。
 - 数据库行类型（如 `MetadataStore.CloudIndexFolderRow`）不得直接暴露给视图；需要展示时先在 `Domain` 定义 DTO（`CloudIndexState` / `AssetOverlay` 已迁到 `Domain`）。
 
+### 主机可选与网络源直连（硬约束）
+
+产品级标准见 `docs/product/luma-offline-network-sources-2026-12.md`。代码层面必须满足：
+
+- **入口不依赖主机健康检查**：影院 / 网络资源 / 网络存储 / 电视的入口由「本端是否有源」决定，不由 `hostReachable` 决定；主机离线只改变数据来源与提示文案。
+- **源配置本端持有**：新增 / 编辑 / 删除源必须能落到本端数据库（`LumaPersistence` / Room / SQLite），不得只写主机；主机侧的源列表是并集。
+- **播放器接受普通 URL + 请求头**：本端直连路径不得强制先换主机票据；`/v1/playback` 票据只是可选的第四条取流路径。
+- **状态文案分离**：主机状态（在线 / 离线）与网络状态（联网 / 断网）不得合并成一个「离线模式」；主机不可达时写「主机离线 · 主机内容显示缓存」。
+- **缓存只兜主机内容**：`cache://` 服务于主机内容的离线播放；本端源按需直读，不整库缓存；清缓存不得影响源配置。
+- **写操作分区**：本机与源相关操作离线可用；主机内容的整理 / 删除 / 回传在主机离线时 `disabled` 并注明原因。
+
+提交前自查（P0，每端都要过一遍）：拔掉主机后，本端还能「加一个源 → 看到列表 → 播放一条」，并且影院 / 电视入口仍然存在。
+
 ### 文件职责
 
 完整目录清册见 `docs/development.md` §4（`Sources/Luma` 的 5 个一级目录逐文件列出，`LumaDomain` / `LumaPersistence` / `LumaAI` / `LumaUI` 单列）。下面只列关键文件：
@@ -296,7 +309,7 @@ SwiftUI View ──读取 @Published / 调用方法──▶ LibraryStore ──
 - 切换图库必须经过 `LibraryPaths.switchContainer(to:migratingLocalData:)`，它会处理目录结构与数据迁移；不要手工搬文件。
 - 打开任意图库（含官方「照片」图库）都以该图库为准：`activateLibrary(_:)` 统一走 `switchLibraryContainer(_:)`，展示该库自己的内容，元数据写入该库自己的 `Luma/database/Luma.sqlite`。打开图库时传 `migratingLocalData: false`，不把上一个库的内容搬进新库；只有建库引导的「迁入旧库」才迁移。侧边栏「系统图库」的 `connectSystemLibrary(_:)` 仍是只读浏览，不切换当前图库。
 - 图库选择记录：`UserDefaults["settings.recentLibraries"]`（最多 10 个），由 `rememberLibrary(_:)` 维护；当前图库以 `Application Support/Luma/ContainerPath.txt` 为真源。
-- 侧边栏固定三个分区：**拾光**（本地图库范围）/ **系统图库**（`store.systemLibraries`，可保存多个连接，同一时间只有一个处于连接/展开状态，只读）/ **网络存储**（`store.cloudMounts`）。当当前图库就是官方「照片」图库时（`isNativeContainer`），主侧边栏直接展示该库自己的结构（图库 / 精选集 / 固定 / 媒体类型 / 更多项目 / 场景 / 相簿），「固定」条目自动指向系统图库入口，不再渲染「拾光」「系统图库」两个分区；此时它自己的连接不再需要出现在系统图库列表里（`loadSystemLibraries()` 会剔除当前容器自身）。系统图库的连接列表与该连接状态都是 **per-library** 数据：写在当前图库自己的 `MetadataStore.settings`（`system_libraries` / `system_library_path`），切换图库时必须重新 `loadSystemLibraries()`；`UserDefaults["settings.systemLibraries"]` 只作为旧版全局列表的一次性迁入来源。连接用 `registerSystemLibrary(_:)`（追加或更新），断开用 `removeSystemLibrary(_:)`。网络存储的 `cloud_mounts`、云端收藏 `cloud_favorites` 同样写在图库自己的 settings 里。
+- 侧边栏固定分区：**拾光**（本地图库范围）/ **系统图库**（`store.systemLibraries`，可保存多个连接，同一时间只有一个处于连接/展开状态，只读）/ **本地存储**（`CloudKind.localDirectory` 的本机目录，与网络存储对仗）/ **网络存储**（`store.cloudMounts` 中的网盘）。本地目录与网盘共用 `cloudMounts` 通道与整条扫描 / 索引管线，只在侧边栏、总览与菜单按 `kind == .localDirectory` 拆成两列；两者都不写回源目录 / 网盘。当当前图库就是官方「照片」图库时（`isNativeContainer`），主侧边栏直接展示该库自己的结构（图库 / 精选集 / 固定 / 媒体类型 / 更多项目 / 场景 / 相簿），「固定」条目自动指向系统图库入口，不再渲染「拾光」「系统图库」两个分区；此时它自己的连接不再需要出现在系统图库列表里（`loadSystemLibraries()` 会剔除当前容器自身）。系统图库的连接列表与该连接状态都是 **per-library** 数据：写在当前图库自己的 `MetadataStore.settings`（`system_libraries` / `system_library_path`），切换图库时必须重新 `loadSystemLibraries()`；`UserDefaults["settings.systemLibraries"]` 只作为旧版全局列表的一次性迁入来源。连接用 `registerSystemLibrary(_:)`（追加或更新），断开用 `removeSystemLibrary(_:)`。网络存储的 `cloud_mounts`、云端收藏 `cloud_favorites` 同样写在图库自己的 settings 里。
 - 切换 / 新建图库必须走 `reloadPerLibraryState()`：它会重读图库级设置、视图状态、系统图库连接、网盘挂载与收藏；切换前先调用 `resetCloudStateForLibrarySwitch()` 清空上一个图库的挂载与目录缓存，否则旧挂载会被当成新库的连接写回新库。
 - 每个图库只管理自己的数据：照片与元数据、系统图库连接、网盘挂载与收藏、库级设置（视图状态 / 导入选项 / 最近删除保留期 / 系统图库载入上限 / 网格元数据显示）全部写在该图库内。新图库必须以空连接、默认设置启动；只有旧版全局设置会在升级时一次性迁入当时打开的图库。
 - 系统「照片」图库的扫描结果（索引与元数据，不含原图）缓存在当前图库的 `resources/system-cache/`，缩略图缓存在 `resources/system-thumbs/`，签名取 `Photos.sqlite` 的大小 + 修改时间，并记录生成快照时的载入上限（`settings.system.maxAssets`）；签名变化或载入上限与当前设置不一致时必须重扫，不得把旧上限的快照当成最新缓存。超大图库按 `settings.system.maxAssets`（随图库保存，默认 0 = 不限制）从新到旧截断载入，`SystemLibrarySnapshot.totalAssetCount` 保留真实总数用于提示；禁止为系统图库复制原图，拷贝出口仍走 `importSystem*`。不限制载入时也必须按拍摄日期从新到旧分批扫描（`ZDATECREATED` 索引子查询 + `CROSS JOIN` 固定顺序），保证边扫边显示时媒体类型、相簿等范围能尽早出图，禁止按 `ZASSET` 原始行序扫描到结尾才出现分类内容。十万项以上走 `SystemIndex.prepare` 建索引时同样必须通过 `onBatch` 逐批把 `PhotoItem` 交给主线程（`drainSystemBatches`，先显示缓冲上限 `systemStreamDisplayLimit`），索引就绪后再 `applySystemIndex` 切换成 SQL 窗口，禁止让界面在索引写完前一直空白。
@@ -322,6 +335,7 @@ SwiftUI View ──读取 @Published / 调用方法──▶ LibraryStore ──
 | 官方「照片」图库作为**额外连接**（只读浏览，`isSystemScope && !isNativeContainer`） | ✅ | ❌ | ❌ |
 | WebDAV 网盘 | ✅ | ❌ | ✅ |
 | SMB 共享 | ✅ | ❌ | ❌ |
+| 本地目录（微信 / 钉钉 / 飞书 / 任意文件夹） | ✅ | ❌ | ❌ |
 | 阿里云盘 / 百度网盘 / 夸克网盘 / 115 网盘 | ✅ | ❌ | ❌ |
 
 - 判断统一使用 `store.isSystemScope`、`store.isCloudScope`、`store.isReadOnlyScope`、`store.isNativeContainer`、`store.canEditNativeOverlay`、`store.isCurrentCloudWritable`。
@@ -414,6 +428,7 @@ SwiftUI View ──读取 @Published / 调用方法──▶ LibraryStore ──
 ## 10. 网盘接入规范
 
 - 新增网盘类型：`CloudKind` 增加 case → 更新 `title`/`supportsWrite` → 在 `CloudService.list/stream` 分派 → 在 `CloudWizard` 增加向导 flow 与凭据步骤 → `CloudMountInfoView` 补充说明。
+- 本机目录（`CloudKind.localDirectory`）是同一配方下的特殊形态：`CloudService.list/stream` 分派到 `LocalDirectoryClient`（`FileManager` 只读），向导无凭据步骤（选择目录 + 完全磁盘访问检测），侧边栏按 `kind` 拆到「本地存储」分区，总览为 `LocalStoragesHubView`。本地目录与网盘共用 `cloud_mounts` / `CloudIndex` / `makeCloudPhoto` / `cloud_favorites` 整条管线，不得另建一套扫描器或索引表。微信容器的加密 `.dat` 由 `CloudEntry.isMedia`（`MediaTypeSupport.isSupportedImport`）自动跳过，不要为它写解密。
 - Cookie 模式与 SMB 的接入范围存在 `CloudMount.scopeRoots` / `excludedRoots`：为空扫描全部（整个网盘 / 整个共享），非空只扫描选中目录并始终跳过排除目录（SMB 按路径前缀覆盖子树）。向导确认页读取目录并支持多选、下钻与「接入 / 排除」切换；侧边栏与存储卡片可「编辑接入范围…」直接回到该页。扫描器把选中的目录挂成顶层相簿；范围变化时清空目录树，并用 `CloudScanSnapshot.scopeSignature`（包含目录 + 排除目录）让旧快照失效。
 - WebDAV 请求统一走 `WebDAVClient`（已处理百分号编码、Basic Auth、PROPFIND/MKCOL/PUT/MOVE/DELETE、Range）。
 - OAuth：`CloudOAuthStore` 的凭据统一存入 `LumaKeychainVault`（旧版 service `com.baymax.photosclone.oauth` / `com.lijialong.photosclone.oauth` 只读取一次后迁移），回调固定 `127.0.0.1:53682`，必须校验 `state`；token 过期由 `CloudService.accessToken(for:)` 自动刷新并回写。
@@ -427,6 +442,7 @@ SwiftUI View ──读取 @Published / 调用方法──▶ LibraryStore ──
 - 网络存储网格必须使用 `store.cloudVisiblePhotos`（已统一处理范围、搜索、筛选、排序并缓存），不要直接遍历 `cloudPhotos` 生成可见列表；`CloudBrowserModel.revision` 参与缓存失效。打开网盘时侧边栏要展开该挂载的「媒体类型 / 场景 / 更多项目」：范围由 `CloudScope` 表示，行高亮比较的是 `cloudModel.scope` 而不是 `sidebarItem`（`sidebarItem` 始终是 `.cloudMount(id)`）；`cloudVisiblePhotos` 与 `visibleStateKey` 的缓存键必须包含 `String(describing: cloudModel.scope)` 与 `cloudModel.analysis.count`，否则切换范围后网格不刷新。
 - 网盘照片网格不得再自建：`GalleryView` 的 `.cloudMount` 分支只负责分派，普通照片列表直接复用 `photoContent`（同一套网格、顶部栏、空态与预取）；分类总览走 `CloudOverviewView`，人物 / 位置 / 关键词 / 体检 / 重复项目 / 地图走各自的网盘专用页面，图库整理复用 `OrganizeStudioView`（数据源切到 `cloudPhotos`），最近编辑 / 最近删除 / 导入项目走 `CloudReadOnlyScopeView`。`isTimelineScope` 只对网盘「全部项目」根页面为真，目录相簿、媒体类型、最近保存与「更多项目」照片页都是普通网格；`setCloudScope` / `selectCloudFolder` 与 `navigate(to:)` 共用 `clearTransientBrowsingState()`，换范围时清理选择、搜索与筛选。
 - 网盘侧边栏的分区收起状态必须放在 `CloudMountDetailView` **自己的 `@State`** 里，挂载行的展开箭头用 `SidebarView.collapsedCloudMounts`（每个网盘独立，`cloudMountRow` 的箭头与名称是两个并排按钮，不能把 Button 套进 Button）。把收起状态放到外层 `@State` + `ForEach` 闭包里曾出现「点了收起条目还在」的问题，不要改回去。
+- 侧边栏有两种视角（`SidebarLayoutMode`，随图库保存）：`bySource`（图库 / 本地存储 / 网络存储 / 网络资源 / 网络影院 / 网络电视）与 `byContent`（图片 / 视频 / 影院 / 资源 / 电视）。聚合视角的存在理由是**做减法**：一级与二级都不许以「来源」命名、也不许按来源分组（「按来源」「图库相簿 + 各挂载根目录」这两组只属于来源视角）；二级只能是内容维度——媒体形态（截屏 / 全景 / 动图 / RAW / 录屏 / 实况 …）、内容理解（场景 / 人物 / 地点 / 关键词 / 文字 / 收藏评分）、时间（年 / 月）与整理（重复 / 体检 / 隐藏 / 最近删除）。同一份内容出现在多个来源时合并成一条并标出来源角标，计数按去重后的内容算。规则全文与五种一级形式各自的做法见 [sidebar-content-aggregate-2026-12.md](docs/design/sidebar-content-aggregate-2026-12.md)。图片 / 视频的数据源只有 `LibraryStore.aggregatePhotos`（[LibraryStore+Aggregate.swift](Sources/Luma/Store/Cloud/LibraryStore+Aggregate.swift)：系统「照片」图库取 `systemPhotos`、拾光库取 `photos`，再合并本地存储与网络存储的索引），右侧仍复用 `photoContent` / `visiblePhotos`，禁止为聚合页另建网格。二级计数只走 `aggregateCounts`（随 `aggregateRevision` 缓存），不要在 body 里遍历全部照片。聚合页只读（计入 `isReadOnlyScope`）。聚合分区的折叠键前缀是 `agg.*`；切换视角必须经 `switchSidebarLayoutMode(from:)` 记住两个视角各自的停留页，切到某个内容类型要自动展开对应分区并合上其它。
 - 网盘场景 / 图内文字识别：只允许经 `LibraryStore.analyzeCloudContent()` 触发，逐张用 `cloudThumbnail(for:)` 取缩略图后调用 `PhotoIntelligence.analyze(cgImage:)`，每次最多 120 张、可取消；结果写 `CloudBrowserModel.analysis` 并经 `saveCloudAnalysis` 落 `cloud_assets`，搜索与信息面板通过 `LibraryStore+Intelligence` 的回退读取，禁止写入 `asset_analysis` 或网盘。进入目录时由 `hydrateCloudCache` 回填，远端文件大小变化即作废。
 - 网盘 EXIF：解析集中在 `Services/Cloud/CloudEXIF`，只读文件头部（`probeRange` = 前 256KB；SMB 用 `SMBClient.fileURL` 读本地挂载文件，WebDAV 用 `WebDAVClient.data(path:byteRange:)`，官方网盘用 `CloudService.stream` 直链 + Range），禁止为读 EXIF 下载整张原图；JPEG 截断数据回退到内置 TIFF/IFD 解析（GPS 三个 RATIONAL、日期、Make/Model/Lens、曝光参数）。编排在 `Store/Cloud/LibraryStore+CloudInfo.swift`：目录载入后自动读取前 200 张（`cloudMetadataPageSize`），可取消、可「继续读取」，结果写回 `PhotoItem` 与 `cloudDirectoryCache`（内存）并经 `saveCloudEXIF` 落 `cloud_assets`；换挂载 / 换库只清内存，断开挂载才 `purgeCloudAssets`。
 - 网盘地图 / 位置：`geoPhotos` 在 `isCloudScope` 时返回 `cloudGeoPhotos`，`PhotoMapView` / `PlaceStatisticsView` 原样复用；缺少地名时由 `resolveMissingCloudPlacesIfNeeded()` 用本机逆地理编码补齐（写 `PlaceCache.json`，不写网盘）。
@@ -515,6 +531,7 @@ SwiftUI View ──读取 @Published / 调用方法──▶ LibraryStore ──
 
 - [ ] `./build.sh debug` 通过，`open Luma.app` 正常启动
 - [ ] 改动涉及的三类范围（本地图库 / 系统图库 / 网盘）权限行为正确
+- [ ] 主机不可达时，本端网络源入口与播放仍然可用（见 §3「主机可选与网络源直连」）
 - [ ] 修改过的数据在重启后仍然存在（`save()` / schema 迁移验证）
 - [ ] 新增设置项有默认值、有持久化、有实际行为
 - [ ] 新增 UI 使用语义色、`settings.cardRadius` 与 `settings.motion`
@@ -531,6 +548,7 @@ SwiftUI View ──读取 @Published / 调用方法──▶ LibraryStore ──
 
 - `README.md`：产品能力、构建方式、目录结构、图库结构、快捷键、已知限制。**功能变化必须同步**。
 - `AGENTS.md`（本文件）：架构不变量、编码规范、流程与清单。新增架构级约定时同步更新。
+- `docs/design/website-design-rules-2026-11.md`：官网（`website/`）设计与明暗规则，已从 `docs/ui-design-system.md` 抽离；重做或改官网前必读，默认浅色、深色由用户选择，不套用 App 的 UI token。
 - 文档中的路径、类名、命令必须与代码一致；重构后若改名，先改代码再改文档，并在同一次改动中完成。
 
 ---

@@ -15,6 +15,7 @@
 | 新增一张表、一次查询 | §8 数据层 + §9 分页常量 |
 | 改搜索 | §10 搜索 |
 | 改播放器 | §14 播放内核 |
+| 判断某个能力该由本端还是主机做 | §13.1 离线标准（主机可选） |
 | 跑测试 / 看界面性能 | §19 测试 |
 | 生成测试集 / 拍产品截图 / 视频性能 | §19.9 测试集与产品截图 + [Tools/testkit/README.md](../Tools/testkit/README.md) |
 | 打包 / 签名 / 排查构建 | §18 构建与发布 + §21 排错 |
@@ -32,6 +33,7 @@
 - 界面文案与代码注释统一简体中文。
 - 产物固定为仓库根目录 `Luma.app`（可执行文件 `Luma`，bundle id `com.baymax.luma`，显示名「拾光」）。
 - `LumaCore` / `PlaybackCore` / `LumaContentCore` 三个库**不得** import SwiftUI / AppKit。
+- **主机是可选的（离线大标准）**：任何一端（macOS / iPhone / iPad / Android 手机 / Android TV / Windows）都不得把「主机可达」当作影视、电视、网络资源入口的前置条件。本端自己的网络源（资源站 / 网盘 / WebDAV / SMB / IPTV / Emby）由本端直连；主机只额外提供索引、转码、聚合与跨端同步。全文见 [离线优先标准](product/luma-offline-network-sources-2026-12.md)，边界条款见 [AGENTS.md](../AGENTS.md) §3「主机可选与网络源直连」。
 
 ---
 
@@ -66,7 +68,6 @@ photos/
 | `PrivacyInfo.xcprivacy` | 隐私清单 |
 | `CloudIcons/` | `aliyun.png` `baidu.png` `quark.png` `pan115.png`，网盘品牌图标 |
 | `Catalog/catalog.sqlite` | 资料库源文件：演员 / 片商 / 标签 / 头像 / 作品。**不随安装包内置**，只由 `Tools/catalog_build` 生成；用户从菜单「文件 › 星图 › 加载星图资料库…」选择后，标题识别、目录档案与星图一起读它 |
-| `Atlas/woman-base.usdz` | 星图人物详情 3D 舞台的人体网格：CC0 女性基础模型（1.68m，A-pose，约 19MB）。`AtlasHumanModel` 首次解析后缓存并 clone；文件缺失时自动退回 `AtlasBodyViewer` 里的程序化身形 |
 | `Models/YOLO11n/` | Core ML 目标检测模型 |
 | `Models/Places/world-cities.json` | 离线城市库 |
 | `Models/SigLIP2Assets/` | 场景识别的文本塔与词表（tokenizer 三个 bin + `tags.json` + `tag_embeddings.bin`） |
@@ -240,9 +241,9 @@ Trips
 
 ```
 AI/            AIAssistantView
-Atlas/         AtlasArchiveView · AtlasBodyViewer · AtlasComponents
+Atlas/         AtlasArchiveView · AtlasPersonDetailView · AtlasDomesticView
                AtlasConstellationView · AtlasDiscoverView · AtlasGalleriesView
-               AtlasHubView · AtlasPeopleAnalysis · AtlasTheaterView · AtlasWorksView
+               AtlasHubView · AtlasHubTabs · AtlasPeopleAnalysis · AtlasTheaterView · AtlasWorksView
 Catalog/       CatalogAvatarView · CatalogCalendarView · CatalogChannelComponents
                CatalogChannelView · CatalogDetailView · CatalogFollowingView
                CatalogHistoryView · CatalogHubView · CatalogPalette
@@ -309,7 +310,7 @@ Viewer/        FilmstripView · InfoPanelView · LivePhotoLayerView
 - `Viewer/` 同时承载图片查看器与视频播放界面：`PhotoViewer`、`FilmstripView`、`InfoPanelView`、`SlideshowView` 是图片侧；`VideoPlayback` / `VideoPlaybackUI` / `VideoScrubThumbnails` / `TVPlaybackOverlay` 是视频侧。
 - `Catalog/` = 网络资源（站点聚合、海报墙、详情、演员、片单、追更）；`NetworkCinema/` = 网络影院（影视源聚合）；两者数据源同类但页面不同，不要互相引用视图。
 - `Settings/AppModules.swift` 定义 `AppModule` 的 5 个模块（`library` / `cloud` / `catalog` / `television` / `cinema`），控制侧边栏入口、搜索来源与文案；关闭模块不删数据。星图不在这里：它由资料库是否加载决定。
-- `Atlas/` = 拾光星图（资料库 × 网络资源的大结合，六个看法：发现 / 星图 / 影院 / 作品集 / 图集 / 人物）。它不是模块开关：安装包不内置 `catalog.sqlite`，用户从菜单「文件 › 星图 › 加载星图资料库…」选中并校验通过后，侧边栏入口与搜索来源才出现；卸载后一起消失。人物页分五个视角（`AtlasPeopleView`）：「档案」逐个看，顶部是 3D 身材模型（`AtlasBodyViewer`：SceneKit 按三围生成网格 + 数据环，可拖动旋转、双指缩放），下方内联「联动资源站」搜索（`AtlasOnlineStore` 跨源搜视频 / 图集，不在弹窗里）；「胸型谱」把罩杯拟人成全身女性剪影（初樱→山峦，`AtlasBustGlyph` + `AtlasFemaleFigureShape`，胸部随杯变化，并给出该杯平均胸围）；「身高谱」一排女性剪影站在同一条地平线（同一套身形）；「标签星座」把 tags 分成身材 / 长相 / 气质 / 风格四片星区，每个标签都画成一个对应的小人（`AtlasTagMotif` / `AtlasTagGlyph`：罩杯身形、头像、姿态、道具）并给共现；「作品量」五档（殿堂 / 常青 / 高产 / 活跃 / 新人）。花名册与分析结果共用 `AtlasPersonSort` 排序（作品数 / 身高 / 罩杯 / 名字 / 出生），标签另有按人数 / 名称切换。各视角的结果卡点一下回档案并自动加载在线资源，右侧 ↗ 直接去图集站找她。这些分面全部落到 SQL（`rosterPeople` / `rosterCount` / `cupFacets` / `heightBands` / `tagFacets` / `cupHeightMatrix` / `workTierFacets`），筛选结果与图上的计数同源；档案里的三围用 60–110cm 小尺子画。它与 `Catalog/`（网络资源）的耦合点只有两处：`AtlasOnlineStore` 用 `CatalogSearchSupport` 跨源抓视频 / 图集（带 7 天缓存），点开时写入 `CatalogBrowserModel.pendingInlineItem` 并 `navigate(.catalogSource)`；视图层不引用 `Catalog/` 的页面。
+- `Atlas/` = 拾光星图（资料库 × 网络资源的大结合，六个看法：发现 / 星图 / 影院 / 作品集 / 图集 / 人物）。它不是模块开关：安装包不内置 `catalog.sqlite`，用户从菜单「文件 › 星图 › 加载星图资料库…」选中并校验通过后，侧边栏入口与搜索来源才出现；卸载后一起消失。人物页分列表与详情两级：列表逐个看；详情是四栏（身份 / 作品 / 关系 / 笔记），作品栏同时承载影像与图集并分页，关系限 1 跳；「胸型谱」把罩杯拟人成全身女性剪影（初樱→山峦，`AtlasBustGlyph` + `AtlasFemaleFigureShape`，胸部随杯变化，并给出该杯平均胸围）；「身高谱」一排女性剪影站在同一条地平线（同一套身形）；「标签星座」把 tags 分成身材 / 长相 / 气质 / 风格四片星区，每个标签都画成一个对应的小人（`AtlasTagMotif` / `AtlasTagGlyph`：罩杯身形、头像、姿态、道具）并给共现；「作品量」五档（殿堂 / 常青 / 高产 / 活跃 / 新人）。花名册与分析结果共用 `AtlasPersonSort` 排序（作品数 / 身高 / 罩杯 / 名字 / 出生），标签另有按人数 / 名称切换。各视角的结果卡点一下回档案并自动加载在线资源，右侧 ↗ 直接去图集站找她。这些分面全部落到 SQL（`rosterPeople` / `rosterCount` / `cupFacets` / `heightBands` / `tagFacets` / `cupHeightMatrix` / `workTierFacets`），筛选结果与图上的计数同源；档案里的三围用 60–110cm 小尺子画。它与 `Catalog/`（网络资源）的耦合点只有两处：`AtlasOnlineStore` 用 `CatalogSearchSupport` 跨源抓视频 / 图集（带 7 天缓存），点开时写入 `CatalogBrowserModel.pendingInlineItem` 并 `navigate(.catalogSource)`；视图层不引用 `Catalog/` 的页面。
 
 ### 4.5 `Services/`（19 个子目录，151 个文件）
 
@@ -459,6 +460,7 @@ SwiftUI View ──读 @Published / 调方法──▶ LibraryStore(@MainActor) 
 - 视图 → Store 单向调用；Store 不持有任何 View。跨视图通信用 `@Published` 状态（`viewerID`、`showLibraryPicker`、`pendingLibraryOpen`、`needsLibrarySetup` 等）。
 - 唯一落盘入口：元数据走 `MetadataStore`（由 `LibraryStore.save()` 触发）；文件走 `LibraryPaths` / `CloudPaths` 提供的 URL，且只允许在 Store / `ImportService` / `ImageLoader` 里做。
 - 唯一路径入口：`LibraryPaths`（本地与图库内缓存）、`CloudPaths`（`Services/Cloud/CloudSupport.swift`，网盘缓存）。视图层不得拼路径。
+- **取流分两条路，互不依赖**：`local://`（本机文件）与 `source://<源ID>/`（本端直连的资源站 / 网盘 / WebDAV / SMB / IPTV / Emby）由本端自己解析，不经过主机；只有 `host://<主机ID>/` 才走主机聚合接口。主机不可达时只应让 `host://` 这一段失效，不能把影视 / 电视模块整体置灰（详见 §13.1）。
 
 ### 6.1 设置作用域
 
@@ -658,6 +660,37 @@ cinema_entries
 - 影院：`CinemaScraper` + `TMDBClient` / `DoubanClient` / `TVDBClient` / `AssrtSubtitleClient` / `OpenSubtitlesClient`，结果落 `cinema_entries` 与 `NetworkCinemaSnapshotStore`。
 - 电视：`IPTVService` + `TVDatabase` + `TVEPGService` + `TVCatchupURL` + `TVReminderCenter` + `TVClipRecorder`。
 
+### 13.1 离线标准：主机可选，网络源各端直连
+
+一句话：**每一端都是一台独立的播放器**。断网或主机不在时，只要本端能上网（或能连到同一局域网的 NAS / 网盘 / 资源站 / IPTV），就要能照常找到并播放网络资源；连上主机之后，额外获得主机上的内容。主机是增强，不是入口。真源文档：[离线优先标准](product/luma-offline-network-sources-2026-12.md)。
+
+**两个能力面**
+
+| 能力面 | 谁执行 | 依赖主机 | 例子 |
+| --- | --- | --- | --- |
+| 本端直连 | 当前端自己 | 否 | 资源站抓取、网盘 / WebDAV / SMB 列目录、IPTV 拉流、Emby 播放 |
+| 主机聚合 | 主机 + `/v1/*` | 是 | 主机索引、转码、聚合视图、跨端同步、回传 |
+
+**三种模式只增减数据源，不重建界面**
+
+| 模式 | 判定 | 界面 | 内容 |
+| --- | --- | --- | --- |
+| 独立 | 从未配对 | 与已连接同一套骨架 | 本机文件 + 本端网络源 |
+| 已连接 | 配对成功且 `/v1/info` 可达 | 同上，多出主机来源 | 上面两条 + `host://` 全部能力 |
+| 主机不可达 | 已配对但请求失败 | 同上，主机来源标灰并给出重试 | 本机文件 + 本端网络源照常可用 |
+
+**取流优先级**（逐级回退，任一级成功即停）：本机文件 → 本端源直连 → 主机 `/v1/asset` · `/v1/hls` → 离线缓存（只兜主机内容，不兜本端源）。
+
+**实现约束**
+
+- 入口的可用性由本端源配置决定，不由主机健康检查决定；主机探测只能影响 `host://` 那一段。
+- 源配置与凭据存本端（`CloudSecretStore` / `LumaKeychainVault` / 各端 Keychain、SharedPreferences + Keystore），只有用户明确授权才上行到主机。
+- 播放内核只接受「普通 URL + 请求头」；主机票据 `/v1/playback` 只是可选的第 3 顺位，不是唯一通路。
+- 空态与状态文案必须区分「主机离线」与「网络断开」，禁止用「离线模式」笼统描述。
+- 缓存只兜主机内容；本端源失效时要如实报错，不能拿旧缓存假装可播。
+
+**P0 验收**（每端提交前跑一遍）：拔掉主机 → 加一个源 → 看到列表 → 播放一条。
+
 ---
 
 ## 14. 播放内核（`Sources/PlaybackCore`，23 个文件）
@@ -834,7 +867,7 @@ swift run LumaAIChecks -- --suite l3    # 模型在环：需要 LUMA_L3_BASE_URL
 
 ### 19.5 手工回归清单
 
-建库引导（浅 / 深 / 自动 × 极端强调色）、百万级滚动、统一搜索六来源、跨库打开、播放器按住加速与字幕、切库后主题与设置、系统图库只读边界。
+建库引导（浅 / 深 / 自动 × 极端强调色）、百万级滚动、统一搜索六来源、跨库打开、播放器按住加速与字幕、切库后主题与设置、系统图库只读边界、离线标准（断网后本端网络源仍能「加源 → 列表 → 播放」，主机不可达时影视 / 电视入口不禁用，文案区分「主机离线」与「网络断开」）。
 
 ### 19.6 界面性能基准（应用内采集）
 
@@ -1021,3 +1054,4 @@ xcrun xctrace list templates      # 应能看到 Animation Hitches / Time Profil
 3. 改了口径（阈值、防抖、倍率、分页）？→ 更新 §9 / §10 / §14。
 4. 改了构建、签名、打包？→ 更新 §18，并实际跑一遍 `./build.sh`。
 5. 改了检查器、基准场景或性能埋点？→ 更新 §19 的清单 / 场景表 / 参数表，并跑一遍对应 target。
+6. 改了入口、取流顺序或空态文案？→ 检查是否破坏「主机可选」标准，并对照 §13.1 的 P0 验收跑一遍。

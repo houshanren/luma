@@ -1,5 +1,4 @@
 import Observation
-import AppKit
 import Foundation
 import LumaContentCore
 
@@ -26,10 +25,10 @@ struct TVSubscription: Codable, Identifiable, Hashable {
 @Observable
 final class IPTVBrowserModel {
     enum Keys {
-        static let enabled = "luma.tv.enabled"
-        static let playlists = "luma.tv.playlists"
-        static let refreshedAt = "luma.tv.refreshedAt"
-        static let hubTab = "luma.tv.hubTab.v1"
+        static let enabled = SettingsKeys.tvEnabled
+        static let playlists = SettingsKeys.tvPlaylists
+        static let refreshedAt = SettingsKeys.tvRefreshedAt
+        static let hubTab = SettingsKeys.tvHubTab
         static let favorites = "luma.tv.favorites"
         static let recent = "luma.tv.recent"
         static let preferredLines = "luma.tv.preferredLines"

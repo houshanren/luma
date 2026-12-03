@@ -1,0 +1,555 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>影院 · 地区筛选概念稿</title>
+<style>
+  :root{
+    --ink:#161618; --ink2:#5c5c60; --ink3:#8b8b90; --ink4:#b3b3b8;
+    --gold:#98682c; --gold-bright:#c79a55; --gold-soft:rgba(152,104,44,.10);
+    --line:rgba(0,0,0,.08); --line2:rgba(0,0,0,.14);
+    --gray:#f2f2f4; --gray2:#e7e7ea;
+    --pink:#e2568d; --blue:#3f7bd8; --green:#2f9e6f; --orange:#d98a2b;
+  }
+  *{box-sizing:border-box;-webkit-font-smoothing:antialiased}
+  html,body{margin:0}
+  body{
+    font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Helvetica Neue",Arial,sans-serif;
+    color:#f5f5f7;
+    background:
+      radial-gradient(900px 520px at 15% -10%, rgba(152,104,44,.20), transparent 60%),
+      radial-gradient(900px 620px at 100% 0%, rgba(63,123,216,.10), transparent 55%),
+      #101012;
+    padding:44px 28px 64px;
+  }
+  .page{max-width:1180px;margin:0 auto}
+  .eyebrow{display:flex;align-items:center;gap:10px;font-size:12px;letter-spacing:.18em;color:var(--gold-bright);text-transform:uppercase}
+  .eyebrow::before{content:"";width:26px;height:1px;background:var(--gold-bright);opacity:.7}
+  h1{font-size:32px;line-height:1.2;margin:14px 0 10px;font-weight:700;letter-spacing:-.01em}
+  h1 em{font-style:normal;color:var(--gold-bright)}
+  .lede{max-width:720px;color:#a9a9b0;font-size:14px;line-height:1.8;margin:0}
+  .hierarchy{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:22px 0 0}
+  .hstep{display:inline-flex;align-items:center;gap:8px;font-size:12px;color:#c9c9cf;background:rgba(255,255,255,.05);border:0.5px solid rgba(255,255,255,.09);padding:7px 12px;border-radius:999px}
+  .hstep b{font-weight:600;color:#fff}
+  .hstep.hot{background:rgba(152,104,44,.18);border-color:rgba(199,154,85,.4);color:#ecd3a8}
+  .harrow{color:#5b5b62;font-size:12px}
+
+  .toolbar{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:26px 0 18px}
+  .toolbar span{font-size:11px;color:#77777f;letter-spacing:.06em}
+  .tbtn{font:inherit;font-size:12px;color:#dcdce2;background:rgba(255,255,255,.06);border:0.5px solid rgba(255,255,255,.12);padding:7px 13px;border-radius:999px;cursor:pointer}
+  .tbtn:hover{background:rgba(255,255,255,.1)}
+
+  .stage{display:flex;gap:28px;flex-wrap:wrap;justify-content:center;align-items:flex-start}
+  .concept{width:318px}
+  .chead{display:flex;align-items:baseline;gap:9px;margin-bottom:12px;padding-left:3px}
+  .cnum{font-size:11px;color:var(--gold-bright);letter-spacing:.14em}
+  .ctitle{font-size:15px;font-weight:600;color:#fff}
+  .badge{margin-left:auto;font-size:10px;color:#1c1408;background:linear-gradient(135deg,#e6c288,#b9863f);padding:3px 8px;border-radius:999px;font-weight:600}
+  .badge.ghost{color:#c9a46c;background:transparent;border:0.5px solid rgba(201,164,108,.45)}
+  .sub{font-size:11px;color:#8f8f97;margin:0 0 14px 3px;line-height:1.7}
+
+  /* ---------- 手机框 ---------- */
+  .phone{
+    position:relative;width:318px;height:680px;border-radius:46px;padding:9px;
+    background:linear-gradient(160deg,#3a3a3f,#141416 40%,#2a2a2e);
+    box-shadow:0 40px 80px -30px rgba(0,0,0,.9), inset 0 0 0 1px rgba(255,255,255,.08);
+  }
+  .screen{position:relative;width:100%;height:100%;border-radius:38px;overflow:hidden;background:#fff;color:var(--ink)}
+  .island{position:absolute;z-index:40;top:11px;left:50%;transform:translateX(-50%);width:92px;height:26px;border-radius:999px;background:#0b0b0c}
+  .statusbar{display:flex;justify-content:space-between;align-items:center;padding:14px 22px 0;font-size:11px;font-weight:600;color:#111}
+  .statusbar .icons{display:flex;gap:4px;align-items:center}
+  .statusbar .icons i{display:block;width:14px;height:8px;border-radius:2px;background:#111;opacity:.85}
+  .statusbar .icons i:last-child{width:20px;border-radius:3px}
+
+  .app{padding:0 16px}
+  .catrow{display:flex;align-items:center;gap:10px;padding:16px 0 9px;position:relative}
+  .cats{display:flex;align-items:center;gap:14px;flex:1;min-width:0;overflow:hidden;-webkit-mask-image:linear-gradient(90deg,#000 84%,transparent);mask-image:linear-gradient(90deg,#000 84%,transparent)}
+  .cat{position:relative;font-size:14px;color:var(--ink3);white-space:nowrap;font-weight:500}
+  .cat.on{font-size:16.5px;color:var(--ink);font-weight:700}
+  .cat.on::after{content:"";position:absolute;left:50%;transform:translateX(-50%);bottom:-8px;width:17px;height:2.5px;border-radius:2px;background:var(--gold)}
+  .search{flex:none;width:30px;height:30px;border-radius:50%;background:var(--gray);display:grid;place-items:center;color:#6b6b70}
+  .search svg{width:14px;height:14px}
+
+  .sourcerow{display:flex;align-items:center;gap:12px;padding:9px 0 8px;position:relative;overflow:hidden}
+  .src{font-size:11.5px;color:var(--ink2);white-space:nowrap;display:flex;align-items:center;gap:5px}
+  .src.on{color:var(--ink);font-weight:600;position:relative}
+  .src.on::after{content:"";position:absolute;left:0;bottom:-7px;width:100%;height:2px;border-radius:2px;background:var(--gold)}
+  .dot{width:5px;height:5px;border-radius:50%}
+  .tag{font-size:8px;color:var(--ink4);background:var(--gray);border-radius:3px;padding:1px 3px;font-weight:600}
+  .fade{position:absolute;right:0;top:0;bottom:0;width:56px;background:linear-gradient(90deg,rgba(255,255,255,0),#fff 72%)}
+
+  .sortrow{display:flex;align-items:center;justify-content:space-between;padding:12px 0 10px;border-bottom:0.5px solid var(--line)}
+  .sortnote{font-size:9.5px;color:var(--ink4)}
+  .sortright{display:flex;align-items:center;gap:14px;font-size:10px;color:var(--ink3)}
+  .sortright .on{color:var(--ink);font-weight:600;background:var(--gray);padding:5px 9px;border-radius:8px}
+
+  .rail{padding-top:13px}
+  .railhead{display:flex;align-items:baseline;gap:6px;margin-bottom:9px}
+  .railhead b{font-size:12.5px;font-weight:600}
+  .railhead span{font-size:9.5px;color:var(--ink4)}
+  .railhead em{margin-left:auto;font-style:normal;font-size:10px;color:var(--gold)}
+  .posters{display:flex;gap:8px}
+  .poster{position:relative;flex:1;aspect-ratio:2/3;border-radius:9px;overflow:hidden;background:linear-gradient(150deg,#26262b,#43434a)}
+  .poster img{width:100%;height:100%;object-fit:cover;display:block}
+  .poster .seen{position:absolute;top:6px;left:6px;font-size:7px;color:#fff;background:rgba(0,0,0,.5);padding:2px 5px;border-radius:999px;display:flex;align-items:center;gap:3px}
+  .poster .yr{position:absolute;left:6px;bottom:6px;font-size:8px;font-weight:700;color:#fff;text-shadow:0 1px 4px rgba(0,0,0,.8)}
+  .poster .cap{position:absolute;right:5px;bottom:5px;font-size:7px;color:#fff;background:rgba(0,0,0,.45);padding:1px 4px;border-radius:3px}
+
+  /* ---------- A：地区胶囊 + 抽屉 ---------- */
+  .regionpill{flex:none;display:flex;align-items:center;gap:4px;font-size:10px;font-weight:600;color:var(--gold);background:var(--gold-soft);border:0.5px solid rgba(152,104,44,.28);padding:5px 8px;border-radius:999px;z-index:3;cursor:pointer;white-space:nowrap}
+  .regionpill svg{width:10px;height:10px}
+  .regionpill.on{color:#fff;background:linear-gradient(135deg,#a97532,#8a5c22);border-color:transparent}
+
+  .sheetlayer{position:absolute;inset:0;z-index:30;display:flex;align-items:flex-end;transition:opacity .25s ease}
+  .sheetlayer .scrim{position:absolute;inset:0;background:rgba(16,16,18,.26);backdrop-filter:blur(1.5px)}
+  .sheet{position:relative;width:100%;background:#fff;border-radius:22px 22px 0 0;padding:9px 16px 18px;box-shadow:0 -18px 44px rgba(0,0,0,.18);transform:translateY(0);transition:transform .28s cubic-bezier(.22,.7,.3,1)}
+  .sheetlayer.closed .sheet{transform:translateY(102%)}
+  .sheetlayer.closed{pointer-events:none}
+  .grab{width:34px;height:4px;border-radius:999px;background:var(--gray2);margin:0 auto 11px}
+  .sheethead{display:flex;align-items:baseline;gap:8px;margin-bottom:3px}
+  .sheethead b{font-size:15px;font-weight:700}
+  .sheethead span{font-size:9.5px;color:var(--ink4)}
+  .sheethead .count{margin-left:auto;font-size:9.5px;color:var(--gold);font-weight:600}
+  .shtoggle{display:flex;align-items:center;gap:8px;font-size:10.5px;color:var(--ink2);padding:9px 0 8px;border-bottom:0.5px solid var(--line)}
+  .sw{margin-left:auto;width:32px;height:19px;border-radius:999px;background:var(--gold);position:relative}
+  .sw::after{content:"";position:absolute;top:2px;right:2px;width:15px;height:15px;border-radius:50%;background:#fff;box-shadow:0 1px 2px rgba(0,0,0,.2)}
+  .bigregions{display:flex;gap:6px;padding:10px 0 11px;overflow:hidden}
+  .bigregions button{font:inherit;font-size:10.5px;color:var(--ink2);background:var(--gray);border:0;border-radius:999px;padding:6px 10px;cursor:pointer;white-space:nowrap}
+  .bigregions button.on{background:var(--ink);color:#fff;font-weight:600}
+  .regiongrid{display:grid;grid-template-columns:1fr 1fr;gap:7px}
+  .rcard{display:flex;align-items:center;gap:8px;border:0.5px solid var(--line);border-radius:12px;padding:9px 9px;cursor:pointer;background:#fff;transition:.15s}
+  .rcard .code{width:26px;height:26px;border-radius:9px;display:grid;place-items:center;font-size:9px;font-weight:700;color:#fff;flex:none}
+  .rcard .meta{display:flex;flex-direction:column;gap:2px;min-width:0}
+  .rcard .meta b{font-size:10.5px;font-weight:600;color:var(--ink);white-space:nowrap}
+  .rcard .meta span{font-size:8.5px;color:var(--ink4)}
+  .rcard .bar{margin-left:auto;width:26px;height:3px;border-radius:2px;background:var(--gray2);overflow:hidden;flex:none}
+  .rcard .bar i{display:block;height:100%;background:var(--gold);border-radius:2px}
+  .rcard.on{border-color:rgba(152,104,44,.55);background:rgba(152,104,44,.06);box-shadow:0 4px 14px -8px rgba(152,104,44,.5)}
+  .rcard.on .meta b{color:var(--gold)}
+  .cta{margin-top:12px;height:38px;border-radius:999px;background:linear-gradient(135deg,#b07c34,#8a5c22);color:#fff;font-size:12px;font-weight:600;display:flex;align-items:center;justify-content:center;gap:5px;box-shadow:0 10px 22px -12px rgba(138,92,34,.8)}
+
+  /* ---------- B：地图轨 ---------- */
+  .maprail{position:relative;height:64px;margin:11px 0 3px;border-radius:13px;overflow:hidden;background:#f7f6f3;border:0.5px solid var(--line)}
+  .maprail svg.map{position:absolute;inset:0;width:100%;height:100%;opacity:.55}
+  .maprail .strip{position:absolute;inset:0;display:flex;align-items:center;padding:0 9px;gap:0}
+  .mapside{font-size:8.5px;color:var(--ink4);writing-mode:vertical-rl;letter-spacing:.14em;margin-right:8px}
+  .hot{position:absolute;top:33px;transform:translate(-50%,-50%);display:flex;flex-direction:column;align-items:center;gap:3px;cursor:pointer}
+  .hot .pin{width:7px;height:7px;border-radius:50%;background:#c9c9cf;border:1.5px solid #fff;box-shadow:0 1px 3px rgba(0,0,0,.18)}
+  .hot .lab{font-size:8px;color:var(--ink3);white-space:nowrap}
+  .hot.on .pin{width:10px;height:10px;background:var(--gold-bright);box-shadow:0 0 0 4px rgba(199,154,85,.18),0 2px 6px rgba(138,92,34,.4)}
+  .hot.on .lab{color:var(--gold);font-weight:700}
+  .hot.on::before{content:"";position:absolute;top:-3px;left:50%;transform:translate(-50%,0);width:22px;height:22px;border-radius:50%;border:1px solid rgba(152,104,44,.28)}
+  .hint{position:absolute;right:9px;top:8px;font-size:8px;color:var(--ink4)}
+  .mapcap{position:absolute;left:31px;bottom:7px;font-size:8px;color:var(--gold);font-weight:600;background:rgba(255,255,255,.85);padding:2px 6px;border-radius:999px;border:0.5px solid rgba(152,104,44,.25)}
+
+  /* ---------- C：罗盘 ---------- */
+  .compass{position:relative;flex:none;width:30px;height:30px;border-radius:50%;background:var(--gold-soft);border:0.5px solid rgba(152,104,44,.28);display:grid;place-items:center;color:var(--gold);cursor:pointer;z-index:25}
+  .compass svg{width:15px;height:15px}
+  .compass .pinbadge{position:absolute;top:-2px;right:-2px;min-width:11px;height:11px;border-radius:999px;background:var(--gold);color:#fff;font-size:6.5px;font-weight:700;display:grid;place-items:center;padding:0 2px;border:1px solid #fff}
+  .fan{position:absolute;top:54px;right:8px;width:196px;height:128px;z-index:26;transition:opacity .2s ease}
+  .fan.closed{opacity:0;pointer-events:none}
+  .fan svg.rays{position:absolute;inset:0;width:100%;height:100%;opacity:.7}
+  .bubble{position:absolute;display:flex;align-items:center;gap:4px;font-size:9px;font-weight:600;color:var(--ink2);background:rgba(255,255,255,.82);backdrop-filter:blur(10px);border:0.5px solid rgba(0,0,0,.08);border-radius:999px;padding:5px 8px;box-shadow:0 8px 20px -10px rgba(0,0,0,.35);cursor:pointer;white-space:nowrap}
+  .bubble.on{background:linear-gradient(135deg,#b07c34,#8a5c22);color:#fff;border-color:transparent}
+  .bubble small{font-size:7.5px;opacity:.6;font-weight:500}
+
+  .scrimC{display:none}
+
+  /* ---------- 注释 ---------- */
+  .notes{margin-top:15px;background:rgba(255,255,255,.035);border:0.5px solid rgba(255,255,255,.08);border-radius:16px;padding:14px 15px}
+  .notes h4{margin:0 0 8px;font-size:12px;color:#fff;font-weight:600;display:flex;align-items:center;gap:6px}
+  .notes h4::before{content:"↳";color:var(--gold-bright);font-weight:400}
+  .notes ul{margin:0;padding-left:15px;color:#a8a8b0;font-size:11px;line-height:1.85}
+  .notes li::marker{color:#55555d}
+  .tags{display:flex;gap:6px;flex-wrap:wrap;margin-top:10px}
+  .tags span{font-size:9px;color:#c9c9cf;border:0.5px solid rgba(255,255,255,.12);border-radius:999px;padding:3px 8px}
+  .tags span.warn{color:#e8b37c;border-color:rgba(199,154,85,.4);background:rgba(152,104,44,.12)}
+
+  /* ---------- 底部规则 ---------- */
+  .rules{margin-top:46px;border-top:1px solid rgba(255,255,255,.08);padding-top:26px;display:grid;grid-template-columns:1.1fr 1fr;gap:22px}
+  .rules h3{font-size:16px;margin:0 0 10px;color:#fff}
+  .rules p{font-size:12px;color:#9a9aa2;line-height:1.85;margin:0}
+  .rulelist{display:grid;gap:9px}
+  .rule{display:flex;gap:9px;font-size:11.5px;color:#b6b6bd;line-height:1.7}
+  .rule b{color:var(--gold-bright);font-weight:600;flex:none}
+  .recommend{margin-top:16px;font-size:11.5px;color:#ecd3a8;background:rgba(152,104,44,.14);border:0.5px solid rgba(199,154,85,.35);border-radius:12px;padding:11px 13px;line-height:1.8}
+  @media (max-width:1120px){.rules{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<div class="page">
+
+  <div class="eyebrow">Luma · Cinema Filter Concept</div>
+  <h1>地区筛选，<em>别再加一排 chip</em></h1>
+  <p class="lede">现有层级是「分类 → 来源 → 排序」。地区是第二层意图，最自然的落点是贴着分类或来源，而不是再挤一行。
+    下面三个方向都保留在首屏、单手可达；A 走稳妥，B 走探索，C 走轻量。</p>
+
+  <div class="hierarchy">
+    <span class="hstep"><b>分类</b> 综合 / 电影 / 动漫</span>
+    <span class="harrow">›</span>
+    <span class="hstep hot"><b>地区</b> 华语 / 日韩 / 欧美</span>
+    <span class="harrow">›</span>
+    <span class="hstep"><b>来源</b> 全部 / FoFo / Kubb</span>
+    <span class="harrow">›</span>
+    <span class="hstep"><b>排序</b> 最新 / 按上映</span>
+  </div>
+
+  <div class="toolbar">
+    <span>预览交互</span>
+    <button class="tbtn" id="toggleA">A · 收起地区抽屉</button>
+    <button class="tbtn" id="toggleC">C · 收起地区罗盘</button>
+  </div>
+
+  <div class="stage">
+
+    <!-- ================= A ================= -->
+    <section class="concept">
+      <div class="chead">
+        <span class="cnum">01</span>
+        <span class="ctitle">地区胶囊 + 半屏抽屉</span>
+        <span class="badge">推荐</span>
+      </div>
+      <p class="sub">入口常驻在来源行右侧，当前地区高亮；点开是带资源量的地区卡。</p>
+
+      <div class="phone">
+        <div class="screen">
+          <div class="island"></div>
+          <div class="statusbar"><span>22:47</span><span class="icons"><i></i><i></i><i></i></span></div>
+
+          <div class="app">
+            <div class="catrow">
+              <div class="cats">
+                <span class="cat">综合</span><span class="cat">短剧</span><span class="cat on">电影</span>
+                <span class="cat">电视剧</span><span class="cat">综艺</span><span class="cat">动漫</span><span class="cat">纪录片</span>
+              </div>
+              <span class="search"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg></span>
+            </div>
+
+            <div class="sourcerow">
+              <span class="src on">全部来源</span>
+              <span class="src"><i class="dot" style="background:var(--pink)"></i>FoFo影院 <em class="tag">主机</em></span>
+              <span class="src"><i class="dot" style="background:#d8554f"></i>爱看影片 <em class="tag">主机</em></span>
+              <span class="src"><i class="dot" style="background:var(--orange)"></i>Kubb</span>
+              <span class="fade"></span>
+              <span class="regionpill on" data-pill-a>
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3.6 3 14.4 0 18M12 3c-3 3.6-3 14.4 0 18"/></svg>
+                日本 <span style="font-size:8px">▾</span>
+              </span>
+            </div>
+
+            <div class="sortrow">
+              <span class="sortnote">按上映日期从新到旧</span>
+              <span class="sortright"><span>最新更新</span><span class="on">按上映</span></span>
+            </div>
+
+            <div class="rail">
+              <div class="railhead"><b>FoFo 影院</b><span>128 部</span><em>全部 ›</em></div>
+              <div class="posters">
+                <div class="poster"><img alt="" src="https://coresg-normal.trae.ai/api/ide/v1/text_to_image?prompt=cinematic%20anime%20movie%20poster%2C%20dark%20fantasy%2C%20red%20and%20black%2C%20dramatic%20lighting%2C%20no%20text&image_size=portrait_16_9"><span class="seen">◉ 未看</span><span class="yr">2026</span></div>
+                <div class="poster"><img alt="" src="https://coresg-normal.trae.ai/api/ide/v1/text_to_image?prompt=cinematic%20anime%20poster%2C%20warm%20sunset%2C%20two%20characters%2C%20painterly%20colors%2C%20no%20text&image_size=portrait_16_9"><span class="seen">◉ 未看</span><span class="yr">2025</span></div>
+                <div class="poster"><img alt="" src="https://coresg-normal.trae.ai/api/ide/v1/text_to_image?prompt=cinematic%20movie%20poster%2C%20neo%20noir%2C%20rainy%20street%2C%20silhouette%2C%20no%20text&image_size=portrait_16_9"><span class="seen">◉ 未看</span><span class="yr">2026</span></div>
+              </div>
+            </div>
+            <div class="rail" style="padding-top:14px">
+              <div class="railhead"><b>爱看影片</b><span>62 部</span><em>全部 ›</em></div>
+              <div class="posters">
+                <div class="poster"><img alt="" src="https://coresg-normal.trae.ai/api/ide/v1/text_to_image?prompt=cinematic%20romance%20movie%20poster%2C%20soft%20pastel%20light%2C%20two%20people%2C%20no%20text&image_size=portrait_16_9"><span class="seen">◉ 未看</span><span class="yr">2024</span></div>
+                <div class="poster"><img alt="" src="https://coresg-normal.trae.ai/api/ide/v1/text_to_image?prompt=cinematic%20sci-fi%20poster%2C%20blue%20neon%2C%20city%20at%20night%2C%20no%20text&image_size=portrait_16_9"><span class="seen">◉ 未看</span><span class="yr">2026</span></div>
+                <div class="poster"><img alt="" src="https://coresg-normal.trae.ai/api/ide/v1/text_to_image?prompt=cinematic%20thriller%20poster%2C%20fog%2C%20single%20figure%2C%20muted%20tones%2C%20no%20text&image_size=portrait_16_9"><span class="seen">◉ 未看</span><span class="yr">2025</span></div>
+              </div>
+            </div>
+          </div>
+
+          <!-- 抽屉 -->
+          <div class="sheetlayer" id="sheetA">
+            <div class="scrim"></div>
+            <div class="sheet">
+              <div class="grab"></div>
+              <div class="sheethead">
+                <b>筛选地区</b><span>当前分类 · 电影</span>
+                <span class="count" id="countA">共 128 部</span>
+              </div>
+              <div class="shtoggle">只看有资源的地区 <span class="sw"></span></div>
+              <div class="bigregions">
+                <button>全部</button><button>华语</button><button class="on">日韩</button><button>欧美</button><button>其他</button>
+              </div>
+              <div class="regiongrid">
+                <div class="rcard" data-region="中国大陆" data-count="186"><span class="code" style="background:#c9554e">CN</span><span class="meta"><b>中国大陆</b><span>186 部 · 3 个源</span></span><span class="bar"><i style="width:78%"></i></span></div>
+                <div class="rcard" data-region="香港" data-count="42"><span class="code" style="background:#b4553f">HK</span><span class="meta"><b>香港</b><span>42 部 · 2 个源</span></span><span class="bar"><i style="width:32%"></i></span></div>
+                <div class="rcard" data-region="台湾" data-count="38"><span class="code" style="background:#5a7fb5">TW</span><span class="meta"><b>台湾</b><span>38 部 · 2 个源</span></span><span class="bar"><i style="width:28%"></i></span></div>
+                <div class="rcard on" data-region="日本" data-count="128"><span class="code" style="background:#8c6fb8">JP</span><span class="meta"><b>日本</b><span>128 部 · 3 个源</span></span><span class="bar"><i style="width:64%"></i></span></div>
+                <div class="rcard" data-region="韩国" data-count="96"><span class="code" style="background:#5586a8">KR</span><span class="meta"><b>韩国</b><span>96 部 · 3 个源</span></span><span class="bar"><i style="width:52%"></i></span></div>
+                <div class="rcard" data-region="美国" data-count="210"><span class="code" style="background:#52719b">US</span><span class="meta"><b>美国</b><span>210 部 · 4 个源</span></span><span class="bar"><i style="width:88%"></i></span></div>
+              </div>
+              <div class="cta" id="ctaA">查看 128 部 · 日本</div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="notes">
+        <h4>为什么推荐</h4>
+        <ul>
+          <li>入口只占来源行右侧，不新增整行，首屏内容不被挤走。</li>
+          <li>地区卡带「部数 + 源数」和一条资源量细条，先让人知道点下去值不值。</li>
+          <li>大区（华语 / 日韩 / 欧美）与具体地区同屏，粗筛到精筛一次完成。</li>
+        </ul>
+        <div class="tags"><span>最低打扰</span><span>单手可达</span><span class="warn">需要新增地区数据</span></div>
+      </div>
+    </section>
+
+    <!-- ================= B ================= -->
+    <section class="concept">
+      <div class="chead">
+        <span class="cnum">02</span>
+        <span class="ctitle">可拖动的地图轨</span>
+        <span class="badge ghost">探索感</span>
+      </div>
+      <p class="sub">把地区做成一条地图：热点、脉冲、选中气泡，拖动即换区。</p>
+
+      <div class="phone">
+        <div class="screen">
+          <div class="island"></div>
+          <div class="statusbar"><span>22:47</span><span class="icons"><i></i><i></i><i></i></span></div>
+
+          <div class="app">
+            <div class="catrow">
+              <div class="cats">
+                <span class="cat">综合</span><span class="cat">短剧</span><span class="cat on">电影</span>
+                <span class="cat">电视剧</span><span class="cat">综艺</span><span class="cat">动漫</span><span class="cat">纪录片</span>
+              </div>
+              <span class="search"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg></span>
+            </div>
+
+            <div class="sourcerow">
+              <span class="src on">全部来源</span>
+              <span class="src"><i class="dot" style="background:var(--pink)"></i>FoFo影院 <em class="tag">主机</em></span>
+              <span class="src"><i class="dot" style="background:#d8554f"></i>爱看影片 <em class="tag">主机</em></span>
+              <span class="src"><i class="dot" style="background:var(--orange)"></i>Kubb</span>
+              <span class="fade"></span>
+            </div>
+
+            <div class="maprail">
+              <svg class="map" viewBox="0 0 300 64" preserveAspectRatio="none">
+                <defs>
+                  <pattern id="grid" width="8" height="8" patternUnits="userSpaceOnUse">
+                    <circle cx="1" cy="1" r=".7" fill="#cfcac2"/>
+                  </pattern>
+                </defs>
+                <rect width="300" height="64" fill="url(#grid)" opacity=".55"/>
+                <path d="M8 40c22-14 40-6 58-16 16-9 26-4 38-2 10 2 16-8 28-6 8 1 10 8 6 14-5 8-18 6-24 12-7 7-20 4-30 2-12-2-22 6-36 4-14-2-30 4-40-8z" fill="#e8e3da" opacity=".9"/>
+                <path d="M196 14c18-4 44-2 58 4 10 4 18 2 26 6 6 3 4 10-2 12-10 4-22 0-32 4-8 3-16 8-26 6-10-2-16-8-24-12-10-5-14-16 0-20z" fill="#e8e3da" opacity=".8"/>
+                <path d="M120 46c18-6 40-2 52 4 10 5 22 2 30 8 4 3 2 6-4 6h-70c-14 0-18-12-8-18z" fill="#e8e3da" opacity=".7"/>
+              </svg>
+              <span class="hint">拖动 ›</span>
+              <span class="mapside">地区</span>
+              <span class="hot" style="left:22%" data-hot><span class="pin"></span><span class="lab">大陆</span></span>
+              <span class="hot" style="left:40%" data-hot><span class="pin"></span><span class="lab">港台</span></span>
+              <span class="hot on" style="left:58%" data-hot data-name="日韩"><span class="pin"></span><span class="lab">日韩</span></span>
+              <span class="hot" style="left:76%" data-hot><span class="pin"></span><span class="lab">欧美</span></span>
+              <span class="hot" style="left:92%" data-hot><span class="pin"></span><span class="lab">其他</span></span>
+              <span class="mapcap">日韩 · 268 部</span>
+            </div>
+
+            <div class="sortrow">
+              <span class="sortnote">按上映日期从新到旧</span>
+              <span class="sortright"><span>最新更新</span><span class="on">按上映</span></span>
+            </div>
+
+            <div class="rail">
+              <div class="railhead"><b>FoFo 影院</b><span>128 部</span><em>全部 ›</em></div>
+              <div class="posters">
+                <div class="poster"><img alt="" src="https://coresg-normal.trae.ai/api/ide/v1/text_to_image?prompt=cinematic%20anime%20movie%20poster%2C%20dark%20fantasy%2C%20red%20and%20black%2C%20dramatic%20lighting%2C%20no%20text&image_size=portrait_16_9"><span class="seen">◉ 未看</span><span class="yr">2026</span></div>
+                <div class="poster"><img alt="" src="https://coresg-normal.trae.ai/api/ide/v1/text_to_image?prompt=cinematic%20anime%20poster%2C%20warm%20sunset%2C%20two%20characters%2C%20painterly%20colors%2C%20no%20text&image_size=portrait_16_9"><span class="seen">◉ 未看</span><span class="yr">2025</span></div>
+                <div class="poster"><img alt="" src="https://coresg-normal.trae.ai/api/ide/v1/text_to_image?prompt=cinematic%20sci-fi%20poster%2C%20blue%20neon%2C%20city%20at%20night%2C%20no%20text&image_size=portrait_16_9"><span class="seen">◉ 未看</span><span class="yr">2026</span></div>
+              </div>
+            </div>
+            <div class="rail" style="padding-top:14px">
+              <div class="railhead"><b>Kubb</b><span>140 部</span><em>全部 ›</em></div>
+              <div class="posters">
+                <div class="poster"><img alt="" src="https://coresg-normal.trae.ai/api/ide/v1/text_to_image?prompt=cinematic%20movie%20poster%2C%20neo%20noir%2C%20rainy%20street%2C%20silhouette%2C%20no%20text&image_size=portrait_16_9"><span class="seen">◉ 未看</span><span class="yr">2026</span></div>
+                <div class="poster"><img alt="" src="https://coresg-normal.trae.ai/api/ide/v1/text_to_image?prompt=cinematic%20thriller%20poster%2C%20fog%2C%20single%20figure%2C%20muted%20tones%2C%20no%20text&image_size=portrait_16_9"><span class="seen">◉ 未看</span><span class="yr">2025</span></div>
+                <div class="poster"><img alt="" src="https://coresg-normal.trae.ai/api/ide/v1/text_to_image?prompt=cinematic%20romance%20movie%20poster%2C%20soft%20pastel%20light%2C%20two%20people%2C%20no%20text&image_size=portrait_16_9"><span class="seen">◉ 未看</span><span class="yr">2024</span></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="notes">
+        <h4>适合放在哪</h4>
+        <ul>
+          <li>只占 64pt，一条轨就能表达五个大区；热点自带「在探索世界」的感觉。</li>
+          <li>选中后出现脉冲与「日韩 · 268 部」气泡，反馈比 chips 强。</li>
+          <li>与横向滑动导轨会抢手势：地图轨需要限定在固定区域内拖动。</li>
+        </ul>
+        <div class="tags"><span>记忆点最强</span><span>首屏 -64pt</span><span class="warn">手势冲突要处理</span></div>
+      </div>
+    </section>
+
+    <!-- ================= C ================= -->
+    <section class="concept">
+      <div class="chead">
+        <span class="cnum">03</span>
+        <span class="ctitle">地区罗盘</span>
+        <span class="badge ghost">最轻量</span>
+      </div>
+      <p class="sub">搜索旁一枚罗盘，点开呈扇形展开，不占任何一行。</p>
+
+      <div class="phone">
+        <div class="screen">
+          <div class="island"></div>
+          <div class="statusbar"><span>22:47</span><span class="icons"><i></i><i></i><i></i></span></div>
+
+          <div class="app" style="position:relative;z-index:10">
+            <div class="catrow">
+              <div class="cats">
+                <span class="cat">综合</span><span class="cat">短剧</span><span class="cat on">电影</span>
+                <span class="cat">电视剧</span><span class="cat">综艺</span><span class="cat">动漫</span><span class="cat">纪录片</span>
+              </div>
+              <span class="compass" id="compassC">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3.6 3 14.4 0 18M12 3c-3 3.6-3 14.4 0 18"/></svg>
+                <span class="pinbadge">5</span>
+              </span>
+            </div>
+
+            <div class="sourcerow">
+              <span class="src on">全部来源</span>
+              <span class="src"><i class="dot" style="background:var(--pink)"></i>FoFo影院 <em class="tag">主机</em></span>
+              <span class="src"><i class="dot" style="background:#d8554f"></i>爱看影片 <em class="tag">主机</em></span>
+              <span class="src"><i class="dot" style="background:var(--orange)"></i>Kubb</span>
+              <span class="fade"></span>
+            </div>
+
+            <div class="sortrow">
+              <span class="sortnote">按上映日期从新到旧</span>
+              <span class="sortright"><span>最新更新</span><span class="on">按上映</span></span>
+            </div>
+
+            <div class="rail">
+              <div class="railhead"><b>FoFo 影院</b><span>128 部</span><em>全部 ›</em></div>
+              <div class="posters">
+                <div class="poster"><img alt="" src="https://coresg-normal.trae.ai/api/ide/v1/text_to_image?prompt=cinematic%20anime%20movie%20poster%2C%20dark%20fantasy%2C%20red%20and%20black%2C%20dramatic%20lighting%2C%20no%20text&image_size=portrait_16_9"><span class="seen">◉ 未看</span><span class="yr">2026</span></div>
+                <div class="poster"><img alt="" src="https://coresg-normal.trae.ai/api/ide/v1/text_to_image?prompt=cinematic%20anime%20poster%2C%20warm%20sunset%2C%20two%20characters%2C%20painterly%20colors%2C%20no%20text&image_size=portrait_16_9"><span class="seen">◉ 未看</span><span class="yr">2025</span></div>
+                <div class="poster"><img alt="" src="https://coresg-normal.trae.ai/api/ide/v1/text_to_image?prompt=cinematic%20sci-fi%20poster%2C%20blue%20neon%2C%20city%20at%20night%2C%20no%20text&image_size=portrait_16_9"><span class="seen">◉ 未看</span><span class="yr">2026</span></div>
+              </div>
+            </div>
+            <div class="rail" style="padding-top:14px">
+              <div class="railhead"><b>爱看影片</b><span>62 部</span><em>全部 ›</em></div>
+              <div class="posters">
+                <div class="poster"><img alt="" src="https://coresg-normal.trae.ai/api/ide/v1/text_to_image?prompt=cinematic%20romance%20movie%20poster%2C%20soft%20pastel%20light%2C%20two%20people%2C%20no%20text&image_size=portrait_16_9"><span class="seen">◉ 未看</span><span class="yr">2024</span></div>
+                <div class="poster"><img alt="" src="https://coresg-normal.trae.ai/api/ide/v1/text_to_image?prompt=cinematic%20thriller%20poster%2C%20fog%2C%20single%20figure%2C%20muted%20tones%2C%20no%20text&image_size=portrait_16_9"><span class="seen">◉ 未看</span><span class="yr">2025</span></div>
+                <div class="poster"><img alt="" src="https://coresg-normal.trae.ai/api/ide/v1/text_to_image?prompt=cinematic%20movie%20poster%2C%20neo%20noir%2C%20rainy%20street%2C%20silhouette%2C%20no%20text&image_size=portrait_16_9"><span class="seen">◉ 未看</span><span class="yr">2026</span></div>
+              </div>
+            </div>
+          </div>
+
+          <!-- 罗盘扇形 -->
+          <div class="fan" id="fanC">
+            <svg class="rays" viewBox="0 0 196 128">
+              <path d="M172 8 L120 34 M172 8 L74 60 M172 8 L120 92 M172 8 L158 108" stroke="#c9a46c" stroke-width=".7" stroke-dasharray="2 3" fill="none" opacity=".7"/>
+            </svg>
+            <span class="bubble" style="left:96px;top:16px">全部</span>
+            <span class="bubble" style="left:40px;top:42px">华语 <small>266</small></span>
+            <span class="bubble on" style="left:86px;top:70px">日韩 <small>268</small></span>
+            <span class="bubble" style="left:104px;top:100px">欧美 <small>324</small></span>
+            <span class="bubble" style="left:12px;top:88px">其他 <small>46</small></span>
+          </div>
+        </div>
+      </div>
+
+      <div class="notes">
+        <h4>什么时候选它</h4>
+        <ul>
+          <li>完全不占版面，适合作为「高级筛法」藏在搜索旁。</li>
+          <li>罗盘是小众符号，第一次见需要试一次；展开后遮内容。</li>
+          <li>可以和 A 共存：罗盘做快捷入口，抽屉做完整选择。</li>
+        </ul>
+        <div class="tags"><span>零占位</span><span>发现感</span><span class="warn">学习成本高</span></div>
+      </div>
+    </section>
+
+  </div>
+
+  <div class="rules">
+    <div>
+      <h3>落地时建议遵守的 4 条规则</h3>
+      <p>无论选哪一版，地区都应该像「临时的筛选」而不是「永久的偏好」。它跟着分类走、跟着内容走，
+        不跟着会话走——这也和刚定下的「上部 tab 不记忆」保持一致。</p>
+      <div class="recommend">推荐组合：A 作为默认入口（所有分类可用），B 只在「综合」页作为探索模式。
+        先用 A 把功能跑通，B 作为二期彩蛋。</div>
+    </div>
+    <div class="rulelist">
+      <div class="rule"><b>01</b><span>地区选项按分类变化：动漫→国产 / 日本 / 欧美；电影→华语 / 日韩 / 欧美 / 其他。</span></div>
+      <div class="rule"><b>02</b><span>与来源、排序可叠加；选中地区后自动回到首屏，不保留滚动位置。</span></div>
+      <div class="rule"><b>03</b><span>只显示有资源的地区；没拉完时给轻量骨架，不显示「0 部」误导。</span></div>
+      <div class="rule"><b>04</b><span>地区是临时筛选，不写入本地；离开影院页或冷启动后回到「全部地区」。</span></div>
+    </div>
+  </div>
+
+</div>
+
+<script>
+  const sheetA = document.getElementById('sheetA');
+  const btnA = document.getElementById('toggleA');
+  btnA.addEventListener('click', () => {
+    sheetA.classList.toggle('closed');
+    btnA.textContent = sheetA.classList.contains('closed') ? 'A · 展开地区抽屉' : 'A · 收起地区抽屉';
+  });
+
+  const fanC = document.getElementById('fanC');
+  const scrimC = document.getElementById('scrimC');
+  const btnC = document.getElementById('toggleC');
+  btnC.addEventListener('click', () => {
+    fanC.classList.toggle('closed');
+    const closed = fanC.classList.contains('closed');
+    scrimC.style.opacity = closed ? '0' : '1';
+    btnC.textContent = closed ? 'C · 展开地区罗盘' : 'C · 收起地区罗盘';
+  });
+  document.getElementById('compassC').addEventListener('click', () => {
+    fanC.classList.toggle('closed');
+    const closed = fanC.classList.contains('closed');
+    scrimC.style.opacity = closed ? '0' : '1';
+    btnC.textContent = closed ? 'C · 展开地区罗盘' : 'C · 收起地区罗盘';
+  });
+
+  // A：地区卡与大区联动
+  const cards = [...document.querySelectorAll('.rcard')];
+  const cta = document.getElementById('ctaA');
+  const countA = document.getElementById('countA');
+  cards.forEach(card => card.addEventListener('click', () => {
+    cards.forEach(c => c.classList.remove('on'));
+    card.classList.add('on');
+    const region = card.dataset.region;
+    const count = card.dataset.count;
+    cta.textContent = `查看 ${count} 部 · ${region}`;
+    countA.textContent = `共 ${count} 部`;
+    const pill = document.querySelector('[data-pill-a]');
+    if (pill) pill.innerHTML = pill.innerHTML.replace(/(日本|中国大陆|香港|台湾|韩国|美国)/, region);
+  }));
+
+  document.querySelectorAll('.bigregions button').forEach(btn => btn.addEventListener('click', () => {
+    document.querySelectorAll('.bigregions button').forEach(b => b.classList.remove('on'));
+    btn.classList.add('on');
+  }));
+
+  // B：热点切换
+  const hots = [...document.querySelectorAll('[data-hot]')];
+  const mapcap = document.querySelector('.mapcap');
+  hots.forEach(hot => hot.addEventListener('click', () => {
+    hots.forEach(h => h.classList.remove('on'));
+    hot.classList.add('on');
+    const name = hot.dataset.name || hot.querySelector('.lab').textContent;
+    mapcap.textContent = `${name} · 268 部`;
+  }));
+
+  // C：气泡切换
+  document.querySelectorAll('.bubble').forEach(b => b.addEventListener('click', e => {
+    e.stopPropagation();
+    document.querySelectorAll('.bubble').forEach(x => x.classList.remove('on'));
+    b.classList.add('on');
+  }));
+</script>
+</body>
+</html>

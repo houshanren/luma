@@ -142,10 +142,25 @@ package enum CinemaProvider: String, Codable, CaseIterable, Identifiable {
     }
 }
 
-/// 影院作用域：本地图库，或某一个网盘实例。刮削结果按作用域分别保存。
+/// 影院作用域：本地图库、某一个网盘实例，或全部网盘的聚合视图。
+/// 刮削结果只按 `local` / `mount` 分别保存；`allMounts` 是只读的内存派生视图，不落盘。
 package enum CinemaScope: Hashable {
     case local
     case mount(UUID)
+    /// 聚合影院：把各网盘的刮削结果合并成一份浏览视图。
+    case allMounts
+
+    /// 聚合作用域没有自己的索引与任务，写操作一律按真实所属网盘处理。
+    package var isAggregate: Bool {
+        if case .allMounts = self { return true }
+        return false
+    }
+
+    /// 聚合作用域下锁定的单个网盘；其余情况为 nil。
+    package var lockedMountID: UUID? {
+        if case .mount(let id) = self { return id }
+        return nil
+    }
 }
 
 /// 影院顶部的分段：全部 / 电影 / 电视剧 / 文件夹。

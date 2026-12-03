@@ -1,5 +1,4 @@
 import Foundation
-import AppKit
 import LumaContentCore
 
 /// 图库保险库的入口：选择目标目录、后台备份 / 校验 / 恢复，并把状态发布给设置页。

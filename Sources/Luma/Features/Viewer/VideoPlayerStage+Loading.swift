@@ -6,6 +6,7 @@ import QuartzCore
 import UniformTypeIdentifiers
 import PlaybackCore
 import LumaCore
+import LumaSourceKit
 
 extension VideoPlayerStage {
     // MARK: 载入

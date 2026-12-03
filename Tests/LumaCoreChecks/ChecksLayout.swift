@@ -72,4 +72,55 @@ func runLayoutChecks() {
     expectEqual(TripSegmentation.spans(placeKeys: [], dayOrdinals: []), [], "空输入不产生行程段")
     expectEqual(TripSegmentation.spans(placeKeys: ["a"], dayOrdinals: [1]), [0...0], "单张照片单独成段")
 
+    checkWallLayout()
+}
+
+/// 分段布局：段高估算、偏移↔下标、锚点还原、可见范围。
+private func checkWallLayout() {
+    let metrics = WallMetrics(columns: 4, rowHeight: 104, headerHeight: 60)
+    let layout = PhotoWallLayout(metrics: metrics, sections: [
+        WallSectionSpec(id: "a", itemCount: 10),                      // 3 行 → 60 + 312 = 372
+        WallSectionSpec(id: "b", itemCount: 3, measuredHeight: 400)   // 实测优先
+    ])
+
+    expectClose(layout.sections[0].height, 372, accuracy: 0.01, "未实测段按行估算（含段头）")
+    expect(layout.sections[0].isMeasured == false, "未实测段标记正确")
+    expectClose(layout.sections[1].top, 372, accuracy: 0.01, "第二段从第一段底部开始")
+    expectClose(layout.contentHeight, 772, accuracy: 0.01, "内容高度为两段之和")
+    expect(layout.sections[1].isMeasured, "实测段标记正确")
+    expectEqual(layout.itemCount, 13, "总张数")
+
+    expectEqual(layout.itemIndex(at: 0), 0, "段头区域落在第一张")
+    expectEqual(layout.itemIndex(at: 169), 4, "第一段第 2 行（60 + 104）")
+    expectEqual(layout.itemIndex(at: 431), 10, "第二段段头仍算该段第一张")
+    expectEqual(layout.itemIndex(at: 771), 10, "末段只有一行时收敛到该行首张")
+    expectEqual(layout.itemIndex(at: -50), 0, "负偏移收敛到开头")
+
+    expectClose(layout.offset(ofItemIndex: 10) ?? -1, 432, accuracy: 0.01, "第 11 张在第二段首行")
+    expect(layout.offset(ofItemIndex: 13) == nil, "越界下标返回 nil")
+
+    if let anchor = layout.anchor(at: 432) {
+        expectEqual(anchor.sectionID, "b", "锚点落在第二段")
+        expectEqual(anchor.itemIndex, 0, "锚点为段内第一张")
+        expectClose(anchor.fraction, 0, accuracy: 0.01, "贴住行首时 fraction 为 0")
+    } else {
+        expect(false, "应能算出锚点")
+    }
+    if let round = layout.anchor(at: 432 + 52), let offset = layout.offset(for: round) {
+        expectClose(offset, 484, accuracy: 0.01, "锚点与偏移可来回换算")
+    } else {
+        expect(false, "锚点换算应可还原")
+    }
+    expect(layout.offset(for: WallAnchor(sectionID: "missing", itemIndex: 0, fraction: 0)) == nil,
+           "未知段返回 nil")
+
+    let range = layout.itemRange(in: CGRect(x: 0, y: 0, width: 100, height: 800))
+    expectEqual(range.lowerBound, 0, "可见范围从第一张开始")
+    expectEqual(range.upperBound, 13, "可见范围覆盖到末尾")
+    expect(layout.itemRange(in: CGRect(x: 0, y: 0, width: 100, height: 10)).upperBound
+           <= metrics.columns, "只看见段头时范围不超过一行")
+
+    let empty = PhotoWallLayout(metrics: metrics, sections: [])
+    expect(empty.itemIndex(at: 0) == nil, "空布局没有下标")
+    expect(empty.itemRange(in: .zero).isEmpty, "空布局范围为空")
 }

@@ -115,7 +115,7 @@ package final class TVDatabase {
         guard existing == 0 else { return }
 
         var migrated: [TVPlaylist] = []
-        if let data = UserDefaults.standard.data(forKey: "luma.tv.playlists"),
+        if let data = UserDefaults.standard.data(forKey: SettingsKeys.tvPlaylists),
            let saved = try? JSONDecoder().decode([TVPlaylist].self, from: data),
            !saved.isEmpty {
             migrated = saved
@@ -125,13 +125,13 @@ package final class TVDatabase {
 
         // 开关、分页、更新时间一并搬过来，避免升级后状态归零。
         let defaults = UserDefaults.standard
-        if let enabled = defaults.object(forKey: "luma.tv.enabled") as? Bool {
+        if let enabled = defaults.object(forKey: SettingsKeys.tvEnabled) as? Bool {
             writeSetting(enabled ? "1" : "0", key: "enabled", to: db)
         }
-        if let refreshedAt = defaults.object(forKey: "luma.tv.refreshedAt") as? Date {
+        if let refreshedAt = defaults.object(forKey: SettingsKeys.tvRefreshedAt) as? Date {
             writeSetting(String(refreshedAt.timeIntervalSince1970), key: "refreshedAt", to: db)
         }
-        if let tab = defaults.string(forKey: "luma.tv.hubTab.v1") {
+        if let tab = defaults.string(forKey: SettingsKeys.tvHubTab) {
             writeSetting(tab, key: "hubTab", to: db)
         }
     }

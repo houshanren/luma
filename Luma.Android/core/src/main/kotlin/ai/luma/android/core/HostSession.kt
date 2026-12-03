@@ -1,0 +1,100 @@
+package ai.luma.android.core
+
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.util.LruCache
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+
+/// 客户端会话：配对 → 读信息 → 翻页 → 取缩略图。两个 App 模块各自持有自己的实例。
+class HostSession(context: Context, private val kind: DeviceKind, deviceName: String) {
+
+    private val store = PairingStore(context)
+    private val deviceName = deviceName
+
+    val deviceID: String = store.deviceID(kind.wire)
+
+    var endpoint: HostEndpoint? = store.endpoint
+        private set
+    var token: String? = store.token
+        private set
+    var hostName: String? = store.hostName
+        private set
+
+    val isPaired: Boolean get() = endpoint != null && token != null
+
+    val client: HostClient?
+        get() = endpoint?.let { HostClient(it, token) }
+
+    suspend fun pair(address: String, code: String): HostInfo = withContext(Dispatchers.IO) {
+        val target = HostEndpoint.parse(address) ?: throw LumaApiException.Transport("地址格式不对，示例：192.168.1.20:8790")
+        if (code.length != 6 || code.any { !it.isDigit() }) {
+            throw LumaApiException.Transport("配对码是 6 位数字")
+        }
+        val result = HostClient.pair(target, code, deviceID, deviceName, kind)
+        store.save(target, result.token, result.hostID, result.hostName)
+        endpoint = target
+        token = result.token
+        hostName = result.hostName
+        HostClient(target, result.token).info()
+    }
+
+    /// 读主机信息。必须切到 IO 线程：Android 主线程不允许发网络请求。
+    suspend fun info(): HostInfo? = withContext(Dispatchers.IO) {
+        val client = client ?: return@withContext null
+        try {
+            client.info()
+        } catch (error: LumaApiException.Unauthorized) {
+            unpair()
+            throw error
+        }
+    }
+
+    suspend fun page(offset: Int = 0, limit: Int = 60): QueryPage? = withContext(Dispatchers.IO) {
+        val client = client ?: return@withContext null
+        try {
+            client.query(offset, limit)
+        } catch (error: LumaApiException.Unauthorized) {
+            unpair()
+            throw error
+        }
+    }
+
+    suspend fun thumbnail(id: String, pixel: Int = 320): Bitmap? = withContext(Dispatchers.IO) {
+        ThumbCache.get(id)?.let { return@withContext it }
+        val client = client ?: return@withContext null
+        val bytes = try {
+            client.thumbnail(id, pixel)
+        } catch (error: LumaApiException.Unauthorized) {
+            unpair()
+            return@withContext null
+        } ?: return@withContext null
+        val bitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.size) ?: return@withContext null
+        ThumbCache.put(id, bitmap)
+        bitmap
+    }
+
+    fun unpair() {
+        store.clear()
+        endpoint = null
+        token = null
+        hostName = null
+        ThumbCache.clear()
+    }
+}
+
+/// 缩略图内存缓存：网格滚动时避免重复请求。磁盘缓存属于「离线」阶段，暂不做。
+object ThumbCache {
+    private val cache = LruCache<String, Bitmap>(160)
+
+    fun get(id: String): Bitmap? = cache.get(id)
+
+    fun put(id: String, bitmap: Bitmap) {
+        cache.put(id, bitmap)
+    }
+
+    fun clear() {
+        cache.evictAll()
+    }
+}

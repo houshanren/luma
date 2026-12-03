@@ -32,7 +32,7 @@ struct CloudStoragesCinemaView: View {
                 VStack(alignment: .leading, spacing: 16) {
                     console(wall)
 
-                    if cloud.mounts.isEmpty {
+                    if cloud.networkMounts.isEmpty {
                         LumaEmptyState(symbol: "film.stack",
                                        title: "还没有存储影院",
                                        message: "接入网络存储并打开影院后，视频会被识别成电影与剧集，汇总到这里。",
@@ -461,13 +461,13 @@ struct CloudStoragesCinemaView: View {
 
     private var scrapeMenu: some View {
         Menu {
-            if let id = selectedMountID, let mount = cloud.mounts.first(where: { $0.id == id }) {
+            if let id = selectedMountID, let mount = cloud.networkMounts.first(where: { $0.id == id }) {
                 Button("刮削「\(mount.name)」") { store.startCinemaScrape(for: .mount(id)) }
                 Button("强制重新刮削「\(mount.name)」") {
                     store.startCinemaScrape(for: .mount(id), force: true)
                 }
             } else {
-                ForEach(cloud.mounts) { mount in
+                ForEach(cloud.networkMounts) { mount in
                     Button("刮削「\(mount.name)」") {
                         store.startCinemaScrape(for: .mount(mount.id))
                     }
@@ -1045,7 +1045,7 @@ struct CloudStoragesCinemaView: View {
         var wall = CloudCinemaWall()
         wall.continueRecords = store.cloudMountContinueRecords
 
-        for mount in cloud.mounts {
+        for mount in cloud.networkMounts {
             let entries = Array(store.cinemaEntries(for: .mount(mount.id)).values)
             let summary = CloudCinemaSummary(entries: entries)
             wall.mounts.append(CloudMountCinemaItem(mount: mount, summary: summary))

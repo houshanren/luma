@@ -18,6 +18,11 @@ struct PhotoViewerView: View {
     @State var backdropImage: NSImage?
     /// 查看器占位层：先显示网格缩略图/中等尺寸，全尺寸解码完成后直接替换。
     @State var placeholder: NSImage?
+    /// 原图加载失败（文件被删除、格式不支持等）：不再无限转圈，改为明确提示。
+    @State var imageLoadFailed = false
+    /// 失败原因；本机目录无权限时给出「完全磁盘访问」入口。
+    @State var imageLoadFailureHint: (message: String, needsFullDiskAccess: Bool) =
+        ("文件可能已被删除，或格式不受支持", false)
     @State var zoom: CGFloat = 1
     @State var offset: CGSize = .zero
     /// 刚打开 / 刚换图后的一小段时间内不接管滚轮缩放：
@@ -25,12 +30,13 @@ struct PhotoViewerView: View {
     @State var zoomScrollBlockedUntil: Date = .distantPast
     /// 舞台尺寸：双指滚动拖动画面时用来限制边界。
     @State var stageSize: CGSize = .zero
+    /// 舞台在窗口坐标系里的矩形（左下原点）：关闭查看器时据此把画面缩回网格那一格。
+    @State var stageWindowRect: CGRect = .null
     @State var baseOffset: CGSize = .zero
     @State var pinchStartZoom: CGFloat?
     @State var pinchStartOffset: CGSize = .zero
     @State var keyMonitor: Any?
     @State var scrollMonitor: Any?
-    @State private var didAppear = false
     @State var hostWindow: NSWindow?
     @State var showShortcutHelp = false
     @State var livePlayer: AVPlayer?
@@ -82,6 +88,36 @@ struct PhotoViewerView: View {
         return min(1, max(0, CGFloat(currentIndex + 1) / CGFloat(totalCount)))
     }
 
+    /// 把「画面实际占的那块屏幕矩形」交给 App 侧。
+    ///
+    /// 关闭查看器时 RootView 会把它缩回网格里的那一格，所以这里必须是**画面**的矩形，
+    /// 不是舞台矩形：竖图两侧的留白不能算进去。
+    /// 放大状态下画面已经超出窗口，补间没有意义，直接清掉走淡出。
+    func publishStageSnapshot(for photo: PhotoItem) {
+        guard stageWindowRect.width > 1, stageWindowRect.height > 1,
+              zoom <= 1.01, !photo.isVideo,
+              let shown = image ?? placeholder else {
+            ViewerStageRegistry.clear(photoID: photo.id)
+            return
+        }
+        let fitted = fittedSize(shown, in: stageSize)
+        let originX = max(0, (stageSize.width - fitted.width) / 2)
+        let originY = max(0, (stageSize.height - fitted.height) / 2)
+        // 舞台顶边对应窗口坐标里的 maxY（窗口是左下原点，SwiftUI 是左上原点）。
+        let rect = CGRect(x: stageWindowRect.minX + originX,
+                          y: stageWindowRect.maxY - originY - fitted.height,
+                          width: fitted.width,
+                          height: fitted.height)
+        guard rect.width > 1, rect.height > 1 else {
+            ViewerStageRegistry.clear(photoID: photo.id)
+            return
+        }
+        ViewerStageRegistry.update(photoID: photo.id,
+                                   windowRect: rect,
+                                   image: shown,
+                                   aspectRatio: fitted.width / max(fitted.height, 1))
+    }
+
     var body: some View {
         ZStack {
             // 视频真全屏的纯黑底：常驻在层级里、只改透明度。
@@ -120,6 +156,10 @@ struct PhotoViewerView: View {
         .onChange(of: photo?.id) { _, _ in
             resetZoom()
         }
+        // 画面变了（加载完成 / 缩放回到适应）：补间要用的矩形跟着更新。
+        .onChange(of: zoom) { _, _ in
+            if let photo { publishStageSnapshot(for: photo) }
+        }
         .task(id: photo?.cacheKey) {
             await loadBackdrop()
         }
@@ -131,12 +171,10 @@ struct PhotoViewerView: View {
                 backdropImage = nil
             }
         }
-        .scaleEffect(didAppear ? 1 : 0.985)
-        .opacity(didAppear ? 1 : 0)
+        // 打开查看器不做任何入场动画：直接出图。
         .onAppear {
             installViewerKeyMonitor()
             installViewerScrollMonitor()
-            withAnimation(.easeOut(duration: 0.18)) { didAppear = true }
         }
         .onDisappear {
             removeViewerKeyMonitor()
@@ -144,6 +182,7 @@ struct PhotoViewerView: View {
             stopLivePhoto()
             stopBurstPlayback()
             VideoScrubPreviewCenter.shared.end()
+            ViewerStageRegistry.clear()
         }
         .background(
             WindowAccessor { window in

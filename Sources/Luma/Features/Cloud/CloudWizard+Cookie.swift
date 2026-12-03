@@ -1,5 +1,6 @@
 import SwiftUI
 import AppKit
+import LumaSourceKit
 
 // MARK: - 浏览器 Cookie 流程（阿里云盘 / 夸克网盘）
 
@@ -540,7 +541,7 @@ extension CloudSetupWizardView {
                                + "路径=\(trail.isEmpty ? "根目录" : trail) preferWeb=\(preferWeb)")
             Task {
                 do {
-                    let entries = try await store.aliyunScopeFolders(cookie: cookie,
+                    let entries = try await store.cloud.aliyunScopeFolders(cookie: cookie,
                                                                      containerID: container,
                                                                      preferWeb: preferWeb)
                     guard token == scopeBrowseToken else { return }
@@ -697,6 +698,9 @@ extension CloudSetupWizardView {
         case .webdav:
             // WebDAV 的范围在填写连接页维护，保留流程选择页避免误改。
             break
+        case .localDirectory:
+            // 本地目录第一期整目录扫描，没有可编辑的接入范围。
+            break
         }
     }
 
@@ -719,13 +723,13 @@ extension CloudSetupWizardView {
         Task {
             let result: (ok: Bool, message: String)
             if aliyun {
-                result = await store.testAliyunCookie(text)
+                result = await store.cloud.testAliyunCookie(text)
                 // 手动粘贴走开放平台；之前扫码暂存的网页令牌作废。
                 if result.ok { aliyunWebToken = nil }
             } else if pan115 {
-                result = await store.testPan115Cookie(text)
+                result = await store.cloud.testPan115Cookie(text)
             } else {
-                result = await store.testQuarkCookie(text)
+                result = await store.cloud.testQuarkCookie(text)
             }
             isBusy = false
             status = result.message
@@ -735,7 +739,7 @@ extension CloudSetupWizardView {
     }
 
     func addQuark() {
-        if let error = store.registerQuarkMount(cookie: cookieText,
+        if let error = store.cloud.registerQuarkMount(cookie: cookieText,
                                                 name: mountName,
                                                 scopes: resolvedScopes,
                                                 excludes: resolvedExcludes) {
@@ -747,7 +751,7 @@ extension CloudSetupWizardView {
     }
 
     func addPan115() {
-        if let error = store.registerPan115Mount(cookie: cookieText,
+        if let error = store.cloud.registerPan115Mount(cookie: cookieText,
                                                  name: mountName,
                                                  scopes: resolvedScopes,
                                                  excludes: resolvedExcludes) {
@@ -771,13 +775,13 @@ extension CloudSetupWizardView {
                 // 扫码登录：令牌已经在扫码阶段校验过，这里只写回挂载。
                 // 没动过接入范围时显式重置为整个网盘：旧挂载可能绑着
                 // 修复排序前选错的盘，重新扫码就应当回到默认范围。
-                error = store.registerAliyunWebMount(token: webToken,
+                error = store.cloud.registerAliyunWebMount(token: webToken,
                                                      driveID: webToken.driveID,
                                                      name: mountName,
                                                      scopes: resolvedScopes ?? [],
                                                      excludes: resolvedExcludes ?? [])
             } else {
-                error = await store.registerAliyunCookieMount(input: text,
+                error = await store.cloud.registerAliyunCookieMount(input: text,
                                                               name: mountName,
                                                               scopes: resolvedScopes,
                                                               excludes: resolvedExcludes)

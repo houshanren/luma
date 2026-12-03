@@ -65,14 +65,3 @@ package enum PhotoOpenMode: String, CaseIterable, Identifiable {
         }
     }
 }
-
-/// 网格堆叠角标：代表图 ID 对应的整组张数与是否连拍。
-package struct PhotoStackBadge {
-    package let count: Int
-    package let isBurst: Bool
-
-    package init(count: Int, isBurst: Bool) {
-        self.count = count
-        self.isBurst = isBurst
-    }
-}

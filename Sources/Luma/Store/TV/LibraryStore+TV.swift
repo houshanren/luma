@@ -1,5 +1,6 @@
 import Foundation
 import SwiftUI
+
 import PlaybackCore
 import LumaContentCore
 import LumaCore
@@ -382,9 +383,9 @@ extension LibraryStore {
     /// 回看走单条点播上下文，不把频道列表装进播放器，避免误触换台。
     func openTVCatchup(_ channel: TVChannel, program: TVEPGProgram) {
         guard let template = channel.catchUpSource,
-              let url = TVCatchupURL.build(template: template,
-                                           program: program,
-                                           channel: channel) else {
+              let url = TVCatchupTemplate.build(template: template,
+                                                program: program,
+                                                channel: channel) else {
             return
         }
         finishTVPlayback()

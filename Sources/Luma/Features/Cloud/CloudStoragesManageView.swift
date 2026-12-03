@@ -18,7 +18,7 @@ struct CloudStoragesManageView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
-                if cloud.mounts.isEmpty {
+                if cloud.networkMounts.isEmpty {
                     LumaEmptyState(symbol: "wrench.and.screwdriver",
                                    title: "还没有需要管理的存储",
                                    message: "接入存储后，这里会列出每个连接的鉴权方式、读写权限、索引体量与新鲜度。",
@@ -31,7 +31,7 @@ struct CloudStoragesManageView: View {
                     headerActions
                     safetyNote
                     VStack(spacing: 12) {
-                        ForEach(cloud.mounts) { mount in
+                        ForEach(cloud.networkMounts) { mount in
                             maintenanceCard(mount)
                         }
                     }
@@ -43,7 +43,7 @@ struct CloudStoragesManageView: View {
             .padding(.bottom, 48)
             .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .task(id: cloud.mounts.count) {
+        .task(id: cloud.networkMounts.count) {
             indexStates = store.cloudIndexStates()
             autoCheckMounts()
         }
@@ -92,7 +92,7 @@ struct CloudStoragesManageView: View {
                 .contentShape(Capsule())
             }
             .buttonStyle(.plain)
-            .disabled(cloud.mounts.isEmpty || isChecking)
+            .disabled(cloud.networkMounts.isEmpty || isChecking)
             .help("逐个拉取存储的根目录，确认凭据与网络是否正常")
             Button {
                 store.presentCloudWizard()
@@ -135,7 +135,7 @@ struct CloudStoragesManageView: View {
     }
 
     func checkAllMounts() {
-        for mount in cloud.mounts {
+        for mount in cloud.networkMounts {
             probe(mount)
         }
     }
@@ -143,7 +143,7 @@ struct CloudStoragesManageView: View {
     /// 进入页面时只补测「没测过 / 超过 5 分钟 / 上次失败」的存储。
     func autoCheckMounts() {
         let now = Date()
-        for mount in cloud.mounts {
+        for mount in cloud.networkMounts {
             guard let health = cloud.mountHealth[mount.id] else {
                 probe(mount)
                 continue
@@ -372,6 +372,7 @@ struct CloudStoragesManageView: View {
         case .quark, .pan115: return "浏览器 Cookie"
         case .aliyun: return mount.authMode == .webQR ? "扫码登录" : "浏览器 Cookie"
         case .baidu: return mount.authMode == .oauth ? "OAuth 令牌" : "浏览器 Cookie"
+        case .localDirectory: return "本机只读"
         }
     }
 
@@ -406,6 +407,7 @@ struct CloudStoragesManageView: View {
         case .webdav, .smb: return "编辑连接"
         case .quark, .aliyun, .pan115: return "更新 Cookie"
         case .baidu: return "重新授权"
+        case .localDirectory: return "本机目录"
         }
     }
 }

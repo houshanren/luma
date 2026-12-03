@@ -1129,16 +1129,8 @@ struct PhotoEditorView: View {
         let panel = NSSavePanel()
         panel.allowedContentTypes = [.png]
         panel.nameFieldStringValue = "拾光海报.png"
-        guard panel.runModal() == .OK, let url = panel.url,
-              let tiff = image.tiffRepresentation,
-              let rep = NSBitmapImageRep(data: tiff),
-              let data = rep.representation(using: .png, properties: [:]) else { return }
-        do {
-            try data.write(to: url, options: .atomic)
-            store.showToast("已导出海报")
-        } catch {
-            store.showToast("海报导出失败")
-        }
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        writePoster(image, to: url, success: "已导出海报", revealInFinder: false)
     }
 
     private func presentPosterShare(_ image: NSImage) {
@@ -1149,23 +1141,50 @@ struct PhotoEditorView: View {
 
     private func savePosterToDesktop(_ image: NSImage) {
         guard let desktop = FileManager.default.urls(for: .desktopDirectory,
-                                                     in: .userDomainMask).first,
-              let tiff = image.tiffRepresentation,
-              let rep = NSBitmapImageRep(data: tiff),
-              let data = rep.representation(using: .png, properties: [:]) else {
+                                                     in: .userDomainMask).first else {
             store.showToast("海报导出失败")
             return
         }
         let formatter = DateFormatter()
         formatter.dateFormat = "yyyyMMdd-HHmmss"
         let name = "拾光海报-\(formatter.string(from: Date())).png"
-        let url = desktop.appendingPathComponent(name)
-        do {
-            try data.write(to: url, options: .atomic)
-            store.showToast("已导出到桌面：\(name)")
-            NSWorkspace.shared.activateFileViewerSelecting([url])
-        } catch {
+        writePoster(image,
+                    to: desktop.appendingPathComponent(name),
+                    success: "已导出到桌面：\(name)",
+                    revealInFinder: true)
+    }
+
+    /// PNG 编码与写盘都放后台：4K 海报在主线上一卡就是几百毫秒。
+    /// 仍然用原子写、写完才提示成功；失败时明确报错，不会「提示成功但文件没落地」。
+    private func writePoster(_ image: NSImage, to url: URL,
+                             success: String, revealInFinder: Bool) {
+        guard let tiff = image.tiffRepresentation,
+              let rep = NSBitmapImageRep(data: tiff),
+              let cgImage = rep.cgImage else {
             store.showToast("海报导出失败")
+            return
+        }
+        Task {
+            let written = await Task.detached(priority: .userInitiated) { () -> Bool in
+                let bitmap = NSBitmapImageRep(cgImage: cgImage)
+                guard let data = bitmap.representation(using: .png, properties: [:]) else {
+                    return false
+                }
+                do {
+                    try data.write(to: url, options: .atomic)
+                } catch {
+                    return false
+                }
+                return true
+            }.value
+            guard written else {
+                store.showToast("海报导出失败")
+                return
+            }
+            store.showToast(success)
+            if revealInFinder {
+                NSWorkspace.shared.activateFileViewerSelecting([url])
+            }
         }
     }
 
@@ -1186,15 +1205,25 @@ struct PhotoEditorView: View {
                                 state: state,
                                 isBuiltin: false)
         customPresets.append(preset)
-        EditPresetStore.saveCustom(customPresets)
         refreshPresetThumbs()
-        store.showToast("已保存预设")
+        // 预设文件在后台原子写入，写成功才提示，避免「说已保存、重启后没了」。
+        Task {
+            guard await EditPresetStore.saveCustom(customPresets) else {
+                store.showToast("预设保存失败")
+                return
+            }
+            store.showToast("已保存预设")
+        }
     }
 
     private func deletePreset(_ preset: EditPreset) {
         customPresets.removeAll { $0.id == preset.id }
         presetThumbs[preset.id] = nil
-        EditPresetStore.saveCustom(customPresets)
+        Task {
+            if !(await EditPresetStore.saveCustom(customPresets)) {
+                store.showToast("预设删除后未能写回磁盘")
+            }
+        }
     }
 
     private func importPresets() {
@@ -1202,22 +1231,33 @@ struct PhotoEditorView: View {
         panel.allowedContentTypes = [.json]
         panel.allowsMultipleSelection = false
         panel.canChooseDirectories = false
-        guard panel.runModal() == .OK, let url = panel.url,
-              let data = try? Data(contentsOf: url) else { return }
-        let imported = EditPresetStore.decodeImport(data).map { preset -> EditPreset in
-            var copy = preset
-            copy.id = UUID().uuidString
-            copy.isBuiltin = false
-            return copy
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        Task {
+            let data = await Task.detached(priority: .userInitiated) {
+                try? Data(contentsOf: url)
+            }.value
+            guard let data else {
+                store.showToast("预设文件读取失败")
+                return
+            }
+            let imported = EditPresetStore.decodeImport(data).map { preset -> EditPreset in
+                var copy = preset
+                copy.id = UUID().uuidString
+                copy.isBuiltin = false
+                return copy
+            }
+            guard !imported.isEmpty else {
+                store.showToast("没有可导入的预设")
+                return
+            }
+            customPresets.append(contentsOf: imported)
+            refreshPresetThumbs()
+            guard await EditPresetStore.saveCustom(customPresets) else {
+                store.showToast("预设导入后未能写回磁盘")
+                return
+            }
+            store.showToast("已导入 \(imported.count) 个预设")
         }
-        guard !imported.isEmpty else {
-            store.showToast("没有可导入的预设")
-            return
-        }
-        customPresets.append(contentsOf: imported)
-        EditPresetStore.saveCustom(customPresets)
-        refreshPresetThumbs()
-        store.showToast("已导入 \(imported.count) 个预设")
     }
 
     private func exportPresets() {
@@ -1225,9 +1265,21 @@ struct PhotoEditorView: View {
         panel.allowedContentTypes = [.json]
         panel.nameFieldStringValue = "拾光预设.json"
         guard panel.runModal() == .OK, let url = panel.url,
-              let data = EditPresetStore.export(builtinPresets + customPresets) else { return }
-        try? data.write(to: url, options: .atomic)
-        store.showToast("已导出预设")
+              let data = EditPresetStore.export(builtinPresets + customPresets) else {
+            store.showToast("预设导出失败")
+            return
+        }
+        Task {
+            let written = await Task.detached(priority: .userInitiated) { () -> Bool in
+                do {
+                    try data.write(to: url, options: .atomic)
+                } catch {
+                    return false
+                }
+                return true
+            }.value
+            store.showToast(written ? "已导出预设" : "预设导出失败")
+        }
     }
 
     private func refreshSceneRecommendations() {
@@ -1669,7 +1721,10 @@ struct PhotoEditorView: View {
 
     private func load() async {
         isLoading = true
-        customPresets = EditPresetStore.loadCustom()
+        // 预设 JSON 读取放到后台：打开编辑器是高频路径，主线程不碰磁盘。
+        customPresets = await Task.detached(priority: .userInitiated) {
+            EditPresetStore.loadCustom()
+        }.value
         snapshots.removeAll()
         presetThumbs.removeAll()
         sceneRecommendations.removeAll()

@@ -110,6 +110,7 @@ if [ -n "$FETCH" ]; then
   fetch_step xiurenz $PY Tools/catalog_build/fetch/fetch_xiurenz.py
   fetch_step xsnvshen $PY Tools/catalog_build/fetch/fetch_xsnvshen.py
   fetch_step xsnvshen_covers $PY Tools/catalog_build/fetch/fetch_xsnvshen_covers.py
+  fetch_step tuimocn $PY Tools/catalog_build/fetch/fetch_tuimocn.py --no-compare
   fetch_step cn_contacts $PY Tools/catalog_build/fetch/fetch_cn_contacts.py
   fetch_step wikidata $PY Tools/catalog_build/fetch/fetch_wikidata_performers.py
   fetch_step graphis $PY Tools/catalog_build/fetch/fetch_graphis.py

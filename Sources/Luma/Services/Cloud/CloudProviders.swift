@@ -3,66 +3,9 @@ import AppKit
 import Network
 import ImageIO
 import LumaContentCore
-
-// MARK: - 错误
-
-enum CloudOAuthError: LocalizedError {
-    case missingCredentials
-    case unsupportedProvider
-    case notAuthorized
-    /// 钥匙串里的条目存在，但当前 App 无权读取（重新签名 / ACL 变化时会出现）。
-    case keychainDenied(OSStatus)
-    case invalidCallback
-    case stateMismatch
-    case cancelled
-    case timeout
-    case token(String)
-    case api(String)
-
-    var errorDescription: String? {
-        switch self {
-        case .missingCredentials: return "请先填写该平台的 AppID / AppSecret"
-        case .unsupportedProvider: return "该接入方式不支持此操作"
-        case .notAuthorized: return "尚未授权或授权已失效，请重新登录"
-        case .keychainDenied(let status):
-            return "钥匙串里有授权，但当前 App 无权读取（错误码 \(status)）。"
-                + "如果是 App 重新签名导致，请在系统弹窗里选择「始终允许」；否则点「重新登录」重新写入授权。"
-        case .invalidCallback: return "授权回调无效，请重试"
-        case .stateMismatch: return "授权校验失败（state 不一致），请重试"
-        case .cancelled: return "已取消授权"
-        case .timeout: return "等待授权超时，请重新发起"
-        case .token(let message): return "获取令牌失败：\(message)"
-        case .api(let message): return "接口请求失败：\(message)"
-        }
-    }
-
-    /// 需要用户重新登录（或允许钥匙串访问）才能继续的错误。
-    var requiresReauth: Bool {
-        switch self {
-        case .notAuthorized, .keychainDenied:
-            return true
-        default:
-            return false
-        }
-    }
-}
+import LumaSourceKit
 
 // MARK: - 凭据与令牌
-
-struct CloudClientCredentials: Codable {
-    var clientID: String
-    var clientSecret: String
-    /// 百度网盘专用：AppID 仅作为授权链接的 device_id，可留空。
-    var appID: String? = nil
-}
-
-struct CloudToken: Codable {
-    var accessToken: String
-    var refreshToken: String?
-    var expiresAt: Date
-    var accountName: String?
-    var driveID: String?
-}
 
 enum CloudOAuthStore {
     private static let service = "com.baymax.photosclone.oauth"
@@ -940,6 +883,8 @@ enum CloudService {
             return try await Pan115Drive.list(cookie: try pan115Cookie(for: mount),
                                               folderID: containerID,
                                               mountID: mount.id)
+        case .localDirectory:
+            return try LocalDirectoryClient.list(root: mount.baseURL, relativePath: containerID)
         }
     }
 
@@ -1031,6 +976,9 @@ enum CloudService {
             try await Pan115Drive.delete(fids: [fid],
                                          cookie: try pan115Cookie(for: mount),
                                          mountID: mount.id)
+
+        case .localDirectory:
+            throw CloudOAuthError.api("本地存储为只读，删除请到访达里操作")
         }
     }
 
@@ -1161,6 +1109,12 @@ enum CloudService {
             }
             Diagnostics.record("115 直链两种 UA 均无法读取 host=\(primaryURL.host ?? "-")")
             return CloudStreamResource(url: primaryURL, headers: primaryHeaders)
+        case .localDirectory:
+            guard let path = photo.cloudPath,
+                  let url = LocalDirectoryClient.resolve(root: mount.baseURL, relativePath: path) else {
+                throw CloudOAuthError.api("本地文件路径无效")
+            }
+            return CloudStreamResource(url: url, headers: [:])
         }
     }
 
@@ -1222,7 +1176,7 @@ enum CloudService {
             updated = try await BaiduOAuth.refresh(clientID: credentials.clientID,
                                                    clientSecret: credentials.clientSecret,
                                                    refreshToken: refresh)
-        case .webdav, .smb, .quark, .pan115:
+        case .webdav, .smb, .quark, .pan115, .localDirectory:
             throw CloudOAuthError.unsupportedProvider
         }
         var merged = updated
@@ -1307,7 +1261,7 @@ enum CloudSetupBrowser {
             return try await AliyunOAuth.list(driveID: target.drive,
                                               parentID: target.fileID,
                                               accessToken: token.accessToken)
-        case .smb, .webdav, .alist:
+        case .smb, .webdav, .alist, .localDirectory:
             throw CloudOAuthError.unsupportedProvider
         }
     }

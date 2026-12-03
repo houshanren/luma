@@ -1,6 +1,7 @@
 import SwiftUI
 import AppKit
 import LumaContentCore
+import LumaSourceKit
 
 // MARK: - 夸克网盘扫码登录（向导内）
 //
@@ -67,7 +68,7 @@ extension CloudSetupWizardView {
                                  }
                                  // 夸克扫码直接拿到完整 Cookie，测试连通性后即完成。
                                  cookieText = cookie
-                                 let result = await store.testQuarkCookie(cookie)
+                                 let result = await store.cloud.testQuarkCookie(cookie)
                                  guard result.ok else { return result.message }
                                  cookieVerified = true
                                  return nil

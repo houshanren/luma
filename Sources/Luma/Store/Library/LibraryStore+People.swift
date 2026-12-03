@@ -1,6 +1,4 @@
 import Foundation
-import AppKit
-import SwiftUI
 import CoreLocation
 import UniformTypeIdentifiers
 import LumaContentCore
@@ -183,7 +181,7 @@ extension LibraryStore {
         if isLoadingSystemLibrary || isResolvingPlaces { return true }
         if !pendingPlaceClustersKey.isEmpty { return true }
         guard let index = systemIndex, index.direct != nil else { return false }
-        return index.directGeoWarmupTask != nil
+        return index.directGeoWarmupTask.value != nil
     }
 
     /// 按国家/地区分组，中国大陆优先。
@@ -685,16 +683,37 @@ extension LibraryStore {
             .sorted { $0.capturedAt > $1.capturedAt }
     }
 
+    /// 这个人全部照片（按拍摄时间倒序）。
+    /// 过滤 + 排序要扫整库，随图库规模线性变慢，所以放到后台算；
+    /// 结果按「人物 + 内容版本」缓存一档，详情页的摘要与头像墙共用。
+    func localPersonPhotosAsync(for person: LocalPerson) async -> [PhotoItem] {
+        let key = "photos|\(person.id.uuidString)|\(person.assetIDs.count)|\(contentRevision)"
+        if personPhotosCacheKey == key { return personPhotosCacheValue }
+        let all = photos
+        let ids = Set(person.assetIDs)
+        let result = await Task.detached(priority: .userInitiated) {
+            Self.filterMemberPhotos(all, ids: ids)
+        }.value
+        personPhotosCacheKey = key
+        personPhotosCacheValue = result
+        return result
+    }
+
+    nonisolated static func filterMemberPhotos(_ all: [PhotoItem], ids: Set<UUID>) -> [PhotoItem] {
+        all.filter { ids.contains($0.id) && $0.deletedAt == nil && !$0.isHidden }
+            .sorted { $0.capturedAt > $1.capturedAt }
+    }
+
     /// 本地人物的「摘要」：年度轨迹、时段偏好、地点、同框人物与高光照片。
     /// 过滤 + 排序放到后台：大图库里逐张扫描会让点开人物时明显掉帧。
     func localPersonInsightAsync(for person: LocalPerson) async -> PersonInsight {
         let key = "local|\(person.id.uuidString)|\(person.assetIDs.count)|\(contentRevision)"
         if personInsightCacheKey == key, let cached = personInsightCacheValue { return cached }
-        let photos = photos(for: person)
+        let personPhotos = await localPersonPhotosAsync(for: person)
         let others = visibleLocalPeople.filter { $0.id != person.id }
         let mine = Set(person.assetIDs)
         let insight = await Task.detached(priority: .userInitiated) {
-            Self.makeLocalPersonInsight(photos: photos, mine: mine, others: others)
+            Self.makeLocalPersonInsight(photos: personPhotos, mine: mine, others: others)
         }.value
         personInsightCacheKey = key
         personInsightCacheValue = insight
@@ -880,6 +899,48 @@ extension LibraryStore {
         metadataStore?.savePeople(localPeople)
     }
 
+    /// 把若干人物合并进 `keepID`：照片取并集、脸数相加，保留者沿用原来的封面与名字。
+    /// 错聚类的修复入口（B1）：合并后可 ⌘Z 撤销。
+    func mergeLocalPeople(_ ids: Set<UUID>, keeping keepID: UUID, name: String? = nil) {
+        loadFaceDataIfNeeded()
+        let before = localPeople
+        guard let keepIndex = before.firstIndex(where: { $0.id == keepID }) else { return }
+        let absorbing = before.filter { ids.contains($0.id) && $0.id != keepID }
+        guard !absorbing.isEmpty else { return }
+
+        var kept = before[keepIndex]
+        var seen = Set(kept.assetIDs)
+        for person in absorbing {
+            for id in person.assetIDs where seen.insert(id).inserted {
+                kept.assetIDs.append(id)
+            }
+            kept.faceCount += person.faceCount
+        }
+        // 合并后按拍摄时间倒序整理一次，详情页与同框计算都直接受益。
+        let order = Dictionary(uniqueKeysWithValues: photos.map { ($0.id, $0.capturedAt) })
+        kept.assetIDs.sort { (order[$0] ?? .distantPast) > (order[$1] ?? .distantPast) }
+        if let trimmed = name?.trimmingCharacters(in: .whitespacesAndNewlines), !trimmed.isEmpty {
+            kept.name = trimmed
+        }
+
+        let merged = before.filter { !(ids.contains($0.id) && $0.id != keepID) }
+            .map { $0.id == keepID ? kept : $0 }
+        localPeople = merged
+        selectedLocalPersonID = keepID
+        metadataStore?.savePeople(merged)
+        recordPeopleUndo(title: "合并人物", before: before)
+        showToast("已合并 \(absorbing.count + 1) 位人物")
+    }
+
+    /// 撤销 / 重做人物合并时回填整份人物列表。
+    func restoreLocalPeople(_ people: [LocalPerson]) {
+        localPeople = people
+        if let selected = selectedLocalPersonID, !people.contains(where: { $0.id == selected }) {
+            selectedLocalPersonID = nil
+        }
+        metadataStore?.savePeople(people)
+    }
+
     func resetFaceClusterState() {
         tasks.cancel(.faceCluster)
         localPeople = []
@@ -895,6 +956,8 @@ extension LibraryStore {
     /// 本地图库中按「文件大小 + 像素尺寸」聚合的重复组（含建议保留项与理由）。
     /// 结果按内容版本缓存，避免侧边栏与重复页反复遍历、排序整库。
     var duplicateGroups: [DuplicateGroup] {
+        // 启动分片补齐前整库还没齐，分组结果没有意义，也避免每批提交都全库重排一次。
+        guard libraryIndexComplete else { return [] }
         // 体检结果参与「整组决策」：模糊副本不参与保留竞争，所以缓存键要带上体检时间。
         let blurryIDs = Set((healthReport?.blurry ?? []).map(\.id))
         let healthStamp = healthReport.map { String(Int($0.scannedAt.timeIntervalSince1970)) } ?? "0"
@@ -1024,7 +1087,7 @@ extension LibraryStore {
     /// 「位置」页首次打开时等后台地图样本就绪，避免在只取到最近几张的旧样本上做逆地理编码。
     func awaitDirectGeoIfNeeded() async {
         guard let index = systemIndex, index.direct != nil else { return }
-        if let task = index.directGeoWarmupTask { await task.value }
+        if let task = index.directGeoWarmupTask.value { await task.value }
     }
 
     /// 照片缺少地名时，用系统逆地理编码补齐（结果写入本地缓存）。
@@ -1095,7 +1158,7 @@ extension LibraryStore {
             /// 这样 geoPhotos 不必整体失效后重新叠加一遍元数据。
             var systemGeoIndices: [UUID: Int] = [:]
             if scopedToSystemLibrary {
-                if usesDirectGeo, let directGeo = self.systemIndex?.directGeoPhotos {
+                if usesDirectGeo, let directGeo = self.systemIndex?.directGeoPhotos.value {
                     directGeoWorking = directGeo
                     for (index, photo) in directGeo.enumerated() { geoIndices[photo.id] = index }
                     for (index, photo) in self.systemGeoCache.enumerated() {
@@ -1186,7 +1249,7 @@ extension LibraryStore {
                     // 每批结束把新地名写回数据源，但界面刷新按 1.2 秒节流：
                     // 每次刷新都要重聚类 + 重算地图统计，跟着每批跑会持续打断缩放。
                     if usesDirectGeo, !directGeoWorking.isEmpty {
-                        self.systemIndex?.directGeoPhotos = directGeoWorking
+                        self.systemIndex?.directGeoPhotos.value = directGeoWorking
                     }
                     if Date().timeIntervalSince(lastPublish) >= publishInterval {
                         lastPublish = Date()
@@ -1266,8 +1329,15 @@ extension LibraryStore {
 
     func savePlaceCache() {
         guard let data = try? JSONEncoder().encode(placeCache) else { return }
-        try? data.write(to: Self.placeCacheURL, options: .atomic)
+        let url = Self.placeCacheURL
+        // 地理编码会成批回填，这段写盘很频繁；串行队列保证顺序，同时不占主线程。
+        Self.placeCacheWriteQueue.async {
+            try? data.write(to: url, options: .atomic)
+        }
     }
+
+    /// 同一份 `PlaceCache.json` 的写必须按调用顺序落盘，后到的旧快照不能盖掉新结果。
+    static let placeCacheWriteQueue = DispatchQueue(label: "luma.place-cache.write", qos: .utility)
 
     static var placeCacheURL: URL {
         LibraryPaths.applicationRoot.appendingPathComponent("PlaceCache.json")

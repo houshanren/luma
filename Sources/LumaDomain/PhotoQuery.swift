@@ -28,6 +28,11 @@ package struct PhotoQuery: Equatable, Sendable {
     package var minRating: Int = 0
     package var flag: PhotoFlag?
     package var colorLabel: PhotoColorLabel?
+    /// 相簿 / 文件夹范围：非空时只保留这些相簿里的照片。
+    /// 相簿成员关系由 SQLite 的 `album_assets` 表直接下推，不再把整库读进内存过滤。
+    package var albumIDs: [UUID] = []
+    /// 单相簿按「相簿内拖拽顺序」排列；文件夹这类多相簿范围仍按排序键走。
+    package var usesAlbumOrder: Bool = false
 
     /// 影响窗口内容与顺序的指纹（不含图库内容版本号）。
     package var key: String {
@@ -39,7 +44,9 @@ package struct PhotoQuery: Equatable, Sendable {
             String(ascending),
             String(minRating),
             flag?.rawValue ?? "",
-            colorLabel?.rawValue ?? ""
+            colorLabel?.rawValue ?? "",
+            albumIDs.map(\.uuidString).joined(separator: ","),
+            usesAlbumOrder ? "album-order" : ""
         ].joined(separator: "|")
     }
     package init(
@@ -50,7 +57,9 @@ package struct PhotoQuery: Equatable, Sendable {
         ascending: Bool = false,
         minRating: Int = 0,
         flag: PhotoFlag? = nil,
-        colorLabel: PhotoColorLabel? = nil
+        colorLabel: PhotoColorLabel? = nil,
+        albumIDs: [UUID] = [],
+        usesAlbumOrder: Bool = false
     ) {
         self.scope = scope
         self.filter = filter
@@ -60,6 +69,8 @@ package struct PhotoQuery: Equatable, Sendable {
         self.minRating = minRating
         self.flag = flag
         self.colorLabel = colorLabel
+        self.albumIDs = albumIDs
+        self.usesAlbumOrder = usesAlbumOrder
     }
 }
 

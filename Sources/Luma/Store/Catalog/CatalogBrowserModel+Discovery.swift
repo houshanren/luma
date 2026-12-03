@@ -1,5 +1,6 @@
 import Foundation
 import LumaContentCore
+import LumaSourceKit
 
 // MARK: - 网络资源 2.0：置顶 / 关注 / 健康度 / 跨源发现
 

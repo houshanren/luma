@@ -13,6 +13,12 @@ struct ProductizationSettingsView: View {
     @State private var status: Status = .idle
     @State private var exportMessage: String?
     @State private var showPerformance = false
+    /// 应用内更新：下载进度与安装阶段提示。
+    @State private var installing = false
+    @State private var downloadProgress: Double?
+    @State private var installMessage: String?
+    /// 自动检查发现的新版本也放进这个共享状态，打开设置页能直接看到。
+    @ObservedObject private var updateCenter = UpdateCenter.shared
 
     private var currentVersion: String { UpdateChecker.currentVersion }
 
@@ -39,6 +45,13 @@ struct ProductizationSettingsView: View {
         .background(cardBackground)
         .animation(.easeOut(duration: 0.2), value: latest?.version)
         .animation(.easeOut(duration: 0.18), value: exportMessage)
+        // 自动检查在启动后已经把结果放进 UpdateCenter：进页面直接显示，不用再点一次。
+        .onAppear {
+            guard let info = updateCenter.latest,
+                  UpdateChecker.isNewer(info.version, than: currentVersion) else { return }
+            latest = info
+            status = .available(info.version)
+        }
         // 面板挂在设置窗口内：从设置页点的入口就在设置页里出结果。
         .sheet(isPresented: $aiAssist.showHelpSheet) {
             AIHelpSheet()
@@ -74,12 +87,7 @@ struct ProductizationSettingsView: View {
 
             Spacer(minLength: 8)
 
-            VStack(alignment: .trailing, spacing: 8) {
-                HStack(spacing: 8) {
-                    checkUpdateButton
-                    statusPill
-                }
-            }
+            updateStatusButton
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 15)
@@ -125,22 +133,37 @@ struct ProductizationSettingsView: View {
         .shadow(color: LumaBrand.violet.opacity(0.35), radius: 10, y: 3)
     }
 
-    private var statusPill: some View {
-        HStack(spacing: 5) {
-            Circle()
-                .fill(status.color)
-                .frame(width: 6, height: 6)
-                .shadow(color: status.color.opacity(0.6), radius: 3)
-            Text(status.title)
-                .font(.system(size: 10, weight: .medium))
-                .foregroundStyle(status.color)
-                .lineLimit(1)
+    /// 更新状态与动作合成一颗胶囊：点一下检查，结果就地变化，不再并排两份信息。
+    private var updateStatusButton: some View {
+        Button {
+            checkForUpdates()
+        } label: {
+            HStack(spacing: 5) {
+                if checking {
+                    ProgressView()
+                        .controlSize(.mini)
+                } else {
+                    Image(systemName: status.glyph)
+                        .font(.system(size: 9.5, weight: .semibold))
+                }
+                Text(checking ? "检查中…" : status.title)
+                    .font(.system(size: 10.5, weight: .medium))
+                    .lineLimit(1)
+                if status.isActionable {
+                    Image(systemName: "arrow.up.right")
+                        .font(.system(size: 7.5, weight: .bold))
+                }
+            }
+            .foregroundStyle(status.color)
+            .lumaPill(fill: LumaInk.tintWash(status.color, scheme: scheme),
+                      stroke: LumaInk.tintHairline(status.color, scheme: scheme),
+                      horizontalPadding: 10,
+                      verticalPadding: 5)
         }
-        .lumaPill(fill: LumaInk.tintWash(status.color, scheme: scheme),
-                  stroke: LumaInk.tintHairline(status.color, scheme: scheme),
-                  horizontalPadding: 9,
-                  verticalPadding: 4.5)
-        .animation(.easeOut(duration: 0.2), value: status.title)
+        .buttonStyle(.plain)
+        .disabled(checking)
+        .help("从 GitHub Releases 读取最新版本；有更新时点这里下载")
+        .animation(.easeOut(duration: 0.18), value: status.title)
     }
 
     // MARK: - 维护动作
@@ -304,6 +327,42 @@ struct ProductizationSettingsView: View {
                     .lineLimit(4)
                     .fixedSize(horizontal: false, vertical: true)
             }
+
+            // 应用内更新：下载安装包 → 替换 App → 自动重启。
+            if info.assetURL != nil {
+                HStack(spacing: 10) {
+                    Button {
+                        install(info)
+                    } label: {
+                        HStack(spacing: 5) {
+                            if installing {
+                                ProgressView().controlSize(.mini)
+                            } else {
+                                Image(systemName: "arrow.down.circle")
+                                    .font(.system(size: 10, weight: .semibold))
+                            }
+                            Text(installTitle)
+                                .font(.system(size: 10.5, weight: .semibold))
+                        }
+                        .foregroundStyle(.white)
+                        .lumaPill(fill: Color.accentColor,
+                                  stroke: Color.clear,
+                                  lineWidth: 0,
+                                  horizontalPadding: 11,
+                                  verticalPadding: 5)
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(installing)
+
+                    if let installMessage {
+                        Text(installMessage)
+                            .font(.system(size: 10))
+                            .foregroundStyle(installing ? Color.secondary : Color.orange)
+                            .lineLimit(2)
+                    }
+                    Spacer(minLength: 0)
+                }
+            }
         }
         .padding(12)
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -357,8 +416,11 @@ struct ProductizationSettingsView: View {
                     }
                     if UpdateChecker.isNewer(info.version, than: currentVersion) {
                         latest = info
+                        updateCenter.setLatest(info)
                         status = .available(info.version)
                     } else {
+                        latest = nil
+                        updateCenter.setLatest(nil)
                         status = .upToDate
                     }
                 }
@@ -374,6 +436,36 @@ struct ProductizationSettingsView: View {
     private func exportDiagnostics() {
         let url = Diagnostics.exportReport(libraryPath: store.containerLibraryPath)
         exportMessage = url == nil ? "导出失败，请查看日志" : "已导出到桌面"
+    }
+
+    private var installTitle: String {
+        guard installing else { return "下载并安装" }
+        if let progress = downloadProgress {
+            return "下载中 \(Int((progress * 100).rounded()))%"
+        }
+        return "准备中…"
+    }
+
+    /// 下载安装包 → 解压替换 → 重启；失败时保留发布页入口，用户仍可手动更新。
+    private func install(_ info: UpdateInfo) {
+        guard !installing else { return }
+        installing = true
+        downloadProgress = 0
+        installMessage = "正在下载安装包…"
+        Task {
+            do {
+                let zip = try await UpdateChecker.download(info) { value in
+                    downloadProgress = value
+                }
+                downloadProgress = nil
+                installMessage = "正在替换并重启…"
+                try await UpdateInstaller.install(zip: zip)
+            } catch {
+                installing = false
+                downloadProgress = nil
+                installMessage = "更新失败：\(error.localizedDescription)"
+            }
+        }
     }
 
     // MARK: - 状态
@@ -403,6 +495,23 @@ struct ProductizationSettingsView: View {
             case .available: return .accentColor
             case .failed: return .orange
             }
+        }
+
+        /// 胶囊左侧的小图标：状态一眼可辨。
+        var glyph: String {
+            switch self {
+            case .idle: return "arrow.triangle.2.circlepath"
+            case .checking: return "clock"
+            case .upToDate: return "checkmark.circle.fill"
+            case .available: return "arrow.down.circle.fill"
+            case .failed: return "exclamationmark.triangle.fill"
+            }
+        }
+
+        /// 只有「可更新」才需要额外指引；其余状态点一下就是重查。
+        var isActionable: Bool {
+            if case .available = self { return true }
+            return false
         }
     }
 }

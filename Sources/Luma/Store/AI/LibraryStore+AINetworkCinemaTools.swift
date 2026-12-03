@@ -1,5 +1,6 @@
 import Foundation
 import LumaContentCore
+import LumaSourceKit
 
 /// 网络影院的智能助手工具：聚合列表、跨源搜索、续看与播放。
 /// 影视源与网络资源完全独立：这里只读网络影院的影视源，写操作只有播放。

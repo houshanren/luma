@@ -1,6 +1,5 @@
 import Foundation
-import AppKit
-import SwiftUI
+
 import CoreLocation
 import UniformTypeIdentifiers
 import LumaContentCore
@@ -345,6 +344,7 @@ extension LibraryStore {
         localPhoto(id: id)
             ?? systemPhoto(id: id)
             ?? cloudPhoto(id: id)
+            ?? aggregatePhoto(id: id)
     }
 
     /// 批量取照片：按传入顺序返回存在的项。
@@ -357,7 +357,7 @@ extension LibraryStore {
             return ids.compactMap { anyPhoto(id: $0) }
         }
         let index = buildLocalPhotoIndex()
-        return ids.compactMap { index[$0] ?? systemPhoto(id: $0) ?? cloudPhoto(id: $0) }
+        return ids.compactMap { index[$0] ?? systemPhoto(id: $0) ?? cloudPhoto(id: $0) ?? aggregatePhoto(id: $0) }
     }
 
     func photos(forIDs ids: Set<UUID>) -> [PhotoItem] {

@@ -1,5 +1,4 @@
 import Foundation
-import SwiftUI
 import LumaContentCore
 
 /// 场景总览用的汇总：数量与封面各一次遍历算完。
@@ -928,6 +927,8 @@ extension LibraryStore {
     var sceneSummary: SceneSummary {
         let key = sceneSummaryToken
         if key == sceneSummaryCacheKey { return sceneSummaryCache }
+        // 启动分片补齐前整库还没齐，先不算：分片每提交一批都会让缓存失效。
+        if !libraryIndexComplete, !isSystemScope { return sceneSummaryCache }
         let summary = Self.computeSceneSummary(
             system: isSystemScope,
             analysis: isSystemScope ? systemAnalysisIndex : analysisIndex,
@@ -948,7 +949,7 @@ extension LibraryStore {
         if isSystemScope {
             return "sys-\(systemPhotos.count)-\(systemAnalysisIndex.count)-\(systemIndexSignature)"
         }
-        return "\(contentRevision)-\(analysisIndex.count)"
+        return "\(contentRevision)-\(analysisIndex.count)-\(libraryIndexComplete)"
     }
 
     /// 已经算好的场景汇总；冷启动时为 nil，界面据此先显示加载态再出卡片。
@@ -961,6 +962,7 @@ extension LibraryStore {
     func loadSceneSummary() async -> SceneSummary {
         let key = sceneSummaryToken
         if key == sceneSummaryCacheKey { return sceneSummaryCache }
+        if !libraryIndexComplete, !isSystemScope { return sceneSummaryCache }
         let system = isSystemScope
         let analysis = system ? systemAnalysisIndex : analysisIndex
         guard !analysis.isEmpty else {
@@ -1072,6 +1074,8 @@ extension LibraryStore {
         if isSystemScope {
             return systemAnalysisIndex.values.lazy.filter { !$0.text.isEmpty }.count
         }
+        // 启动分片补齐前不计：这是 130 万级的整库扫描，会被每批提交反复触发。
+        guard libraryIndexComplete else { return 0 }
         guard !analysisIndex.isEmpty else { return 0 }
         return photos.lazy.filter {
             $0.deletedAt == nil && !$0.isHidden && !(self.analysisIndex[$0.id]?.text.isEmpty ?? true)

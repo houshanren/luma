@@ -2,6 +2,7 @@ import Foundation
 import AppKit
 import Combine
 import LumaContentCore
+import LumaSourceKit
 
 /// 图集看图上下文：一张虚拟照片对应的原图地址、来源站与相簿路径。
 struct CatalogGalleryContext {

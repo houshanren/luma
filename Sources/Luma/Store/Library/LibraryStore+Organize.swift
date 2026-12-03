@@ -1,6 +1,5 @@
 import Foundation
-import AppKit
-import SwiftUI
+
 import CoreLocation
 import UniformTypeIdentifiers
 
@@ -41,6 +40,16 @@ extension LibraryStore {
         }
         let pageChanged = sidebarItem != item
         sidebarItem = item
+        // 影院入口收敛：进影院的每一条路径都落在同一个聚合影院。
+        // 分区层的「影院」是全部存储；点某个网盘的影院则锁定该盘，界面与数据仍是同一个影院。
+        switch item {
+        case .cloudCinemaAll:
+            cinemaSourceLock = nil
+        case .cloudCinema(let id):
+            cinemaSourceLock = id
+        default:
+            break
+        }
         if pageChanged {
             // 上一个页面遗留的定位请求（查看器返回、方向键、年月跳转）不能带到新页面，
             // 否则切回图库时会滚到一张与当前范围无关的照片上。
@@ -54,6 +63,10 @@ extension LibraryStore {
         }
         if case .catalogSource(let id) = item {
             catalogModel.focus(id)
+        }
+        // 聚合视角第一次进入 / 索引变化后进入：后台合并全部存储的照片。
+        if item.isAggregateScope {
+            ensureAggregatePhotosLoadedIfNeeded()
         }
         // 缩略图预热与 PhotoKit 媒体类型加载都不是首帧必需的：挪到下一拍，
         // 先让侧边栏的高亮和目标的页面首帧落地，来回切换才有即时反馈。

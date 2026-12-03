@@ -12,6 +12,8 @@ struct ShortcutSettingsView: View {
     @State private var hovered: ShortcutAction?
     @State private var message: String?
     @State private var keyMonitor: Any?
+    /// 录制时按下的组合实时画成键帽，松手前就知道自己按了什么。
+    @State private var recordingPreview: [String] = []
 
     var body: some View {
         ScrollView {
@@ -19,6 +21,9 @@ struct ShortcutSettingsView: View {
                 searchBar
                 if let message {
                     notice(message)
+                }
+                if !conflicts.isEmpty {
+                    conflictCard
                 }
                 ForEach(visibleContexts) { context in
                     groupCard(context)
@@ -238,18 +243,95 @@ struct ShortcutSettingsView: View {
 
     private var recordingPill: some View {
         HStack(spacing: 5) {
-            ProgressView()
-                .controlSize(.mini)
-                .scaleEffect(0.7)
-            Text("按下新按键…")
-                .font(.system(size: 10, weight: .medium))
-                .foregroundStyle(Color.accentColor)
+            if recordingPreview.isEmpty {
+                ProgressView()
+                    .controlSize(.mini)
+                    .scaleEffect(0.7)
+                Text("按下新按键…")
+                    .font(.system(size: 10, weight: .medium))
+                    .foregroundStyle(Color.accentColor)
+            } else {
+                // 按到一半就把组合画出来，确认没按错再松手。
+                ForEach(Array(recordingPreview.enumerated()), id: \.offset) { _, key in
+                    KeycapView(text: key)
+                }
+            }
         }
         .padding(.horizontal, 9)
         .frame(height: 22)
         .background(Color.accentColor.opacity(0.12), in: Capsule())
         .overlay {
             Capsule().strokeBorder(Color.accentColor.opacity(0.45), lineWidth: LumaControlMetrics.border)
+        }
+        .animation(.easeOut(duration: 0.1), value: recordingPreview)
+    }
+
+    // MARK: - 冲突
+
+    /// 同一场景里被两处占用的组合：只列用户改过的，避免默认值互相误报。
+    private var conflicts: [(ShortcutAction, ShortcutAction)] {
+        var found: [(ShortcutAction, ShortcutAction)] = []
+        for action in ShortcutAction.allCases {
+            guard let other = shortcuts.conflict(for: shortcuts.binding(for: action), in: action) else { continue }
+            guard shortcuts.isCustomized(action) || shortcuts.isCustomized(other) else { continue }
+            let exists = found.contains {
+                ($0.0 == action && $0.1 == other) || ($0.0 == other && $0.1 == action)
+            }
+            if !exists {
+                found.append((action, other))
+            }
+        }
+        return found
+    }
+
+    private var conflictCard: some View {
+        VStack(alignment: .leading, spacing: 7) {
+            HStack(spacing: 6) {
+                Image(systemName: "exclamationmark.triangle.fill")
+                    .font(.system(size: 10))
+                    .foregroundStyle(LumaBrand.amber)
+                Text("\(conflicts.count) 组按键冲突")
+                    .font(.system(size: 11, weight: .semibold))
+                Spacer()
+                Button {
+                    resolveConflicts()
+                } label: {
+                    Text("恢复冲突项默认")
+                        .font(.system(size: 10, weight: .medium))
+                        .foregroundStyle(Color.accentColor)
+                }
+                .buttonStyle(.plain)
+            }
+            ForEach(Array(conflicts.enumerated()), id: \.offset) { _, pair in
+                HStack(spacing: 5) {
+                    Text(pair.0.title)
+                        .font(.system(size: 10.5))
+                    KeycapView(text: shortcuts.binding(for: pair.0).display, subdued: true)
+                    Text("与")
+                        .font(.system(size: 9.5))
+                        .foregroundStyle(.tertiary)
+                    Text(pair.1.title)
+                        .font(.system(size: 10.5))
+                    KeycapView(text: shortcuts.binding(for: pair.1).display, subdued: true)
+                    Spacer(minLength: 0)
+                }
+            }
+        }
+        .padding(.horizontal, 11)
+        .padding(.vertical, 9)
+        .background(LumaBrand.amber.opacity(0.10),
+                    in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+        .overlay {
+            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                .strokeBorder(LumaBrand.amber.opacity(0.28), lineWidth: 0.8)
+        }
+    }
+
+    /// 冲突项里把自定义的那一侧恢复默认，两边都改过就都恢复。
+    private func resolveConflicts() {
+        for pair in conflicts {
+            if shortcuts.isCustomized(pair.0) { shortcuts.reset(pair.0) }
+            if shortcuts.isCustomized(pair.1) { shortcuts.reset(pair.1) }
         }
     }
 
@@ -522,8 +604,10 @@ struct ShortcutSettingsView: View {
         stopRecording()
         message = nil
         recording = action
+        recordingPreview = []
         keyMonitor = NSEvent.addLocalMonitorForEvents(matching: [.keyDown]) { event in
             let flags = event.modifierFlags.intersection([.command, .option, .control, .shift])
+            recordingPreview = previewKeys(for: event, flags: flags)
 
             if event.keyCode == 53 {
                 stopRecording()
@@ -563,6 +647,23 @@ struct ShortcutSettingsView: View {
         }
         recording = nil
         message = nil
+        recordingPreview = []
+    }
+
+    /// 把当前按键拆成键帽文本：修饰键在前，主键在后。
+    private func previewKeys(for event: NSEvent, flags: NSEvent.ModifierFlags) -> [String] {
+        var keys: [String] = []
+        if flags.contains(.control) { keys.append("⌃") }
+        if flags.contains(.option) { keys.append("⌥") }
+        if flags.contains(.shift) { keys.append("⇧") }
+        if flags.contains(.command) { keys.append("⌘") }
+        if let characters = event.charactersIgnoringModifiers,
+           let scalar = characters.unicodeScalars.first,
+           !CharacterSet.controlCharacters.contains(scalar),
+           characters != " " {
+            keys.append(characters.uppercased())
+        }
+        return keys
     }
 }
 

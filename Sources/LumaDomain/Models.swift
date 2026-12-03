@@ -736,6 +736,8 @@ package enum SidebarItem: Hashable, Codable {
     case systemLibraries
     /// 网络存储列表总览（侧边栏「网络存储」分区头点击进入）。
     case cloudStorages
+    /// 本地存储列表总览（侧边栏「本地存储」分区头点击进入）。
+    case localStorages
     /// 网络资源总览（侧边栏「网络资源」分区头点击进入）。
     case catalogSources
     /// 网络影院：聚合网络影视源（苹果CMS）的电影 / 电视剧，与网络存储的影院相互独立。
@@ -787,10 +789,41 @@ package enum SidebarItem: Hashable, Codable {
     case cloudMount(UUID)
     /// 某一个网盘实例自己的影院（刮削结果与海报都归属这个网盘）。
     case cloudCinema(UUID)
+    /// 聚合影院：把全部网盘的刮削结果合在一起浏览（网络存储分区层的唯一影院入口）。
+    case cloudCinemaAll
     /// 网络资源（影视源）：与网盘并列，但没有文件树与本地索引。
     case catalogSource(UUID)
     /// 网络电视：直播频道墙，可整体开关。
     case iptv
+    /// 聚合视角「图片」：把所有本地存储与网络存储的图片合在一起浏览（只读）。
+    case aggregatePhotos(AggregateFilter)
+    /// 聚合视角「视频」：把所有本地存储与网络存储的视频合在一起浏览（只读）。
+    case aggregateVideos(AggregateFilter)
+
+    /// 是否属于聚合视角的内容类型页面。
+    package var isAggregateScope: Bool {
+        switch self {
+        case .aggregatePhotos, .aggregateVideos: return true
+        default: return false
+        }
+    }
+
+    /// 聚合页面所属的内容轴；非聚合页面返回 nil。
+    package var aggregateAxis: SidebarContentAxis? {
+        switch self {
+        case .aggregatePhotos: return .photos
+        case .aggregateVideos: return .videos
+        default: return nil
+        }
+    }
+
+    /// 聚合页面的二级筛选；非聚合页面返回 nil。
+    package var aggregateFilter: AggregateFilter? {
+        switch self {
+        case .aggregatePhotos(let filter), .aggregateVideos(let filter): return filter
+        default: return nil
+        }
+    }
 
     /// 是否属于只读的系统「照片」图库范围。
     package var isSystemScope: Bool {
@@ -1161,39 +1194,6 @@ package enum GridGrouping: String, CaseIterable, Identifiable {
         case .years: return "年"
         case .months: return "月"
         case .all: return "所有照片"
-        }
-    }
-}
-
-/// 网格的堆叠浏览形态：把连拍 / 同场景连拍收成一张代表图，展开后再看整组。
-package enum StackMode: String, CaseIterable, Identifiable {
-    case off
-    case bursts
-    case scenes
-
-    package var id: String { rawValue }
-
-    package var title: String {
-        switch self {
-        case .off: return "关闭堆叠"
-        case .bursts: return "仅连拍"
-        case .scenes: return "连拍与同场景"
-        }
-    }
-
-    /// 菜单 / 悬停提示里的完整说明。
-    package var detail: String {
-        switch self {
-        case .off: return "每张照片单独显示"
-        case .bursts: return "同一连拍组收成一张代表图"
-        case .scenes: return "连拍组、实况与同场景连拍都收成一张代表图"
-        }
-    }
-
-    package var icon: String {
-        switch self {
-        case .off: return "square.stack.3d.down.right"
-        case .bursts, .scenes: return "square.stack.3d.down.right.fill"
         }
     }
 }

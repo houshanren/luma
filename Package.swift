@@ -3,9 +3,35 @@ import PackageDescription
 
 let package = Package(
     name: "Luma",
-    platforms: [.macOS(.v14)],
+    // 主机跑 macOS，客户端跑 iOS / iPad。iOS 端不复用 LumaPersistence 与 AppKit 视图，
+    // 只依赖 LumaCore / LumaContentCore / LumaDomain / LumaAI 四个纯逻辑 target。
+    // 最低版本随当前 Xcode 抬高，不再维护旧的兼容分支。
+    platforms: [.macOS(.v14), .iOS("18.0")],
     products: [
-        .executable(name: "Luma", targets: ["Luma"])
+        .executable(name: "Luma", targets: ["Luma"]),
+        // 客户端（iOS / iPad）以库的形式链接共享层；主机 App 仍只依赖可执行产物。
+        .library(name: "LumaCore", targets: ["LumaCore"]),
+        .library(name: "PlaybackCore", targets: ["PlaybackCore"]),
+        .library(name: "LumaContentCore", targets: ["LumaContentCore"]),
+        .library(name: "LumaDomain", targets: ["LumaDomain"]),
+        // 源解析层：网络资源站 / 网络影院 / 网盘的抓取与解析。macOS 与 iOS 共用。
+        .library(name: "LumaSourceKit", targets: ["LumaSourceKit"]),
+        .library(name: "LumaAI", targets: ["LumaAI"]),
+        // 主机 /v1 服务：HTTP 基座与技能码路由，供 App 与检查用例共用。
+        .library(name: "LumaHostCore", targets: ["LumaHostCore"]),
+        // 客户端网络层：/v1 调用、配对、Keychain 令牌。iOS / iPad / Mac 共用。
+        .library(name: "LumaRemoteClient", targets: ["LumaRemoteClient"]),
+        // 手机 / 平板共用的 SwiftUI 界面层；两个 App target 只是各自的外壳。
+        .library(name: "LumaMobileUI", targets: ["LumaMobileUI"]),
+        // 手机 / 平板共用的逻辑层：两个 App 外壳直接用它构造 `MobileHostModel`。
+        .library(name: "LumaMobileKit", targets: ["LumaMobileKit"]),
+        // 视图层拆成三块：设计基底 / 照片网格（都可被 iOS 链接）+ 桌面专属胶水。
+        .library(name: "LumaDesign", targets: ["LumaDesign"]),
+        .library(name: "LumaGrid", targets: ["LumaGrid"]),
+        .library(name: "LumaDesktopUI", targets: ["LumaDesktopUI"]),
+        // 四类小组件（图库 / 影院 / 电视 / 资源）的跨平台界面。
+        // macOS 的 LumaWidget 与 iOS 的 Widget 扩展共用这一份，平台差异用条件编译收在这里。
+        .library(name: "LumaWidgetUI", targets: ["LumaWidgetUI"])
     ],
     targets: [
         // 纯算法与尺寸策略：不依赖 UI，便于单测。
@@ -48,13 +74,82 @@ let package = Package(
             dependencies: ["LumaDomain"],
             path: "Sources/LumaAI"
         ),
-        // UI 基础层：设计 token、磨砂 / 环境光等通用视图修饰器、拖放 / 键盘 / 窗口胶水，
-        // 以及照片网格组件（单元格 / 网格 / 框选）；网格与宿主的交互只经 `PhotoGridHost`。
-        // 依赖 LumaCore 的布局与缩略图档位策略，不依赖 Store 或任何功能模块。
+        // 主机 /v1 服务层：BSD socket HTTP 基座与技能码路由。
+        // 只依赖 LumaDomain，不碰 AppKit 与 UI 模型，方便检查用例直接起服务。
+        .target(
+            name: "LumaHostCore",
+            dependencies: ["LumaDomain"],
+            path: "Sources/LumaHostCore"
+        ),
+        // 多端联调主机：只跑 `/v1` 与技能码签发，供 iOS / Android / Windows 客户端跑通兑换。
+        // 不属于产品产物，只在开发机上 `swift run LumaHostDev` 使用。
+        .executableTarget(
+            name: "LumaHostDev",
+            dependencies: ["LumaDomain", "LumaHostCore"],
+            path: "Sources/LumaHostDev"
+        ),
+        // 客户端网络层：只依赖契约，不碰 UI。令牌走 Keychain（Security）。
+        .target(
+            name: "LumaRemoteClient",
+            dependencies: ["LumaDomain"],
+            path: "Sources/LumaRemoteClient"
+        ),
+        // 源解析层：站点抓取 / 页面解析 / 网盘客户端。只依赖 LumaCore / LumaContentCore / LumaDomain，
+        // 不引入第三方库；AppKit / NetFS 等平台能力按平台条件编译，iOS 侧给出同签名降级实现。
+        .target(
+            name: "LumaSourceKit",
+            dependencies: ["LumaCore", "LumaContentCore", "LumaDomain"],
+            path: "Sources/LumaSourceKit"
+        ),
+        // 手机 / 平板共用逻辑：连接、源、回传、缓存、足迹、提醒。
+        // 不含 SwiftUI；iPhone 与 iPad 两个 App 都链接它。
+        .target(
+            name: "LumaMobileKit",
+            dependencies: ["LumaCore", "LumaContentCore", "LumaDomain", "LumaRemoteClient", "LumaSourceKit", "PlaybackCore"],
+            path: "Sources/LumaMobileKit"
+        ),
+        // iPhone / iPad 共用界面：SwiftUI + LumaRemoteClient，不含平台专属代码。
+        // 另外链接 `LumaDesign` / `LumaGrid`：这两块是跨平台的，iPad 图库页在 W4 直接复用。
+        .target(
+            name: "LumaMobileUI",
+            dependencies: ["LumaMobileKit", "LumaDomain", "LumaRemoteClient", "LumaContentCore", "LumaSourceKit", "PlaybackCore", "LumaDesign", "LumaGrid"],
+            path: "Sources/LumaMobileUI"
+        ),
+        // UI 基础层：设计 token、磨砂 / 环境光等通用视图修饰器。
+        // 跨平台（不含 AppKit），iPhone / iPad 可以直接链接。
+        .target(
+            name: "LumaDesign",
+            dependencies: ["LumaDomain", "LumaCore"],
+            path: "Sources/LumaDesign"
+        ),
+        // 照片网格组件（单元格 / 网格 / 框选 / 缩略图管线）；网格与宿主的交互只经 `PhotoGridHost`。
+        // 跨平台：位图走 `LumaImage` 别名，桌面专有的输入信息收在 `LumaPlatform`。
+        .target(
+            name: "LumaGrid",
+            dependencies: ["LumaDesign", "LumaDomain", "LumaCore"],
+            path: "Sources/LumaGrid"
+        ),
+        // 桌面专属胶水：AppKit 画布（`PhotoWallView`）、窗口与键盘事件挂载。仅 macOS。
+        .target(
+            name: "LumaDesktopUI",
+            dependencies: ["LumaGrid", "LumaDesign", "LumaDomain", "LumaCore"],
+            path: "Sources/LumaDesktopUI"
+        ),
+        // 兼容入口：只做 `@_exported`，Mac App 侧继续 `import LumaUI`。
         .target(
             name: "LumaUI",
-            dependencies: ["LumaDomain", "LumaCore"],
+            dependencies: ["LumaDesign", "LumaGrid", "LumaDesktopUI"],
             path: "Sources/LumaUI"
+        ),
+        // 小组件界面：只依赖 LumaDomain，macOS / iOS 共用。
+        .target(
+            name: "LumaWidgetUI",
+            dependencies: ["LumaDomain"],
+            path: "Sources/LumaWidgetUI",
+            linkerSettings: [
+                .linkedFramework("WidgetKit"),
+                .linkedFramework("SwiftUI")
+            ]
         ),
         // 回忆影片功能：照片回忆 / 旅行故事的生成与导出，以及全窗口播放界面。
         // 只依赖 LumaDomain / LumaContentCore；取图与任务中心由 MemoryFrameLoader / MemoryHost 注入。
@@ -65,13 +160,29 @@ let package = Package(
         ),
         .executableTarget(
             name: "Luma",
-            dependencies: ["LumaCore", "PlaybackCore", "LumaContentCore", "LumaDomain", "LumaPersistence", "LumaAI", "LumaUI", "LumaMemories"],
+            dependencies: ["LumaCore", "PlaybackCore", "LumaContentCore", "LumaDomain", "LumaPersistence", "LumaAI", "LumaUI", "LumaMemories", "LumaHostCore", "LumaSourceKit"],
             path: "Sources/Luma",
             linkerSettings: [
                 .linkedLibrary("sqlite3"),
                 .linkedFramework("NetFS"),
                 .linkedFramework("Photos"),
                 .linkedFramework("Speech")
+            ]
+        ),
+        // 桌面小组件：图库 / 影院 / 电视 / 资源四类。由 build.sh 打包进
+        // Luma.app/Contents/PlugIns/LumaWidget.appex，数据只读 App 写好的快照。
+        .executableTarget(
+            name: "LumaWidget",
+            dependencies: ["LumaWidgetUI"],
+            path: "Sources/LumaWidget",
+            linkerSettings: [
+                .linkedFramework("WidgetKit"),
+                .linkedFramework("SwiftUI"),
+                // Xcode 的 app extension 用 Foundation 的 `_NSExtensionMain` 作为入口：
+                // 它先记下 ExtensionKit 传进来的启动参数，再调用 `WidgetBundle.main()`。
+                // 直接用 `@main` 生成的 main 会让 `_EXRunningExtension` 在 macOS 上拿不到
+                // 宿主上下文，进程 SIGTRAP，小组件永远不会出现在组件库里。
+                .unsafeFlags(["-Xlinker", "-e", "-Xlinker", "_NSExtensionMain"])
             ]
         ),
         // 命令行工具链（无 Xcode）不提供 XCTest，这里用可执行 target 做断言检查。
@@ -84,16 +195,17 @@ let package = Package(
             dependencies: ["TestSupport", "LumaCore", "PlaybackCore"],
             path: "Tests/LumaCoreChecks"
         ),
-        // 内容契约层检查：源激活策略、能力位、内容引用、播放目标与任务中心。
+        // 内容契约层检查：源激活策略、能力位、内容引用、播放目标与任务中心；
+        // 另含源接入路由（`CatalogProviders.kind(matching:)`），不依赖网络。
         .executableTarget(
             name: "LumaContentChecks",
-            dependencies: ["TestSupport", "LumaContentCore", "PlaybackCore"],
+            dependencies: ["TestSupport", "LumaContentCore", "PlaybackCore", "LumaSourceKit"],
             path: "Tests/LumaContentChecks"
         ),
         // 数据层检查：领域模型与 SQLite 持久化；验证 LumaDomain / LumaPersistence 的公开边界。
         .executableTarget(
             name: "LumaDataChecks",
-            dependencies: ["TestSupport", "LumaDomain", "LumaPersistence"],
+            dependencies: ["TestSupport", "LumaDomain", "LumaPersistence", "LumaHostCore"],
             path: "Tests/LumaDataChecks",
             linkerSettings: [.linkedLibrary("sqlite3")]
         ),

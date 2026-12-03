@@ -42,6 +42,8 @@ struct TVCacheStat: Identifiable {
     var kind: TVCacheKind
     var detail: String
     var sizeText: String
+    /// 具体字节数：设置页画占用条用；内存类缓存没有。
+    var sizeBytes: Int64?
     var policy: String?
 
     var id: String { kind.rawValue }
@@ -98,6 +100,7 @@ enum TVStorageCenter {
             kind: .channels,
             detail: "\(channels.rows.formatted()) 个频道 · \(sourceCount) 个电视源",
             sizeText: sizeText(channels.bytes),
+            sizeBytes: channels.bytes,
             policy: "清理后进入源会重新拉取"))
 
         let epg = TVEPGService.diskUsage()
@@ -106,6 +109,7 @@ enum TVStorageCenter {
             kind: .epg,
             detail: "\(epgCount) 份节目单" + (epg.newest.map { " · 最新 \(dateText($0))" } ?? ""),
             sizeText: sizeText(epg.bytes),
+            sizeBytes: epg.bytes,
             policy: epgRetentionDays > 0 ? "保留 \(epgRetentionDays) 天" : "不自动淘汰"))
 
         let logos = directoryUsage(LibraryPaths.tvLogosDir)
@@ -113,6 +117,7 @@ enum TVStorageCenter {
             kind: .logos,
             detail: "\(logos.files.formatted()) 张台标",
             sizeText: sizeText(logos.bytes),
+            sizeBytes: logos.bytes,
             policy: limitText(logoLimitMB)))
 
         let previews = directoryUsage(LibraryPaths.tvPreviewsDir)
@@ -120,12 +125,14 @@ enum TVStorageCenter {
             kind: .previews,
             detail: "\(previews.files.formatted()) 张截帧 · 30 分钟保鲜",
             sizeText: sizeText(previews.bytes),
+            sizeBytes: previews.bytes,
             policy: limitText(previewLimitMB)))
 
         result.append(TVCacheStat(
             kind: .probes,
             detail: "\(probeRecords.formatted()) 条可用性 / 延迟记录",
             sizeText: "内存",
+            sizeBytes: nil,
             policy: "不写磁盘"))
 
         let local = directoryUsage(LibraryPaths.tvPlaylistsDir)
@@ -133,6 +140,7 @@ enum TVStorageCenter {
             kind: .localPlaylists,
             detail: "\(local.files.formatted()) 个导入文件",
             sizeText: sizeText(local.bytes),
+            sizeBytes: local.bytes,
             policy: "导入数据，清理会让对应源失效"))
 
         return result

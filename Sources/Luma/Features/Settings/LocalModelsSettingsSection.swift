@@ -333,8 +333,10 @@ struct LocalModelsSettingsSection: View {
                     .buttonStyle(.plain)
                     .foregroundStyle(.secondary)
                     .help("什么时候用哪个模型？")
-                    .popover(isPresented: $showModelGuide, arrowEdge: .bottom) {
+                    .sheet(isPresented: $showModelGuide) {
                         modelGuide(descriptor)
+                            .frame(width: 470)
+                            .padding(18)
                     }
                     Toggle("", isOn: localToggle)
                         .labelsHidden()
@@ -471,6 +473,16 @@ struct LocalModelsSettingsSection: View {
                         miniBadge("已下载", tint: Color.green)
                     }
                 }
+                // 体积条：同一组档位里相对大小，一眼看出下载代价。
+                GeometryReader { proxy in
+                    ZStack(alignment: .leading) {
+                        Capsule().fill(Color.primary.opacity(0.07))
+                        Capsule()
+                            .fill(selected ? Color.accentColor.opacity(0.75) : Color.secondary.opacity(0.40))
+                            .frame(width: max(6, proxy.size.width * sizeFraction(option)))
+                    }
+                }
+                .frame(height: 3)
                 Text(option.detail)
                     .font(.system(size: 9.5))
                     .foregroundStyle(.secondary)
@@ -512,11 +524,27 @@ struct LocalModelsSettingsSection: View {
                         in: Capsule())
     }
 
+    /// 档位相对体积：同组最大的那条占满，便于一眼比较下载量。
+    private func sizeFraction(_ option: LocalLLMRuntime.ModelOption) -> CGFloat {
+        let largest = LocalLLMRuntime.options.map(\.bytes).max() ?? option.bytes
+        guard largest > 0 else { return 0.1 }
+        return max(0.06, CGFloat(Double(option.bytes) / Double(largest)))
+    }
+
     /// 「什么时候用哪个模型」：档位卡片已经给了体积，这里补场景与开关差异。
     private func modelGuide(_ descriptor: ModelComponentDescriptor) -> some View {
         VStack(alignment: .leading, spacing: 10) {
             Text("什么时候用哪个模型")
                 .font(.system(size: 13, weight: .semibold))
+            // 表头：档位 / 体积 / 速度 / 适用，扫描式阅读。
+            HStack(spacing: 8) {
+                Text("档位").frame(width: 108, alignment: .leading)
+                Text("体积").frame(width: 60, alignment: .trailing)
+                Text("速度 / 内存").frame(width: 96, alignment: .leading)
+                Text("什么时候用").frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .font(.system(size: 8.5, weight: .semibold))
+            .foregroundStyle(.tertiary)
             ForEach(LocalLLMRuntime.options) { option in
                 VStack(alignment: .leading, spacing: 3) {
                     HStack(spacing: 6) {
@@ -605,6 +633,27 @@ struct LocalModelsSettingsSection: View {
                     .controlSize(.small)
                     .disabled(scanningRuntime)
                 }
+
+                // 运行时状态收成一条：运行与否、端口、助手实际在用哪一份。
+                HStack(spacing: 6) {
+                    Circle()
+                        .fill(localLLM.isServerRunning ? Color.green : Color.secondary.opacity(0.45))
+                        .frame(width: 5, height: 5)
+                    Text(localLLM.isServerRunning ? "内置服务运行中" : "内置服务未启动")
+                        .foregroundStyle(localLLM.isServerRunning ? Color.green : Color.secondary)
+                    Text("·").foregroundStyle(.quaternary)
+                    Text("端口 \(LocalLLMRuntime.serverPort)")
+                    Text("·").foregroundStyle(.quaternary)
+                    Text(activeRuntimeBaseURL == LocalLLMRuntime.baseURLString ? "助手使用内置" : "助手使用外部")
+                    Spacer(minLength: 0)
+                }
+                .font(.system(size: 9.5, design: .rounded))
+                .foregroundStyle(.secondary)
+                .lineLimit(1)
+                .padding(.horizontal, 8)
+                .padding(.vertical, 4.5)
+                .background(Color.primary.opacity(0.035),
+                            in: RoundedRectangle(cornerRadius: 6, style: .continuous))
 
                 // 内置运行时也作为一项列出：从外部切回来不用再去动上面的开关。
                 HStack(spacing: 8) {

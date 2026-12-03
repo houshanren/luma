@@ -15,6 +15,9 @@ struct LocalPeopleView: View {
     @State private var insight: PersonInsight?
     @State private var heroAvatar: NSImage?
     @State private var collapseProgress: CGFloat = 0
+    /// 这个人的全部照片与按年切好的分段：「全部影像」不再在 body 里扫库 + 分组。
+    @State private var personPhotos: [PhotoItem] = []
+    @State private var personPhotoYears: [PersonPhotoYear] = []
 
     /// 只展示还有可见照片的人物：照片全部删除 / 隐藏后人物自动消失，恢复后回来。
     private var people: [LocalPerson] { store.visibleLocalPeople }
@@ -65,6 +68,8 @@ struct LocalPeopleView: View {
             detailMode = .summary
             collapseProgress = 0
             insight = nil
+            personPhotos = []
+            personPhotoYears = []
         }
         .task(id: pairSignature) {
             pairs = await store.peoplePairsAsync()
@@ -364,6 +369,20 @@ struct LocalPeopleView: View {
                 renameText = person.name
                 showRename = true
             }
+            // B1：错聚类修复。把这一位合并进另一位（保留对方的名字与封面），可 ⌘Z 撤销。
+            Menu("合并到…") {
+                let others = people.filter { $0.id != person.id }
+                ForEach(others.prefix(30)) { other in
+                    Button("\(other.name)（\(other.assetIDs.count.formatted()) 张）") {
+                        store.mergeLocalPeople([person.id], keeping: other.id)
+                    }
+                }
+                if others.count > 30 {
+                    Divider()
+                    Text("还有 \(others.count - 30) 位人物…")
+                        .disabled(true)
+                }
+            }
             Button("从人物中移除", role: .destructive) {
                 store.deleteLocalPerson(person.id)
             }
@@ -409,8 +428,7 @@ struct LocalPeopleView: View {
                                     insightLoading.frame(height: 360)
                                 }
                             } else {
-                                allPhotos(store.photos(for: person),
-                                          availableWidth: proxy.size.width,
+                                allPhotos(availableWidth: proxy.size.width,
                                           fillHeight: proxy.size.height)
                             }
                         }
@@ -429,11 +447,21 @@ struct LocalPeopleView: View {
         .task(id: "\(person.id.uuidString)|\(person.assetIDs.count)") {
             collapseProgress = 0
             insight = nil
+            personPhotos = []
+            personPhotoYears = []
             let request = PersonAvatarRequest.make(for: person, size: 84)
             heroAvatar = PersonAvatarRegistry.cached(request)
             if heroAvatar == nil {
                 heroAvatar = await PersonAvatarRegistry.load(request)
             }
+            // 照片在后台过滤 / 排序并切好年份段：滚动时 body 重算只读现成结果。
+            let loadedPhotos = await store.localPersonPhotosAsync(for: person)
+            let slices = await Task.detached(priority: .userInitiated) {
+                PersonPhotoYear.group(loadedPhotos)
+            }.value
+            guard !Task.isCancelled, store.selectedLocalPersonID == person.id else { return }
+            personPhotos = loadedPhotos
+            personPhotoYears = slices
             let loaded = await store.localPersonInsightAsync(for: person)
             guard !Task.isCancelled, store.selectedLocalPersonID == person.id else { return }
             insight = loaded
@@ -451,17 +479,16 @@ struct LocalPeopleView: View {
     }
 
     /// 「全部」：按年份分段的瀑布流拼贴，年份用渐变大字做时间节点。
-    private func allPhotos(_ photos: [PhotoItem], availableWidth: CGFloat,
+    /// 分段在 `.task` 里一次算好，滚动时（`collapseProgress` 变化会重绘 body）不再重新分组。
+    private func allPhotos(availableWidth: CGFloat,
                            fillHeight: CGFloat) -> some View {
-        let groups = Dictionary(grouping: photos) {
-            Calendar.current.component(.year, from: $0.capturedAt)
-        }
-        let years = groups.keys.sorted(by: >)
+        let groups = personPhotoYears
+        let total = personPhotos.count
         return LazyVStack(alignment: .leading, spacing: 26) {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
                 Text("全部影像")
                     .font(.system(size: 15, weight: .semibold))
-                Text("\(photos.count.formatted()) 张 · 按年份回看")
+                Text("\(total.formatted()) 张 · 按年份回看")
                     .font(.system(size: 10.5))
                     .monospacedDigit()
                     .foregroundStyle(.secondary)
@@ -469,10 +496,10 @@ struct LocalPeopleView: View {
             }
             .padding(.horizontal, 26)
 
-            ForEach(years, id: \.self) { year in
+            ForEach(groups) { group in
                 VStack(alignment: .leading, spacing: 12) {
-                    yearHeader(year: year, count: groups[year]?.count ?? 0)
-                    MasonryPhotoGrid(photos: groups[year] ?? [],
+                    yearHeader(year: group.year, count: group.photos.count)
+                    MasonryPhotoGrid(photos: group.photos,
                                      availableWidth: availableWidth,
                                      targetWidth: CGFloat(store.thumbSize) * 1.25)
                 }
@@ -503,6 +530,26 @@ struct LocalPeopleView: View {
                 .frame(height: 0.8)
         }
         .padding(.horizontal, 26)
+    }
+}
+
+/// 「全部影像」的年份分段：进页面时算一次，之后 body 只读现成结果。
+private struct PersonPhotoYear: Identifiable, Sendable {
+    let year: Int
+    let photos: [PhotoItem]
+
+    var id: Int { year }
+
+    /// 按拍摄年份切段，年份从新到旧；段内保持传入的时间倒序。
+    nonisolated static func group(_ photos: [PhotoItem]) -> [PersonPhotoYear] {
+        var buckets: [Int: [PhotoItem]] = [:]
+        for photo in photos {
+            buckets[Calendar.current.component(.year, from: photo.capturedAt), default: []]
+                .append(photo)
+        }
+        return buckets.keys.sorted(by: >).map { year in
+            PersonPhotoYear(year: year, photos: buckets[year] ?? [])
+        }
     }
 }
 

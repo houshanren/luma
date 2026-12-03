@@ -1,9 +1,10 @@
 import Foundation
 import AppKit
-import SwiftUI
+
 import CoreLocation
 import UniformTypeIdentifiers
 import LumaContentCore
+import LumaSourceKit
 
 
 /// 云照片的本地收藏、关键词、评分与云端写操作（都不写回网盘元数据）。
@@ -349,7 +350,8 @@ extension LibraryStore {
         }
         guard let mount = cloudMount(for: photo.cloudMountID) else { return nil }
         // 阿里 / 百度 / 夸克没有服务端缩略图：视频用 ffmpeg 读直链抽一帧，避免网格一直空白。
-        if mount.kind != .webdav, mount.kind != .smb {
+        // 本机目录走文件系统直读，和 SMB 一样不经过网络请求层。
+        if mount.kind != .webdav, mount.kind != .smb, mount.kind != .localDirectory {
             guard photo.isVideo,
                   let stream = try? await cloudStreamOrThrow(for: photo) else { return nil }
             let fallback = await CloudThumbnailLoader.shared.remotePoster(
@@ -385,6 +387,25 @@ extension LibraryStore {
         guard photo.fileSize > 0, photo.fileSize <= 80 * 1024 * 1024 else { return nil }
         guard let mount = cloudMount(for: photo.cloudMountID),
               let path = photo.cloudPath else { return nil }
+
+        if mount.kind == .localDirectory,
+           let url = LocalDirectoryClient.resolve(root: mount.baseURL,
+                                                  relativePath: photo.cloudPath ?? "") {
+            // 本机文件直接解码，不经过 URLSession（file:// 不在其支持范围内）。
+            let loaded = await Task.detached(priority: .userInitiated) {
+                ImageLoader.fullImage(from: url, maxPixel: 6000)
+            }.value
+            if let loaded { ImageLoader.cacheCloudFullImage(loaded, for: photo) }
+            return loaded
+        }
+        if mount.kind == .localDirectory,
+           let url = LocalDirectoryClient.resolve(root: mount.baseURL,
+                                                  relativePath: photo.cloudPath ?? "") {
+            return await Task.detached(priority: .userInitiated) {
+                guard let data = try? Data(contentsOf: url) else { return nil }
+                return NSImage(data: data)
+            }.value
+        }
 
         if mount.kind == .smb, let client = SMBClient(mount: mount, password: cloudPassword(for: mount.id)) {
             _ = try? await client.ensureMounted()
@@ -423,6 +444,21 @@ extension LibraryStore {
         }
         if let cached = ImageLoader.cachedCloudFullImage(for: photo) {
             return cached
+        }
+        if mount.kind == .localDirectory,
+           let url = LocalDirectoryClient.resolve(root: mount.baseURL,
+                                                  relativePath: photo.cloudPath ?? "") {
+            // 本机文件不能走 URLSession（不支持 file://），直接按文件 URL 解码。
+            let loaded = await Task.detached(priority: .userInitiated) {
+                ImageLoader.fullImage(from: url, maxPixel: 6000)
+            }.value
+            if let loaded {
+                ImageLoader.cacheCloudFullImage(loaded, for: photo)
+            } else {
+                Diagnostics.record("本机原图读取失败 \(photo.cloudPath ?? "-")"
+                                   + "（\(Self.localFileFailureReason(url))）")
+            }
+            return loaded
         }
         if mount.kind == .smb, let client = SMBClient(mount: mount,
                                                        password: cloudPassword(for: mount.id)) {
@@ -502,6 +538,35 @@ extension LibraryStore {
         let fm = FileManager.default
         try? fm.removeItem(at: url)
         try fm.moveItem(at: temp, to: url)
+    }
+
+    /// 本机文件读不出来的原因：文件不存在、没有读取权限（完全磁盘访问未授权），或内容无法解码。
+    nonisolated static func localFileFailureReason(_ url: URL) -> String {
+        guard FileManager.default.fileExists(atPath: url.path) else { return "文件不存在" }
+        guard FileManager.default.isReadableFile(atPath: url.path) else {
+            return "没有读取权限，需在「完全磁盘访问」里允许拾光"
+        }
+        return "文件无法解码"
+    }
+
+    /// 查看器失败卡片上的说明：本机目录能区分「文件已删除」与「缺少完全磁盘访问」，
+    /// 后者直接给出授权入口，而不是让用户对着一句「格式不支持」猜。
+    func cloudImageFailureHint(for photo: PhotoItem) -> (message: String, needsFullDiskAccess: Bool) {
+        guard let mount = cloudMount(for: photo.cloudMountID) else {
+            return ("找不到对应的接入记录，请在侧边栏重新连接", false)
+        }
+        if mount.kind == .localDirectory,
+           let url = LocalDirectoryClient.resolve(root: mount.baseURL,
+                                                  relativePath: photo.cloudPath ?? "") {
+            if !FileManager.default.fileExists(atPath: url.path) {
+                return ("文件已从原目录删除或被移动", false)
+            }
+            if !FileManager.default.isReadableFile(atPath: url.path) {
+                return ("没有读取权限，请在「系统设置 › 隐私与安全性 › 完全磁盘访问」里允许拾光", true)
+            }
+            return ("文件还没写完或内容无法识别", false)
+        }
+        return ("文件可能已被删除，或格式不受支持", false)
     }
 
     // MARK: - 云端写操作

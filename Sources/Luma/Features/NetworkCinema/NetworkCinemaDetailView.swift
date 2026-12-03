@@ -2,6 +2,7 @@ import SwiftUI
 import AppKit
 import LumaCore
 import LumaContentCore
+import LumaSourceKit
 
 /// 分集加载失败的两种常见形态：站点 HTTP 错误、页面结构解析失败。
 /// 错误文案来自 `CatalogError.errorDescription`，这里只做归类，并把「能怎么办」说清楚。

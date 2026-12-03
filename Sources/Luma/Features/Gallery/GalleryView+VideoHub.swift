@@ -114,53 +114,13 @@ extension GalleryView {
         .accessibilityValue(store.thumbnailAspect.title)
     }
 
-    /// 视图控制（显示形式 / 堆叠 / 排序 / 筛选）收进同一个胶囊，避免系统逐个包裹造成大小与间距不一致。
+    /// 视图控制（显示形式 / 排序 / 筛选）收进同一个胶囊，避免系统逐个包裹造成大小与间距不一致。
     var galleryLayoutPill: some View {
         GalleryToolbarPill {
             layoutMenu
-            stackMenu
             sortMenu
             filterMenu
         }
-    }
-
-    /// 堆叠浏览：连拍、实况与同场景连拍收成一摞，双击或右键展开。
-    var stackMenu: some View {
-        Menu {
-            Section("堆叠浏览") {
-                ForEach(StackMode.allCases) { mode in
-                    Button {
-                        guard mode != store.stackMode else { return }
-                        withAnimation(settings.motion.layout) {
-                            store.stackMode = mode
-                        }
-                    } label: {
-                        if store.stackMode == mode {
-                            Label(mode.title, systemImage: "checkmark")
-                        } else {
-                            Text(mode.title)
-                        }
-                    }
-                }
-            }
-            if !store.expandedStackIDs.isEmpty {
-                Divider()
-                Button("收起全部堆叠") {
-                    withAnimation(settings.motion.layout) {
-                        store.collapseAllStacks()
-                    }
-                }
-            }
-        } label: {
-            GalleryToolbarIconLabel(systemName: store.stackMode.icon,
-                                    active: store.isStackingEnabled)
-        }
-        .menuIndicator(.hidden)
-        .menuStyle(.borderlessButton)
-        .fixedSize()
-        .help("堆叠浏览：\(store.stackMode.detail)。连拍组双击进查看器整组浏览，其它堆叠双击原地展开")
-        .accessibilityLabel("堆叠浏览")
-        .accessibilityValue(store.stackMode.title)
     }
 
     /// 常用动作（更多 / 信息 / 共享 / 收藏）收进第二个胶囊，与视图控制左右对称。

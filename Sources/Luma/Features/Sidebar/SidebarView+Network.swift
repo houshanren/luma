@@ -7,8 +7,22 @@ extension SidebarView {
     // MARK: - Network storage
 
     /// 侧边栏的源行统一由注册表驱动：新增 kind 只加注册表条目，不再在这里铺数组。
+    /// 本地目录与网盘共用 `cloudMount` 注册表，这里按 `kind` 拆成两列。
     var cloudSourceDescriptors: [SourceDescriptor] {
         store.sourceRegistryState.sources(of: .cloudMount)
+    }
+
+    private func isLocalDirectoryDescriptor(_ descriptor: SourceDescriptor) -> Bool {
+        guard let id = descriptor.id.uuidValue else { return false }
+        return store.cloudMounts.first { $0.id == id }?.kind == .localDirectory
+    }
+
+    var localDirectoryDescriptors: [SourceDescriptor] {
+        cloudSourceDescriptors.filter(isLocalDirectoryDescriptor)
+    }
+
+    var networkSourceDescriptors: [SourceDescriptor] {
+        cloudSourceDescriptors.filter { !isLocalDirectoryDescriptor($0) }
     }
 
     /// 影视源只在「网络影院」出现，网络资源分区只列网页资源站。
@@ -30,7 +44,7 @@ extension SidebarView {
         }
 
         if !isCollapsed("cloud") {
-            if cloudSourceDescriptors.isEmpty {
+            if networkSourceDescriptors.isEmpty {
                 Button {
                     store.presentCloudWizard()
                 } label: {
@@ -50,7 +64,9 @@ extension SidebarView {
                 }
                 .buttonStyle(.plain)
             } else {
-                ForEach(cloudSourceDescriptors) { descriptor in
+                // 影院是网络存储分区层的唯一入口：不再在每个网盘的树里重复出现。
+                CinemaAggregateSidebarRow()
+                ForEach(networkSourceDescriptors) { descriptor in
                     if let mountID = descriptor.id.uuidValue,
                        let mount = cloud.mounts.first(where: { $0.id == mountID }) {
                         CloudMountSidebarRow(mount: mount,
@@ -106,8 +122,15 @@ extension SidebarView {
                 // 综合站同一份列表里既有视频也有图集，按条目展示；三组标题都可以点开收起。
                 // 三组的标题、行容器、行距、圆角与光条完全一致，只用颜色区分类型。
                 let descriptors = catalogSourceDescriptors
+                // 一次建好「源 id → 分类」：之前每个源都去 sources 里线性找一遍，源多时是 O(n²)。
+                let categoryByID = Dictionary(uniqueKeysWithValues: catalog.sources.map {
+                    ($0.id, $0.kind.siteCategory)
+                })
                 ForEach(CatalogSiteCategory.displayOrder, id: \.self) { category in
-                    let group = descriptors.filter { catalogDescriptorCategory($0) == category }
+                    let group = descriptors.filter { descriptor in
+                        guard let id = descriptor.id.uuidValue else { return category == .video }
+                        return (categoryByID[id] ?? .video) == category
+                    }
                     if !group.isEmpty {
                         let key = catalogSiteGroupKey(category)
                         catalogSourceGroupLabel(category.title,
@@ -132,13 +155,6 @@ extension SidebarView {
                             delegate: CatalogSourceEndDropDelegate(catalog: catalog))
             }
         }
-    }
-
-    /// 资源描述对应的站点类型（侧边栏分组用）。
-    func catalogDescriptorCategory(_ descriptor: SourceDescriptor) -> CatalogSiteCategory {
-        guard let id = descriptor.id.uuidValue,
-              let source = catalog.sources.first(where: { $0.id == id }) else { return .video }
-        return source.kind.siteCategory
     }
 
     private func catalogSiteGroupKey(_ category: CatalogSiteCategory) -> String {
@@ -172,7 +188,7 @@ extension SidebarView {
     /// 一组源行：三组共用同一套容器 —— 同样的圆角、内边距与左侧光条，只按类型换色。
     /// 之前只有图集 / 综合站带底色、视频站是裸行，整段看起来一半有一半没有。
     @ViewBuilder
-    private func catalogSiteGroupRows(_ group: [SourceDescriptor],
+    func catalogSiteGroupRows(_ group: [SourceDescriptor],
                                       category: CatalogSiteCategory) -> some View {
         let tint = Self.catalogSiteTint(category)
         VStack(spacing: 0) {
@@ -353,7 +369,10 @@ extension SidebarView {
                 // 「收藏频道 / 最近观看」不再放在侧边栏：这两个入口已收进网络电视主页。
                 // 电视源默认全部收起，不在侧边栏铺开频道分类，避免把整段撑得很长。
                 ForEach(tv.playlists) { playlist in
-                    let categories = tv.categoryGroups(for: playlist.id)
+                    // 分类只在源展开时才计算：收起状态下不再扫这个源的全部频道，
+                    // 刷新节目单 / 切换页面时也就不会为看不见的行做分组。
+                    let expanded = expandedTVSources.contains(playlist.id)
+                    let categories = expanded ? tv.categoryGroups(for: playlist.id) : []
                     tvSourceRow(playlist, categories: categories)
                         .onDrop(of: [tvSourceDragType],
                                 delegate: TVSourceReorderDropDelegate(
@@ -366,7 +385,7 @@ extension SidebarView {
                                             tvDropTargetID = nil
                                         }
                                     }))
-                    if expandedTVSources.contains(playlist.id) {
+                    if expanded {
                         ForEach(categories) { category in
                             tvCategoryRow(category, playlistID: playlist.id)
                         }
@@ -560,13 +579,7 @@ extension SidebarView {
                     store.navigate(to: .systemFolder(folder.id))
                 } label: {
                     HStack(spacing: LumaMetrics.sidebarRowSpacing) {
-                        Image(systemName: "folder.fill")
-                            .font(.system(size: 12))
-                            .foregroundStyle(.secondary)
-                            .frame(width: LumaMetrics.sidebarCoverSize, height: LumaMetrics.sidebarCoverSize)
-                            .background(Color.primary.opacity(0.08),
-                                        in: RoundedRectangle(cornerRadius: LumaMetrics.sidebarCoverRadius,
-                                                             style: .continuous))
+                        SystemFolderCoverView(folderID: folder.id)
                         Text(folder.name)
                             .font(.system(size: LumaMetrics.sidebarTextSize))
                             .lineLimit(1)
@@ -777,33 +790,48 @@ extension SidebarView {
 
     // MARK: - 拾光星图
 
-    /// 星图是独立模块：关闭后整段入口（标题与五个看法）一起消失。
+    /// 星图与网络电视 / 网络资源同一套侧栏结构：一个分区标题 + 已接入的资料库行。
+    /// 分页不再塞进侧栏，统一交给窗口工具栏的 HubTabBar。
     @ViewBuilder
     var atlasSection: some View {
         sectionHeader("拾光星图", key: "atlas", topPadding: 8, isModule: true,
-                      navigateTo: .atlas)
+                      navigateTo: .atlas) {
+            Button("更换星图资料库…") {
+                AtlasCatalogLibrary.shared.presentPicker()
+            }
+            Button("在访达中显示资料库") {
+                AtlasCatalogLibrary.shared.revealInFinder()
+            }
+            .disabled(AtlasCatalogLibrary.shared.path == nil)
+            Divider()
+            Button("卸载星图资料库") {
+                AtlasCatalogLibrary.shared.unload()
+            }
+            .disabled(AtlasCatalogLibrary.shared.path == nil)
+        }
 
         if !isCollapsed("atlas") {
-            ForEach(AtlasMode.allCases) { mode in
-                atlasRow(mode)
+            if let path = AtlasCatalogLibrary.shared.path {
+                atlasLibraryRow(path: path)
+            } else {
+                atlasEmptyRow
             }
         }
     }
 
-    private func atlasRow(_ mode: AtlasMode) -> some View {
-        let active = store.sidebarItem == .atlas && AtlasStore.shared.mode == mode
-        // 悬停高亮收进行内，父视图不参与鼠标移动的重算。
+    private func atlasLibraryRow(path: String) -> some View {
+        let active = store.sidebarItem == .atlas
+        let name = (path as NSString).lastPathComponent
         return HoverRowHighlight(active: active) {
             Button {
-                AtlasStore.shared.mode = mode
                 store.navigate(to: .atlas)
             } label: {
                 HStack(spacing: LumaMetrics.sidebarRowSpacing) {
-                    Image(systemName: mode.symbol)
+                    Image(systemName: "externaldrive.fill")
                         .font(.system(size: LumaMetrics.sidebarIconSize))
                         .foregroundStyle(active ? Color.accentColor : Color.secondary)
                         .frame(width: LumaMetrics.sidebarIconColumn)
-                    Text(mode.title)
+                    Text(name)
                         .font(.system(size: LumaMetrics.sidebarTextSize))
                         .lineLimit(1)
                     Spacer(minLength: 0)
@@ -813,7 +841,94 @@ extension SidebarView {
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
+            .contextMenu {
+                Button("更换星图资料库…") { AtlasCatalogLibrary.shared.presentPicker() }
+                Button("在访达中显示资料库") { AtlasCatalogLibrary.shared.revealInFinder() }
+                Divider()
+                Button("卸载星图资料库") { AtlasCatalogLibrary.shared.unload() }
+            }
         }
-        .help(mode.subtitle)
+        .help("拾光星图资料库 · \(path)")
+    }
+
+    private var atlasEmptyRow: some View {
+        Button {
+            AtlasCatalogLibrary.shared.presentPicker()
+        } label: {
+            HStack(spacing: LumaMetrics.sidebarRowSpacing) {
+                Image(systemName: "externaldrive.badge.plus")
+                    .font(.system(size: LumaMetrics.sidebarIconSize))
+                    .foregroundStyle(.secondary)
+                    .frame(width: LumaMetrics.sidebarIconColumn)
+                Text("加载星图资料库…")
+                    .font(.system(size: LumaMetrics.sidebarTextSize))
+                    .foregroundStyle(.secondary)
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal, 8)
+            .padding(.vertical, LumaMetrics.sidebarRowVerticalPadding)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+}
+
+/// 网络存储分区层的唯一影院入口：聚合全部网盘的刮削结果。
+/// 单个网盘不再各有一个「影院」行；从这里进影院就是看全部，控制台里可再锁定某一个盘。
+private struct CinemaAggregateSidebarRow: View {
+    @Environment(LibraryStore.self) private var store
+    @State private var hovered = false
+
+    var body: some View {
+        let active = store.sidebarItem == .cloudCinemaAll
+        let count = store.cinemaMatchedCount(for: .allMounts)
+        let scraping = store.cinemaScrapeRunning
+
+        return Button {
+            store.navigate(to: .cloudCinemaAll)
+        } label: {
+            HStack(spacing: LumaMetrics.sidebarRowSpacing) {
+                Image(systemName: "film.stack")
+                    .font(.system(size: LumaMetrics.sidebarIconSize))
+                    .foregroundStyle(LumaBrand.violet)
+                    .frame(width: LumaMetrics.sidebarIconColumn)
+                Text("影院")
+                    .font(.system(size: LumaMetrics.sidebarTextSize))
+                    .lineLimit(1)
+                Spacer(minLength: 0)
+                if scraping {
+                    Text("\(store.cinemaScrapeDone)/\(store.cinemaScrapeTotal)")
+                        .font(.system(size: 9.5, design: .monospaced))
+                        .foregroundStyle(.tertiary)
+                    ProgressView()
+                        .controlSize(.mini)
+                } else if count > 0 {
+                    Text("\(count)")
+                        .font(.system(size: 9.5, design: .monospaced))
+                        .foregroundStyle(.tertiary)
+                }
+            }
+            .padding(.horizontal, 8)
+            .padding(.vertical, LumaMetrics.sidebarRowVerticalPadding)
+            .contentShape(Rectangle())
+            .background {
+                LumaRowHighlight(active: active, hovered: hovered)
+            }
+        }
+        .buttonStyle(.plain)
+        .onHover { hovered = $0 }
+        .help("全部网络存储的电影与剧集：海报、刮削与播放入口")
+        .contextMenu {
+            Button("打开影院") {
+                store.navigate(to: .cloudCinemaAll)
+            }
+            Divider()
+            Button("刮削全部存储…") {
+                store.startCinemaScrape(for: .allMounts)
+            }
+            Button("重新刮削全部存储…") {
+                store.startCinemaScrape(for: .allMounts, force: true)
+            }
+        }
     }
 }

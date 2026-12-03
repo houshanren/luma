@@ -303,7 +303,7 @@ package extension SystemIndex {
         // 全文搜索索引：命中时搜索走 FTS5（任意词 0.3 秒），未就绪时后台分批建，
         // 不影响翻页与侧栏计数。索引文件与 Photos.sqlite 分离，读写互不阻塞。
         if withSearchIndex {
-            index.searchIndex = SearchIndex(libraryURL: libraryURL, photosPath: dbURL.path)
+            index.searchIndex.value = SearchIndex(libraryURL: libraryURL, photosPath: dbURL.path)
         }
         return index
     }
@@ -311,7 +311,7 @@ package extension SystemIndex {
     /// 后台建立全文搜索索引。已就绪时立即返回；未就绪时低优先级分批建，不阻塞界面，
     /// 整库建完约 4～6 分钟（用户明确要求「慢一点没关系，不要卡主界面」）。
     package func startSearchIndexWarmup() {
-        guard let searchIndex, !searchIndex.isReady else { return }
+        guard let searchIndex = searchIndex.value, !searchIndex.isReady else { return }
         Task.detached(priority: .background) {
             await searchIndex.buildIfNeeded()
         }
@@ -379,7 +379,7 @@ package extension SystemIndex {
         guard let direct else { return }
         let fingerprint = Self.libraryFingerprint(libraryURL)
         // 图库没有被「照片」修改过：上次的完整快照就是最新的。
-        if let snapshot = directCounts,
+        if let snapshot = directCounts.value,
            snapshot.version == SystemDirectCounts.currentVersion,
            snapshot.fingerprint == fingerprint,
            snapshot.monthCounts != nil,
@@ -387,10 +387,10 @@ package extension SystemIndex {
            snapshot.monthCovers != nil {
             return
         }
-        guard directCountsWarmupTask == nil else { return }
+        guard directCountsWarmupStarted.takeFirst() else { return }
         let libraryPath = libraryURL.path
-        let previous = directCounts
-        directCountsWarmupTask = Task.detached(priority: .utility) { [weak self] in
+        let previous = directCounts.value
+        directCountsWarmupTask.value = Task.detached(priority: .utility) { [weak self] in
             guard let self else { return }
             // 只有全库精确扫描完成后才写入指纹，避免中途退出导致下次跳过未补完的项。
             func publish(_ snapshot: SystemDirectCounts) async {
@@ -398,8 +398,8 @@ package extension SystemIndex {
                 snapshot.version = SystemDirectCounts.currentVersion
                 Self.storeDirectCountsSnapshot(snapshot, libraryPath: libraryPath)
                 await MainActor.run {
-                    self.directCounts = snapshot
-                    self.onDirectCountsReady?()
+                    self.directCounts.value = snapshot
+                    self.onDirectCountsReady.value?()
                 }
             }
 
@@ -470,7 +470,12 @@ package extension SystemIndex {
                 snapshot = value
                 await publish(value)
             }
-            await MainActor.run { self.directCountsWarmupTask = nil }
+            let settled = leftoversFilled
+            await MainActor.run {
+                self.directCountsWarmupTask.value = nil
+                // 一项都没补齐时放开占位，下次调用还能再试。
+                if !settled { self.directCountsWarmupStarted.value = false }
+            }
         }
     }
 
@@ -961,7 +966,7 @@ package extension SystemIndex {
         guard let data = try? Data(contentsOf: file),
               let snapshot = try? JSONDecoder().decode(SystemDirectCounts.self, from: data),
               snapshot.version == SystemDirectCounts.currentVersion else { return }
-        directCounts = snapshot
+        directCounts.value = snapshot
         _ = direct
     }
 
@@ -1365,7 +1370,7 @@ package extension SystemIndex {
         guard limit > 0 else { return [] }
         // 全库精确计数完成（带指纹）后，空集合直接返回：导入项目 / RAW 这类没有索引的范围
         // 一旦为空，再查一次就要扫完整个 26GB 主表。
-        if let snapshot = directCounts, snapshot.fingerprint != nil {
+        if let snapshot = directCounts.value, snapshot.fingerprint != nil {
             let empty: Bool
             switch query.scope {
             case .imports: empty = snapshot.imports == 0
@@ -1442,7 +1447,7 @@ package extension SystemIndex {
 
     /// 直连模式的总数：只用快照 / 系统自带计数，绝不在主线程扫全库。
     func directSummary(_ query: SystemQuery) -> PhotoQuerySummary {
-        let snapshot = directCounts
+        let snapshot = directCounts.value
         // 带搜索词、筛选或时间区间时快照回答不了：直接数 Photos.sqlite。
         // 调用方（窗口 / 总览加载）都在后台线程，不会卡住主线程。
         if !query.tokens.isEmpty || query.filter != .all
@@ -1532,7 +1537,7 @@ package extension SystemIndex {
         // 带搜索词时会互相递归。计数只关心 WHERE，直接用基础 FROM 即可。
         // 纯文本搜索（无范围 / 筛选 / 时间区间）时命中数直接由全文索引给出：
         // 带主键集合再 COUNT 一次虽然也快，但索引里已经存好了这个数。
-        if !query.tokens.isEmpty, let fts = searchIndex {
+        if !query.tokens.isEmpty, let fts = searchIndex.value {
             if fts.isReady {
                 if query.scope == .all, query.filter == .all,
                    query.startDate == nil, query.endDate == nil {
@@ -1569,7 +1574,7 @@ package extension SystemIndex {
     /// 媒体类型总览：数量与封面都取后台快照，不在主线程逐类扫库。
     func directMediaTypeSummary() -> MediaTypeSummary {
         var summary = MediaTypeSummary()
-        guard let s = directCounts else { return summary }
+        guard let s = directCounts.value else { return summary }
         summary.counts[.videos] = s.videos
         summary.counts[.screenshots] = s.screenshots
         summary.counts[.selfies] = s.selfies
@@ -1600,7 +1605,7 @@ package extension SystemIndex {
 
     func directSidebarCounts() -> SystemIndexCounts {
         var counts = SystemIndexCounts()
-        guard let snapshot = directCounts else { return counts }
+        guard let snapshot = directCounts.value else { return counts }
         counts.active = snapshot.active
         counts.hidden = snapshot.hidden
         counts.trash = snapshot.trash

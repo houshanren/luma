@@ -4,12 +4,36 @@ import AVFoundation
 import SwiftUI
 import CoreLocation
 import UniformTypeIdentifiers
+import LumaUI
 
 extension LibraryStore {
     // MARK: - Viewer
 
+    /// 查看器进出的动画：固定用一个很短的 easeOut。
+    /// 用「丝滑」预设的 0.48s 弹簧时，按回车到画面真正出来之间会一直觉得在拖——
+    /// 几何变化由 match-move 补间负责，这里只做一次干脆的淡入。
+    var viewerTransitionAnimation: Animation? {
+        AppSettings.shared.motion == .off ? nil : .easeOut(duration: 0.16)
+    }
+
     func openViewer(_ id: UUID) {
         openViewer(id, context: [])
+    }
+
+    /// 打开视频编辑（C2 最小集）。只对本地视频开放：云盘 / 系统图库的素材不在本机读写范围内。
+    func presentVideoEditor(_ id: UUID) {
+        guard let photo = anyPhoto(id: id), photo.isVideo,
+              !photo.isCloud, !photo.isSystem else { return }
+        videoEditPhotoID = id
+    }
+
+    /// 打开实况照片编辑（C3 最小集）。只对本地实况照片开放。
+    func presentLiveEditor(_ id: UUID) {
+        guard let photo = anyPhoto(id: id), photo.isLivePhoto, !photo.isVideo,
+              !photo.isCloud, !photo.isSystem,
+              let url = LibraryPaths.livePhotoURL(for: photo),
+              FileManager.default.fileExists(atPath: url.path) else { return }
+        liveEditPhotoID = id
     }
 
     /// 从非图库网格（地图 / 地点 / 卡片墙）打开查看器：序号、总数与左右翻页都以这份列表为准。
@@ -32,11 +56,9 @@ extension LibraryStore {
             finishTVPlayback()
         }
         viewerContextPhotos = context
-        // 只让查看器的插入 / 移除参与动画：整窗级的 animation 会把网格、
-        // 工具栏和选中态的更新一起塞进弹簧动画，开合时容易出现残影或掉帧。
-        withAnimation(AppSettings.shared.motion.overlay) {
-            viewerID = id
-        }
+        // 打开不做任何转场：不做 match-move、不加淡入，按回车 / 双击立刻出图。
+        // 关闭仍然缩回格子，让「进出」不至于一头有反馈一头没有。
+        viewerID = id
         selection = [id]
         recordView(id)
         // 打开新照片时丢掉上一次的下标缓存，按当前查询重新算一次序号与邻居，
@@ -61,7 +83,7 @@ extension LibraryStore {
         finishCatalogGalleryViewer()
         finishTVPlayback()
         let lastID = viewerID
-        withAnimation(AppSettings.shared.motion.overlay) {
+        withAnimation(viewerTransitionAnimation) {
             viewerID = nil
         }
         if let galleryReturnIndex {
@@ -431,7 +453,7 @@ extension LibraryStore {
 
     func toggleVideoFullScreenCommand() {
         guard canControlVideoPlayback else { return }
-        (NSApp.keyWindow ?? NSApp.mainWindow)?.toggleFullScreen(nil)
+        SystemUIActions.toggleKeyWindowFullScreen()
     }
 
     /// 保存当前帧：与画面朝向一致（「视频」菜单与顶栏、画面内控制条共用）。
@@ -621,14 +643,16 @@ extension LibraryStore {
 
     // MARK: - Editing
 
+    /// 保存编辑结果：渲染已经完成，这里负责「落盘 + 缩略图 + 状态发布」。
+    ///
+    /// 多 MB 的 JPEG 写入与缩略图解码都是几十到几百毫秒级的磁盘 / 解码工作，
+    /// 放到后台线程；写盘成功后才发布状态，避免「界面说已保存、文件却没落盘」。
+    @discardableResult
     func commitEditedImage(photoID: UUID, jpegData: Data, pixelWidth: Int, pixelHeight: Int,
-                           recipe: String? = nil) {
-        guard let index = photos.firstIndex(where: { $0.id == photoID }) else { return }
+                           recipe: String? = nil) async -> Bool {
+        guard let index = photos.firstIndex(where: { $0.id == photoID }) else { return false }
         let filename = photoID.uuidString + ".jpg"
         let url = LibraryPaths.edited.appendingPathComponent(filename)
-        LibraryPaths.prepare()
-        try? jpegData.write(to: url, options: .atomic)
-
         var updated = photos[index]
         updated.editedFilename = filename
         updated.pixelWidth = pixelWidth
@@ -636,14 +660,33 @@ extension LibraryStore {
         updated.editRecipe = recipe
         // 渲染结果已经包含旋转，清除旋转元数据避免二次旋转。
         updated.rotation = nil
-        ImportService.makeImageThumbnail(url: url, destination: LibraryPaths.thumbnailURL(for: updated))
-        updated.editVersion += 1
-        photos[index] = updated
+        let thumbnailURL = LibraryPaths.thumbnailURL(for: updated)
+
+        let written = await Task.detached(priority: .userInitiated) { () -> Bool in
+            LibraryPaths.prepare()
+            do {
+                try jpegData.write(to: url, options: .atomic)
+            } catch {
+                return false
+            }
+            ImportService.makeImageThumbnail(url: url, destination: thumbnailURL)
+            return true
+        }.value
+        guard written else {
+            showToast("保存失败：编辑结果未能写入磁盘")
+            return false
+        }
+
+        // 后台写盘期间 `photos` 可能已被别的操作改动：重新定位后再发布。
+        guard let current = photos.firstIndex(where: { $0.id == photoID }) else { return false }
+        updated.editVersion = photos[current].editVersion + 1
+        photos[current] = updated
 
         ImageLoader.invalidate(photo: updated)
         save()
         editorID = nil
         showToast("已保存修改")
+        return true
     }
 
     func revertEdits(_ photoID: UUID) {
@@ -700,11 +743,11 @@ extension LibraryStore {
                 showToast("粘贴编辑点失败")
                 return
             }
-            commitEditedImage(photoID: photoID,
-                              jpegData: data,
-                              pixelWidth: rendered.width,
-                              pixelHeight: rendered.height,
-                              recipe: recipeString)
+            await commitEditedImage(photoID: photoID,
+                                    jpegData: data,
+                                    pixelWidth: rendered.width,
+                                    pixelHeight: rendered.height,
+                                    recipe: recipeString)
         }
     }
 

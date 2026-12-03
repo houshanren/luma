@@ -1,4 +1,3 @@
-import AppKit
 import Foundation
 import LumaContentCore
 
@@ -326,15 +325,7 @@ extension IPTVBrowserModel {
     /// 相邻节目首尾相接（重叠 0 秒）不会误判；只有 EPG 数据把同一档拆成多段时才会命中。
     static func overlappingIndex(of program: TVEPGProgram,
                                         in list: [TVEPGProgram]) -> Int? {
-        for (index, other) in list.enumerated() {
-            let overlap = min(other.end, program.end)
-                .timeIntervalSince(max(other.start, program.start))
-            guard overlap >= 30 else { continue }
-            let shortest = min(other.duration, program.duration)
-            guard shortest > 0, overlap >= shortest * 0.5 else { continue }
-            return index
-        }
-        return nil
+        TVEPGMatching.overlappingIndex(of: program, in: list)
     }
 
     func currentProgram(for channel: TVChannel) -> TVEPGProgram? {
@@ -518,25 +509,14 @@ extension IPTVBrowserModel {
     /// 只允许「CCTV1 → CCTV1综合」这种同一台的补全；`CCTV4` 与 `CCTV4K`、
     /// `CCTV5` 与 `CCTV5PLUS` 是不同频道，不能互相吃排期。
     static func isSafePrefix(_ short: String, of long: String) -> Bool {
-        guard long.count > short.count, long.hasPrefix(short) else { return false }
-        let next = long[long.index(long.startIndex, offsetBy: short.count)]
-        return !next.isASCII
+        TVEPGMatching.isSafePrefix(short, of: long)
     }
 
     nonisolated static func epgKey(_ raw: String) -> String {
-        var base = raw.split(separator: "@").first.map(String.init) ?? raw
-        // iptv-org 的 tvg-id 形如 `CCTV1.cn`：去掉两位国家 / 语言后缀，
-        // 才能对上 XMLTV 里常见的 `CCTV1`。
-        if let dot = base.lastIndex(of: "."), dot < base.endIndex {
-            let suffix = base[base.index(after: dot)...]
-            if suffix.count == 2, suffix.allSatisfy({ $0.isLetter }) {
-                base = String(base[..<dot])
-            }
-        }
-        return base.lowercased().filter { $0.isLetter || $0.isNumber }
+        TVEPGMatching.key(raw)
     }
 
     nonisolated static func epgNameKey(_ raw: String) -> String {
-        raw.lowercased().filter { $0.isLetter || $0.isNumber }
+        TVEPGMatching.nameKey(raw)
     }
 }

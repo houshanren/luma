@@ -1,6 +1,6 @@
 import Foundation
 import CoreLocation
-import AppKit
+
 
 /// 提取相簿前的确认信息。
 struct ExtractAlbumsRequest: Identifiable {
@@ -159,14 +159,7 @@ extension LibraryStore {
     /// PhotoKit 在进程启动时绑定「照片」的当前图库：在「照片」里切库之后，
     /// 拾光必须重启才能把写入目标切过去。检测到 mismatch 时给一键重启。
     func relaunchForLibraryWrite() {
-        let url = Bundle.main.bundleURL
-        let configuration = NSWorkspace.OpenConfiguration()
-        configuration.createsNewApplicationInstance = true
-        NSWorkspace.shared.openApplication(at: url, configuration: configuration) { _, _ in
-            DispatchQueue.main.async {
-                NSApplication.shared.terminate(nil)
-            }
-        }
+        SystemUIActions.relaunchApp()
     }
 
     /// 引导：在「照片」中打开当前图库，使它成为 PhotoKit 的写入目标。

@@ -6,6 +6,7 @@ import QuartzCore
 import UniformTypeIdentifiers
 import PlaybackCore
 import LumaCore
+import LumaHostCore
 
 extension VideoPlayerStage {
     // MARK: - 跳转与流重建
@@ -387,7 +388,10 @@ extension VideoPlayerStage {
             // 不能套本机 Range 代理，否则代理只转发到 m3u8 文本，ffmpeg 直接报「Invalid data」。
             directRemoteInput: tvPlaybackChannel?.isCatchUp == true,
             generation: token,
-            isCurrent: { token == loadGeneration })
+            isCurrent: { token == loadGeneration },
+            // 磁力流：ffmpeg 的 readrate 会让首片等满整段时长才落盘（实测长 GOP 4.4 秒），
+            // 起步预读一个缓冲窗口即可立即出片；网盘 / 直链 / 直播保持原样。
+            prefetchBurst: HostTorrentEngine.isStreamURL(sourceURL))
     }
 
     /// 失败卡片：电视频道用「逐条线路原因 + 可操作按钮」，其他片源沿用原卡片。

@@ -270,6 +270,40 @@ package extension SystemIndex {
         return result
     }
 
+    /// 每个相簿的图片 / 视频数量：一次分组查询。
+    /// 索引模式下列表里的相簿只有元数据（`assetIDs` 为空），成员要从相簿联接表里数。
+    func albumMediaCounts() -> [Int64: (photos: Int, videos: Int)] {
+        let sql: String
+        if let direct {
+            guard let table = direct.albumTable, let column = direct.albumColumn,
+                  let assetColumn = direct.assetColumn else { return [:] }
+            sql = """
+                SELECT j.\(column) AS album,
+                       SUM(CASE WHEN a.ZKIND = 1 THEN 0 ELSE 1 END) AS photos,
+                       SUM(CASE WHEN a.ZKIND = 1 THEN 1 ELSE 0 END) AS videos
+                FROM \(table) j JOIN ZASSET a ON a.Z_PK = j.\(assetColumn)
+                WHERE a.ZTRASHEDSTATE = 0 AND a.ZHIDDEN = 0
+                GROUP BY j.\(column)
+                """
+        } else {
+            sql = """
+                SELECT aa.album AS album,
+                       SUM(CASE WHEN a.isvideo = 1 THEN 0 ELSE 1 END) AS photos,
+                       SUM(CASE WHEN a.isvideo = 1 THEN 1 ELSE 0 END) AS videos
+                FROM album_assets aa JOIN assets a ON a.uuid = aa.asset
+                WHERE a.trashed IS NULL AND a.hidden = 0
+                GROUP BY aa.album
+                """
+        }
+        let rows = (try? database.query(sql)) ?? []
+        var result: [Int64: (photos: Int, videos: Int)] = [:]
+        for row in rows {
+            guard let id = row["album"]?.int64 else { continue }
+            result[id] = (row["photos"]?.int ?? 0, row["videos"]?.int ?? 0)
+        }
+        return result
+    }
+
     /// 相簿封面：按官方相簿顺序取第一张。
     func firstAlbumPhoto(_ albumID: Int64) -> PhotoItem? {
         if direct != nil { return directFirstAlbumPhoto(albumID) }
@@ -502,7 +536,7 @@ package extension SystemIndex {
         if direct != nil {
             // 直连模式的后台任务会读入全量带定位照片；就绪前先给最近的一小段，
             // 地图 / 地点页不至于空白。
-            if let all = directGeoPhotos { return all }
+            if let all = directGeoPhotos.value { return all }
             var query = SystemQuery()
             query.scope = .withLocation
             return directPage(query, offset: 0, limit: 600)

@@ -18,6 +18,13 @@ package final class MetadataStore {
         db = try SQLiteDatabase(path: url.path, readonly: false)
         try migrateSchema()
         try migrateLegacyJSONIfNeeded()
+        // 网络资源的表与主库在同一个 `Luma.sqlite`：把这条唯一写连接借给它，
+        // 不再让 `CatalogDatabase` 自己开第二条写连接。
+        CatalogDatabase.shared.attach(db)
+    }
+
+    deinit {
+        CatalogDatabase.shared.detach(db)
     }
 
     // MARK: - Public API
@@ -82,14 +89,18 @@ package final class MetadataStore {
             do {
                 try self.db.transaction {
                     try self.db.execute("DELETE FROM cinema_entries WHERE scope = ?", [scope])
+                    var rows: [[Any?]] = []
+                    rows.reserveCapacity(entries.count)
                     for entry in entries {
                         guard let data = try? encoder.encode(entry),
                               let payload = String(data: data, encoding: .utf8) else { continue }
-                        try self.db.execute("""
-                            INSERT OR REPLACE INTO cinema_entries (scope, id, payload, updated_at)
-                            VALUES (?, ?, ?, ?)
-                            """, [scope, entry.id.uuidString, payload, now])
+                        rows.append([scope, entry.id.uuidString, payload, now])
                     }
+                    guard !rows.isEmpty else { return }
+                    try self.db.executeMany("""
+                        INSERT OR REPLACE INTO cinema_entries (scope, id, payload, updated_at)
+                        VALUES (?, ?, ?, ?)
+                        """, rows: rows)
                 }
             } catch {
                 FileHandle.standardError.write(Data("cinema index save failed: \(error)\n".utf8))
@@ -161,9 +172,9 @@ package final class MetadataStore {
             guard let self else { return }
             do {
                 try self.db.transaction {
-                    for item in items where item.source != .system {
-                        try self.insertAsset(item)
-                    }
+                    let rows = items.filter { $0.source != .system }.map(self.assetRow)
+                    guard !rows.isEmpty else { return }
+                    try self.db.executeMany(Self.assetInsertSQL, rows: rows)
                 }
             } catch {
                 FileHandle.standardError.write(Data("metadata append failed: \(error)\n".utf8))
@@ -275,12 +286,10 @@ package final class MetadataStore {
             guard let self else { return }
             let now = Date().timeIntervalSince1970
             try? self.db.transaction {
-                for entry in entries {
-                    try self.db.execute("""
-                        INSERT OR REPLACE INTO asset_analysis (asset_id, labels, text, feature, updated_at)
-                        VALUES (?, ?, ?, ?, ?)
-                        """, [entry.id.uuidString, entry.labels, entry.text, entry.feature, now])
-                }
+                try self.db.executeMany("""
+                    INSERT OR REPLACE INTO asset_analysis (asset_id, labels, text, feature, updated_at)
+                    VALUES (?, ?, ?, ?, ?)
+                    """, rows: entries.map { [$0.id.uuidString, $0.labels, $0.text, $0.feature, now] })
             }
         }
     }
@@ -289,9 +298,10 @@ package final class MetadataStore {
         guard !ids.isEmpty else { return }
         queue.async { [weak self] in
             guard let self else { return }
-            for id in ids {
-                try? self.db.execute("DELETE FROM asset_analysis WHERE asset_id = ?", [id.uuidString])
-            }
+            let list = ids.map(\.uuidString)
+            let marks = Array(repeating: "?", count: list.count).joined(separator: ",")
+            let binds: [Any?] = list.map { $0 }
+            try? self.db.execute("DELETE FROM asset_analysis WHERE asset_id IN (\(marks))", binds)
         }
     }
 
@@ -390,23 +400,32 @@ package final class MetadataStore {
             try? self.db.transaction {
                 try self.db.execute("DELETE FROM people;")
                 try self.db.execute("DELETE FROM person_assets;")
+                let stamp = Date().timeIntervalSince1970
+                var peopleRows: [[Any?]] = []
+                var assetRows: [[Any?]] = []
+                peopleRows.reserveCapacity(people.count)
                 for person in people {
-                    try self.db.execute("""
-                        INSERT OR REPLACE INTO people (id, name, face_count, cover, centroid, updated_at)
-                        VALUES (?, ?, ?, ?, ?, ?)
-                        """, [
-                            person.id.uuidString,
-                            person.name,
-                            person.faceCount,
-                            person.coverImageData,
-                            Self.encodeCentroid(person.centroid),
-                            Date().timeIntervalSince1970
-                        ])
+                    peopleRows.append([
+                        person.id.uuidString,
+                        person.name,
+                        person.faceCount,
+                        person.coverImageData,
+                        Self.encodeCentroid(person.centroid),
+                        stamp
+                    ])
                     for assetID in person.assetIDs {
-                        try self.db.execute("""
-                            INSERT OR REPLACE INTO person_assets (person_id, asset_id) VALUES (?, ?)
-                            """, [person.id.uuidString, assetID.uuidString])
+                        assetRows.append([person.id.uuidString, assetID.uuidString])
                     }
+                }
+                guard !peopleRows.isEmpty else { return }
+                try self.db.executeMany("""
+                    INSERT OR REPLACE INTO people (id, name, face_count, cover, centroid, updated_at)
+                    VALUES (?, ?, ?, ?, ?, ?)
+                    """, rows: peopleRows)
+                if !assetRows.isEmpty {
+                    try self.db.executeMany("""
+                        INSERT OR REPLACE INTO person_assets (person_id, asset_id) VALUES (?, ?)
+                        """, rows: assetRows)
                 }
             }
         }
@@ -426,10 +445,9 @@ package final class MetadataStore {
             guard let self else { return }
             try? self.db.transaction {
                 try self.db.execute("DELETE FROM scanned_faces;")
-                for id in ids {
-                    try self.db.execute("INSERT OR REPLACE INTO scanned_faces (asset_id) VALUES (?)",
-                                        [id.uuidString])
-                }
+                guard !ids.isEmpty else { return }
+                try self.db.executeMany("INSERT OR REPLACE INTO scanned_faces (asset_id) VALUES (?)",
+                                        rows: ids.map { [$0.uuidString] })
             }
         }
     }
@@ -441,12 +459,13 @@ package final class MetadataStore {
         guard !ids.isEmpty else { return }
         queue.async { [weak self] in
             guard let self else { return }
+            // 每张表一条 DELETE：逐条删意味着 4×N 次 prepare 与 fsync。
+            let list = ids.map(\.uuidString)
+            let marks = Array(repeating: "?", count: list.count).joined(separator: ",")
+            let binds: [Any?] = list.map { $0 }
             try? self.db.transaction {
-                for id in ids {
-                    try self.db.execute("DELETE FROM person_assets WHERE asset_id = ?", [id.uuidString])
-                    try self.db.execute("DELETE FROM scanned_faces WHERE asset_id = ?", [id.uuidString])
-                    try self.db.execute("DELETE FROM asset_analysis WHERE asset_id = ?", [id.uuidString])
-                    try self.db.execute("DELETE FROM asset_overlays WHERE asset_id = ?", [id.uuidString])
+                for table in ["person_assets", "scanned_faces", "asset_analysis", "asset_overlays"] {
+                    try self.db.execute("DELETE FROM \(table) WHERE asset_id IN (\(marks))", binds)
                 }
                 try self.db.execute("""
                     DELETE FROM people WHERE id NOT IN (SELECT DISTINCT person_id FROM person_assets);
@@ -471,7 +490,28 @@ package final class MetadataStore {
 
     // MARK: - Schema
 
+    /// 当前 schema 版本。加字段 / 加索引时递增，便于识别「新库被旧版打开」。
+    package static let schemaVersion = 7
+
     private func migrateSchema() throws {
+        // 迁移整体一个事务：中途失败必须整体回滚。否则会留下「部分列已加、索引未建」的
+        // 半迁移状态，下次启动既不会重跑也无法自愈。
+        // 版本号读失败必须当成错误：用 `try?` 吞掉会把它当成 0，
+        // 于是「新库被旧版打开」的守卫失效，还会把 user_version 降级写回 7。
+        let versionRows = try db.query("PRAGMA user_version")
+        guard let stored = versionRows.first?["user_version"]?.int else {
+            throw SQLiteError.step("无法读取图库的 schema 版本")
+        }
+        guard stored <= Self.schemaVersion else {
+            throw SQLiteError.step(
+                "图库由更新版本的拾光创建（schema \(stored) > \(Self.schemaVersion)），请升级后再打开")
+        }
+        try db.transaction {
+            try migrateSchemaBody()
+        }
+    }
+
+    private func migrateSchemaBody() throws {
         try db.execute("""
             CREATE TABLE IF NOT EXISTS assets (
                 id TEXT PRIMARY KEY NOT NULL,
@@ -676,7 +716,7 @@ package final class MetadataStore {
             """)
         // 旧库补列：最近查看时间（「值得重看」用）。
         try addColumnIfNeeded("assets", "viewed_at", "REAL")
-        try db.execute("PRAGMA user_version = 7;")
+        try db.execute("PRAGMA user_version = \(Self.schemaVersion);")
 
         // 地点信息（旧库自动补列）。
         for column in ["place_country", "place_province", "place_city", "place_district", "place_poi"] {
@@ -881,41 +921,72 @@ package final class MetadataStore {
             try db.execute("DELETE FROM albums;")
             try db.execute("DELETE FROM folders;")
 
-            for folder in data.folders {
-                try db.execute("""
-                    INSERT INTO folders (id, name, parent_id, created_at) VALUES (?, ?, ?, ?)
-                    """, [
+            // 批量写入：百万级图库里逐行 prepare 会成为主要开销，
+            // 这里统一攒成行数组走 `executeMany`（只在事务内调用）。
+            if !data.folders.isEmpty {
+                var folderRows: [[Any?]] = []
+                folderRows.reserveCapacity(data.folders.count)
+                for folder in data.folders {
+                    folderRows.append([
                         folder.id.uuidString,
                         folder.name,
                         folder.parentID?.uuidString,
                         folder.createdAt.timeIntervalSince1970
                     ])
+                }
+                try db.executeMany("""
+                    INSERT INTO folders (id, name, parent_id, created_at) VALUES (?, ?, ?, ?)
+                    """, rows: folderRows)
             }
 
-            for album in data.albums {
-                try db.execute("""
-                    INSERT INTO albums (id, name, folder_id, created_at, cover_asset_id) VALUES (?, ?, ?, ?, ?)
-                    """, [
+            if !data.albums.isEmpty {
+                var albumRows: [[Any?]] = []
+                var membershipRows: [[Any?]] = []
+                albumRows.reserveCapacity(data.albums.count)
+                for album in data.albums {
+                    albumRows.append([
                         album.id.uuidString,
                         album.name,
                         album.folderID?.uuidString,
                         album.createdAt.timeIntervalSince1970,
                         album.coverPhotoID?.uuidString
                     ])
-                for (index, assetID) in album.photoIDs.enumerated() {
-                    try db.execute("""
+                    for (index, assetID) in album.photoIDs.enumerated() {
+                        membershipRows.append([album.id.uuidString, assetID.uuidString, index])
+                    }
+                }
+                try db.executeMany("""
+                    INSERT INTO albums (id, name, folder_id, created_at, cover_asset_id) VALUES (?, ?, ?, ?, ?)
+                    """, rows: albumRows)
+                if !membershipRows.isEmpty {
+                    try db.executeMany("""
                         INSERT OR REPLACE INTO album_assets (album_id, asset_id, position) VALUES (?, ?, ?)
-                        """, [album.id.uuidString, assetID.uuidString, index])
+                        """, rows: membershipRows)
                 }
             }
 
-            for photo in data.photos where photo.source != .system {
-                try insertAsset(photo)
+            let assetRows = data.photos.filter { $0.source != .system }.map(assetRow)
+            if !assetRows.isEmpty {
+                try db.executeMany(Self.assetInsertSQL, rows: assetRows)
             }
         }
     }
 
-    private func insertAsset(_ photo: PhotoItem) throws {
+    private static let assetInsertSQL = """
+        INSERT OR REPLACE INTO assets (
+            id, filename, edited_filename, original_name, title, captured_at, added_at,
+            pixel_width, pixel_height, file_size, kind, is_favorite, is_hidden,
+            deleted_at, edit_version, duration, make, model, lens, focal_length,
+            aperture, shutter_speed, iso, latitude, longitude, keywords,
+            place_country, place_province, place_city, place_district, place_poi,
+            edit_recipe, is_live_photo, live_photo_filename, live_photo_video_path,
+            import_batch_id, rating, flag, color_label, content_hash, perceptual_hash,
+            viewed_at, external_path
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        """
+
+    /// 一行 `assets` 的绑定值：批量写与单条写共用，避免列顺序两处维护。
+    private func assetRow(_ photo: PhotoItem) -> [Any?] {
         let keywords: String?
         if let tags = photo.keywords, !tags.isEmpty,
            let encoded = try? JSONEncoder().encode(tags) {
@@ -923,62 +994,52 @@ package final class MetadataStore {
         } else {
             keywords = nil
         }
-        try db.execute("""
-            INSERT OR REPLACE INTO assets (
-                id, filename, edited_filename, original_name, title, captured_at, added_at,
-                pixel_width, pixel_height, file_size, kind, is_favorite, is_hidden,
-                deleted_at, edit_version, duration, make, model, lens, focal_length,
-                aperture, shutter_speed, iso, latitude, longitude, keywords,
-                place_country, place_province, place_city, place_district, place_poi,
-                edit_recipe, is_live_photo, live_photo_filename, live_photo_video_path,
-                import_batch_id, rating, flag, color_label, content_hash, perceptual_hash,
-                viewed_at, external_path
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-            """, [
-                photo.id.uuidString,
-                photo.filename,
-                photo.editedFilename,
-                photo.originalName,
-                photo.title,
-                photo.capturedAt.timeIntervalSince1970,
-                photo.addedAt.timeIntervalSince1970,
-                photo.pixelWidth,
-                photo.pixelHeight,
-                photo.fileSize,
-                photo.kind.rawValue,
-                photo.isFavorite,
-                photo.isHidden,
-                photo.deletedAt?.timeIntervalSince1970,
-                photo.editVersion,
-                photo.duration,
-                photo.make,
-                photo.model,
-                photo.lens,
-                photo.focalLength,
-                photo.aperture,
-                photo.shutterSpeed,
-                photo.iso,
-                photo.latitude,
-                photo.longitude,
-                keywords,
-                photo.placeCountry,
-                photo.placeProvince,
-                photo.placeCity,
-                photo.placeDistrict,
-                photo.placePOI,
-                photo.editRecipe,
-                photo.isLivePhoto,
-                photo.livePhotoFilename,
-                photo.livePhotoVideoPath,
-                photo.importBatchID?.uuidString,
-                photo.rating,
-                photo.flag?.rawValue,
-                photo.colorLabel?.rawValue,
-                photo.contentHash,
-                photo.perceptualHash,
-                photo.viewedAt?.timeIntervalSince1970,
-                photo.externalPath
-            ])
+        let row: [Any?] = [
+            photo.id.uuidString,
+            photo.filename,
+            photo.editedFilename,
+            photo.originalName,
+            photo.title,
+            photo.capturedAt.timeIntervalSince1970,
+            photo.addedAt.timeIntervalSince1970,
+            photo.pixelWidth,
+            photo.pixelHeight,
+            photo.fileSize,
+            photo.kind.rawValue,
+            photo.isFavorite,
+            photo.isHidden,
+            photo.deletedAt?.timeIntervalSince1970,
+            photo.editVersion,
+            photo.duration,
+            photo.make,
+            photo.model,
+            photo.lens,
+            photo.focalLength,
+            photo.aperture,
+            photo.shutterSpeed,
+            photo.iso,
+            photo.latitude,
+            photo.longitude,
+            keywords,
+            photo.placeCountry,
+            photo.placeProvince,
+            photo.placeCity,
+            photo.placeDistrict,
+            photo.placePOI,
+            photo.editRecipe,
+            photo.isLivePhoto,
+            photo.livePhotoFilename,
+            photo.livePhotoVideoPath,
+            photo.importBatchID?.uuidString,
+            photo.rating,
+            photo.flag?.rawValue,
+            photo.colorLabel?.rawValue,
+            photo.contentHash,
+            photo.perceptualHash,
+            photo.viewedAt?.timeIntervalSince1970,
+            photo.externalPath
+        ]
+        return row
     }
 
     /// 当前图库所有已知内容哈希（SHA-256 → 资产 ID），用于导入时精确查重。
@@ -1006,13 +1067,11 @@ package final class MetadataStore {
         queue.async { [weak self] in
             guard let self else { return }
             try? self.db.transaction {
-                for entry in entries {
-                    try self.db.execute("""
-                        UPDATE assets SET content_hash = COALESCE(?, content_hash),
-                                          perceptual_hash = COALESCE(?, perceptual_hash)
-                        WHERE id = ?
-                        """, [entry.contentHash, entry.perceptualHash, entry.id.uuidString])
-                }
+                try self.db.executeMany("""
+                    UPDATE assets SET content_hash = COALESCE(?, content_hash),
+                                      perceptual_hash = COALESCE(?, perceptual_hash)
+                    WHERE id = ?
+                    """, rows: entries.map { [$0.contentHash, $0.perceptualHash, $0.id.uuidString] })
             }
         }
     }

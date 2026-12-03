@@ -1,6 +1,5 @@
 import Foundation
-import AppKit
-import SwiftUI
+
 import CoreLocation
 import UniformTypeIdentifiers
 
@@ -57,35 +56,53 @@ extension LibraryStore {
         }
     }
 
-    func cloudThumbnailCacheSize() -> Int64 {
-        Self.directorySize(at: LibraryPaths.cloudThumbs)
+    /// 缩略图缓存动辄几万个文件，遍历必须在后台做；
+    /// 之前在主线程扫，打开设置页 / 资源页会卡上几百毫秒。
+    func cloudThumbnailCacheSize() async -> Int64 {
+        await Task.detached(priority: .utility) {
+            Self.directorySize(at: LibraryPaths.cloudThumbs)
+        }.value
     }
 
-    func clearCloudThumbnailCache() {
-        let fm = FileManager.default
-        guard let entries = try? fm.contentsOfDirectory(at: LibraryPaths.cloudThumbs,
-                                                        includingPropertiesForKeys: nil) else { return }
-        for entry in entries {
-            try? fm.removeItem(at: entry)
-        }
+    /// 先删磁盘、删完再清内存索引，避免「索引清空了、文件还在」被重新算回体积。
+    /// 有文件删不掉时如实报错，不假装清理成功。
+    func clearCloudThumbnailCache() async {
+        let cleared = await Self.removeAllChildren(of: LibraryPaths.cloudThumbs)
         cloudDirectoryCache.removeAll()
         ImageLoader.clearMemoryCaches()
-        showToast("已清理网盘缩略图缓存")
+        showToast(cleared ? "已清理网盘缩略图缓存" : "部分网盘缩略图未能删除")
     }
 
-    func systemThumbnailCacheSize() -> Int64 {
-        Self.directorySize(at: LibraryPaths.systemThumbs)
+    func systemThumbnailCacheSize() async -> Int64 {
+        await Task.detached(priority: .utility) {
+            Self.directorySize(at: LibraryPaths.systemThumbs)
+        }.value
     }
 
-    func clearSystemThumbnailCache() {
-        let fm = FileManager.default
-        guard let entries = try? fm.contentsOfDirectory(at: LibraryPaths.systemThumbs,
-                                                        includingPropertiesForKeys: nil) else { return }
-        for entry in entries {
-            try? fm.removeItem(at: entry)
-        }
+    func clearSystemThumbnailCache() async {
+        let cleared = await Self.removeAllChildren(of: LibraryPaths.systemThumbs)
         ImageLoader.clearMemoryCaches()
-        showToast("已清理系统图库缩略图缓存")
+        showToast(cleared ? "已清理系统图库缩略图缓存" : "部分系统图库缩略图未能删除")
+    }
+
+    /// 清空目录内容（保留目录本身）。目录不存在视为已清空。
+    private nonisolated static func removeAllChildren(of url: URL) async -> Bool {
+        await Task.detached(priority: .utility) { () -> Bool in
+            let fm = FileManager.default
+            guard let entries = try? fm.contentsOfDirectory(at: url,
+                                                            includingPropertiesForKeys: nil) else {
+                return !fm.fileExists(atPath: url.path)
+            }
+            var ok = true
+            for entry in entries {
+                do {
+                    try fm.removeItem(at: entry)
+                } catch {
+                    ok = false
+                }
+            }
+            return ok
+        }.value
     }
 
     // MARK: - 系统图库旁挂数据

@@ -10,7 +10,7 @@ package enum MemoryStyle: String, CaseIterable, Identifiable, Hashable {
 
     package var id: String { rawValue }
 
-    var title: String {
+    package var title: String {
         switch self {
         case .classic: return "经典"
         case .cinematic: return "电影"
@@ -18,7 +18,7 @@ package enum MemoryStyle: String, CaseIterable, Identifiable, Hashable {
         }
     }
 
-    var icon: String {
+    package var icon: String {
         switch self {
         case .classic: return "photo.on.rectangle"
         case .cinematic: return "film"
@@ -27,7 +27,7 @@ package enum MemoryStyle: String, CaseIterable, Identifiable, Hashable {
     }
 
     /// 起始 / 结束缩放（Ken Burns）。
-    var zoomRange: (start: CGFloat, end: CGFloat) {
+    package var zoomRange: (start: CGFloat, end: CGFloat) {
         switch self {
         case .classic: return (1.0, 1.12)
         case .cinematic: return (1.16, 1.02)
@@ -36,7 +36,7 @@ package enum MemoryStyle: String, CaseIterable, Identifiable, Hashable {
     }
 
     /// 平移幅度（相对画面宽度的比例）。
-    var panAmount: CGFloat {
+    package var panAmount: CGFloat {
         switch self {
         case .classic: return 0.02
         case .cinematic: return 0.04
@@ -45,7 +45,7 @@ package enum MemoryStyle: String, CaseIterable, Identifiable, Hashable {
     }
 
     /// 电影风格增加上下黑边。
-    var showsLetterbox: Bool { self == .cinematic }
+    package var showsLetterbox: Bool { self == .cinematic }
 }
 
 /// 自动生成的回忆影片。
@@ -61,7 +61,7 @@ package struct PhotoMemory: Identifiable, Hashable {
     package let title: String
     package let subtitle: String
     package let kind: Kind
-    package let photos: [PhotoItem]
+    package var photos: [PhotoItem]
     package var style: MemoryStyle
 
     package init(id: String,

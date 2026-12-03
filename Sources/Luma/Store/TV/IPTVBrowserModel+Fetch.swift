@@ -1,4 +1,3 @@
-import AppKit
 import Foundation
 import LumaContentCore
 
@@ -13,7 +12,8 @@ extension IPTVBrowserModel {
            Date().timeIntervalSince(refreshedAt) < 6 * 3600,
            !channelCache.isEmpty {
             hasLoaded = true
-            rebuildChannels()
+            // 载入图库时已经重建过频道墙，这里只补一次（源全关时才会是空的）。
+            if channels.isEmpty { rebuildChannels() }
             return
         }
         refresh()

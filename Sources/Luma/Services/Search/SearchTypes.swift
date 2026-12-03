@@ -156,6 +156,72 @@ enum SearchPayload {
     case atlasWork(Int64)
 }
 
+/// 条件芯片可叠加的维度值：人物 / 地点 / 场景 / 年份。
+/// 只挂在图片与视频命中上；相簿、频道等其它类型留空。
+struct SearchHitFacets: Hashable {
+    var people: [String] = []
+    var places: [String] = []
+    var scenes: [String] = []
+    var years: [Int] = []
+
+    var isEmpty: Bool {
+        people.isEmpty && places.isEmpty && scenes.isEmpty && years.isEmpty
+    }
+
+    /// 是否满足全部已选条件（不同维度之间是「且」）。
+    func matches(_ conditions: [SearchCondition]) -> Bool {
+        conditions.allSatisfy { condition in
+            switch condition.dimension {
+            case .person: return people.contains(condition.value)
+            case .place: return places.contains(condition.value)
+            case .scene: return scenes.contains(condition.value)
+            case .year: return years.contains(Int(condition.value) ?? -1)
+            }
+        }
+    }
+
+    func values(for dimension: SearchCondition.Dimension) -> [String] {
+        switch dimension {
+        case .person: return people
+        case .place: return places
+        case .scene: return scenes
+        case .year: return years.map(String.init)
+        }
+    }
+}
+
+/// 一条已选搜索条件：维度 + 值。以「条件芯片」的形式叠加在关键词搜索之上。
+struct SearchCondition: Identifiable, Hashable {
+    enum Dimension: String, CaseIterable, Identifiable {
+        case person, place, scene, year
+
+        var id: String { rawValue }
+
+        var title: String {
+            switch self {
+            case .person: return "人物"
+            case .place: return "地点"
+            case .scene: return "场景"
+            case .year: return "年份"
+            }
+        }
+
+        var symbol: String {
+            switch self {
+            case .person: return "person"
+            case .place: return "mappin.and.ellipse"
+            case .scene: return "sparkles"
+            case .year: return "calendar"
+            }
+        }
+    }
+
+    let dimension: Dimension
+    let value: String
+
+    var id: String { dimension.rawValue + "|" + value }
+}
+
 /// 一条统一命中。
 struct SearchHit: Identifiable {
     let id: String
@@ -174,6 +240,8 @@ struct SearchHit: Identifiable {
     var libraryPath: String? = nil
     /// 是否来自「其它图库」：图库结果区据此决定继续用照片墙还是改成结果行。
     var isOtherLibrary: Bool = false
+    /// 条件芯片的候选值（人物 / 地点 / 场景 / 年份）。
+    var facets: SearchHitFacets = SearchHitFacets()
 }
 
 /// 一个来源的检索结果。

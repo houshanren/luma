@@ -547,6 +547,8 @@ extension LibraryStore {
             navigate(to: .cinema)
         case .mount(let id):
             navigate(to: .cloudCinema(id))
+        case .allMounts:
+            navigate(to: .cloudCinemaAll)
         }
 
         if AILibraryTools.bool(args["reset_filters"], fallback: false) {

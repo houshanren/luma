@@ -79,6 +79,12 @@ struct CloudStoragesHubTabs: View {
                   active: cloud.storagesTab,
                   title: \.title,
                   badge: badge(for:)) { tab in
+            // 影院已收敛成侧边栏里的唯一入口（聚合影院）：这里的分页只做跳转，
+            // 不再维护一套降级的聚合海报墙，避免两个影院界面并存。
+            if tab == .cinema {
+                store.navigate(to: .cloudCinemaAll)
+                return
+            }
             withAnimation(.easeOut(duration: 0.18)) {
                 cloud.setStoragesTab(tab)
             }
@@ -88,7 +94,7 @@ struct CloudStoragesHubTabs: View {
     func badge(for tab: CloudStoragesHubTab) -> Int? {
         switch tab {
         case .storages:
-            return cloud.mounts.count
+            return cloud.networkMounts.count
         case .resume:
             return store.cloudMountContinueRecords.count
         case .photos, .cinema:
@@ -112,13 +118,18 @@ struct CloudStoragesSnapshotPanels: View {
     var library: LibraryStore.LibraryStats { store.libraryStats }
 
     // MARK: 网络
-    var indexedMounts: Int { indexStates.values.filter { $0.mediaCount > 0 }.count }
-    var totalIndexMedia: Int { indexStates.values.reduce(0) { $0 + $1.mediaCount } }
-    var totalIndexFolders: Int { indexStates.values.reduce(0) { $0 + $1.folderCount } }
-    var maxIndexMedia: Int { max(1, indexStates.values.map(\.mediaCount).max() ?? 0) }
+    /// 本地目录归「本地存储」分区，不参与网络存储的索引 / 影院统计。
+    private var networkIndexStates: [UUID: CloudIndexState] {
+        let ids = Set(cloud.networkMounts.map(\.id))
+        return indexStates.filter { ids.contains($0.key) }
+    }
+    var indexedMounts: Int { networkIndexStates.values.filter { $0.mediaCount > 0 }.count }
+    var totalIndexMedia: Int { networkIndexStates.values.reduce(0) { $0 + $1.mediaCount } }
+    var totalIndexFolders: Int { networkIndexStates.values.reduce(0) { $0 + $1.folderCount } }
+    var maxIndexMedia: Int { max(1, networkIndexStates.values.map(\.mediaCount).max() ?? 0) }
 
     var latestScan: (mount: CloudMount, state: CloudIndexState)? {
-        cloud.mounts
+        cloud.networkMounts
             .compactMap { mount in
                 indexStates[mount.id].map { (mount: mount, state: $0) }
             }
@@ -127,7 +138,7 @@ struct CloudStoragesSnapshotPanels: View {
 
     // MARK: 影院
     var cinemaItems: [CloudMountCinemaItem] {
-        cloud.mounts.map { mount in
+        cloud.networkMounts.map { mount in
             let entries = Array(store.cinemaEntries(for: .mount(mount.id)).values)
             return CloudMountCinemaItem(mount: mount,
                                         summary: CloudCinemaSummary(entries: entries))
@@ -159,7 +170,7 @@ struct CloudStoragesSnapshotPanels: View {
     }
 
     var hasAnything: Bool {
-        !cloud.mounts.isEmpty || library.photos > 0 || library.videos > 0
+        !cloud.networkMounts.isEmpty || library.photos > 0 || library.videos > 0
     }
 
     var body: some View {
@@ -184,7 +195,7 @@ struct CloudStoragesSnapshotPanels: View {
             } else {
                 heroPanel
                 compositionPanel
-                if !cloud.mounts.isEmpty {
+                if !cloud.networkMounts.isEmpty {
                     volumePanel
                 }
                 activityPanel
@@ -192,7 +203,7 @@ struct CloudStoragesSnapshotPanels: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .task { indexStates = store.cloudIndexStates() }
-        .onChange(of: cloud.mounts.count) { _, _ in indexStates = store.cloudIndexStates() }
+        .onChange(of: cloud.networkMounts.count) { _, _ in indexStates = store.cloudIndexStates() }
     }
 
     /// 四个跨源读数：图库、网络索引、影院识别、待续播。
@@ -210,7 +221,7 @@ struct CloudStoragesSnapshotPanels: View {
                 CloudHubStatPod(title: "网络索引",
                                 value: totalIndexMedia.formatted(),
                                 unit: "项",
-                                detail: "\(indexedMounts)/\(cloud.mounts.count) 个存储已建索引",
+                                detail: "\(indexedMounts)/\(cloud.networkMounts.count) 个存储已建索引",
                                 symbol: "externaldrive.fill.badge.icloud",
                                 tint: LumaBrand.cyan)
                 CloudHubStatPod(title: "影院识别",
@@ -315,7 +326,7 @@ struct CloudStoragesSnapshotPanels: View {
 
     /// 存储体量：每个已建索引的存储一行，用比例条对比媒体条目数。
     var volumePanel: some View {
-        let indexed = cloud.mounts.filter { (indexStates[$0.id]?.mediaCount ?? 0) > 0 }
+        let indexed = cloud.networkMounts.filter { (indexStates[$0.id]?.mediaCount ?? 0) > 0 }
         return CloudHubPanel(spacing: 10) {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
                 Text("存储体量")
@@ -413,7 +424,7 @@ struct CloudStoragesSnapshotPanels: View {
                                         date: scan.state.updatedAt,
                                         tint: LumaBrand.cyan))
         }
-        if let recent = cloud.mounts.max(by: { $0.createdAt < $1.createdAt }) {
+        if let recent = cloud.networkMounts.max(by: { $0.createdAt < $1.createdAt }) {
             items.append(SnapshotMoment(id: "mount",
                                         symbol: "externaldrive.fill.badge.plus",
                                         title: "最近接入 · \(recent.name)",

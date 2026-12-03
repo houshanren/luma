@@ -1,396 +1,384 @@
 import SwiftUI
 
-/// 发现：一屏把人物、分类、年代与在线资源串起来。
+/// 首页：双主位分屏。
+/// 左边数据观察，把覆盖率与缺失摆到台面上；右边主题专题，按地区/标签/作品量策展。
+/// 首屏不靠封面墙，因为全库只有一半人物有头像。
 struct AtlasDiscoverView: View {
     @Environment(AtlasStore.self) private var atlas
-    @Environment(CatalogBrowserModel.self) private var catalog
-    @Environment(LibraryStore.self) private var store
+    @State private var notesStore = AtlasNotesStore.shared
 
-    @State private var searchPeople: [AtlasPerson] = []
-    @State private var searchWorks: [AtlasWork] = []
-
-    private var online: AtlasOnlineStore { AtlasOnlineStore.shared }
-
-    private var keyword: String {
-        atlas.searchText.trimmingCharacters(in: .whitespacesAndNewlines)
+    private var currentYear: Int {
+        Calendar.current.component(.year, from: Date())
     }
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 26) {
-                if !keyword.isEmpty {
-                    searchResults
-                } else {
-                    if let person = atlas.featuredPerson {
-                        hero(person)
-                        onlineRail(person)
-                    }
-                    genreCloud
-                    decadeStrip
-                    personRail
-                    worksRail
-                }
+            VStack(spacing: 18) {
+                heroSplit
+                todayPerson
+                latestWorks
+                canvasAndNotes
             }
-            .padding(.horizontal, 24)
-            .padding(.top, 18)
-            .padding(.bottom, 40)
+            .padding(.horizontal, 22)
+            .padding(.top, 16)
+            .padding(.bottom, 28)
         }
         .scrollIndicators(.never)
-        .task(id: keyword) { await runSearch() }
-    }
-
-    // MARK: 搜索
-
-    private var searchResults: some View {
-        VStack(alignment: .leading, spacing: 22) {
-            AtlasSectionHeader("搜索结果", subtitle: "「\(keyword)」· 人物 \(searchPeople.count) · 作品 \(searchWorks.count)")
-            if searchPeople.isEmpty && searchWorks.isEmpty {
-                Text("资料库里没有匹配「\(keyword)」的人物或作品。")
-                    .font(.system(size: 11))
-                    .foregroundStyle(.secondary)
-                    .padding(.vertical, 30)
-            }
-            if !searchPeople.isEmpty {
-                LazyVGrid(columns: [GridItem(.adaptive(minimum: 160), spacing: 12)], spacing: 12) {
-                    ForEach(searchPeople) { person in
-                        personCard(person)
-                    }
-                }
-            }
-            if !searchWorks.isEmpty {
-                LazyVGrid(columns: [GridItem(.adaptive(minimum: 128), spacing: 14)], spacing: 16) {
-                    ForEach(searchWorks) { work in
-                        AtlasPosterCard(work: work) { atlas.focusedWork = $0 }
-                    }
-                }
-            }
+        .task {
+            atlas.loadWorksIfNeeded(year: currentYear)
         }
     }
 
-    private func runSearch() async {
-        guard !keyword.isEmpty else {
-            searchPeople = []
-            searchWorks = []
-            return
-        }
-        try? await Task.sleep(nanoseconds: 200_000_000)
-        guard !Task.isCancelled, keyword == atlas.searchText.trimmingCharacters(in: .whitespacesAndNewlines) else { return }
-        async let people = atlas.searchPeople(keyword, limit: 24)
-        async let works = atlas.searchWorks(keyword, limit: 36)
-        let result = await (people, works)
-        guard !Task.isCancelled else { return }
-        searchPeople = result.0
-        searchWorks = result.1
-    }
+    // MARK: 双主位
 
-    // MARK: 头图
-
-    private func hero(_ person: AtlasPerson) -> some View {
-        let color = AtlasLook.regionColor(person.region)
-        return HStack(alignment: .bottom, spacing: 22) {
-            VStack(alignment: .leading, spacing: 12) {
-                HStack(spacing: 7) {
-                    Text("FEATURED")
-                        .font(.system(size: 9, weight: .bold, design: .rounded))
-                        .tracking(3)
-                        .foregroundStyle(color)
-                    Text("今日人物")
-                        .font(.system(size: 9, weight: .medium))
-                        .foregroundStyle(.secondary)
-                }
-                Text(person.name)
-                    .font(.system(size: 38, weight: .black, design: .serif))
-                    .foregroundStyle(.primary.opacity(0.94))
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.6)
-                HStack(spacing: 8) {
-                    fact("作品", "\(person.workCount)")
-                    if let height = person.heightCM { fact("身高", "\(height)") }
-                    if let cup = person.cup { fact("罩杯", cup) }
-                    fact("地区", person.regionTitle)
-                }
-                Text(person.regionTitle + " · " + (person.nameJA ?? person.nameEN ?? "资料库人物"))
-                    .font(.system(size: 11))
-                    .foregroundStyle(.secondary)
-                HStack(spacing: 10) {
-                    Button {
-                        atlas.selectPerson(person.id)
-                    } label: {
-                        Label("打开人物档案", systemImage: "person.text.rectangle")
-                    }
-                    .buttonStyle(.borderedProminent)
-                    Button {
-                        atlas.mode = .constellation
-                        atlas.selectedPersonID = person.id
-                    } label: {
-                        Label("在星图定位", systemImage: "sparkles")
-                    }
-                    .buttonStyle(.bordered)
-                }
-                .padding(.top, 2)
-            }
-            Spacer(minLength: 12)
-            AtlasAvatar(person: person, size: 132)
-                .shadow(color: color.opacity(0.35), radius: 26, y: 10)
-        }
-        .padding(26)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background {
-            ZStack {
-                LinearGradient(colors: [color.opacity(0.26), color.opacity(0.06), .clear],
-                               startPoint: .leading, endPoint: .trailing)
-                LinearGradient(colors: [Color.primary.opacity(0.04), .clear],
-                               startPoint: .top, endPoint: .bottom)
-            }
-        }
-        .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
-        .overlay {
-            RoundedRectangle(cornerRadius: 22, style: .continuous)
-                .strokeBorder(Color.white.opacity(0.10), lineWidth: 0.8)
+    private var heroSplit: some View {
+        HStack(alignment: .top, spacing: 14) {
+            dataPanel
+                .frame(maxWidth: .infinity)
+            topicPanel
+                .frame(maxWidth: .infinity)
         }
     }
 
-    private func fact(_ title: String, _ value: String) -> some View {
-        VStack(alignment: .leading, spacing: 1) {
-            Text(value)
-                .font(.system(size: 12, weight: .semibold, design: .rounded))
-                .monospacedDigit()
-            Text(title)
-                .font(.system(size: 8.5))
-                .foregroundStyle(.tertiary)
-        }
-        .padding(.horizontal, 8)
-        .padding(.vertical, 4)
-        .background(Color.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 7, style: .continuous))
-    }
-
-    // MARK: 在线联动
-
-    private func onlineRail(_ person: AtlasPerson) -> some View {
-        let matches = online.keyword == person.name
-        let entries = matches ? online.videos + online.galleries : []
-        return VStack(alignment: .leading, spacing: 10) {
-            AtlasSectionHeader("在线联动", subtitle: "按「\(person.name)」匹配网络资源") {
-                HStack(spacing: 6) {
-                    if online.isLoading || !matches {
-                        ProgressView().controlSize(.mini)
-                    } else if online.lastUpdated != nil {
-                        Label("已缓存", systemImage: "checkmark.circle")
-                            .font(.system(size: 9))
-                            .foregroundStyle(.tertiary)
-                    }
-                    Button("刷新") {
-                        Task { await online.load(person.name, catalog: catalog, force: true) }
-                    }
-                    .buttonStyle(.plain)
-                    .font(.system(size: 9.5, weight: .medium))
-                    .foregroundStyle(Color.accentColor)
-                    .disabled(online.isLoading)
-                }
-            }
-
-            if entries.isEmpty {
-                if online.isLoading || !matches {
-                    ScrollView(.horizontal, showsIndicators: false) {
-                        HStack(alignment: .top, spacing: 12) {
-                            ForEach(0..<5, id: \.self) { _ in
-                                RoundedRectangle(cornerRadius: 10, style: .continuous)
-                                    .fill(Color.primary.opacity(0.05))
-                                    .frame(width: 152, height: 198)
-                                    .overlay { ProgressView().controlSize(.small) }
-                            }
-                        }
-                    }
-                } else if let note = online.note {
-                    Text(note)
-                        .font(.system(size: 10))
-                        .foregroundStyle(.secondary)
-                        .padding(.vertical, 8)
-                }
-            } else {
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(alignment: .top, spacing: 12) {
-                        ForEach(entries.prefix(14)) { entry in
-                            AtlasOnlineCard(entry: entry,
-                                            source: catalog.sources.first { $0.id == entry.sourceID }) {
-                                openOnline(entry)
-                            }
-                        }
-                    }
-                    .padding(.vertical, 4)
-                }
-            }
-        }
-        .task(id: person.id) {
-            await online.load(person.name, catalog: catalog)
-        }
-    }
-
-    // MARK: 分类星球
-
-    private var genreCloud: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            AtlasSectionHeader("分类星球", subtitle: "点一颗标签，翻这一类的作品") {
-                Button("全部作品") { atlas.openWorks() }
-                    .buttonStyle(.plain)
-                    .font(.system(size: 10, weight: .medium))
-                    .foregroundStyle(Color.accentColor)
-            }
-            FlowLayout(spacing: 7, lineSpacing: 7) {
-                ForEach(Array(atlas.genres.prefix(30).enumerated()), id: \.element.id) { index, genre in
-                    genrePill(genre, index: index)
-                }
-            }
-        }
-    }
-
-    private func genrePill(_ genre: AtlasGenre, index: Int) -> some View {
-        let palette: [Color] = [LumaBrand.violet, LumaBrand.cyan, LumaBrand.mint,
-                                LumaBrand.amber, LumaBrand.coral]
-        let color = palette[index % palette.count]
-        let size = CGFloat(max(10, min(15, 9 + log10(Double(max(genre.count, 1))) * 1.6)))
-        return Button {
-            atlas.openWorks(genre: genre.name)
-        } label: {
-            HStack(spacing: 5) {
-                Text(genre.name)
-                    .font(.system(size: size, weight: .medium))
-                Text(AtlasLook.compact(genre.count))
-                    .font(.system(size: 8.5, design: .monospaced))
-                    .foregroundStyle(color.opacity(0.9))
-            }
-            .foregroundStyle(.primary.opacity(0.88))
-            .padding(.horizontal, 11)
-            .padding(.vertical, 5)
-            .background(color.opacity(0.10), in: Capsule(style: .continuous))
-            .overlay {
-                Capsule(style: .continuous)
-                    .strokeBorder(color.opacity(0.22), lineWidth: 0.6)
-            }
-        }
-        .buttonStyle(.plain)
-        .help("\(genre.count) 部作品")
-    }
-
-    // MARK: 年代长河
-
-    private var decadeStrip: some View {
-        let years = Array(atlas.years.prefix(30))
-        let maxCount = years.map(\.count).max() ?? 1
-        return VStack(alignment: .leading, spacing: 12) {
-            AtlasSectionHeader("年代长河", subtitle: "柱高就是那一年的作品量") {
-                Button("按年份浏览") { atlas.openWorks() }
-                    .buttonStyle(.plain)
-                    .font(.system(size: 10, weight: .medium))
-                    .foregroundStyle(Color.accentColor)
-            }
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(alignment: .bottom, spacing: 8) {
-                    ForEach(years) { item in
-                        Button {
-                            atlas.openWorks(year: item.year)
-                        } label: {
-                            VStack(spacing: 5) {
-                                Capsule()
-                                    .fill(LinearGradient(colors: [LumaBrand.violet.opacity(0.9),
-                                                                  LumaBrand.cyan.opacity(0.55)],
-                                                         startPoint: .top, endPoint: .bottom))
-                                    .frame(width: 26,
-                                           height: 16 + 70 * CGFloat(item.count) / CGFloat(max(maxCount, 1)))
-                                Text(String(item.year))
-                                    .font(.system(size: 8.5, weight: .medium, design: .rounded))
-                                    .foregroundStyle(.secondary)
-                            }
-                            .frame(width: 34)
-                            .contentShape(Rectangle())
-                        }
-                        .buttonStyle(.plain)
-                        .help("\(item.year) 年 · \(item.count) 部")
-                    }
-                }
-                .padding(.vertical, 6)
-            }
-        }
-    }
-
-    // MARK: 人物星轨
-
-    private var personRail: some View {
-        let list = filteredPeople.prefix(24)
-        return VStack(alignment: .leading, spacing: 12) {
-            AtlasSectionHeader("人物星轨", subtitle: "按作品数排序 \(atlas.people.count) 位") {
-                Button("全部人物") { atlas.mode = .people }
-                    .buttonStyle(.plain)
-                    .font(.system(size: 10, weight: .medium))
-                    .foregroundStyle(Color.accentColor)
-            }
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(alignment: .top, spacing: 12) {
-                    ForEach(Array(list)) { person in
-                        personCard(person)
-                            .frame(width: 108)
-                    }
-                }
-                .padding(.vertical, 4)
-            }
-        }
-    }
-
-    private var filteredPeople: [AtlasPerson] {
-        guard let region = atlas.regionFilter else { return atlas.people }
-        return atlas.people.filter { $0.region == region }
-    }
-
-    private func personCard(_ person: AtlasPerson) -> some View {
-        Button {
-            atlas.selectPerson(person.id)
-        } label: {
-            VStack(spacing: 7) {
-                AtlasAvatar(person: person, size: 62)
-                Text(person.name)
-                    .font(.system(size: 10.5, weight: .medium))
-                    .lineLimit(1)
-                Text("\(person.workCount) 部")
+    private var dataPanel: some View {
+        let obs = atlas.observatory
+        return VStack(alignment: .leading, spacing: 14) {
+            HStack(alignment: .firstTextBaseline, spacing: 10) {
+                Text("数据观察")
+                    .font(.system(size: 22, weight: .black, design: .serif))
+                Text("OBSERVATORY")
+                    .font(.system(size: 9, weight: .bold, design: .rounded))
+                    .tracking(2.2)
+                    .foregroundStyle(.tertiary)
+                Spacer(minLength: 0)
+                Text("catalog.sqlite · 2026-11-27")
                     .font(.system(size: 8.5, design: .monospaced))
                     .foregroundStyle(.tertiary)
             }
-            .frame(maxWidth: .infinity)
-            .padding(.vertical, 10)
-            .background(Color.primary.opacity(0.035),
+
+            LazyVGrid(columns: [GridItem(.flexible(), spacing: 8),
+                                GridItem(.flexible(), spacing: 8)],
+                      spacing: 8) {
+                stat("\(AtlasLook.compact(obs.people))", "人物")
+                stat("\(AtlasLook.compact(obs.works))", "作品条目")
+                stat("\(AtlasLook.compact(obs.video))", "影像")
+                stat("\(AtlasLook.compact(obs.photo))", "图集")
+            }
+
+            VStack(spacing: 9) {
+                coverageRow("头像覆盖", obs.avatarCoverage,
+                            "\(AtlasLook.compact(obs.avatars)) / \(AtlasLook.compact(obs.people))")
+                coverageRow("有作品", obs.people > 0 ? Double(obs.peopleWithWorks) / Double(obs.people) : 0,
+                            "\(AtlasLook.compact(obs.peopleWithWorks)) 人有作品 · \(AtlasLook.compact(obs.peopleWithoutWorks)) 人仅档案")
+                coverageRow("国内有作品", obs.chinaCoverage,
+                            "\(AtlasLook.compact(obs.chinaWithWorks)) / \(AtlasLook.compact(obs.chinaPeople))")
+            }
+
+            HStack(spacing: 6) {
+                tagChip("标签 \(obs.tags) 种")
+                tagChip("分类 \(obs.genres) 种")
+                tagChip("国内图集 \(AtlasLook.compact(obs.chinaPhoto))")
+                Spacer(minLength: 0)
+            }
+
+            Text("统计口径只取聚合值；缺失不补零，覆盖率就是覆盖率。")
+                .font(.system(size: 9))
+                .foregroundStyle(.tertiary)
+        }
+        .padding(18)
+        .background(LinearGradient(colors: [Color.accentColor.opacity(0.10),
+                                            Color.primary.opacity(0.02)],
+                                   startPoint: .topLeading, endPoint: .bottomTrailing),
+                    in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+        .overlay {
+            RoundedRectangle(cornerRadius: 20, style: .continuous)
+                .strokeBorder(Color.white.opacity(0.08), lineWidth: 0.8)
+        }
+    }
+
+    private func stat(_ value: String, _ label: String) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(value)
+                .font(.system(size: 22, weight: .black, design: .rounded))
+                .monospacedDigit()
+            Text(label)
+                .font(.system(size: 9))
+                .foregroundStyle(.secondary)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, 10)
+        .padding(.vertical, 8)
+        .background(Color.primary.opacity(0.04),
+                    in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+    }
+
+    private func coverageRow(_ title: String, _ ratio: Double, _ detail: String) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            HStack(spacing: 8) {
+                Text(title)
+                    .font(.system(size: 10, weight: .semibold))
+                Text("\(Int((ratio * 100).rounded()))%")
+                    .font(.system(size: 9.5, weight: .semibold, design: .monospaced))
+                    .foregroundStyle(.secondary)
+                Spacer(minLength: 0)
+                Text(detail)
+                    .font(.system(size: 8.5))
+                    .foregroundStyle(.tertiary)
+                    .lineLimit(1)
+            }
+            GeometryReader { geo in
+                ZStack(alignment: .leading) {
+                    Capsule().fill(Color.primary.opacity(0.07))
+                    Capsule()
+                        .fill(LinearGradient(colors: [LumaBrand.coral.opacity(0.85),
+                                                      LumaBrand.violet.opacity(0.65)],
+                                             startPoint: .leading, endPoint: .trailing))
+                        .frame(width: max(3, geo.size.width * CGFloat(min(max(ratio, 0), 1))))
+                }
+            }
+            .frame(height: 6)
+        }
+    }
+
+    private func tagChip(_ text: String) -> some View {
+        Text(text)
+            .font(.system(size: 9, weight: .medium))
+            .foregroundStyle(.secondary)
+            .padding(.horizontal, 7)
+            .padding(.vertical, 3)
+            .background(Color.primary.opacity(0.05), in: Capsule())
+    }
+
+    private var topicPanel: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(alignment: .firstTextBaseline, spacing: 10) {
+                Text("主题专题")
+                    .font(.system(size: 22, weight: .black, design: .serif))
+                Text("CURATED")
+                    .font(.system(size: 9, weight: .bold, design: .rounded))
+                    .tracking(2.2)
+                    .foregroundStyle(.tertiary)
+                Spacer(minLength: 0)
+                Text("按地区 / 标签 / 作品量")
+                    .font(.system(size: 9))
+                    .foregroundStyle(.tertiary)
+            }
+
+            LazyVGrid(columns: [GridItem(.flexible(), spacing: 9),
+                                GridItem(.flexible(), spacing: 9)],
+                      spacing: 9) {
+                topicCard("日本", "77,437 人 · 37% 有标签", "globe.asia.australia",
+                          AtlasLook.regionColor("japan")) {
+                    atlas.regionFilter = "japan"
+                    atlas.peopleView = .archive
+                    atlas.mode = .people
+                    atlas.closePersonDetail()
+                }
+                topicCard("大陆", "7,854 人 · 98% 有标签", "globe.asia.australia.fill",
+                          AtlasLook.regionColor("china")) {
+                    atlas.regionFilter = "china"
+                    atlas.peopleView = .archive
+                    atlas.mode = .people
+                    atlas.closePersonDetail()
+                }
+                topicCard("标签星座", "167 种 · 4,909 个共现对", "tag",
+                          LumaBrand.violet) {
+                    atlas.regionFilter = nil
+                    atlas.peopleView = .tags
+                    atlas.mode = .people
+                    atlas.closePersonDetail()
+                }
+                topicCard("作品量", "3,217 人 ≥100 部", "star.circle",
+                          LumaBrand.amber) {
+                    atlas.peopleView = .works
+                    atlas.mode = .people
+                    atlas.closePersonDetail()
+                }
+                topicCard("长河", "1968–2026 · 40 万有日期", "calendar",
+                          LumaBrand.cyan) {
+                    atlas.openWorks()
+                }
+                topicCard("影像", "399,591 部 · 有封面", "play.rectangle.fill",
+                          LumaBrand.coral) {
+                    atlas.workGenre = nil
+                    atlas.workYear = nil
+                    atlas.searchText = ""
+                    atlas.openWorks()
+                }
+            }
+
+            Text("专题只做入口，不在首屏铺封面；点进去再按数据决定是网格还是列表。")
+                .font(.system(size: 9))
+                .foregroundStyle(.tertiary)
+        }
+        .padding(18)
+        .background(Color.primary.opacity(0.022),
+                    in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+        .overlay {
+            RoundedRectangle(cornerRadius: 20, style: .continuous)
+                .strokeBorder(Color.white.opacity(0.06), lineWidth: 0.8)
+        }
+    }
+
+    private func topicCard(_ title: String, _ subtitle: String, _ symbol: String,
+                           _ tint: Color, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            VStack(alignment: .leading, spacing: 6) {
+                Image(systemName: symbol)
+                    .font(.system(size: 16, weight: .semibold))
+                    .foregroundStyle(tint)
+                Text(title)
+                    .font(.system(size: 12.5, weight: .semibold))
+                    .foregroundStyle(.primary.opacity(0.92))
+                Text(subtitle)
+                    .font(.system(size: 8.5))
+                    .foregroundStyle(.tertiary)
+                    .lineLimit(2)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(10)
+            .background(tint.opacity(0.08),
                         in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-            .contentShape(Rectangle())
+            .overlay {
+                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                    .strokeBorder(tint.opacity(0.14), lineWidth: 0.6)
+            }
         }
         .buttonStyle(.plain)
-        .help(person.name)
     }
 
-    // MARK: 作品放映
+    // MARK: 今日人物
 
-    private var worksRail: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            AtlasSectionHeader("作品放映", subtitle: "资料库最新 \(atlas.workItems.count) 部") {
-                Button("进入作品集") { atlas.openWorks() }
-                    .buttonStyle(.plain)
-                    .font(.system(size: 10, weight: .medium))
-                    .foregroundStyle(Color.accentColor)
-            }
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(alignment: .top, spacing: 13) {
-                    ForEach(atlas.workItems.prefix(14)) { work in
-                        AtlasPosterCard(work: work) { atlas.focusedWork = $0 }
-                            .frame(width: 132)
+    @ViewBuilder
+    private var todayPerson: some View {
+        if let person = atlas.featuredPerson {
+            HStack(alignment: .top, spacing: 16) {
+                AtlasAvatar(person: person, size: 104)
+                    .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("今日人物")
+                        .font(.system(size: 9, weight: .bold, design: .rounded))
+                        .tracking(2)
+                        .foregroundStyle(AtlasLook.regionColor(person.region))
+                    Text(person.name)
+                        .font(.system(size: 28, weight: .black, design: .serif))
+                        .lineLimit(1)
+                    Text(person.regionTitle + " · " + (person.nameJA ?? person.nameEN ?? "资料库人物"))
+                        .font(.system(size: 10.5))
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                    if !person.tags.isEmpty {
+                        FlowChips(items: Array(person.tags.prefix(6)))
+                    }
+                    HStack(spacing: 10) {
+                        Button("打开四栏档案") {
+                            atlas.openPerson(person.id)
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .controlSize(.small)
+                        Button("在线图集") {
+                            atlas.searchText = person.name
+                            atlas.mode = .galleries
+                        }
+                        .buttonStyle(.bordered)
+                        .controlSize(.small)
                     }
                 }
-                .padding(.vertical, 4)
+
+                Spacer(minLength: 0)
+            }
+            .padding(18)
+            .background(Color.primary.opacity(0.022),
+                        in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+            .overlay {
+                RoundedRectangle(cornerRadius: 20, style: .continuous)
+                    .strokeBorder(Color.white.opacity(0.06), lineWidth: 0.8)
             }
         }
     }
 
-    // MARK: 打开在线条目
+    // MARK: 作品上新
 
-    private func openOnline(_ entry: AtlasOnlineEntry) {
-        catalog.pendingInlineItem = entry.item
-        catalog.focus(entry.sourceID)
-        store.navigate(to: .catalogSource(entry.sourceID))
+    private var latestWorks: some View {
+        let works = Array(atlas.works(for: currentYear).prefix(8))
+        return VStack(alignment: .leading, spacing: 10) {
+            AtlasSectionHeader("作品上新", subtitle: "\(currentYear) · 有发行日期的影像") {
+                Button("全部作品") { atlas.openWorks() }
+                    .buttonStyle(.plain)
+                    .font(.system(size: 9.5))
+                    .foregroundStyle(Color.accentColor)
+            }
+
+            if works.isEmpty {
+                Text("这一年还没有可展示的作品，或资料库尚未加载。")
+                    .font(.system(size: 10.5))
+                    .foregroundStyle(.secondary)
+                    .padding(.vertical, 10)
+            } else {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(alignment: .top, spacing: 12) {
+                        ForEach(works) { work in
+                            AtlasWorkCard(work: work, width: 112) { item in
+                                atlas.searchText = item.dvdID
+                                atlas.openWorks()
+                            }
+                        }
+                    }
+                    .padding(.vertical, 2)
+                }
+            }
+        }
+    }
+
+    // MARK: 画布与笔记
+
+    private var canvasAndNotes: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            AtlasSectionHeader("画布与笔记", subtitle: "\(notesStore.totalCount) 条笔记 · 按稳定人物键保存") {
+                Button("去人物里记笔记") { atlas.mode = .people }
+                    .buttonStyle(.plain)
+                    .font(.system(size: 9.5))
+                    .foregroundStyle(Color.accentColor)
+            }
+
+            let recent = notesStore.recentNotes(limit: 3)
+            if recent.isEmpty {
+                HStack(spacing: 10) {
+                    Image(systemName: "square.on.square.dashed")
+                        .font(.system(size: 20, weight: .light))
+                        .foregroundStyle(.secondary)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("画布还没开始")
+                            .font(.system(size: 11.5, weight: .semibold))
+                        Text("先进人物详情写一条笔记；画布会与标签星座共用同一套引擎。")
+                            .font(.system(size: 9.5))
+                            .foregroundStyle(.tertiary)
+                    }
+                    Spacer(minLength: 0)
+                }
+                .padding(14)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(Color.primary.opacity(0.03),
+                            in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+            } else {
+                HStack(alignment: .top, spacing: 10) {
+                    ForEach(recent) { note in
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text(note.text)
+                                .font(.system(size: 10.5))
+                                .lineLimit(4)
+                            Text(note.updatedAt.formatted(date: .abbreviated, time: .shortened))
+                                .font(.system(size: 8.5))
+                                .foregroundStyle(.tertiary)
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(10)
+                        .background(Color.primary.opacity(0.035),
+                                    in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                    }
+                }
+            }
+        }
     }
 }

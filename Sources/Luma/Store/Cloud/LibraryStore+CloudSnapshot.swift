@@ -1,10 +1,8 @@
 import Foundation
-import AppKit
-import SwiftUI
 import CoreLocation
 import UniformTypeIdentifiers
 import LumaContentCore
-
+import LumaSourceKit
 
 /// 网盘图库的全盘扫描快照与总览索引概况。
 
@@ -197,6 +195,7 @@ extension LibraryStore {
         cancelCloudAlbumScan()
         cloudModel.tasks.cancel(.cloudScanPublish)
         cloudModel.tasks.cancel(.cloudMetadataScanDelay)
+        cloudModel.tasks.cancel(.cloudAnalysisDelay)
         cloudModel.tasks.cancel(.cloudRefreshLoop)
         cloudModel.scanLoadToken += 1
         cloudModel.isRestoringScan = false
@@ -220,6 +219,9 @@ extension LibraryStore {
         cloudModel.scanPhotoPaths = []
         cloudModel.scanFolderPaths = []
         cloudModel.selectedFolderPath = nil
+        cloudModel.localFilter = nil
+        cloudModel.weChatSummary = nil
+        cloudModel.weChatSummaryKey = ""
         cloudModel.scanMountID = nil
         cloudModel.scanSnapshot = nil
         cloudFolderTreeCacheKey = nil
@@ -360,7 +362,7 @@ extension LibraryStore {
             // 验证请求里服务端可能轮换 Cookie 并写回钥匙串：
             // 有轮换就保留轮换后的值，没有轮换才写入用户刚粘贴的值。
             let before = CloudCredentials.password(for: mount.id)
-            let result = await testQuarkCookie(normalized, mountID: mount.id)
+            let result = await cloud.testQuarkCookie(normalized, mountID: mount.id)
             guard result.ok else { return result.message }
             if CloudCredentials.password(for: mount.id) == before {
                 CloudCredentials.setPassword(normalized, for: mount.id)
@@ -370,7 +372,7 @@ extension LibraryStore {
             let normalized = Pan115Drive.normalizedCookie(text)
             guard !normalized.isEmpty else { return "没有识别到有效的 Cookie" }
             let before = CloudCredentials.password(for: mount.id)
-            let result = await testPan115Cookie(normalized, mountID: mount.id)
+            let result = await cloud.testPan115Cookie(normalized, mountID: mount.id)
             guard result.ok else { return result.message }
             if CloudCredentials.password(for: mount.id) == before {
                 CloudCredentials.setPassword(normalized, for: mount.id)
@@ -379,7 +381,7 @@ extension LibraryStore {
         case .aliyun:
             if mount.authMode == .webQR {
                 // 扫码模式：粘贴的同样是网页 refresh_token，走同一条校验与续期链路。
-                let result = await validateAliyunWebCredential(refreshToken: text)
+                let result = await cloud.validateAliyunWebCredential(refreshToken: text)
                 guard result.ok, let token = result.token else { return result.message }
                 if let refresh = token.refreshToken, !refresh.isEmpty {
                     CloudCredentials.setPassword(refresh, for: mount.id)
@@ -409,7 +411,7 @@ extension LibraryStore {
                 }
             }
 
-        case .webdav, .smb, .baidu:
+        case .webdav, .smb, .baidu, .localDirectory:
             return "该接入方式不支持原地重新登录"
         }
 
@@ -490,6 +492,12 @@ extension LibraryStore {
             }
             normalized = value
             host = URLComponents(string: value)?.host
+        case .localDirectory:
+            // 本地目录直接存绝对路径，不做 URL 校验。
+            let trimmed = address.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !trimmed.isEmpty else { return "请选择本机目录" }
+            normalized = URL(fileURLWithPath: trimmed, isDirectory: true).standardizedFileURL.path
+            host = nil
         default:
             guard let base = WebDAVClient.normalizedBaseURL(address) else {
                 return "服务器地址无效，请填写 http(s)://主机:端口/路径"
@@ -498,9 +506,15 @@ extension LibraryStore {
             host = base.host
         }
         let trimmedName = name.trimmingCharacters(in: .whitespacesAndNewlines)
-        let fallbackName = kind == .smb
-            ? (SMBClient.displayName(address) ?? "SMB 共享")
-            : (host ?? "网络存储")
+        let fallbackName: String
+        if kind == .localDirectory {
+            let last = URL(fileURLWithPath: normalized).lastPathComponent
+            fallbackName = last.isEmpty ? "本地目录" : last
+        } else if kind == .smb {
+            fallbackName = SMBClient.displayName(address) ?? "SMB 共享"
+        } else {
+            fallbackName = host ?? "网络存储"
+        }
         let finalName = trimmedName.isEmpty ? fallbackName : trimmedName
 
         if var mount = existing, let index = cloudMounts.firstIndex(where: { $0.id == mount.id }) {
@@ -590,7 +604,6 @@ extension LibraryStore {
         openCloudAlbum(mount)
     }
 
-
     func refreshCloudDirectory() {
         guard let id = currentCloudMountID else { return }
         // 手动刷新走全量：文件内容变化不一定改变父目录 mtime，只有全量能发现。
@@ -621,6 +634,7 @@ extension LibraryStore {
             cloudLoading = false
             restoreCloudDerivedReports(mountID: mountID, path: path)
             scanCloudMetadataIfNeeded()
+            startWeChatAutoInsight()
             return
         }
 
@@ -656,6 +670,7 @@ extension LibraryStore {
                 self.cloudModel.needsCloudReauth = false
                 self.restoreCloudDerivedReports(mountID: mount.id, path: path)
                 self.scanCloudMetadataIfNeeded()
+                self.startWeChatAutoInsight()
 
                 if mount.kind == .webdav || mount.kind == .smb,
                    let index = self.cloudMounts.firstIndex(where: { $0.id == mountID }),

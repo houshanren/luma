@@ -66,6 +66,10 @@ public struct StreamRequest {
     public var directRemoteInput: Bool
     /// 直播源要求的请求头（UA / Referer 等）。
     public var headers: [String: String]
+    /// 磁力流专用：起步先按前向缓冲一次性预读。
+    /// readrate 会让首个分片按节奏读满整段时长才落盘（实测长 GOP 4.4 秒）；
+    /// 其它源保持原样，避免网盘 / 直链多拉一段数据。
+    public var prefetchBurst: Bool
 
     public init(input: String,
                 isRemote: Bool,
@@ -96,7 +100,8 @@ public struct StreamRequest {
                 outputDirectory: URL,
                 isLive: Bool = false,
                 directRemoteInput: Bool = false,
-                headers: [String: String] = [:]) {
+                headers: [String: String] = [:],
+                prefetchBurst: Bool = false) {
         self.input = input
         self.isRemote = isRemote
         self.mode = mode
@@ -127,6 +132,7 @@ public struct StreamRequest {
         self.isLive = isLive
         self.directRemoteInput = directRemoteInput
         self.headers = headers
+        self.prefetchBurst = prefetchBurst
     }
 }
 
@@ -230,6 +236,14 @@ public enum StreamPlanner {
         // 直播由源按实时推送，限速反而会积压，直接不限。
         if !request.isLive {
             arguments += ["-readrate", request.isRemote ? "\(request.bufferProfile.remoteReadRate)" : "12"]
+            // readrate 只按倍率「匀速」读入，首个分片也要等它按节奏读满整段时长：
+            // 实测长 GOP 片源首段要 4.4s（12×）、远端档位 1.4s 才落盘。
+            // 只有磁力流允许起步预读一个缓冲窗口，分片立即生成，之后仍按倍率限速。
+            // 上限 8 秒：4K 高码率片源按 16 秒预读一次就是一百多 MB，没必要。
+            if request.prefetchBurst {
+                let burst = min(Int(request.bufferProfile.forwardBufferDuration), 8)
+                arguments += ["-readrate_initial_burst", "\(burst)"]
+            }
         }
         if seeking {
             // 输入选项，必须放在 -i 之前：关掉「解码后精确丢弃」，

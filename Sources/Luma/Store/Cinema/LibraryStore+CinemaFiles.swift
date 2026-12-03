@@ -1,7 +1,8 @@
 import Foundation
-import AppKit
+
 import Combine
 import LumaContentCore
+import LumaSourceKit
 
 /// 影院的文件侧逻辑：目录监听、文件夹、配置、刮削与手动匹配。
 
@@ -11,11 +12,14 @@ extension LibraryStore {
     /// 把一个影院下的视频按真实目录组织成树：首层展示顶层文件夹，点进去看下一层，
     /// 可以一直钻到某一季 / 某个电影目录；尚未刮削的视频也会出现在这里。
     func cinemaFolders(for scope: CinemaScope) -> [CinemaFolder] {
-        let entries = cinemaIndexes[scope] ?? [:]
+        // 文件夹按存储组织：聚合视图不提供，控制台会置灰并提示先锁定存储。
+        guard !scope.isAggregate else { return [] }
+        let entries = cinemaEntryIndex(for: scope)
         let scopeMountID: UUID?
         switch scope {
         case .local: scopeMountID = nil
         case .mount(let mountID): scopeMountID = mountID
+        case .allMounts: scopeMountID = nil
         }
 
         // 目录图谱：路径 -> 名称 / 父路径。夸克的路径是目录 ID，靠这张表还原层级。
@@ -44,6 +48,8 @@ extension LibraryStore {
                     parents[folder.path] = folder.parentPath
                 }
             }
+        case .allMounts:
+            return []
         }
 
         let rootKey = "root"
@@ -266,7 +272,7 @@ extension LibraryStore {
 
         persistCinemaIndex(for: scope)
         cinemaFolderRefreshToken &+= 1
-        let scopeMatched = (cinemaIndexes[scope] ?? [:]).values.filter { $0.matched }.count
+        let scopeMatched = cinemaEntryIndex(for: scope).values.filter { $0.matched }.count
         finishCinemaTask(taskID,
                          matched: scopeMatched,
                          succeeded: true,
@@ -402,9 +408,31 @@ extension LibraryStore {
     /// 从 UI 启动刮削：任务被保存下来，用户可以在进度条上取消。
     func startCinemaScrape(for scope: CinemaScope, force: Bool = false) {
         guard !cinemaScrapeRunning else { return }
+        if scope.isAggregate {
+            startAggregateCinemaScrape(force: force)
+            return
+        }
         tasks.adopt(.cinemaScrape, Task { [weak self] in
             guard let self else { return }
             await self.scrapeCinema(for: scope, force: force)
+            self.tasks.finish(.cinemaScrape)
+        })
+    }
+
+    /// 聚合影院「刮削全部存储」：按挂载顺序逐盘刮削。
+    /// 每盘复用单盘链路与各自的任务记录，取消时保留已完成的那几个盘。
+    private func startAggregateCinemaScrape(force: Bool) {
+        let mounts = cloudMounts
+        guard !mounts.isEmpty else {
+            showToast("还没有接入网络存储")
+            return
+        }
+        tasks.adopt(.cinemaScrape, Task { [weak self] in
+            guard let self else { return }
+            for mount in mounts {
+                if Task.isCancelled { break }
+                await self.scrapeCinema(for: .mount(mount.id), force: force)
+            }
             self.tasks.finish(.cinemaScrape)
         })
     }
@@ -602,7 +630,7 @@ extension LibraryStore {
             cinemaScrapeMessage = "已取消刮削，已完成的结果会保留"
             cinemaSourceError = nil
             cinemaFolderRefreshToken &+= 1
-            let matched = (cinemaIndexes[scope] ?? [:]).values.filter { $0.matched }.count
+            let matched = cinemaEntryIndex(for: scope).values.filter { $0.matched }.count
             updateSourceJob(taskID, completed: matched, message: "已取消")
             cancelSourceJob(taskID)
             return
@@ -910,6 +938,8 @@ extension LibraryStore {
     }
 
     func persistCinemaIgnored(for scope: CinemaScope) {
+        // 聚合视图不落盘：忽略清单始终记在条目所属网盘上。
+        guard !scope.isAggregate else { return }
         guard let metadataStore,
               let data = try? JSONEncoder().encode(Array(cinemaIgnoredIDs[scope] ?? [])),
               let json = String(data: data, encoding: .utf8) else { return }

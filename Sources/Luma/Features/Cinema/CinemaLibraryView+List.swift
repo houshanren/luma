@@ -103,6 +103,7 @@ extension CinemaLibraryView {
                       spec: watched > 0 ? "\(watched)/\(item.episodeCount) 集" : "\(item.episodeCount) 集",
                       badge: badge,
                       progress: nil,
+                      sourceName: aggregateSourceName(item.sourceMountID),
                       onOpen: { detailTarget = .series(item) },
                       selected: selectedListSeriesID == item.id,
                       onSelect: {
@@ -287,6 +288,7 @@ extension CinemaLibraryView {
                       spec: entrySpec(entry),
                       badge: entry.matched ? (entry.kind == .movie ? "电影" : "剧集") : "未识别",
                       progress: store.cinemaProgress[entry.id],
+                      sourceName: aggregateSourceName(entry.file.cloudMountID),
                       onOpen: { openDetail(entry) },
                       selected: selectedListEntryID == entry.id,
                       onSelect: {

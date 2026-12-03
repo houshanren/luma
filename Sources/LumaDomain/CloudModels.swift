@@ -8,6 +8,9 @@ package enum CloudKind: String, Codable {
     case baidu
     case quark
     case pan115
+    /// 本机目录：微信 / 钉钉 / 飞书容器或任意文件夹。与网盘共用挂载管线，
+    /// 但读写走 `FileManager`，侧边栏挂在独立的「本地存储」分区。
+    case localDirectory
 
     package var title: String {
         switch self {
@@ -17,13 +20,15 @@ package enum CloudKind: String, Codable {
         case .baidu: return "百度网盘"
         case .quark: return "夸克网盘"
         case .pan115: return "115 网盘"
+        case .localDirectory: return "本地目录"
         }
     }
 
-    /// 只有 WebDAV 允许写入；SMB 与官方网盘均为只读。
+    /// 只有 WebDAV 允许写入；SMB、官方网盘与本地目录均为只读。
     package var supportsWrite: Bool { self == .webdav }
 
     /// 是否支持在向导里选择接入范围与排除目录（Cookie 模式、SMB 与百度 OAuth）。
+    /// 本地目录第一期整目录扫描，不支持子目录多选。
     package var supportsAccessScope: Bool {
         self == .smb || self == .aliyun || self == .quark || self == .pan115 || self == .baidu
     }
@@ -46,13 +51,14 @@ package enum CloudKind: String, Codable {
         case .baidu: return "cloud.fill"
         case .quark: return "square.stack.3d.up.fill"
         case .pan115: return "externaldrive.fill"
+        case .localDirectory: return "folder"
         }
     }
 
-    /// 官方网盘的品牌图标；WebDAV / SMB 没有对应产品。
+    /// 官方网盘的品牌图标；WebDAV / SMB / 本地目录没有对应产品。
     package var brand: CloudBrand? {
         switch self {
-        case .webdav, .smb: return nil
+        case .webdav, .smb, .localDirectory: return nil
         case .aliyun: return .aliyun
         case .baidu: return .baidu
         case .quark: return .quark
@@ -69,6 +75,7 @@ package enum CloudKind: String, Codable {
         case .baidu: return .baidu
         case .quark: return .quark
         case .pan115: return .pan115
+        case .localDirectory: return .localDirectory
         }
     }
 

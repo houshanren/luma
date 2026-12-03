@@ -1,6 +1,5 @@
 import Foundation
 import AppKit
-import SwiftUI
 import CoreLocation
 import UniformTypeIdentifiers
 import LumaContentCore
@@ -329,11 +328,10 @@ extension LibraryStore {
         }
         // 当前图库就是官方图库时，先从它自己的 Luma.sqlite 读回拾光的补充元数据。
         // 浏览外接图库时不能把 App 自己图库的收藏 / 评分 / 关键词套过去。
-        if isNativeContainer, systemLibraryPath == nil || isBrowsingContainerSystemLibrary {
-            systemOverlays = metadataStore?.loadOverlays() ?? [:]
-        } else {
-            systemOverlays = [:]
-        }
+        // 覆盖层是一次同步 SQLite 读：放进下面的后台任务，点击系统图库时不等它。
+        let overlayStore = (isNativeContainer && (systemLibraryPath == nil || isBrowsingContainerSystemLibrary))
+            ? metadataStore : nil
+        if overlayStore == nil { systemOverlays = [:] }
         isLoadingSystemLibrary = true
         systemScanCount = 0
         systemLibraryError = nil
@@ -347,6 +345,9 @@ extension LibraryStore {
         systemAlbumCoverCache.removeAll()
         systemAlbumCoverMisses.removeAll()
         systemAlbumCoverLoading.removeAll()
+        systemFolderCoverCache.removeAll()
+        systemFolderCoverMisses.removeAll()
+        systemFolderCoverLoading.removeAll()
         // PhotoKit 缩略图缓存只对当前图库有效：换库后资产标识与预取队列都要清空。
         PhotoKitThumbnailProvider.shared.reset()
         systemPeople = []
@@ -383,6 +384,14 @@ extension LibraryStore {
                     cancelSourceJob(loadJobID)
                 }
             }
+            // 覆盖层（收藏 / 评分 / 关键词）与元数据一起在后台读，主线程只等结果。
+            if let overlayStore {
+                let overlays = await Task.detached(priority: .userInitiated) {
+                    overlayStore.loadOverlays()
+                }.value
+                guard token == systemLoadToken else { return }
+                systemOverlays = overlays
+            }
             // 0. 相簿 / 文件夹 / 人物都只是元数据：先从 Photos.sqlite 读出并展示，
             //    不必等照片扫描 / 索引构建完成（十万项图库这一步只读几张元数据表）。
             let albumsTask = Task.detached(priority: .userInitiated) {
@@ -416,7 +425,7 @@ extension LibraryStore {
             }.value
             guard token == systemLoadToken else { return }
             if let directIndex {
-                directIndex.onDirectCountsReady = { [weak self] in
+                directIndex.onDirectCountsReady.value = { [weak self] in
                     guard let self else { return }
                     self.systemCountsCache = nil
                     self.systemCountsCacheRevision = -1
@@ -647,6 +656,12 @@ extension LibraryStore {
         systemLibraryError = nil
         systemLibraryLoadedPath = url.path
         systemIndexReady = true
+        // 索引就绪前请求过的相簿封面 / 侧边栏缩略图会因为成员还没读出来而记成「没有封面」；
+        // 这里清掉那批负缓存，索引就绪后重新取一次，相簿墙与侧边栏才会显示缩略图。
+        systemAlbumCoverCache.removeAll()
+        systemAlbumCoverMisses.removeAll()
+        systemFolderCoverCache.removeAll()
+        systemFolderCoverMisses.removeAll()
         // 缩略图目录先登记到索引：外接库里每个格子的存在性判断都变成内存查询。
         // 官方 derivative 目录可能有上百万个文件，只预热一小段时间；本机缩略图缓存给足预算。
         ThumbnailFileIndex.shared.warm(root: LibraryPaths.systemDerivatives(libraryURL: url))
@@ -662,6 +677,11 @@ extension LibraryStore {
         contentRevision &+= 1
         clearSystemWindow()
         hydrateSystemCacheIfNeeded()
+        // 载入结果如实落一条：官方数据的来源（直连 Photos.sqlite / 内存快照）与各类元数据数量，
+        // 排查「系统图库没数据」时先看这一行。
+        Diagnostics.record("系统图库已就绪：资产 \(index.trueTotal) · 相簿 \(albums.count) · 文件夹 \(folders.count) "
+                           + "· 人物 \(metadata.people.count) · 直连 \(index.direct != nil) "
+                           + "· PhotoKit 缩略图 \(usesPhotoKitThumbnails)")
         loadPhotoKitMediaTypesIfNeeded()
         // 全文搜索索引：后台低优先级建立，成功后搜索从「全表 LIKE 两分钟」变成「0.3 秒」。
         startSystemSearchIndexWarmup(index)
@@ -678,7 +698,7 @@ extension LibraryStore {
     func startSystemSearchIndexWarmup(_ index: SystemIndex) {
         searchIndexWarmupTask?.cancel()
         searchIndexWarmupTask = nil
-        guard let search = index.searchIndex else {
+        guard let search = index.searchIndex.value else {
             isBuildingSystemSearchIndex = false
             systemSearchIndexProgress = nil
             return
@@ -929,6 +949,42 @@ extension LibraryStore {
         return photo
     }
 
+    /// 侧边栏文件夹封面：取子树里第一张可见照片，查询 / 负缓存与相簿一致。
+    func systemFolderCover(_ folderID: Int64) async -> PhotoItem? {
+        if let cached = systemFolderCoverCache[folderID] { return cached }
+        if systemFolderCoverMisses.contains(folderID) { return nil }
+        if systemFolderCoverLoading.contains(folderID) {
+            while systemFolderCoverLoading.contains(folderID) {
+                if Task.isCancelled { return nil }
+                try? await Task.sleep(nanoseconds: 20_000_000)
+                if let cached = systemFolderCoverCache[folderID] { return cached }
+                if systemFolderCoverMisses.contains(folderID) { return nil }
+            }
+            return systemFolderCoverCache[folderID]
+        }
+        systemFolderCoverLoading.insert(folderID)
+        defer { systemFolderCoverLoading.remove(folderID) }
+        let raw: PhotoItem?
+        if let index = systemIndex {
+            raw = await Task.detached(priority: .utility) {
+                guard let asset = index.folderPreviewAssetIDs(folderID, limit: 1).first else { return nil }
+                return index.photo(id: asset)
+            }.value
+        } else {
+            // 索引未就绪：内存快照路径本身就是 O(1) 查找。
+            raw = systemFolderPreviewAssetIDs(folderID, limit: 1)
+                .first
+                .flatMap { systemPhoto(id: $0) }
+        }
+        guard let raw else {
+            systemFolderCoverMisses.insert(folderID)
+            return nil
+        }
+        let photo = applySystemOverlay(raw)
+        systemFolderCoverCache[folderID] = photo
+        return photo
+    }
+
     /// 相簿封面（可多张）：索引模式按官方顺序取前若干张，跳过已删除与隐藏项目。
     func systemAlbumPreviewPhotos(_ albumID: Int64, limit: Int) -> [PhotoItem] {
         guard limit > 0 else { return [] }
@@ -971,7 +1027,13 @@ extension LibraryStore {
             if !result.isEmpty { onPartial?(result) }
             return result
         }
-        guard !missing.isEmpty else { return result }
+        guard !missing.isEmpty else {
+            // 全部命中缓存（侧边栏刚取过这些相簿的封面）时也要回传一次：
+            // 相簿墙是用 onPartial 回填状态的，调用方不看返回值，漏掉这一步就是
+            // 「侧边栏有缩略图、右侧相簿卡片全是占位插画」。
+            if !result.isEmpty { onPartial?(result) }
+            return result
+        }
         let overlays = systemOverlays
         let nativeKeywords = systemNativeKeywordIDMap
         let native = isNativeContainer

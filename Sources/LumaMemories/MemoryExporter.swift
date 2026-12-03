@@ -34,6 +34,7 @@ package enum MemoryExporter {
 
     package static func export(memory: PhotoMemory,
                        style: MemoryStyle,
+                       secondsPerClip: Double = MemoryExporter.slideDuration,
                        to url: URL,
                        progress: @escaping @Sendable (Double) -> Void) async throws {
         let photos = memory.photos
@@ -45,7 +46,9 @@ package enum MemoryExporter {
             }
             let images = loadImages(photos, progress: progress)
             guard !images.isEmpty else { throw MemoryExportError.imageLoadFailed }
-            try render(images: images, style: style, to: url, progress: progress)
+            try render(images: images, style: style,
+                       secondsPerClip: max(1.0, secondsPerClip),
+                       to: url, progress: progress)
         }.value
     }
 
@@ -70,6 +73,7 @@ package enum MemoryExporter {
 
     private static func render(images: [CGImage],
                                style: MemoryStyle,
+                               secondsPerClip: Double,
                                to url: URL,
                                progress: @Sendable (Double) -> Void) throws {
         let writer = try AVAssetWriter(outputURL: url, fileType: .mp4)
@@ -105,9 +109,9 @@ package enum MemoryExporter {
         }
         writer.startSession(atSourceTime: .zero)
 
-        let totalFrames = Int((Double(images.count) * slideDuration * Double(fps)).rounded())
+        let totalFrames = Int((Double(images.count) * secondsPerClip * Double(fps)).rounded())
         guard totalFrames > 0 else { throw MemoryExportError.imageLoadFailed }
-        let fadeFraction = fadeDuration / slideDuration
+        let fadeFraction = min(0.5, fadeDuration / secondsPerClip)
 
         for frame in 0..<totalFrames {
             if Task.isCancelled {
@@ -130,7 +134,7 @@ package enum MemoryExporter {
                 throw MemoryExportError.writerFailed("无法分配视频帧")
             }
 
-            let position = Double(frame) / Double(fps) / slideDuration
+            let position = Double(frame) / Double(fps) / secondsPerClip
             let slide = min(images.count - 1, Int(position))
             let local = position - Double(slide)
             var nextSlide: Int?

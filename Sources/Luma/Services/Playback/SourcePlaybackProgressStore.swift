@@ -73,7 +73,7 @@ final class SourcePlaybackProgressStore: PlaybackProgressStore {
                                seconds: Double,
                                duration: Double) -> PlaybackProgress? {
         // 与旧路径一致：起播前几秒不记，避免误点头就写进「继续观看」。
-        guard seconds > 3 else { return nil }
+        guard PlaybackProgressPolicy.hasPosition(seconds) else { return nil }
         let progress = PlaybackProgress(sourceID: .catalog(source.id),
                                         itemID: item.id,
                                         episodeID: String(episode),
@@ -99,7 +99,7 @@ final class SourcePlaybackProgressStore: PlaybackProgressStore {
             duration: progress.duration,
             updatedAt: progress.updatedAt
         )
-        library.cinemaProgress[uuid] = record
+        library.cinemaProgress[uuid] = existing?.merged(with: record) ?? record
         library.persistCinemaProgress()
     }
 
@@ -121,8 +121,9 @@ final class SourcePlaybackProgressStore: PlaybackProgressStore {
                                      title: item?.title ?? existing?.title ?? "",
                                      coverURL: item?.coverURL ?? existing?.coverURL ?? "",
                                      updatedAt: progress.updatedAt)
-        catalog.progress[record.key] = record
-        catalog.persistProgress(record)
+        let winner = existing?.merged(with: record) ?? record
+        catalog.progress[winner.key] = winner
+        catalog.persistProgress(winner)
     }
 
     func remove(sourceID: SourceID, itemID: String, episodeID: String?) {

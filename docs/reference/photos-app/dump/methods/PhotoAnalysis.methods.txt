@@ -1,0 +1,1626 @@
+## PhotoAnalysis.ContextualPromptProvider : _TtCs12_SwiftObject
+## _TtCFC13PhotoAnalysis9Executive8listenerFTCSo13NSXPCListener25shouldAcceptNewConnectionCSo15NSXPCConnection_SbL_30SendableShouldAcceptConnection : _TtCs12_SwiftObject
+## PhotoAnalysis.Executive : _TtCs12_SwiftObject
+## PhotoAnalysis.PromptLocalizer : _TtCs12_SwiftObject
+## PhotoAnalysis.GraphNonIntensiveActivityTaskSource : _TtCs12_SwiftObject
+## PhotoAnalysis.TaskRecorder : _TtCs12_SwiftObject
+## PhotoAnalysis.StoryDiagnosticCleanUpTask : _TtCs12_SwiftObject
+## PhotoAnalysis.GraphSearchEntityRankingDonationTask : _TtCs12_SwiftObject
+## PhotoAnalysis.PersonalEnvironmentActivityTaskSource : _TtCs12_SwiftObject
+## PhotoAnalysis.PhotosSuggestionsFastPassActivityTaskSource : _TtCs12_SwiftObject
+## PhotoAnalysis.PromptSuggestionQUProvider : _TtCs12_SwiftObject
+## PhotoAnalysis.LegacyStorytellingService : _TtCs12_SwiftObject
+  - cancelOperationsWithIdentifiers:context:reply:
+  - cancelOperationsWithIdentifiers:reply:
+  - dumpAnalysisStatusWithContext:reply:
+  - warmupLegacyStorytellingWorkerForDuration:operationID:reply:
+  - writeQALog:
+## PhotoAnalysis.MusicActivityTaskSource : _TtCs12_SwiftObject
+## PhotoAnalysis.FeaturedPhotosWidgetSpatial3DGenerationTask : _TtCs12_SwiftObject
+## PhotoAnalysis.ExecutiveService : _TtCs12_SwiftObject
+  - cancelOperationsWithIdentifiers:reply:
+  - keepPADActiveWithOperationID:reply:
+  - performOnDemandTaskWithName:reply:
+  - performOnDemandTasksForScenario:reply:
+  - requestActivityStatusWithReply:
+  - requestAnalysisStatusWithReply:
+## PhotoAnalysis.LegacyStorytellingWorker : _TtCs12_SwiftObject
+## PhotoAnalysis.LegacyPhotoLibraryTask : _TtCs12_SwiftObject
+## PhotoAnalysis.InternalActivityTaskSource : _TtCs12_SwiftObject
+## PhotoAnalysis.MomentGraphManager : _TtCs12_SwiftObject
+## PhotoAnalysis.PhotoLibraryWorker : _TtCs12_SwiftObject
+## PhotoAnalysis.PhotoKitChangeToken : _TtCs12_SwiftObject
+## PhotoAnalysis.MomentGraphService : _TtCs12_SwiftObject
+  - cancelOperationsWithIdentifiers:reply:
+  - debugValidationFromQueryTemplate:person:city:place:time:reply:
+  - fetchUnvalidatedPromptSuggestionsWithFetchLimit:reply:
+  - generateContextualPromptSuggestionsWithReply:
+  - generateMagicSlotSuggestionsWithOptions:reply:
+  - generateWhimsicalPromptSuggestionsWithReply:
+  - performGraphIncrementalUpdateWithOptions:operationID:reply:
+  - performGraphRebuildWithOptions:operationID:reply:
+  - performGraphSearchEntityRankingDonationWithOperationID:reply:
+  - performLibraryUnderstandingWithOperationID:reply:
+  - performLocalMemoryEnrichmentForMemoryCategory:reply:
+  - performLocalMemoryEnrichmentForUUIDs:reply:
+  - performLocalMemoryEventElectionWithElectionMode:operationID:reply:
+  - performMemoryElectionTaskWithOperationID:reply:
+  - performMemoryNodesRebuildForCategory:operationID:reply:
+  - performPromptSuggestionCachingWithOperationID:reply:
+  - performPublicEventCachingTaskWithOptions:operationID:reply:
+  - performPublicEventRefreshTaskWithOptions:operationID:reply:
+  - requestAssetSearchKeywordsForAssetCollectionUUIDs:ofType:operationID:reply:
+  - requestCharacterCurationInfoForCharacterUUIDs:operationID:reply:
+  - requestExtendedTokenCollectionFromQueryTokensAsData:representativeMomentUUIDByAssetUUID:personOrPetUUIDsWithNegativeFeedback:sharingFilter:operationID:reply:
+  - requestFilterLocationsByMomentLocationHierarchyForRecipeAsData:operationID:reply:
+  - requestGraphIsAvailableWithReply:
+  - requestGraphSearchMetadataWithOptions:operationID:reply:
+  - requestGraphStatusWithReply:
+  - requestMeaningsForMomentUUIDs:operationID:reply:
+  - requestPersonGroundingForPersonQuery:operationID:reply:
+  - requestPersonalEventMomentsForQueryTokenAsData:associatedPersonUUID:scopedMomentUUIDs:momentUUIDByAssetUUID:operationID:reply:
+  - requestPersonalTraitsForAssetUUIDs:momentUUIDByAssetUUID:extendedTokenCollectionAsData:configurationAsData:sharingFilter:operationID:reply:
+  - requestPersonalTraitsForAssetUUIDs:operationID:reply:
+  - requestPersonalTraitsForHighlightUUIDs:operationID:reply:
+  - requestPublicEventDataForAssetUUID:operationID:reply:
+  - requestPublicEventDataForMomentUUID:operationID:reply:
+  - requestSearchIndexKeywordsForAssetCollectionUUIDs:ofType:operationID:reply:
+  - requestSearchableAssetUUIDsBySocialGroupForAssetCollectionUUIDs:ofType:isFullAnalysis:operationID:reply:
+  - requestSynonymsDictionariesWithOperationID:reply:
+  - validatePromptSuggestionsWithSuggestionUUIDs:operationID:reply:
+  - warmupMomentGraphWorkerForDuration:operationID:reply:
+## PhotoAnalysis.WhimsicalPromptProvider : _TtCs12_SwiftObject
+## PhotoAnalysis.CreativePromptValidator : _TtCs12_SwiftObject
+## PhotoAnalysis.CreativePromptTemplateCache : _TtCs12_SwiftObject
+## PhotoAnalysis.FeaturedCollectionElectionTask : _TtCs12_SwiftObject
+## PhotoAnalysis.WatchWallpaperGenerationTask : _TtCs12_SwiftObject
+## PhotoAnalysis.PhotoLibraryOnBatteryActivitySessionTaskSource : _TtCs12_SwiftObject
+## PhotoAnalysis.PhotoAnalysisSettings : _TtCs12_SwiftObject
+## PhotoAnalysis.LocalizedStringProvider : _TtCs12_SwiftObject
+## PhotoAnalysis.PromptSuggestionQUProcessor : _TtCs12_SwiftObject
+## PhotoAnalysis.GyroPosterGalleryFastPassActivityTaskSource : _TtCs12_SwiftObject
+## PhotoAnalysis.FeaturedPhotosOneUpSpatial3DGenerationTask : _TtCs12_SwiftObject
+## PhotoAnalysis.TaskProgressChecker : _TtCs12_SwiftObject
+## PhotoAnalysis.SchedulableTree : _TtCs12_SwiftObject
+## PhotoAnalysis.InstanceCounter : _TtCs12_SwiftObject
+## PhotoAnalysis.LibraryProcessingActivityTaskSource : _TtCs12_SwiftObject
+## PhotoAnalysis.StylesOnboardingSuggestionGenerationTask : _TtCs12_SwiftObject
+## PhotoAnalysis.MessagesContextualBackdropGenerationTask : _TtCs12_SwiftObject
+## PhotoAnalysis.PromptSuggestionValidator : _TtCs12_SwiftObject
+## PhotoAnalysis.TestService : _TtCs12_SwiftObject
+  - cancelOperationsWithIdentifiers:reply:
+  - performGetStringWithOperationID:reply:
+  - performLongOperationWithOperationID:reply:
+## PhotoAnalysis.Spatial3DPickerPreviewGenerationTask : _TtCs12_SwiftObject
+## PhotoAnalysis.MemoryCreationFeatureAvailabilityTask : _TtCs12_SwiftObject
+## _TtCC13PhotoAnalysis13TaskSchedulerP33_A94E40E6D129B70D9508C3956AFE9A3E12TimeoutTimer : _TtCs12_SwiftObject
+## PhotoAnalysis.TaskScheduler : _TtCs12_SwiftObject
+## PhotoAnalysis.WorkerFactory : _TtCs12_SwiftObject
+## PhotoAnalysis.PhotoKitChangeReaderSimulation : _TtCs12_SwiftObject
+## PhotoAnalysis.PhotoLibraryManager : _TtCs12_SwiftObject
+## PhotoAnalysis.ServiceOperationManager : _TtCs12_SwiftObject
+## PhotoAnalysis.MockMomentContextProvider : _TtCs12_SwiftObject
+## PhotoAnalysis.MomentContextProvider : _TtCs12_SwiftObject
+## PhotoAnalysis.WallpaperActivityTaskSource : _TtCs12_SwiftObject
+## PhotoAnalysis.GyroPosterFastPassActivityTaskSource : _TtCs12_SwiftObject
+## PhotoAnalysis.WallpaperService : _TtCs12_SwiftObject
+  - cancelOperationsWithIdentifiers:reply:
+  - upgradePosterConfigurationWithAssetDirectory:options:reply:
+## PhotoAnalysis.BackgroundAnalysisActivityTaskSource : _TtCs12_SwiftObject
+## PhotoAnalysis.ActivityManager : _TtCs12_SwiftObject
+## PhotoAnalysis.PhotoLibraryNonIntensiveActivityTaskSource : _TtCs12_SwiftObject
+## PhotoAnalysis.StateHolder : _TtCs12_SwiftObject
+## PhotoAnalysis.SocialGroupsFTETask : _TtCs12_SwiftObject
+## PhotoAnalysis.LegacyTask : _TtCs12_SwiftObject
+## PhotoAnalysis.PromptSuggestionAnnotator : _TtCs12_SwiftObject
+## PhotoAnalysis.ImportantEntitiesEvaluationTask : _TtCs12_SwiftObject
+## PhotoAnalysis.LibraryUnderstandingTask : _TtCs12_SwiftObject
+## PhotoAnalysis.BackgroundSystemTask : _TtCs12_SwiftObject
+## PhotoAnalysis.BGSystemTaskReporter : _TtCs12_SwiftObject
+## PhotoAnalysis.SystemTaskWrapper : _TtCs12_SwiftObject
+## PhotoAnalysis.TestWorker : _TtCs12_SwiftObject
+## _TtCC13PhotoAnalysis23AlchemistGenerationTask17ProcessingResults : _TtCs12_SwiftObject
+## _TtCC13PhotoAnalysis23AlchemistGenerationTask15AnalyticsHelper : _TtCs12_SwiftObject
+## PhotoAnalysis.AlchemistGenerationTask : _TtCs12_SwiftObject
+## PhotoAnalysis.Spatial3DFeaturedPhotosFastPassActivityTaskSource : _TtCs12_SwiftObject
+## PhotoAnalysis.GyroPosterSuggestionGenerationTask : _TtCs12_SwiftObject
+## PhotoAnalysis.PromptSuggestionFetcher : _TtCs12_SwiftObject
+## PhotoAnalysis.PersonalEnvironmentResourceGenerationTask : _TtCs12_SwiftObject
+## PhotoAnalysis.SearchDonationActivityTaskSource : _TtCs12_SwiftObject
+## PhotoAnalysis.HighlightEnrichmentActivityTaskSource : _TtCs12_SwiftObject
+## PhotoAnalysis.ContextualPromptTriggers : _TtCs12_SwiftObject
+## PhotoAnalysis.ServiceProvider : _TtCs12_SwiftObject
+  - executiveServiceAt:reply:
+  - legacyStorytellingServiceAt:reply:
+  - momentGraphServiceAt:reply:
+  - notifyLibraryAvailableAtURL:
+  - photoLibraryServiceAt:reply:
+  - testServiceAt:reply:
+  - wallpaperServiceAt:reply:
+## PhotoAnalysis.SocialGroupsEvaluationTask : _TtCs12_SwiftObject
+## PhotoAnalysis.MomentGraphWorker : _TtCs12_SwiftObject
+## PhotoAnalysis.PersonalEnvironmentSuggestionGenerationTask : _TtCs12_SwiftObject
+## PhotoAnalysis.PromptSuggestionAccessRenewalTask : _TtCs12_SwiftObject
+## PhotoAnalysis.MessagesFallbackBackdropFastPassActivityTaskSource : _TtCs12_SwiftObject
+## PhotoAnalysis.Activity : _TtCs12_SwiftObject
+## PhotoAnalysis.FastPassActivity : PhotoAnalysis.Activity
+## PhotoAnalysis.GyroPosterGalleryFastPassActivity : PhotoAnalysis.FastPassActivity
+## PhotoAnalysis.GyroPosterFastPassActivity : PhotoAnalysis.FastPassActivity
+## PhotoAnalysis.Spatial3DFeaturedPhotosFastPassActivity : PhotoAnalysis.FastPassActivity
+## PhotoAnalysis.MessagesFallbackBackdropFastPassActivity : PhotoAnalysis.FastPassActivity
+## PhotoAnalysis.MessagesBackdropGenerationTask : _TtCs12_SwiftObject
+## PhotoAnalysis.SocialGroupsFastPassActivityTaskSource : _TtCs12_SwiftObject
+## PhotoAnalysis.PhotoLibraryService : _TtCs12_SwiftObject
+  - cancelOperationsWithIdentifiers:reply:
+  - computeCacheDidLoad:
+  - curatedAssetsFromAssetUUIDs:options:operationID:reply:
+  - exportMomentContextDataWithReply:
+  - extendedCuratedAssetsFromAssetUUIDs:options:operationID:reply:
+  - keyAssetFromAssetUUIDs:inAllAssets:operationID:reply:
+  - keyAssetUUIDOfSocialGroupWithPersonUUIDs:candidateAssetUUIDs:operationID:reply:
+  - notifyAvailabilityForFeature:reply:
+  - requestFlexMusicCurationWithOptions:operationID:reply:
+  - requestMusicCurationWithOptions:operationID:reply:
+  - requestPersonalizedSensingRefreshWithReply:
+  - requestRecentlyUsedSongsWithOptions:operationID:reply:
+  - requestSongsForAdamIDs:options:operationID:reply:
+  - updateKeyAssetOfSocialGroupsWithUUIDs:operationID:reply:
+  - warmupPhotoLibraryWorkerForDuration:operationID:reply:
+## _TtCO13PhotoAnalysis30PromptSuggestionExecutionUtilsP33_F2B2018CE311D57E201152AEF107597E15InternalTimeout : _TtCs12_SwiftObject
+## PhotoAnalysis.KnownResources : _TtCs12_SwiftObject
+## PhotoAnalysis.ActivitySession : _TtCs12_SwiftObject
+## PhotoAnalysis.Spatial3DPosterOnboardingTask : _TtCs12_SwiftObject
+## PhotoAnalysis.PromptSuggestionMeaningfulEventGroundingProvider : _TtCs12_SwiftObject
+## PhotoAnalysis.FeaturedContentActivityTaskSource : _TtCs12_SwiftObject
+## PhotoAnalysis.PhotoKitChangeReader : _TtCs12_SwiftObject
+## PhotoAnalysis.PhotoKitChangeCache : _TtCs12_SwiftObject
+## PHAPrivateFederatedLearningRunner : NSObject
+  - .cxx_destruct
+  - _isValidInputDimensionForCoreMLModel:error:
+  - _prepareTrainingDataForBiomeStream:error:
+  - initWithRecipeOptions:
+  - options
+  - runCoreMLModelWithError:
+  - runWithError:
+## PHAPrivateFederatedLearningRunnerResponse : NSObject
+  - .cxx_destruct
+  - dataPackage
+  - initWithDataPackage:layersToTrain:trainingLossesPerEpoch:trainingAccuraciesPerEpoch:
+  - initWithDataPackage:trainingMetrics:
+  - setDataPackage:
+  - setTrainingMetrics:
+  - trainingMetrics
+## PHAUserAnalyticsBiomeTask : NSObject
+  - .cxx_destruct
+  - currentPlatformIsSupported
+  - incrementalKey
+  - initWithTaskType:
+  - name
+  - period
+  - priority
+  - runWithGraphManager:progressReporter:error:
+  - runWithPhotoLibrary:analytics:progressReporter:error:
+  - shouldRunWithGraphManager:
+  - shouldRunWithPhotoLibrary:
+  - taskClassDependencies
+  - timeoutFatal:
+## PHAWallpaperSettlingEffectGenerationTask : NSObject
+  - .cxx_destruct
+  - currentPlatformIsSupported
+  - featureCode
+  - featureComplete
+  - generateSuggestionsWithGraphManager:progressReporter:error:
+  - incrementalKey
+  - name
+  - period
+  - priority
+  - runWithGraphManager:progressReporter:error:
+  - setSuggestionOptionsDictionary:
+  - shouldRunWithGraphManager:
+  - suggestionOptionsDictionary
+  - taskClassDependencies
+  - timeoutFatal:
+## PHAPrivateFederatedLearningFiltersDecoder : NSObject
+  - .cxx_destruct
+  - _generateErrorWithErrorCode:errorMessage:
+  - assetFeatureExtractorNameToClass
+  - assetPhotoLibraryFeatureExtractorNameToClass
+  - facesFeatureExtractorNameToClass
+  - featureExtractorFromName:error:
+  - featureExtractorTypeForFeatureExtractorName:
+  - featureValidatorForFilterConfig:featureExtractor:featureValidatorType:featureExtractorType:error:
+  - featureValidatorTypeForFeatureExtractorName:
+  - featureValidatorsForFilterConfigList:featureExtractor:featureValidatorType:featureExtractorType:error:
+  - filtersByDatasetNameFromDictionary:error:
+  - filtersFromDictionary:error:
+  - fingerprintVersionString
+  - graphFeatureExtractorNameToClass
+  - initWithFingeprintVersionString:
+  - validateFiltersForDatasetName:error:
+## PHAPrivateFederatedLearningRecipeOptions : NSObject
+  - .cxx_destruct
+  - attachmentURLs
+  - augmenters
+  - batchSize
+  - biomeInputName
+  - biomeLabelName
+  - datasetPolicy
+  - datasetPolicyString
+  - datasetSource
+  - evaluationMetricNames
+  - featureSize
+  - filtersByDatasetName
+  - fingerprintVersion
+  - fingerprintVersionName
+  - graphManager
+  - init
+  - labelName
+  - labelPolicy
+  - labelPolicyString
+  - labelSize
+  - layersToTrain
+  - learningFramework
+  - learningRate
+  - lossName
+  - minProcessedRate
+  - modelInputName
+  - modelOutputName
+  - negativesDatasetName
+  - negativesDatasetType
+  - negativesSubsetName
+  - numberOfClasses
+  - numberOfEpochs
+  - optimizerName
+  - oversamplingRate
+  - photoLibrary
+  - positivesDatasetName
+  - positivesDatasetType
+  - positivesSubsetName
+  - setAttachmentURLs:
+  - setAugmenters:
+  - setBatchSize:
+  - setBiomeInputName:
+  - setBiomeLabelName:
+  - setDatasetPolicy:
+  - setDatasetPolicyString:
+  - setDatasetSource:
+  - setEvaluationMetricNames:
+  - setFeatureSize:
+  - setFiltersByDatasetName:
+  - setFingerprintVersion:
+  - setFingerprintVersionName:
+  - setGraphManager:
+  - setLabelName:
+  - setLabelPolicy:
+  - setLabelPolicyString:
+  - setLabelSize:
+  - setLayersToTrain:
+  - setLearningFramework:
+  - setLearningRate:
+  - setLossName:
+  - setMinProcessedRate:
+  - setModelInputName:
+  - setModelOutputName:
+  - setNegativesDatasetName:
+  - setNegativesDatasetType:
+  - setNegativesSubsetName:
+  - setNumberOfClasses:
+  - setNumberOfEpochs:
+  - setOptimizerName:
+  - setOversamplingRate:
+  - setPhotoLibrary:
+  - setPositivesDatasetName:
+  - setPositivesDatasetType:
+  - setPositivesSubsetName:
+  - setShouldValidateModel:
+  - setTotalNumberOfSamples:
+  - setTrainingTask:
+  - setTransformersForFeatureExtractors:
+  - shouldValidateModel
+  - totalNumberOfSamples
+  - trainingTask
+  - transformersForFeatureExtractors
+## PHACurareShadowEvaluationRecipeOptions : PHAPrivateFederatedLearningRecipeOptions
+  - .cxx_destruct
+  - init
+  - modelInfoArray
+  - setModelInfoArray:
+  - setTrialDeploymentID:
+  - setTrialExperimentID:
+  - setTrialTreatmentID:
+  - trialDeploymentID
+  - trialExperimentID
+  - trialTreatmentID
+## PHAQuestionController : NSObject
+  - .cxx_destruct
+  - _handleKVSQuestionsUpdateIfNeededWithProgressBlock:
+  - _handleQuestionVersionBumpIfNeededWithProgressBlock:
+  - _syncAnsweredQuestionsWithProgressBlock:
+  - _updateInvalidQuestionsWithProgressBlock:
+  - allQuestionFactories
+  - assignScoreToQuestions:
+  - currentQuestionsKVSData
+  - generateQuestionsWithOptions:limit:handleQuestionVersionBump:updateInvalidQuestions:progress:
+  - generateQuestionsWithOptions:progress:
+  - graphManager
+  - importanceOfQuestionType:
+  - initWithGraphManager:
+  - loggingConnection
+  - numberOfQuestionsGenerated
+  - persistQuestions:
+  - questionFactoriesForOptions:
+  - questionTypeImportanceByQuestionType
+  - removeCurrentKVSData
+  - selectedQuestionsFromSortedQuestionsByQuestionType:withLimit:
+  - setGraphManager:
+  - setQuestionTypeImportanceByQuestionType:
+  - setStore:
+  - setTrialSession:
+  - store
+  - trialSession
+## PVCanceler : NSObject
+  - .cxx_destruct
+  - canceled
+  - setCanceled:
+  - setUpdateBlock:
+  - updateBlock
+## PHAPrivateFederatedLearningAugmentersDecoder : NSObject
+  - .cxx_destruct
+  - _generateErrorWithErrorCode:errorMessage:
+  - augmenterNameToClass
+  - augmentersFromArray:error:
+  - init
+  - instanceForAugmenterConfig:error:
+## PHAMusicForTimeFrontfillCacheJob : NSObject
+  - .cxx_destruct
+  - init
+  - periodicity
+  - runWithGraphManager:progressBlock:completionHandler:
+  - shouldRunForLibrary:graphManager:
+## PHAMetricReportingTask : NSObject
+  - currentPlatformIsSupported
+  - incrementalKey
+  - name
+  - period
+  - priority
+  - runWithGraphManager:progressReporter:error:
+  - shouldRunWithGraphManager:
+  - taskClassDependencies
+  - timeoutFatal:
+## PHAServiceCancelableOperation : NSObject
+  - .cxx_destruct
+  - _startWork
+  - addCompletionBlock:
+  - cancel
+  - delegate
+  - description
+  - enqueueOnQueue:
+  - initWithOperationId:invocation:
+  - invocation
+  - isCancelled
+  - operationCanceledError:
+  - operationId
+  - progressBlock
+  - runOperation
+  - setCancellationBlock:
+  - setDelegate:
+  - setProgressBlock:
+  - waitForCompletion
+## PHAMusicForMomentCacheJob : NSObject
+  - .cxx_destruct
+  - init
+  - periodicity
+  - runWithGraphManager:progressBlock:completionHandler:
+  - shouldRunForLibrary:graphManager:
+## _PHAWallpaperSuggestionCount : NSObject
+  - .cxx_destruct
+  - count
+  - initWithPersonLocalIdentifier:count:
+  - personLocalIdentifer
+  - setCount:
+  - setPersonLocalIdentifer:
+## PHAWallpaperShuffleDescriptorGenerator : NSObject
+  - .cxx_destruct
+  - allVIPShufflePosterDescriptorFromEligiblePersonLocalIdentifiers:
+  - baseSuggestionFetchOptionsWithSubtype:personLocalIdentifiers:suggestionUUIDsToAvoid:
+  - descriptorForSuggestion:
+  - fetchSuggestionWithSubtype:personLocalIdentifiers:
+  - initWithPhotoLibrary:loggingConnection:
+  - peopleShufflePosterDescriptors
+  - randomizeSuggestions:
+  - shuffleDescriptorEligiblePersonLocalIdentifiers
+  - shuffleDescriptorsForDonation
+  - shufflePosterDescriptorForShuffleSubtype:personLocalIdentifiers:suggestionUUIDsToAvoid:requireMinimumShuffleCount:
+  - shuffleVIPPersonLocalIdentifiers
+  - suggestionPersonLocalIdentifiersFromSuggestions:
+## PHAExternalAssetsTask : NSObject
+  - currentPlatformIsSupported
+  - incrementalKey
+  - init
+  - name
+  - period
+  - priority
+  - runWithGraphManager:progressReporter:error:
+  - shouldRunWithGraphManager:
+  - taskClassDependencies
+  - timeoutFatal:
+## PHAWorker : NSObject
+## PHANotificationController : NSObject
+  - .cxx_destruct
+  - _userFeedbackCalculatorWithPhotoLibrary:
+  - bestDateForDeliveringNotification
+  - fireNotificationForMemoryIdentifiers:withCreationReason:
+  - fireNotificationForSuggestionIdentifiers:
+  - initWithGraphManager:
+  - initWithGraphManager:userFeedbackCalculator:
+  - postNotificationForMemory:withCreationReason:forceImmediateDelivery:
+  - postNotificationForSuggestion:deliveryDate:
+  - shouldFireNotificationForMemoriesWithScores:withCreationReason:
+  - userFeedbackScoreIsAcceptableForAssetCollection:memoryFeatures:userFeedbackCalculator:
+  - userIsActivelyUsingPhotos
+## PHAContactUpdateTask : NSObject
+  - currentPlatformIsSupported
+  - incrementalKey
+  - name
+  - period
+  - priority
+  - runWithGraphManager:progressReporter:error:
+  - shouldRunWithGraphManager:
+  - supportsIncremental
+  - taskClassDependencies
+  - timeoutFatal:
+  - version
+## PHAWallpaperSuggestionRefreshSession : NSObject
+  - .cxx_destruct
+  - _cleanup
+  - _prepareWithError:
+  - cleanup
+  - consolidatedShuffleConfigurationFromPosterConfigurations:
+  - createAndExportMediaForSuggestionLocalIdentifiers:editConfiguration:toURL:error:
+  - currentlyFeaturedSuggestionUUIDsForTop:
+  - dealloc
+  - enumerateRefreshableShufflePosterConfigurationsIn:usingBlock:
+  - featuredPhotoDescriptorsForDonationWithSuggestionUUIDsToAvoid:count:
+  - fetchSuggestionsForGalleryDonationWithSuggestionUUIDsToAvoid:
+  - initWithGraphManager:
+  - keyAssetBySuggestionUUIDFromSuggestions:
+  - posterDescriptorOfType:withSuggestion:assetBySuggestionUUID:
+  - prepareWithError:
+  - randomizeSuggestions:
+  - randomizedWallpaperSuggesstionWithSubtype:suggestionUUIDsToAvoid:
+  - refreshAmbientDescriptorsWithProgressReporter:completion:
+  - refreshPosterConfigurationsForNightlyRefresh:progressReporter:passingFilter:withCompletion:
+  - refreshPosterDescriptorsWithProgressReporter:completion:
+  - refreshPosterDescriptorsWithProgressReporter:forceImmediate:completion:
+  - reloadWallpaperSuggestionsForUUIDs:forceImmediate:progress:error:
+  - reloadWallpaperSuggestionsForUUIDs:progress:error:
+  - saveMessagesBackdropPreviewResourcesForAsset:atURL:withClassification:error:
+  - saveOnboardingPreviewSegmentationResourcesForAsset:atURL:withClassification:style:enableSpatialPhoto:error:
+  - savePreviewSegmentationResourcesForAsset:atURL:withClassification:styleCategory:enableSettlingEffect:enableSpatialPhoto:error:
+  - saveSegmentationResourcesForAsset:atURL:withOptions:classification:error:
+  - saveShuffleSegmentationResourcesForAsset:atURL:withClassification:style:enableSpatialPhoto:error:
+  - sendHasSmartShuffleWallpaperBiomeEvent
+  - settlingEffectDescriptorsForDonationWithSuggestionUUIDsToAvoid:
+  - spatialPhotoDescriptorsForDonationWithSuggestionUUIDsToAvoid:
+  - suggestionUUIDsForPosterDescriptors:
+  - suggestionsForGalleryDonationWithSuggestionUUIDsToAvoid:
+  - updateSuggestionFeaturedStateWithNewSuggestionUUIDs:oldSuggestionUUIDs:
+  - updatedPosterDescriptorsFromSuggestions:
+  - uuidsOfSuggestions:
+## PHAPrivateFederatedLearningFacade : NSObject
+  - .cxx_destruct
+  - analytics
+  - graphManager
+  - initWithPhotosLibrary:graphManagerProgress:
+  - runPFLWithAttachments:recipeUserInfo:resultBlock:
+  - setAnalytics:
+  - setGraphManager:
+  - setSystemPhotoLibrary:
+  - systemPhotoLibrary
+## PHAMusicForTopicPrefetchJob : NSObject
+  - .cxx_destruct
+  - init
+  - periodicity
+  - runWithGraphManager:progressBlock:completionHandler:
+  - shouldRunForLibrary:graphManager:
+## PHAStorytellingClientRequestHandler : NSObject
+  - .cxx_destruct
+  - _asssetLocalIdentifiersByCityNameForKeyAssetOnly:
+  - _cacheAllSongSourcesWithCompletionHandler:
+  - _collectionListForLocalIdentifier:
+  - _defaultImageCreationOptions
+  - _generateFaceCropForFaceCropSourceDescriptors:
+  - _pvFaceFromPHFace:copyPropertiesOption:
+  - _pvImageForAsset:targetSize:error:
+  - _titleTupleFormatForPhotoAnalysisTitleFormat:
+  - _utilityAssetLocalIdentifiersForKeyAssetOnly:
+  - _validatedMemoryNotificationState:
+  - exportWallpaperForAssets:options:context:reply:
+  - graphManager
+  - handleOperation:
+  - informationDictionaryForAsset:
+  - initWithGraphManager:
+  - loggingConnection
+  - musicRequestQueue
+  - notifyWhenGraphReadyWithCoalescingIdentifier:context:reply:
+  - photoLibrary
+  - recordFeatureUsageFromCounts:context:reply:
+  - reloadAlbumWidgetTimelineWithContext:reply:
+  - reloadForYouWidgetTimelineWithContext:reply:
+  - reloadWallpaperSuggestionsWithSuggestionUUIDs:context:reply:
+  - requestAllSocialGroupsForMemberLocalIdentifier:options:context:reply:
+  - requestAssetCollectionsForPersonLocalIdentifiers:context:reply:
+  - requestAssetLocalIdentifiersByCityNameWithContext:reply:
+  - requestAssetsForPersonLocalIdentifiers:context:reply:
+  - requestAvailableSuggestionTypeInfosWithOptions:context:reply:
+  - requestBatchSuggestedRecipientsForMomentUUIDByAssetUUID:options:context:reply:
+  - requestCacheSongSourceWithOptions:context:reply:
+  - requestCameraSmartSharingProcessingForLibraryScopeWithUUID:withOptions:context:reply:
+  - requestClearMusicCacheWithOptions:context:reply:
+  - requestComposabilityScoresOfAssetsForLocalIdentifiers:options:context:reply:
+  - requestConfidenceByMomentLocalIdentifierForMeaning:onlyHighPrecision:context:reply:
+  - requestCuratedAssetForAssetCollectionWithLocalIdentifier:referenceAssetLocalIdentifier:options:context:reply:
+  - requestCuratedAssetsForAssetCollectionWithLocalIdentifier:duration:options:context:reply:
+  - requestCurationDebugInformationForAsset:context:reply:
+  - requestCurationDebugInformationForAssetCollectionWithLocalIdentifier:options:context:reply:
+  - requestCurationOfLength:forMemoryForLocalIdentifier:withOptions:context:reply:
+  - requestCurationScoreByAssetUUIDForAssetUUIDs:context:reply:
+  - requestDefaultsObjectForKey:context:reply:
+  - requestExportGraphServiceForPurpose:context:reply:
+  - requestFlexMusicCurationDebugInformationForAssetCollectionWithLocalIdentifier:context:reply:
+  - requestFlexMusicCurationDebugInformationForSongWithUID:context:reply:
+  - requestFlexMusicCurationForAssetCollectionLocalIdentifier:options:context:reply:
+  - requestFlexMusicCurationForAssetLocalIdentifiers:options:context:reply:
+  - requestFlexMusicCurationWithOptions:context:reply:
+  - requestGenerateDefaultRulesForLibraryScopeWithLocalIdentifier:withOptions:context:reply:
+  - requestGeoHashForAssetLocalIdentifiers:geoHashSize:context:reply:
+  - requestGraphInferencesSummaryWithDateInterval:context:reply:
+  - requestGraphInferencesSummaryWithMomentLocalIdentifiers:context:reply:
+  - requestGraphModelResultWithOptions:context:reply:
+  - requestGraphMomentLocalIdentifiersWithDateInterval:context:reply:
+  - requestGraphRebuildFractionCompletedWithContext:reply:
+  - requestGraphServicePerformsQueryWithContext:query:reply:
+  - requestGraphServiceStatisticsWithOptions:context:reply:
+  - requestGraphServiceStatusWithContext:reply:
+  - requestHighlightDebugInformationForHighlightWithLocalIdentifier:context:reply:
+  - requestHighlightEstimatesWithContext:reply:
+  - requestIconicSceneScoreForAssetLocalIdentifiers:context:reply:
+  - requestInferredMePersonLocalIdentifierWithErrorForContext:reply:
+  - requestInvalidateServicePersistentCachesWithContext:reply:
+  - requestInvalidateServiceTransientCachesWithContext:reply:
+  - requestKeyAssetLocalIdentifierForPrototypeCategory:context:reply:
+  - requestMaestroSongsWithOptions:context:reply:
+  - requestMeaningScoreDebugDescriptionForMomentLocalIdentifier:context:reply:
+  - requestMemoryDebugInformationForMemoryWithLocalIdentifier:context:reply:
+  - requestMusicCacheStatusWithContext:reply:
+  - requestMusicCatalogAdamIDsForPurchasedSongID:options:context:reply:
+  - requestMusicCurationDebugInformationForAssetCollectionWithLocalIdentifier:context:reply:
+  - requestMusicCurationDebugInformationForSongWithAdamID:context:reply:
+  - requestMusicCurationForAssetCollectionLocalIdentifier:options:context:reply:
+  - requestMusicCurationForAssetLocalIdentifiers:options:context:reply:
+  - requestMusicCurationWithOptions:context:reply:
+  - requestNightlySuggestionsForPosterConfiguration:atDate:context:reply:
+  - requestOnDemandFaceCropsForFaceLocalIdentifiers:context:reply:
+  - requestPeopleForWallpaperSuggestionsWithOptions:context:reply:
+  - requestPrecachingOfAudioDataForAdamIDs:context:reply:
+  - requestRecentlyUsedSongsWithOptions:context:reply:
+  - requestRelatedMomentsForPersonLocalIdentifiers:context:reply:
+  - requestRepresentativeAssetsForAssetCollectionWithLocalIdentifier:options:context:reply:
+  - requestReprocessSuggestionsOnLibraryScopeRulesChangeWithContext:reply:
+  - requestRunPFLWithAttachments:recipeUserInfo:context:resultBlock:
+  - requestSetDefaultsObject:forKey:context:reply:
+  - requestSharingMessageSuggestionDebugInformationForAssetCollectionLocalIdentifier:context:reply:
+  - requestSharingSuggestionDebugInformationForAssetCollectionLocalIdentifier:context:reply:
+  - requestSignalModelInfosWithContext:reply:
+  - requestSocialGroupsOverlappingMemberLocalIdentifiers:context:reply:
+  - requestSongsForAdamIDs:options:context:reply:
+  - requestSortedArrayOfPersonLocalIdentifiers:context:reply:
+  - requestStartSharedLibrarySuggestionResultWithContext:reply:
+  - requestSuggestedMomentLocalIdentifiersForPersonLocalIdentifiers:withOptions:context:reply:
+  - requestSuggestionInfosWithOptions:context:reply:
+  - requestSummaryCurationForHighlightLocalIdentifier:options:context:reply:
+  - requestTextFeaturesForMomentLocalIdentifiers:context:reply:
+  - requestTitleForAssetCollectionWithLocalIdentifier:format:context:reply:
+  - requestTitleForCollectionMomentListWithLocalIdentifier:format:context:reply:
+  - requestTitleForPersonLocalIdentifiers:format:context:reply:
+  - requestTrendsByIdentifierWithCadence:forYear:context:reply:
+  - requestUpNextAssetLocalIdentifiersForAssetWithLocalIdentifier:context:reply:
+  - requestUpNextMemoriesWithOptions:context:reply:
+  - requestUpdateFeaturedContentBasedOnUserFeedbackWithPersonUUIDs:context:reply:
+  - requestUtilityAssetInformationWithContext:reply:
+  - requestUtilityAssetLocalIdentifiersWithContext:reply:
+  - requestWallpaperPropertiesForAssets:options:context:reply:
+  - runCurationWithItems:options:context:reply:
+  - runModelInferenceForFingerprintVersion:options:context:reply:
+  - runShadowEvaluationWithRecipe:models:trialDeploymentID:trialExperimentID:trialTreatmentID:context:resultBlock:
+  - simulateMemoriesNotificationWithOptions:context:reply:
+  - validateOperation:forConnection:
+  - validateSelector:forConnection:
+## PHANotificationCoreDuetHelper : NSObject
+## PHAMemoriesEnrichmentTask : NSObject
+  - currentPlatformIsSupported
+  - incrementalKey
+  - initWithOptions:
+  - memoriesEnrichmentProcessor
+  - name
+  - period
+  - priority
+  - runWithGraphManager:progressReporter:error:
+  - runWithGraphManager:withIncrementalChange:progressReporter:error:
+  - shouldRunWithGraphManager:
+  - taskClassDependencies
+  - timeoutFatal:
+## PHASharingSuggestionGenerationTask : NSObject
+  - .cxx_destruct
+  - currentPlatformIsSupported
+  - generateSuggestionsWithGraphManager:progressReporter:error:
+  - incrementalKey
+  - name
+  - period
+  - priority
+  - runWithGraphManager:progressReporter:error:
+  - setSuggestionOptionsDictionary:
+  - shouldRunWithGraphManager:
+  - suggestionOptionsDictionary
+  - taskClassDependencies
+  - timeoutFatal:
+## PHAPrivateFederatedLearningPackager : NSObject
+  - _flattenTrainingResults:
+  - _generateErrorWithErrorCode:errorMessage:underlyingError:
+  - dataPackageFromTrainingResults:error:
+  - privacyIdentifierLargeRange
+  - privacyIdentifierRange
+  - privacyIdentifierSmallRange
+## PHACurareShadowEvaluationEvaluator : NSObject
+  - .cxx_destruct
+  - accuracyForProbability:isPositiveData:atIndex:andOperatingPoint:
+  - evaluateModelAtPath:labelIndex:labelOperatingPoint:isPositiveData:evaluationData:error:
+  - evaluateModelAtPath:labelIndex:labelOperatingPoint:positiveEvaluationData:negativeEvaluationData:error:
+  - getDefaultEvaluationResultForModelPath:isPositiveData:
+  - getEspressoBufferShapeWithBuffer:
+  - initWithModelInputName:modelOutputName:lossName:
+  - labelName
+  - lossDefinition
+  - lossName
+  - modelInputName
+  - modelOutputName
+  - optimizerDefinition
+  - setLabelName:
+  - setLossDefinition:
+  - setLossName:
+  - setModelInputName:
+  - setModelOutputName:
+  - setOptimizerDefinition:
+## PHACurareShadowEvaluationEvaluationResult : NSObject
+  - .cxx_destruct
+  - initWithModelPath:isPositiveData:numberOfTotalSamples:numberOfCorrectSamples:meanPredictionValue:stddevPredictionValue:
+  - isPositiveData
+  - meanPredictionValue
+  - modelName
+  - numberOfCorrectSamples
+  - numberOfTotalSamples
+  - setIsPositiveData:
+  - setMeanPredictionValue:
+  - setModelName:
+  - setNumberOfCorrectSamples:
+  - setNumberOfTotalSamples:
+  - setStddevPredictionValue:
+  - stddevPredictionValue
+## PHARemoveFeaturedContentTask : NSObject
+  - .cxx_destruct
+  - clearAllFeaturedStateForMemoriesAndSuggestionsWithPhotoLibrary:error:
+  - currentPlatformIsSupported
+  - incrementalKey
+  - init
+  - name
+  - period
+  - priority
+  - runWithGraphManager:progressReporter:error:
+  - runWithPhotoLibrary:analytics:progressReporter:error:
+  - shouldRunWithGraphManager:
+  - shouldRunWithPhotoLibrary:
+  - taskClassDependencies
+  - timeoutFatal:
+## PHAPrivateFederatedLearningRecipeDecoder : NSObject
+## PHAPrivateFederatedLearningCoreMLModelTrainer : NSObject
+  - .cxx_destruct
+  - _generateErrorWithErrorCode:message:underlyingError:
+  - _unpackEvaluationMetrics:resultDictionary:error:
+  - evaluationMetricNames
+  - initWithTrainingData:programTrainer:evaluationMetricNames:
+  - programTrainer
+  - trainForNumberOfEpochs:error:
+  - trainingData
+  - unpackResults:error:
+## PHAPrivateFederatedLearningModelTrainer : NSObject
+  - .cxx_destruct
+  - _argmax:size:
+  - _averageLossAndAccuracyForBatchResults:error:
+  - _generateErrorWithErrorCode:message:underlyingError:
+  - _getParamsFromTask:forLayers:error:
+  - _trueLabelTensor:isEqualToPredictionTensor:
+  - espressoFileURL
+  - initWithTrainingData:espressoFileURL:learningRate:modelInputName:modelOutputName:lossName:optimizerName:error:
+  - inputName
+  - labelName
+  - layersToTrain
+  - lossDefinition
+  - lossName
+  - modelInferenceOutputName
+  - modelOutputName
+  - optimizerDefinition
+  - optimizerName
+  - setInputName:
+  - setLabelName:
+  - setLossDefinition:
+  - setLossName:
+  - setModelInferenceOutputName:
+  - setModelOutputName:
+  - setOptimizerDefinition:
+  - setOptimizerName:
+  - trainForNumberOfEpochs:layersToTrain:verbose:error:
+  - trainingData
+## PHAPrivateFederatedLearningCoreModelTrainerResponse : NSObject
+  - .cxx_destruct
+  - dataPackage
+  - initWithDataPackage:trainingMetrics:
+  - setDataPackage:
+  - setTrainingMetrics:
+  - trainingMetrics
+## PHAPrivateFederatedLearningModelTrainerResponse : NSObject
+  - .cxx_destruct
+  - initWithParameterDeltas:trainingLossesPerEpoch:trainingAccuraciesPerEpoch:trainingEpochs:numberOfTrainingSamples:
+  - numberOfTrainingSamples
+  - parameterDeltas
+  - setNumberOfTrainingSamples:
+  - setParameterDeltas:
+  - setTrainingAccuraciesPerEpoch:
+  - setTrainingEpochs:
+  - setTrainingLossesPerEpoch:
+  - trainingAccuraciesPerEpoch
+  - trainingEpochs
+  - trainingLossesPerEpoch
+## PHAPrivateFederatedLearningLayerParameterDeltas : NSObject
+  - .cxx_destruct
+  - biasDeltas
+  - initWithWeightDeltas:biasDeltas:
+  - setBiasDeltas:
+  - setWeightDeltas:
+  - weightDeltas
+## PHAPrivateFederatedLearningLayerParameters : NSObject
+  - .cxx_destruct
+  - bias
+  - initWithWeights:bias:
+  - setBias:
+  - setWeights:
+  - weights
+## PHAInvoker : NSObject
+  - .cxx_destruct
+  - connection:handleInvocation:isReply:
+  - handleInvocation:withTarget:service:
+  - initWithDelegate:
+## PHAMusicJobReadWriteApplicationPreferences : NSObject
+## PHANanoRegistryWrapper : NSObject
+## PHAPhotosChallengeTask : NSObject
+  - currentPlatformIsSupported
+  - incrementalKey
+  - init
+  - limit
+  - name
+  - period
+  - priority
+  - questionOptions
+  - runWithGraphManager:progressReporter:error:
+  - setLimit:
+  - setQuestionOptions:
+  - shouldRunWithGraphManager:
+  - taskClassDependencies
+  - timeoutFatal:
+## PHARevGeocodeSyndicationTask : NSObject
+  - currentPlatformIsSupported
+  - incrementalKey
+  - name
+  - period
+  - priority
+  - runWithGraphManager:progressReporter:error:
+  - shouldRunWithGraphManager:
+  - taskClassDependencies
+  - timeoutFatal:
+## PHAMusicForYouCacheJob : NSObject
+  - .cxx_destruct
+  - init
+  - periodicity
+  - runWithGraphManager:progressBlock:completionHandler:
+  - shouldRunForLibrary:graphManager:
+## PHAMediaSampleReportingTask : NSObject
+  - currentPlatformIsSupported
+  - incrementalKey
+  - name
+  - period
+  - priority
+  - runWithGraphManager:progressReporter:error:
+  - runWithPhotoLibrary:analytics:progressReporter:error:
+  - shouldRunWithGraphManager:
+  - shouldRunWithPhotoLibrary:
+  - taskClassDependencies
+  - timeoutFatal:
+## PHAWallpaperSuggestionGenerationNightlyTask : NSObject
+  - .cxx_destruct
+  - currentPlatformIsSupported
+  - generateSuggestionsWithGraphManager:progressReporter:error:
+  - incrementalKey
+  - name
+  - period
+  - priority
+  - runWithGraphManager:progressReporter:error:
+  - setSuggestionOptionsDictionary:
+  - shouldRunWithGraphManager:
+  - suggestionOptionsDictionary
+  - taskClassDependencies
+  - timeoutFatal:
+## PHAMusicForTimeBackfillCacheJob : NSObject
+  - .cxx_destruct
+  - init
+  - periodicity
+  - runWithGraphManager:progressBlock:completionHandler:
+  - shouldRunForLibrary:graphManager:
+## PVImage : NSObject
+  - .cxx_destruct
+  - CGImage
+  - CIImage
+  - adjustmentVersion
+  - assetHeight
+  - assetWidth
+  - bytesPerRow
+  - dealloc
+  - groupingIdentifier
+  - height
+  - imageData
+  - imageRectForNormalizedRect:
+  - imageURL
+  - initWithCGImage:orientation:adjustmentVersion:creationDate:
+  - initWithCIImage:assetWidth:assetHeight:orientation:adjustmentVersion:creationDate:
+  - initWithData:imageCreationOptions:assetWidth:assetHeight:adjustmentVersion:creationDate:
+  - initWithURL:assetWidth:assetHeight:imageCreationOptions:adjustmentVersion:creationDate:
+  - orientation
+  - orientedHeight
+  - orientedWidth
+  - width
+## PHASyndicationTask : NSObject
+  - currentPlatformIsSupported
+  - incrementalKey
+  - init
+  - name
+  - performCurationJob
+  - performGuestInferenceJob
+  - period
+  - priority
+  - runWithGraphManager:progressReporter:error:
+  - setPerformCurationJob:
+  - setPerformGuestInferenceJob:
+  - shouldRunWithGraphManager:
+  - taskClassDependencies
+  - timeoutFatal:
+  - version
+## PHAWallpaperSuggestionGenerationUtils : NSObject
+## PHASuggestionGenerationTask : NSObject
+  - .cxx_destruct
+  - currentPlatformIsSupported
+  - featureCode
+  - featureComplete
+  - generateSuggestionsWithGraphManager:progressReporter:error:
+  - generateWallpaperSuggestions
+  - incrementalKey
+  - init
+  - initForFastPass
+  - name
+  - period
+  - priority
+  - runWithGraphManager:progressReporter:error:
+  - setSuggestionOptionsDictionary:
+  - shouldRunWithGraphManager:
+  - suggestionOptionsDictionary
+  - suggestionProfileFromSuggestionType:subtype:
+  - taskClassDependencies
+  - timeoutFatal:
+## PHACachingCPAnalyticsPropertiesTask : NSObject
+  - _buildPropertyCacheForPhotoLibrary:loggingConnection:progressReporter:
+  - currentPlatformIsSupported
+  - incrementalKey
+  - name
+  - period
+  - priority
+  - runWithGraphManager:progressReporter:error:
+  - runWithPhotoLibrary:analytics:progressReporter:error:
+  - shouldRunWithGraphManager:
+  - shouldRunWithPhotoLibrary:
+  - taskClassDependencies
+  - timeoutFatal:
+## PHAStorytellingOnDemandTaskHandler : NSObject
+  - .cxx_destruct
+  - _runCachingCPAnalyticsTestWithOptions:reply:
+  - _runEnrichmentTestWithOptions:reply:
+  - cacheCPAnalyticsPropertiesWithContext:reply:
+  - cancelCurrentOperation
+  - delegate
+  - dequeueOperationsIfNeeded
+  - forceCancellationIfShutdown
+  - generateMemoriesWithOptions:context:reply:
+  - generateSuggestionsWithOptions:context:reply:
+  - handleOperation:
+  - hasRemainingOperations
+  - initWithGraphManager:jobTimeHandler:
+  - isQuiescent
+  - jobTimeHandler
+  - nextOperation
+  - onDemandTaskProgressReporter
+  - reportMetricsWithOptions:context:reply:
+  - requestAssetRevGeocodingForAssetLocalIdentifiers:context:reply:
+  - requestAssetRevGeocodingWithContext:reply:
+  - requestEnrichmentWithOptions:context:reply:
+  - requestExternalAssetRelevanceProcessingWithContext:reply:
+  - requestGenerateQuestionsWithOptions:context:reply:
+  - requestHighlightCollectionEnrichmentWithOptions:context:reply:
+  - requestHighlightEnrichmentWithOptions:context:reply:
+  - requestOnDemandTasksWithOptions:context:reply:
+  - requestRelationshipInferencesForPersonLocalIdentifiers:context:reply:
+  - requestRevGeocodingSyndicationLibraryWithContext:reply:
+  - requestSuggestedContributionsForAssetsMetadata:options:context:reply:
+  - requestSuggestedPersonsWithOptions:context:reply:
+  - requestSuggestedRecipientsForAssetLocalIdentifiers:momentLocalIdentifiers:options:context:reply:
+  - requestSyndicationProcessingWithOptions:context:reply:
+  - runPerformanceTest:options:context:reply:
+  - setDelegate:
+  - setOnDemandTaskProgressReporter:
+  - shutdown
+  - validateOperation:forConnection:
+## PHASuggestionController : NSObject
+  - .cxx_destruct
+  - _canFeatureSuggestion:
+  - _createSuggestionSessionWithProfile:
+  - _existingSuggestionsForProfile:
+  - _filterExistingSuggestion:
+  - _forbiddenAssetUUIDs
+  - _suggestionsToReuseWithSuggestionSession:numberOfSuggestionsToReuse:
+  - cacheWidgetSuggestionsWithCurrentlyFeaturedState
+  - collidableMemoriesWithReferenceDate:andDelay:
+  - collidableSuggestionsWithOptions:
+  - commitSuggestions:retiringSuggestions:deletingSuggestions:withOptions:error:
+  - deniedSuggestionsForProfile:
+  - existingMemories
+  - existingSuggestion:matchesSuggestion:
+  - existingSuggestionByKeyAssetUUIDWithType:subtypes:
+  - existingSuggestions
+  - generateAmbientSuggestionsWithOptions:progress:
+  - generateCameraStyleableSuggestionsWithOptions:progress:
+  - generateOnThisDayAssetSuggestionsWithOptions:progress:
+  - generateSharingSuggestionsWithOptions:progress:
+  - generateSingleAssetSuggestionsWithOptions:progress:
+  - generateSuggestionsWithProfile:options:progress:
+  - generateWallpaperSuggestionsWithOptions:progress:
+  - generateWidgetSuggestionsWithOptions:progress:
+  - graphManager
+  - ingestExistingSuggestionsWithOptions:
+  - ingestSuggestions:atDate:
+  - initWithGraphManager:
+  - newFeaturedSuggestionsCount
+  - pendingOnThisDayMemories
+  - processSuggestions:forRecyclingWithExistingSuggestionByKeyAssetUUID:resultBlock:
+  - recordCreatedSuggestions:duringSession:
+  - recordDeletedSuggestions:
+  - recordRetiredSuggestions:
+  - setExistingMemories:
+  - shouldDeleteSuggestion:atDate:
+  - shouldRetireSuggestion:atDate:
+  - suggestionInfosWithOptions:
+## PHADatasetBuilder : NSObject
+  - .cxx_destruct
+  - _assetPropertiesPredicateForKeywordFromFeatureExtractorFilters:
+  - _currentFetchOptionPropertySet
+  - _datasetBuilderHelperForBiomeStream:error:
+  - _datasetBuilderHelperForLocalIdentifiers:positiveFingerprints:negativeFingerprints:error:
+  - _datasetForLocalIdentifiers:positiveFingerprints:negativeFingerprints:error:
+  - _featureProviderForFingerprintVectors:labelVectors:batchSize:error:
+  - _fetchObjectsForFingerprintVersion:options:error:
+  - _fetchObjectsForFingerprintVersion:options:localIdentifiers:error:
+  - _filterDataSamples:filters:numberOfSamples:error:
+  - _fingerprintsForDatasetName:localIdentifiers:labelName:numberOfSamples:filters:error:
+  - _fingerprintsForObjects:fingerprintVersion:error:
+  - _fingerprintsForPhotosStyleWithDataLabelArray:error:
+  - _generateErrorWithErrorCode:errorMessage:underlyingError:
+  - _isFeatureNameForAssetPredicateWithFeatureName:
+  - _localIdentifiersForCoreDuetDatasetName:subsetName:
+  - _localIdentifiersToExcludeForLabel:
+  - _mergeLocalIdentifiersFromPositiveLocalIdentifiers:negativeLocalIdentifiers:numberOfPositiveSamples:numberOfNegativeSamples:error:
+  - _minAvailableNumberOfSamples
+  - _numberOfSamplesPerClassWithError:
+  - _performAugmentationsOnLabeledSamples:error:
+  - _randomSamplesOfCount:filterPredicateForKeyword:labelName:error:
+  - _samplesOfCount:fromLocalIdentifiers:filterPredicateForKeyword:error:
+  - _trainingDataWithDataLabelArray:fingerprints:error:
+  - _validatePHObject:withFeatureValidator:error:
+  - dataLabelArrayForPhotosStyleWithError:
+  - datasetBuilderHelperForBinaryTrainingWithError:
+  - datasetBuilderHelperForPhotosStyleWithError:
+  - datasetForEvaluationForLabel:error:
+  - datasetStore
+  - datasetWithError:
+  - initWithDatasetOptions:
+  - negativeLocalIdentifiers
+  - options
+  - positiveLocalIdentifiers
+  - readLocalIdentifiersFromBiomeStream:subsetName:type:
+  - setDatasetStore:
+  - setNegativeLocalIdentifiers:
+  - setPositiveLocalIdentifiers:
+  - trainingDataBatchWithBiomeStream:error:
+## PHADatasetBuilderHelper : NSObject
+  - .cxx_destruct
+  - dataLabelArray
+  - fingerprints
+  - initWithDataLabelArray:fingerprints:
+  - setDataLabelArray:
+  - setFingerprints:
+## PHAMusicPruneCacheSourcesJob : NSObject
+  - .cxx_destruct
+  - init
+  - periodicity
+  - runWithGraphManager:progressBlock:completionHandler:
+  - shouldRunForLibrary:graphManager:
+## PHAStorytellingClientRequestUtils : NSObject
+## PVFaceCropGenerator : NSObject
+## PVFaceCropSourceDescriptor : NSObject
+  - .cxx_destruct
+  - copyWithZone:
+  - description
+  - face
+  - image
+  - initWithFace:image:
+## PHAMemoryElectionTask : NSObject
+  - .cxx_destruct
+  - _electorConfigurationForExistingMemories:graphManager:loggingConnection:
+  - _recentlySuggestedMoodsFromExistingMemoriesSortedByCreationDate:
+  - collectMetricsOnElectedEnrichedMemories:loggingConnection:analytics:
+  - collectMetricsOnExistingMemories:loggingConnection:analytics:
+  - collectMetricsOnMemoriesInGraphWithWorkingContext:loggingConnection:analytics:
+  - createTransientMemories
+  - currentPlatformIsSupported
+  - featureAvailable
+  - featureCode
+  - forceNotification
+  - handleNotificationsForMemories:graphManager:userFeedbackCalculator:loggingConnection:
+  - incrementalKey
+  - init
+  - location
+  - name
+  - period
+  - priority
+  - requestedCategory
+  - requestedFeature
+  - requestedTriggerType
+  - requestedUniqueMemoryIdentifier
+  - runWithGraphManager:progressReporter:error:
+  - runWithGraphManager:progressReporter:reply:
+  - setCreateTransientMemories:
+  - setForceNotification:
+  - setLocation:
+  - setRequestedCategory:
+  - setRequestedFeature:
+  - setRequestedTriggerType:
+  - setRequestedUniqueMemoryIdentifier:
+  - setUniversalDate:
+  - setUserInitiated:
+  - shouldRunWithGraphManager:
+  - taskClassDependencies
+  - timeoutFatal:
+  - universalDate
+  - userInitiated
+## PHAMusicClearCatalogMusicJob : NSObject
+  - .cxx_destruct
+  - init
+  - periodicity
+  - runWithGraphManager:progressBlock:completionHandler:
+  - shouldRunForLibrary:graphManager:
+## PHAGraphInternalConsistencyUpdateTask : NSObject
+  - currentPlatformIsSupported
+  - incrementalKey
+  - name
+  - period
+  - priority
+  - runWithGraphManager:progressReporter:error:
+  - runWithGraphManager:withIncrementalChange:progressReporter:error:
+  - shouldRunIncrementallyWithGraphManager:incrementalChange:timeIntervalSinceNonIncrementalRun:
+  - shouldRunWithGraphManager:
+  - taskClassDependencies
+  - timeoutFatal:
+## PHANotificationOptions : NSObject
+  - .cxx_destruct
+  - bodyText
+  - collectionUUID
+  - deliveryDate
+  - description
+  - expirationDate
+  - initWithType:
+  - keyAsset
+  - setBodyText:
+  - setCollectionUUID:
+  - setDeliveryDate:
+  - setExpirationDate:
+  - setKeyAsset:
+  - setSubtitle:
+  - setTitle:
+  - setUserInfo:
+  - subtitle
+  - title
+  - type
+  - userInfo
+## PHAMusicForArtistCacheJob : NSObject
+  - .cxx_destruct
+  - init
+  - periodicity
+  - runWithGraphManager:progressBlock:completionHandler:
+  - shouldRunForLibrary:graphManager:
+## PHAFeaturesUsageReportingTask : NSObject
+  - _libraryScopedWorkerFeaturesUsageForLibrary:loggingConnection:error:
+  - _libraryScopedWorkerFeaturesUsageURLForPhotoLibrary:
+  - currentPlatformIsSupported
+  - incrementalKey
+  - name
+  - period
+  - priority
+  - recordFeatureUsageFromCounts:forPhotoLibrary:loggingConnection:error:
+  - runWithGraphManager:progressReporter:error:
+  - runWithPhotoLibrary:analytics:progressReporter:error:
+  - shouldRunWithGraphManager:
+  - shouldRunWithPhotoLibrary:
+  - taskClassDependencies
+  - timeoutFatal:
+## PVObject : NSObject
+  - .cxx_destruct
+  - copyWithZone:
+  - description
+  - initWithLocalIdentifier:
+  - localIdentifier
+## PVFaceCrop : PVObject
+  - .cxx_destruct
+  - copyWithZone:
+  - description
+  - faceCropData
+  - imageDimensions
+  - initWithFaceCropData:originatingFace:
+  - initWithLocalIdentifier:faceCropData:
+  - originatingFace
+  - setState:
+  - state
+## PVFace : PVObject
+  - .cxx_destruct
+  - _copyPropertiesFrom:copyPropertiesOption:
+  - absoluteFaceRect
+  - absoluteFaceRectForImageSize:
+  - adjustmentVersion
+  - ageType
+  - baldType
+  - blurScore
+  - centerX
+  - centerY
+  - clusterSequenceNumber
+  - copyWithZone:
+  - description
+  - exposureScore
+  - eyeMakeupType
+  - eyesState
+  - faceAlgorithmVersion
+  - faceprint
+  - facialHairType
+  - genderType
+  - glassesType
+  - groupingIdentifier
+  - hairColorType
+  - hasSmile
+  - hidden
+  - isInTrash
+  - isLeftEyeClosed
+  - isRightEyeClosed
+  - isTooSmall
+  - leftEyeX
+  - leftEyeY
+  - lipMakeupType
+  - manual
+  - mouthX
+  - mouthY
+  - nameSource
+  - normalizedFaceRect
+  - personLocalIdentifier
+  - photosFaceRepresentationBlurScore
+  - photosFaceRepresentationCenterX
+  - photosFaceRepresentationCenterY
+  - photosFaceRepresentationClusterSequenceNumber
+  - photosFaceRepresentationHasSmile
+  - photosFaceRepresentationIsLeftEyeClosed
+  - photosFaceRepresentationIsRightEyeClosed
+  - photosFaceRepresentationLocalIdentifier
+  - photosFaceRepresentationQuality
+  - photosFaceRepresentationQualityMeasure
+  - photosFaceRepresentationRoll
+  - photosFaceRepresentationSize
+  - photosFaceRepresentationSourceHeight
+  - photosFaceRepresentationSourceWidth
+  - poseYaw
+  - quality
+  - qualityMeasure
+  - rightEyeX
+  - rightEyeY
+  - roll
+  - setAdjustmentVersion:
+  - setAgeType:
+  - setBaldType:
+  - setBlurScore:
+  - setCenterAndSizeFromNormalizedFaceRect:
+  - setCenterX:
+  - setCenterY:
+  - setClusterSequenceNumber:
+  - setCoordinatesAndFeaturesFromFace:
+  - setExposureScore:
+  - setEyeMakeupType:
+  - setEyesState:
+  - setFaceAlgorithmVersion:
+  - setFaceprint:
+  - setFacialHairType:
+  - setGenderType:
+  - setGlassesType:
+  - setGroupingIdentifier:
+  - setHairColorType:
+  - setHasSmile:
+  - setHidden:
+  - setIsInTrash:
+  - setIsLeftEyeClosed:
+  - setIsRightEyeClosed:
+  - setIsTooSmall:
+  - setLeftEyeX:
+  - setLeftEyeY:
+  - setLipMakeupType:
+  - setManual:
+  - setMouthX:
+  - setMouthY:
+  - setNameSource:
+  - setPersonLocalIdentifier:
+  - setPoseYaw:
+  - setQuality:
+  - setQualityMeasure:
+  - setRightEyeX:
+  - setRightEyeY:
+  - setRoll:
+  - setSexType:
+  - setSize:
+  - setSmileType:
+  - setSourceHeight:
+  - setSourceWidth:
+  - setTrainingType:
+  - sexType
+  - size
+  - smileType
+  - sourceHeight
+  - sourceWidth
+  - trainingType
+## PVFaceprint : PVObject
+  - .cxx_destruct
+  - _setPropertiesFrom:
+  - copyWithZone:
+  - description
+  - faceprintData
+  - faceprintVersion
+  - getDistance:toOtherFaceprint:error:
+  - setFaceprintData:
+  - setFaceprintVersion:
+## PHAPrivateFederatedLearningTransformersDecoder : NSObject
+  - .cxx_destruct
+  - _generateErrorWithErrorCode:errorMessage:
+  - init
+  - instanceForTransformerConfig:error:
+  - instancesForTransformerConfigList:error:
+  - transformerNameToClass
+  - transformersForFeatureExtractorsFromDictionary:error:
+## PHAWallpaperSuggestionUpgradeSession : NSObject
+  - .cxx_destruct
+  - init
+  - upgradePosterConfigurationWithAssetDirectory:options:completion:
+## PHALocalNotificationInterface : NSObject
+  - fireLocalNotificationWithOptions:completionHandler:
+  - init
+  - isNotificationRegistered
+  - setIsNotificationRegistered:
+## PHACoreDuetDatasetStorage : NSObject
+  - .cxx_destruct
+  - _getEventStreamForDatasetName:
+  - addSample:toDataset:
+  - init
+  - initWithKnowledgeStore:
+  - knowledgeStore
+  - samplesForDataset:subset:
+## PHAPredicateValidator : NSObject
+  - .cxx_destruct
+  - allowedKeyPaths
+  - setAllowedKeyPaths:
+  - validateExpression:error:
+  - validatePredicate:error:
+  - validateValue:error:
+## PHAWallpaperSuggestionAnalyticsSender : NSObject
+  - .cxx_destruct
+  - ambientGenerationSummaryWithGeneratedSuggestionLocalIdentifiers:
+  - ambientPeoplePetSummary
+  - existingAmbientSuggestionSummary
+  - existingWallpaperSuggestionSummary
+  - initWithGraphManager:libraryAnalysisSummary:
+  - sendAmbientGenerationSummaryEventWithGeneratedSuggestionLocalIdentifiers:
+  - sendRefreshSummaryEventWithPosterConfiguration:
+  - sendWallpaperGenerationSummaryEventWithGeneratedSuggestionLocalIdentifiers:
+  - shufflePickerVisiblePeopleCount
+  - suggestionFetchOptionsWithLocalIdentifiers:
+  - wallpaperGenerationSummaryWithGeneratedSuggestionLocalIdentifiers:
+  - wallpaperPeoplePetSummary
+## PHAMetricsHelper : NSObject
+## PHACurareShadowEvaluationFacade : NSObject
+  - .cxx_destruct
+  - analytics
+  - graphManager
+  - initWithPhotosLibrary:graphManagerProgress:
+  - runPFLRecipeUserInfo:models:trialDeploymentID:trialExperimentID:trialTreatmentID:resultBlock:
+  - setAnalytics:
+  - setGraphManager:
+  - setSystemPhotoLibrary:
+  - systemPhotoLibrary
+## PHACurareShadowEvaluationRunner : NSObject
+  - .cxx_destruct
+  - evaluateModel:datasetDictionary:error:
+  - generateCAEventForResults:
+  - getDatasetWithError:
+  - initWithRecipeOptions:
+  - options
+  - runWithError:
+## PHAMusicEvictDisplayMetadataCacheJob : NSObject
+  - .cxx_destruct
+  - init
+  - periodicity
+  - runWithGraphManager:progressBlock:completionHandler:
+  - shouldRunForLibrary:graphManager:
+## PHAWallpaperSuggestionGenerationWeeklyTask : NSObject
+  - .cxx_destruct
+  - currentPlatformIsSupported
+  - featureCode
+  - featureComplete
+  - generateSuggestionsWithGraphManager:progressReporter:error:
+  - incrementalKey
+  - initWithGenerationOptions:
+  - name
+  - period
+  - priority
+  - runWithGraphManager:progressReporter:error:
+  - setSuggestionOptionsDictionary:
+  - shouldRunWithGraphManager:
+  - suggestionOptionsDictionary
+  - taskClassDependencies
+  - timeoutFatal:
+  - version
+## PHADataset : NSObject
+  - .cxx_destruct
+  - dataPointAtIndex:error:
+  - initWithLabeledFeatureVectors:inputName:labelName:
+  - inputName
+  - labelName
+  - labeledDataSamples
+  - numberOfDataPoints
+## PHAGraphRebuildTask : NSObject
+  - currentPlatformIsSupported
+  - featureAvailable
+  - featureCode
+  - featureComplete
+  - incrementalKey
+  - incrementalWindow
+  - init
+  - initWithMode:
+  - name
+  - period
+  - priority
+  - rebuildTaskMode
+  - runWithGraphManager:progressReporter:error:
+  - runWithGraphManager:withIncrementalChange:progressReporter:error:
+  - shouldRunIncrementallyWithGraphManager:incrementalChange:timeIntervalSinceNonIncrementalRun:
+  - shouldRunWithGraphManager:
+  - taskClassDependencies
+  - timeoutFatal:
+  - version
+## PHAGraphForceGraphRebuildTask : PHAGraphRebuildTask
+  - currentPlatformIsSupported
+  - incrementalKey
+  - name
+  - period
+  - priority
+  - shouldRunWithGraphManager:
+  - taskClassDependencies
+## PHACurareShadowEvaluationDataset : NSObject
+## PVFaceCropUtils : NSObject
+## PHAUserFeedbackUpdater : NSObject
+  - .cxx_destruct
+  - _clearEnrichmentStateOfHighlightsWithNegativeFeedback:
+  - _deleteWallpaperTopSuggestionsOfPersonsForLocalIdentifiers:
+  - _demoteFeaturedMemories
+  - _demoteNotFeaturedMemories
+  - _enrichKeyAssetsforHighlightsWithNegativeFeedbackWithAssets:
+  - _fetchAssetsWithNegativeFeedbackFrom:
+  - _neverFeatureMemories:error:
+  - _notRecommendedMemoriesFromMemories:
+  - _personUUIDsByAssetUUIDFromAssets:
+  - _processWallpaperSuggestionsWithNegativeFeedbackPersonUUIDs:
+  - _reloadWallpaperSuggestionsWithRejectedPersonsForLocalIdentifiers:forceReload:
+  - _retireAndUnfeatureSuggestions:didUnfeatureSuggestions:
+  - _suggestionsToRetire
+  - _unfeaturePersonMagicSlotSuggestionWithNegativeFeedbackPersonUUIDs:
+  - _unfeatureSocialGroupMagicSlotSuggestionWithNegativeFeedbackPersonUUIDs:
+  - _userFeedbackScoreForAssetCollection:assetsFetchResult:keyAsset:personUUIDsByAssetUUID:
+  - initWithGraphManager:
+  - updateFeatureContentWithPersonUUIDs:error:
+## PHASharedLibrarySuggestionGenerationTask : NSObject
+  - _sendNotificationWithPhotoLibrary:loggingConnection:
+  - currentPlatformIsSupported
+  - incrementalKey
+  - initWithTaskType:
+  - name
+  - period
+  - priority
+  - runWithGraphManager:progressReporter:error:
+  - runWithGraphManager:withIncrementalChange:progressReporter:error:
+  - shouldRunWithGraphManager:
+  - taskClassDependencies
+  - timeoutFatal:
+## PHACurareShadowEvaluationRecipeDecoder : NSObject
+## PVUtils : NSObject
+## PHACameraSmartSharingTask : NSObject
+  - .cxx_destruct
+  - _libraryScopeToUseWithGraphManager:error:
+  - currentPlatformIsSupported
+  - incrementalKey
+  - libraryScope
+  - libraryScopeLocalIdentifier
+  - name
+  - period
+  - priority
+  - runWithGraphManager:progressReporter:error:
+  - setLibraryScope:
+  - setLibraryScopeLocalIdentifier:
+  - shouldRunWithGraphManager:
+  - taskClassDependencies
+  - timeoutFatal:
+## PHAEnrichmentTask : NSObject
+  - currentPlatformIsSupported
+  - enrichmentProcessor
+  - incrementalKey
+  - name
+  - period
+  - priority
+  - runWithGraphManager:progressReporter:error:
+  - runWithGraphManager:withIncrementalChange:progressReporter:error:
+  - shouldRunWithGraphManager:
+  - taskClassDependencies
+  - timeoutFatal:
+## PHAHighlightEnrichmentTask : PHAEnrichmentTask
+  - currentPlatformIsSupported
+  - featureAvailable
+  - featureCode
+  - featureComplete
+  - incrementalKey
+  - period
+  - priority
+  - runWithGraphManager:progressReporter:error:
+  - setTailorOptions:
+  - tailorOptions
+  - timeoutFatal:
+## PHAForcedHighlightEnrichmentTask : PHAHighlightEnrichmentTask
+  - _highlightUUIDsNeedingForceEnrichmentInPhotoLibrary:
+  - currentPlatformIsSupported
+  - incrementalKey
+  - period
+  - priority
+  - runWithGraphManager:progressReporter:error:
+  - tailorOptions
+  - timeoutFatal:
+## PHAPeopleSuggestionEnrichmentTask : PHAEnrichmentTask
+  - enrichmentProcessor
+  - period
+  - priority
+  - timeoutFatal:
+## PHAHighlightCollectionEnrichmentTask : PHAEnrichmentTask
+  - .cxx_destruct
+  - currentPlatformIsSupported
+  - enrichmentProcessor
+  - incrementalKey
+  - initWithOptions:
+  - period
+  - priority
+  - taskClassDependencies
+  - timeoutFatal:
+## PHAAssetRevGeocodeEnrichmentTask : PHAEnrichmentTask
+  - enrichmentProcessor
+  - period
+  - priority
+  - shouldRunWithGraphManager:
+  - taskClassDependencies
+  - timeoutFatal:
+## PHASearchEnrichmentTask : PHAEnrichmentTask
+  - currentPlatformIsSupported
+  - enrichmentProcessor
+  - incrementalKey
+  - incrementalWindow
+  - period
+  - priority
+  - shouldRunIncrementallyWithGraphManager:incrementalChange:timeIntervalSinceNonIncrementalRun:
+  - taskClassDependencies
+  - timeoutFatal:
+## PHAPortraitDonationEnrichmentTask : PHAEnrichmentTask
+  - currentPlatformIsSupported
+  - enrichmentProcessor
+  - incrementalKey
+  - period
+  - priority
+  - timeoutFatal:
+## PHACoreDuetDatasetSample : NSObject
+  - .cxx_destruct
+  - date
+  - identifier
+  - initWithIdentifier:andDate:forSubset:
+  - setDate:
+  - setIdentifier:
+  - setSubset:
+  - subset
+## PHACurareShadowEvaluationUtilities : NSObject
+## PHAPrivateFederatedLearningModelValidator : NSObject
+  - .cxx_destruct
+  - _dictionaryForJSONFileURL:error:
+  - _featureVectorSizeForFingerprintVersionName:error:
+  - _generateErrorWithErrorCode:errorMessage:underlyingError:
+  - _isFingerprintVersionSupported:
+  - _layerConfigForLabelName:modelConfig:error:
+  - _layerConfigForLayerName:modelConfig:error:
+  - _layerConfigForModelInputName:modelConfig:error:
+  - _layerConfigForModelOutputName:modelConfig:error:
+  - _layerConfigForName:modelConfig:attributeName:useEquality:error:
+  - _sizeForLayerName:modelShape:error:
+  - espressoModelShapeURL
+  - espressoModelURL
+  - initWithEspressoModelURL:espressoModelShapeURL:
+  - isValidWithFingerprintVersionName:modelInputName:modelOutputName:labelName:labelPolicyName:lossName:layersToTrain:error:
+## PHAMusicCacheMusicKitConsistencyJob : NSObject
+  - .cxx_destruct
+  - init
+  - periodicity
+  - runWithGraphManager:progressBlock:completionHandler:
+  - shouldRunForLibrary:graphManager:
+## PHAPublicEventCacheRefreshTask : NSObject
+  - .cxx_destruct
+  - init
+## PHAUserAnalyticsUtilities : NSObject
+  - .cxx_destruct
+  - init
+  - initWithPhotoLibrary:
+  - updateUserAnalyticsStreamWithProgressReporter:error:
+## PHAPublicEventCacheInvalidationTask : NSObject
+  - .cxx_destruct
+  - init
+## PHAWhimsicalPromptSuggestionTask : NSObject
+  - .cxx_destruct
+  - init
+## PGCameraStyleableSuggestionGenerator : NSObject
+  - generateSuggestionsWithGraphManager:progressReporter:
+  - init
+## PHAContextualPromptSuggestionTask : NSObject
+  - .cxx_destruct
+  - init
+## PHAPublicEventCachingTask : NSObject
+  - .cxx_destruct
+  - init
+## PHAPromptSuggestionCachingTask : NSObject
+  - .cxx_destruct
+  - init
+## PhotoAnalysis.ResourcesDirector : SwiftNativeNSObject
+  - description
+  - init
+  - photoLibraryDidBecomeUnavailable:

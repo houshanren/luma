@@ -1,5 +1,6 @@
 import Foundation
 import LumaContentCore
+import LumaSourceKit
 
 /// 五个来源的检索器：只负责「把关键词变成 SearchSection」，
 /// 不关心界面、不关心当前页面，因此全局搜索或模块内搜索都能复用。
@@ -181,19 +182,44 @@ private final class LibrarySearchProvider: SearchProviding {
     }
 
     /// 把一批照片转成命中：图片在前、视频在后。
-    private func mediaHits(items: [PhotoItem])
+    private func mediaHits(items: [PhotoItem], store: LibraryStore)
         -> (hits: [SearchHit], imageTotal: Int, videoTotal: Int) {
         let images = items.filter { !$0.isVideo }
         let videos = items.filter { $0.isVideo }
+        // 条件芯片的人物维度：只给这批命中里出现的照片建映射，避免把人脸库整份铺开。
+        let ids = Set(items.map(\.id))
+        var peopleByAsset: [UUID: [String]] = [:]
+        if !ids.isEmpty {
+            for person in store.localPeople {
+                for assetID in person.assetIDs where ids.contains(assetID) {
+                    peopleByAsset[assetID, default: []].append(person.name)
+                }
+            }
+        }
         func hit(_ photo: PhotoItem, kind: SearchHitKind) -> SearchHit {
-            SearchHit(id: "library|\(kind.rawValue)|\(photo.id.uuidString)",
-                      source: .library,
-                      kind: kind,
-                      title: photo.title ?? photo.originalName,
-                      subtitle: subtitle(for: photo),
-                      badge: kind == .video ? "视频" : nil,
-                      visual: .photo(photo),
-                      payload: .photo(photo.id))
+            var facets = SearchHitFacets()
+            facets.people = peopleByAsset[photo.id] ?? []
+            if let city = photo.placeCity, !city.isEmpty { facets.places.append(city) }
+            if let province = photo.placeProvince, !province.isEmpty, !facets.places.contains(province) {
+                facets.places.append(province)
+            }
+            if let poi = photo.placePOI, !poi.isEmpty, !facets.places.contains(poi) {
+                facets.places.append(poi)
+            }
+            facets.scenes = (photo.keywords ?? [])
+                .map(PhotoItem.keywordLeaf)
+                .filter { !$0.isEmpty }
+            facets.years = [Calendar.current.component(.year, from: photo.capturedAt)]
+            var result = SearchHit(id: "library|\(kind.rawValue)|\(photo.id.uuidString)",
+                                   source: .library,
+                                   kind: kind,
+                                   title: photo.title ?? photo.originalName,
+                                   subtitle: subtitle(for: photo),
+                                   badge: kind == .video ? "视频" : nil,
+                                   visual: .photo(photo),
+                                   payload: .photo(photo.id))
+            result.facets = facets
+            return result
         }
         let hits = images.map { hit($0, kind: .photo) } + videos.map { hit($0, kind: .video) }
         return (hits, images.count, videos.count)
@@ -245,7 +271,7 @@ private final class LibrarySearchProvider: SearchProviding {
 
         guard let index = store.systemIndex else {
             let items = mediaItems(store: store, keyword: keyword)
-            let split = mediaHits(items: Array(items.prefix(600)))
+            let split = mediaHits(items: Array(items.prefix(600)), store: store)
             await onCounts(split.videoTotal, split.imageTotal)
             return MediaPayload(videoHits: split.hits.filter { $0.kind == .video }.map(MappedHit.init),
                                 photoHits: split.hits.filter { $0.kind == .photo }.map(MappedHit.init))
@@ -275,8 +301,8 @@ private final class LibrarySearchProvider: SearchProviding {
 
         let videoItems = (await videosTask.value).map { store.applySystemOverlay($0) }
         let photoItems = (await photosTask.value).map { store.applySystemOverlay($0) }
-        return MediaPayload(videoHits: mediaHits(items: videoItems).hits.map(MappedHit.init),
-                            photoHits: mediaHits(items: photoItems).hits.map(MappedHit.init))
+        return MediaPayload(videoHits: mediaHits(items: videoItems, store: store).hits.map(MappedHit.init),
+                            photoHits: mediaHits(items: photoItems, store: store).hits.map(MappedHit.init))
     }
 
     private func albumHits(store: LibraryStore, keyword: String) async -> [MappedHit] {
@@ -473,7 +499,7 @@ private final class CloudSearchProvider: SearchProviding {
 
     func search(query: String, limit: Int) async -> SearchSection {
         let keyword = query.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard let store, AppModules.isEnabled(AppModule.cloud),
+        guard let store, AppModules.isEnabled(SearchSourceKind.cloud),
               let metadata = store.metadataStore, keyword.count >= 2 else {
             return SearchSection(source: source, hits: [], total: 0, kindCounts: [:])
         }
@@ -493,7 +519,8 @@ private final class CloudSearchProvider: SearchProviding {
         var photoCount = 0
         var videoCount = 0
         for item in assets {
-            guard let mount = store.cloudMount(for: item.mountID) else { continue }
+            guard let mount = store.cloudMount(for: item.mountID),
+                  store.isCloudMountSearchable(mount) else { continue }
             let record = item.record
             let subtitle = record.folderPath.map { "\(mount.name) · \($0)" } ?? mount.name
             if record.isVideo { videoCount += 1 } else { photoCount += 1 }
@@ -511,7 +538,8 @@ private final class CloudSearchProvider: SearchProviding {
                                   category: record.folderPath.map { ($0 as NSString).lastPathComponent }))
         }
         for item in folders {
-            guard let mount = store.cloudMount(for: item.mountID) else { continue }
+            guard let mount = store.cloudMount(for: item.mountID),
+                  store.isCloudMountSearchable(mount) else { continue }
             hits.append(SearchHit(id: "cloud|folder|\(item.mountID.uuidString)|\(item.path)",
                                   source: source,
                                   kind: .cloudFolder,
@@ -601,6 +629,7 @@ private final class CinemaSearchProvider: SearchProviding {
         switch scope {
         case .local: return "local"
         case .mount(let id): return "mount-\(id.uuidString)"
+        case .allMounts: return "all"
         }
     }
 
@@ -609,6 +638,7 @@ private final class CinemaSearchProvider: SearchProviding {
         case .local: return "本地影院"
         case .mount(let id):
             return "\(store.cloudMount(for: id)?.name ?? "网盘") 影院"
+        case .allMounts: return "全部存储影院"
         }
     }
 }

@@ -1,0 +1,825 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>多端访问 · 菜单栏常驻界面稿</title>
+<style>
+  :root{
+    --bg:#F7F5F1; --paper:#FFFFFF; --s2:#F4F2EF; --s3:#E9E6E1;
+    --line:rgba(67,58,46,.12); --line2:rgba(67,58,46,.22);
+    --text:#1B1815; --text2:#605952; --text3:#8B8379; --text4:#B1AAA0;
+    --accent:#986828; --gold:#BD8B44; --soft:rgba(189,139,68,.13);
+    --ok:#1B7A5F; --warn:#B0761B; --danger:#B4443C;
+    --glass:rgba(252,250,247,.80);
+  }
+  *{box-sizing:border-box}
+  body[data-theme="dark"]{
+    --bg:#141210; --paper:#1E1A16; --s2:#26211C; --s3:#302A23;
+    --line:rgba(255,255,255,.12); --line2:rgba(255,255,255,.22);
+    --text:#EDE7DE; --text2:#C3BAB0; --text3:#9A9187; --text4:#8F867C;
+    --accent:#D3A45C; --gold:#D3A45C; --soft:rgba(211,164,92,.14);
+    --ok:#4FC59B; --warn:#E0A94F; --danger:#E08078;
+    --glass:rgba(22,19,15,.80);
+  }
+  body[data-theme="dark"] .switcher button[aria-pressed="true"]{background:#F2ECE2;border-color:#F2ECE2;color:#1B1815}
+  body[data-theme="dark"] .seg button.on{background:#F2ECE2;color:#1B1815}
+  body[data-theme="dark"] .dev + .dev{border-top-color:rgba(255,255,255,.10)}
+  body[data-theme="dark"] .addr,
+  body[data-theme="dark"] .paused-note{background:rgba(255,255,255,.055)}
+  body[data-theme="dark"] .appr-code i,
+  body[data-theme="dark"] .acode i{
+    background:rgba(255,255,255,.08);color:#EFE7DA;
+    box-shadow:inset 0 0 0 1px rgba(255,255,255,.16);
+  }
+  body[data-theme="dark"] .banner{
+    color:#EDC183;background:rgba(224,169,79,.12);border-color:rgba(224,169,79,.22);
+  }
+  body[data-theme="dark"] .aorb{background:rgba(211,164,92,.18);color:#E6C48C}
+  body[data-theme="dark"] .achip{background:rgba(211,164,92,.16);color:#E6C48C}
+  body[data-theme="dark"] .btn.btn-primary{background:#F2ECE2;color:#1B1815}
+  body[data-theme="dark"] .pill{background:rgba(79,197,155,.14);color:#4FC59B}
+  body[data-theme="dark"] .btn{background:rgba(255,255,255,.075);color:var(--text2)}
+  body[data-theme="dark"] .btn.btn-accent{background:rgba(211,164,92,.22);color:#E6C48C}
+  body[data-theme="dark"] .glass{border-color:rgba(255,255,255,.14)}
+  body[data-theme="dark"] .btn:hover{background:rgba(255,255,255,.11)}
+  body[data-theme="dark"] .abar{background:rgba(255,255,255,.12)}
+  body[data-theme="dark"][data-state="conflict"] .pill{background:rgba(224,169,79,.15);color:#E0A94F}
+  body[data-theme="dark"][data-state="paused"] .pill{background:rgba(255,255,255,.10);color:#9A9187}
+  html{-webkit-font-smoothing:antialiased}
+  body{
+    margin:0;background:var(--bg);color:var(--text);
+    font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;
+    font-size:14px;line-height:1.7;
+  }
+  .page{max-width:1180px;margin:0 auto;padding:52px 32px 96px}
+  .kicker{font-size:11.5px;letter-spacing:.16em;text-transform:uppercase;color:var(--text4);font-weight:600}
+  h1{font-family:"Songti SC","Noto Serif SC",Georgia,serif;font-size:38px;line-height:1.25;margin:12px 0 10px;letter-spacing:-.01em}
+  .lede{font-size:15px;color:var(--text2);max-width:780px;margin:0}
+  .lede b{color:var(--text);font-weight:600}
+
+  /* state switcher */
+  .switcher{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:22px 0 4px}
+  .switcher .lab{font-size:11px;color:var(--text4);letter-spacing:.08em;margin-right:2px}
+  .switcher button{
+    font:inherit;font-size:12px;padding:6px 13px;border-radius:100px;cursor:pointer;
+    background:var(--paper);border:1px solid var(--line);color:var(--text2);
+    transition:border-color .18s ease,color .18s ease,background .18s ease;
+  }
+  .switcher button:hover{border-color:rgba(152,104,40,.42);color:var(--accent)}
+  .switcher button[aria-pressed="true"]{background:#241E18;border-color:#241E18;color:#F6F1E9}
+
+  /* stage */
+  .stage{
+    position:relative;margin-top:18px;height:852px;border-radius:24px;overflow:hidden;
+    box-shadow:0 30px 70px rgba(40,26,14,.20),0 2px 6px rgba(40,26,14,.08);
+    background:
+      radial-gradient(900px 520px at 18% 8%,rgba(124,86,168,.55),transparent 62%),
+      radial-gradient(760px 520px at 82% 92%,rgba(214,132,72,.55),transparent 60%),
+      radial-gradient(560px 380px at 62% 38%,rgba(190,84,92,.30),transparent 62%),
+      linear-gradient(154deg,#2B1F36 0%,#4A2B3F 34%,#7C473C 66%,#B97544 100%);
+  }
+  .stage::after{
+    content:"";position:absolute;inset:0;pointer-events:none;
+    background:radial-gradient(1200px 600px at 50% 120%,rgba(255,196,140,.16),transparent 70%);
+  }
+
+  /* menubar */
+  .menubar{
+    position:relative;z-index:5;height:30px;display:flex;align-items:center;gap:18px;
+    padding:0 16px;font-size:12.5px;color:rgba(255,255,255,.92);
+    background:rgba(24,14,18,.34);backdrop-filter:blur(22px) saturate(150%);
+    -webkit-backdrop-filter:blur(22px) saturate(150%);
+    border-bottom:1px solid rgba(255,255,255,.08);
+  }
+  .menubar .apple{font-size:14px;opacity:.95;margin-right:2px}
+  .menubar .appname{font-weight:600;letter-spacing:.01em}
+  .menubar .menu{opacity:.82}
+  .menubar .right{margin-left:auto;display:flex;align-items:center;gap:16px}
+  .statitem{position:relative;display:flex;align-items:center;gap:6px;opacity:.95}
+  .statitem .ic{width:15px;height:15px}
+  .dot-red{
+    position:absolute;top:-1px;right:-3px;width:6px;height:6px;border-radius:50%;
+    background:#FF5A4E;box-shadow:0 0 0 1.5px rgba(24,14,18,.5);display:none;
+  }
+  body[data-state="pending"] .dot-red{display:block}
+  .menubar .clock{font-variant-numeric:tabular-nums;letter-spacing:.01em}
+  .menubar .mi-extra{font-size:11px;opacity:.72;font-variant-numeric:tabular-nums;letter-spacing:0}
+  .brand-ic{width:14px;height:14px;display:block;opacity:.95}
+  .brand-orb{width:26px;height:26px;border-radius:50%;background:var(--soft);color:var(--accent);display:grid;place-items:center;flex:none}
+  .brand-orb .ic{width:15px;height:15px}
+  #statusHost{cursor:pointer;border-radius:5px;padding:2px 4px;margin:-2px -4px}
+  #statusHost:hover{background:rgba(255,255,255,.14)}
+
+  /* generic glass */
+  .glass{
+    background:var(--glass);
+    backdrop-filter:blur(34px) saturate(170%);
+    -webkit-backdrop-filter:blur(34px) saturate(170%);
+    border:1px solid rgba(255,255,255,.62);
+    box-shadow:0 26px 60px rgba(28,16,10,.30),0 2px 6px rgba(28,16,10,.10),inset 0 1px 0 rgba(255,255,255,.75);
+  }
+
+  /* panel */
+  .panel{
+    position:absolute;z-index:4;top:44px;right:36px;width:336px;border-radius:18px;
+    padding:14px;color:var(--text);font-size:12px;
+    transition:opacity .18s ease,transform .18s ease;
+  }
+  .panel.is-hidden,.approval.is-hidden{opacity:0;transform:translateY(-8px);pointer-events:none}
+  .reopen-hint{
+    position:absolute;z-index:7;top:40px;right:36px;display:none;align-items:center;gap:6px;
+    padding:5px 10px;border-radius:100px;background:rgba(24,14,18,.62);color:rgba(255,255,255,.86);
+    font-size:10.5px;letter-spacing:.01em;backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);
+    border:1px solid rgba(255,255,255,.16);
+  }
+  .reopen-hint.show{display:flex}
+  .icon-hint{cursor:pointer}
+  .icon-hint:hover{background:rgba(24,14,18,.80)}
+  .phead{display:flex;align-items:center;gap:10px}
+  .orb{
+    width:30px;height:30px;border-radius:50%;display:grid;place-items:center;flex:none;
+    background:rgba(27,122,95,.15);color:var(--ok);transition:background .2s,color .2s;
+  }
+  .orb .ic{width:15px;height:15px}
+  body[data-state="paused"] .orb{background:rgba(96,89,82,.14);color:var(--text3)}
+  body[data-state="conflict"] .orb{background:rgba(176,118,27,.16);color:var(--warn)}
+  .ptitle{font-size:12.5px;font-weight:600;letter-spacing:.01em;line-height:1.3}
+  .psub{font-size:10.5px;color:var(--text3);line-height:1.4;margin-top:2px}
+  .pill{
+    font-size:9.5px;font-weight:600;letter-spacing:.02em;padding:2px 7px;border-radius:100px;
+    background:rgba(27,122,95,.11);color:var(--ok);white-space:nowrap;
+  }
+  body[data-state="conflict"] .pill{background:rgba(176,118,27,.13);color:var(--warn)}
+  body[data-state="paused"] .pill{background:rgba(96,89,82,.11);color:var(--text3)}
+  .switch{
+    margin-left:auto;width:32px;height:18px;border-radius:100px;flex:none;position:relative;
+    background:rgba(27,122,95,.85);transition:background .2s;
+  }
+  .switch::after{
+    content:"";position:absolute;top:2px;left:16px;width:14px;height:14px;border-radius:50%;
+    background:#fff;box-shadow:0 1px 2px rgba(0,0,0,.25);transition:left .2s;
+  }
+  body[data-state="paused"] .switch{background:rgba(96,89,82,.22)}
+  body[data-state="paused"] .switch::after{left:2px}
+
+  .divider{height:1px;background:var(--line);margin:12px 0}
+
+  /* stats */
+  .stats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:12px}
+  .stat .k{font-size:9.5px;color:var(--text3);letter-spacing:.03em}
+  .stat .v{font-size:17px;font-weight:600;letter-spacing:-.01em;font-variant-numeric:tabular-nums;line-height:1.25}
+  .stat .v small{font-size:10px;font-weight:500;color:var(--text3);margin-left:2px}
+  body[data-state="pending"] #statPending{color:var(--danger)}
+  body[data-state="paused"] .stats,
+  body[data-state="paused"] .traffic{display:none}
+  .traffic{display:flex;align-items:center;gap:8px;margin-top:8px}
+  .traffic .t{font-size:10px;color:var(--text3);font-variant-numeric:tabular-nums;white-space:nowrap}
+  .traffic .t b{color:var(--text2);font-weight:600}
+  .spark{flex:1;height:24px;min-width:0}
+  body[data-state="paused"] .traffic{opacity:.42}
+
+  /* sections */
+  .sec{margin-top:12px}
+  .seclab{display:flex;align-items:center;gap:6px;font-size:9.5px;font-weight:600;letter-spacing:.08em;color:var(--text4);text-transform:uppercase;margin-bottom:6px}
+  .seclab .count{color:var(--text3);letter-spacing:0;font-weight:500}
+
+  .sec-pending{display:none}
+  body[data-state="pending"] .sec-pending{display:block}
+  .appr{
+    border-radius:11px;padding:9px;background:rgba(189,139,68,.10);
+    border:1px solid rgba(189,139,68,.22);
+  }
+  .appr-top{display:flex;align-items:flex-start;gap:8px}
+  .appr-name{font-size:11.5px;font-weight:600;line-height:1.35}
+  .appr-ip{font-size:9.5px;color:var(--text3);font-variant-numeric:tabular-nums}
+  .appr-time{margin-left:auto;font-size:9.5px;color:var(--warn);font-variant-numeric:tabular-nums;white-space:nowrap}
+  .appr-code{
+    display:flex;gap:4px;margin:7px 0 7px;
+  }
+  .appr-code i{
+    flex:1;height:27px;border-radius:6px;background:rgba(255,255,255,.72);
+    display:grid;place-items:center;font-style:normal;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;
+    font-size:13px;font-weight:600;color:#3A2A18;box-shadow:inset 0 0 0 1px rgba(120,88,40,.14);
+  }
+  .appr-actions{display:flex;gap:6px}
+  .appr-actions .btn{flex:1;justify-content:center}
+
+  .dev{display:flex;align-items:center;gap:8px;padding:5px 0}
+  .dev + .dev{border-top:1px dashed rgba(67,58,46,.10)}
+  .dev .ic{width:13px;height:13px;color:var(--text3);flex:none}
+  .dev-name{font-size:11.5px;line-height:1.35}
+  .dev-meta{font-size:9.5px;color:var(--text3);line-height:1.4}
+  .dev-time{margin-left:auto;font-size:9.5px;color:var(--text4);white-space:nowrap}
+  body[data-state="paused"] .sec-devices{display:none}
+
+  .addr{
+    display:flex;align-items:center;gap:7px;padding:7px 9px;border-radius:9px;
+    background:rgba(67,58,46,.05);
+  }
+  .addr .ic{width:12px;height:12px;color:var(--text3);flex:none}
+  .addr code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:11px;letter-spacing:-.01em;color:var(--text2)}
+  .addr .btn{margin-left:auto}
+  body[data-state="paused"] .sec-addr{display:none}
+
+  .actions{display:flex;gap:6px;margin-top:8px}
+  .actions .btn{flex:1;justify-content:center}
+  .pause-label{display:inline}
+  body[data-state="paused"] .pause-label{display:none}
+  .resume-label{display:none}
+  body[data-state="paused"] .resume-label{display:inline}
+
+  .banner{
+    display:none;align-items:flex-start;gap:7px;margin-top:12px;padding:8px 9px;border-radius:9px;
+    background:rgba(176,118,27,.12);border:1px solid rgba(176,118,27,.22);color:#7A5312;
+    font-size:10.5px;line-height:1.5;
+  }
+  body[data-state="conflict"] .banner{display:flex}
+  .banner .ic{width:13px;height:13px;flex:none;margin-top:1px}
+  .banner b{font-weight:600}
+
+  .paused-note{
+    display:none;margin-top:12px;padding:9px;border-radius:9px;
+    background:rgba(67,58,46,.05);color:var(--text3);font-size:10.5px;line-height:1.55;
+  }
+  body[data-state="paused"] .paused-note{display:block}
+
+  .events{display:flex;flex-direction:column;gap:4px}
+  .ev{display:flex;gap:7px;font-size:10.5px;color:var(--text2);line-height:1.5}
+  .ev time{color:var(--text4);font-variant-numeric:tabular-nums;flex:none}
+  .ev span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+
+  .pfoot{margin-top:12px;padding-top:10px;border-top:1px solid var(--line)}
+  .login{display:flex;align-items:center;gap:7px;font-size:11px;color:var(--text2)}
+  .login .mini{
+    margin-left:auto;width:26px;height:15px;border-radius:100px;background:var(--ok);position:relative;flex:none;
+  }
+  .login .mini::after{content:"";position:absolute;top:2px;left:13px;width:11px;height:11px;border-radius:50%;background:#fff}
+  .footrow{display:flex;align-items:center;gap:6px;margin-top:9px}
+  .quit{
+    margin-top:9px;padding-top:9px;border-top:1px solid var(--line);
+    font-size:10.5px;color:var(--text3);display:flex;align-items:center;gap:6px;
+  }
+  .quit:hover{color:var(--danger)}
+  .quit .ic{width:11px;height:11px}
+
+  /* buttons */
+  .btn{
+    display:inline-flex;align-items:center;gap:4px;border:0;cursor:default;
+    font:inherit;font-size:10.5px;font-weight:500;padding:4px 9px;border-radius:100px;
+    background:rgba(67,58,46,.07);color:var(--text2);line-height:1.5;
+  }
+  .btn:hover{background:rgba(67,58,46,.11)}
+  .btn .ic{width:11px;height:11px}
+  .btn-primary{background:#241E18;color:#F7F2EA}
+  .btn-primary:hover{background:#171310}
+  .btn-accent{background:rgba(189,139,68,.20);color:#6E4A16}
+  .btn-accent:hover{background:rgba(189,139,68,.28)}
+  .btn-danger{color:var(--danger)}
+  .btn-mini{font-size:10px;padding:3px 8px}
+
+  /* approval float */
+  .approval{
+    position:absolute;z-index:6;top:44px;right:396px;width:360px;border-radius:18px;
+    padding:15px 16px 14px;display:none;
+  }
+  body[data-state="pending"] .approval{display:block}
+  .ahead{display:flex;align-items:center;gap:9px}
+  .aorb{
+    width:28px;height:28px;border-radius:50%;display:grid;place-items:center;flex:none;
+    background:rgba(189,139,68,.18);color:#8A5C1C;
+  }
+  .aorb .ic{width:14px;height:14px}
+  .atitle{font-size:12.5px;font-weight:600;line-height:1.3}
+  .adev{font-size:10.5px;color:var(--text3);line-height:1.4;margin-top:1px}
+  .achip{
+    margin-left:auto;font-size:9px;letter-spacing:.03em;color:#7A5312;
+    background:rgba(189,139,68,.16);border-radius:100px;padding:2px 7px;white-space:nowrap;
+  }
+  .acode{display:flex;gap:6px;margin:14px 0 10px}
+  .acode i{
+    flex:1;height:44px;border-radius:9px;background:rgba(255,255,255,.70);
+    display:grid;place-items:center;font-style:normal;
+    font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:22px;font-weight:600;
+    color:#2E2113;letter-spacing:.02em;
+    box-shadow:inset 0 0 0 1px rgba(120,88,40,.14),0 1px 0 rgba(255,255,255,.8);
+  }
+  .ahint{font-size:10.5px;color:var(--text3);line-height:1.55;margin:0 0 12px}
+  .acount{display:flex;align-items:center;gap:8px}
+  .abar{flex:1;height:3px;border-radius:3px;background:rgba(67,58,46,.12);overflow:hidden}
+  .abar i{display:block;height:100%;width:88%;border-radius:3px;background:linear-gradient(90deg,#BD8B44,#D9885B)}
+  .acount .m{font-size:9.5px;color:var(--text3);font-variant-numeric:tabular-nums;white-space:nowrap}
+  .aactions{display:flex;gap:8px;margin-top:12px}
+  .aactions .btn{flex:1;justify-content:center;font-size:11px;padding:6px 10px}
+
+  /* dock */
+  .dock{
+    position:absolute;z-index:3;left:50%;bottom:14px;transform:translateX(-50%);
+    display:flex;align-items:flex-end;gap:9px;padding:7px 10px;border-radius:16px;
+    background:rgba(255,255,255,.16);border:1px solid rgba(255,255,255,.22);
+    backdrop-filter:blur(26px) saturate(160%);-webkit-backdrop-filter:blur(26px) saturate(160%);
+  }
+  .tile{
+    width:42px;height:42px;border-radius:11px;position:relative;display:grid;place-items:center;
+    box-shadow:0 6px 14px rgba(20,10,6,.22),inset 0 1px 0 rgba(255,255,255,.35);
+    color:#fff;
+  }
+  .tile svg{width:20px;height:20px}
+  .t-photos{background:linear-gradient(160deg,#F2C879,#D9794F)}
+  .t-drive{background:linear-gradient(160deg,#7FB8D8,#3D6F9E)}
+  .t-notes{background:linear-gradient(160deg,#F4E7B8,#C9A54A)}
+  .t-music{background:linear-gradient(160deg,#D98A93,#A34A57)}
+  .t-settings{background:linear-gradient(160deg,#B9B3AC,#6E6862)}
+  .tile.active::after{
+    content:"";position:absolute;bottom:-5px;left:50%;transform:translateX(-50%);
+    width:4px;height:4px;border-radius:50%;background:rgba(255,255,255,.85);
+  }
+
+  /* settings demo */
+  .setting-demo{
+    display:grid;grid-template-columns:1fr 340px;gap:26px;align-items:center;margin-top:18px;
+    background:var(--paper);border:1px solid var(--line);border-radius:18px;padding:20px 22px;
+  }
+  .sd-kicker{font-size:10px;letter-spacing:.1em;color:var(--text4);text-transform:uppercase;font-weight:600}
+  .sd-title{font-size:14px;font-weight:600;margin:4px 0 6px}
+  .sd-desc{font-size:11.5px;color:var(--text3);margin:0 0 12px;line-height:1.65;max-width:560px}
+  .seg{display:inline-flex;padding:3px;gap:2px;border-radius:100px;background:var(--s2);border:1px solid var(--line)}
+  .seg button{font:inherit;font-size:11.5px;padding:5px 12px;border-radius:100px;border:0;background:transparent;color:var(--text2);cursor:pointer;transition:background .16s,color .16s}
+  .seg button:hover{color:var(--accent)}
+  .seg button.on{background:#241E18;color:#F7F2EA}
+  .sd-note{margin:12px 0 0;font-size:11px;color:var(--text3);line-height:1.6;min-height:36px}
+  .sd-note b{color:var(--text2)}
+  .mini-wrap{border-radius:12px;padding:10px 12px;background:linear-gradient(100deg,#2C2030,#4B3040 58%,#7A4739);box-shadow:inset 0 1px 0 rgba(255,255,255,.12)}
+  .mini-label{font-size:9px;letter-spacing:.1em;text-transform:uppercase;color:rgba(255,255,255,.45);margin-bottom:7px}
+  .minibar{display:flex;align-items:center;justify-content:flex-end;gap:11px;color:rgba(255,255,255,.9);font-size:10.5px}
+  .minibar .mi{opacity:.6}
+  .minibar .mhost{display:flex;align-items:center;gap:4px;padding:2px 6px;border-radius:6px;background:rgba(255,255,255,.14);transition:opacity .18s}
+  .minibar .mhost .ic{width:12px;height:12px}
+  .minibar .mhost.off{display:none}
+  .minibar .mbadge{display:none;font-size:8.5px;padding:0 4px;border-radius:100px;background:rgba(255,110,92,.92);color:#fff}
+  body[data-state="pending"] .minibar .mbadge{display:inline}
+  .minibar .mtime{font-variant-numeric:tabular-nums;opacity:.85}
+
+  /* captions + notes */
+  .caption{display:flex;flex-wrap:wrap;gap:18px;margin-top:14px;font-size:11.5px;color:var(--text3)}
+  .caption span{display:flex;align-items:center;gap:6px}
+  .caption i{width:5px;height:5px;border-radius:50%;background:var(--gold);display:block}
+
+  .notes{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin-top:38px}
+  .note{background:var(--paper);border:1px solid var(--line);border-radius:16px;padding:16px 16px 14px}
+  .note .ni{width:26px;height:26px;border-radius:8px;display:grid;place-items:center;background:var(--soft);color:var(--accent);margin-bottom:10px}
+  .note .ni .ic{width:13px;height:13px}
+  .note h4{margin:0 0 5px;font-size:12.5px;font-weight:600;letter-spacing:.01em}
+  .note p{margin:0;font-size:11.5px;color:var(--text3);line-height:1.65}
+  .note p b{color:var(--text2);font-weight:600}
+
+  .rule{height:1px;background:linear-gradient(90deg,var(--line2),transparent);margin:44px 0 0}
+  .doclink{display:inline-flex;align-items:center;gap:6px;margin-top:18px;font-size:12px;color:var(--accent);text-decoration:none;border-bottom:1px solid rgba(152,104,40,.28);padding-bottom:1px}
+  .doclink .ic{width:12px;height:12px}
+
+  @media (max-width:1080px){
+    .notes{grid-template-columns:repeat(2,1fr)}
+  }
+  @media (max-width:940px){
+    .stage{height:auto;min-height:900px}
+    .panel{right:16px;left:16px;width:auto}
+    .approval{right:16px;left:16px;width:auto;top:auto;bottom:96px}
+    .dock{display:none}
+    .setting-demo{grid-template-columns:1fr}
+  }
+</style>
+</head>
+<body data-state="pending" data-theme="light">
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <symbol id="i-radio" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round">
+      <circle cx="12" cy="12" r="1.8" fill="currentColor" stroke="none"/>
+      <path d="M8.9 8.9a4.4 4.4 0 0 0 0 6.2M15.1 8.9a4.4 4.4 0 0 1 0 6.2"/>
+      <path d="M6.2 6.2a8.2 8.2 0 0 0 0 11.6M17.8 6.2a8.2 8.2 0 0 1 0 11.6"/>
+    </symbol>
+    <symbol id="i-brand" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.3">
+      <circle cx="9" cy="9" r="7.3"/>
+      <path d="M12.81 6.8 L12.81 11.2 L9 13.4 L5.19 11.2 L5.19 6.8 L9 4.6 Z" fill="currentColor" stroke="none"/>
+    </symbol>
+    <symbol id="i-iphone" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round">
+      <rect x="7.2" y="2.8" width="9.6" height="18.4" rx="2.4"/>
+      <path d="M10.6 18.4h2.8"/>
+    </symbol>
+    <symbol id="i-laptop" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round">
+      <rect x="4.2" y="5.6" width="15.6" height="10.2" rx="1.6"/>
+      <path d="M2.4 19h19.2"/>
+    </symbol>
+    <symbol id="i-wifi" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round">
+      <path d="M3.4 8.6a12.6 12.6 0 0 1 17.2 0"/>
+      <path d="M6.6 12a8 8 0 0 1 10.8 0"/>
+      <path d="M9.6 15.3a3.6 3.6 0 0 1 4.8 0"/>
+      <circle cx="12" cy="18.4" r="1" fill="currentColor" stroke="none"/>
+    </symbol>
+    <symbol id="i-copy" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round">
+      <rect x="8.6" y="8.6" width="10.4" height="10.4" rx="2"/>
+      <path d="M15 8.6V6.8A2 2 0 0 0 13 4.8H6.8a2 2 0 0 0-2 2V13a2 2 0 0 0 2 2H8.6"/>
+    </symbol>
+    <symbol id="i-plus" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
+      <path d="M12 5.5v13M5.5 12h13"/>
+    </symbol>
+    <symbol id="i-pause" viewBox="0 0 24 24" fill="currentColor">
+      <rect x="8" y="5.5" width="2.8" height="13" rx="1.2"/>
+      <rect x="13.2" y="5.5" width="2.8" height="13" rx="1.2"/>
+    </symbol>
+    <symbol id="i-play" viewBox="0 0 24 24" fill="currentColor">
+      <path d="M9 5.8 18.2 12 9 18.2z"/>
+    </symbol>
+    <symbol id="i-power" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round">
+      <path d="M12 3.4v7.4"/>
+      <path d="M7.2 6.4a7.4 7.4 0 1 0 9.6 0"/>
+    </symbol>
+    <symbol id="i-alert" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round">
+      <circle cx="12" cy="12" r="8.6"/>
+      <path d="M12 7.6v5.2"/>
+      <circle cx="12" cy="16.4" r=".9" fill="currentColor" stroke="none"/>
+    </symbol>
+    <symbol id="i-clock" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round">
+      <circle cx="12" cy="12" r="8.4"/>
+      <path d="M12 7.6V12l2.9 1.9"/>
+    </symbol>
+    <symbol id="i-sliders" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round">
+      <path d="M5 7.4h14M5 12h14M5 16.6h14"/>
+      <circle cx="9" cy="7.4" r="2" fill="#fff"/>
+      <circle cx="15" cy="12" r="2" fill="#fff"/>
+      <circle cx="8" cy="16.6" r="2" fill="#fff"/>
+    </symbol>
+    <symbol id="i-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M5 12.6 9.4 17 19 7.4"/>
+    </symbol>
+    <symbol id="i-x" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round">
+      <path d="M6 6l12 12M18 6 6 18"/>
+    </symbol>
+    <symbol id="i-photo" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round">
+      <circle cx="8.4" cy="8.4" r="2.2"/>
+      <path d="M4.6 19.4 10 13.8l3.2 3.4 2.2-2.2 4 4.4"/>
+    </symbol>
+    <symbol id="i-grid" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
+      <rect x="4" y="4" width="6.6" height="6.6" rx="1.4"/>
+      <rect x="13.4" y="4" width="6.6" height="6.6" rx="1.4"/>
+      <rect x="4" y="13.4" width="6.6" height="6.6" rx="1.4"/>
+      <rect x="13.4" y="13.4" width="6.6" height="6.6" rx="1.4"/>
+    </symbol>
+  </defs>
+</svg>
+
+<div class="page">
+  <div class="kicker">Design / 2026-12</div>
+  <h1>多端访问 · 菜单栏常驻</h1>
+  <p class="lede">关闭主窗口后，进程保留、服务继续监听。菜单栏从「一个开关」升级为<b>控制台</b>：状态、统计、在线设备、审批与退出都在这里完成，主窗口不再是唯一的入口。</p>
+
+  <div class="switcher" role="group" aria-label="演示状态">
+    <span class="lab">演示状态</span>
+    <button type="button" data-set="running" aria-pressed="false">广播中</button>
+    <button type="button" data-set="pending" aria-pressed="true">有待审批</button>
+    <button type="button" data-set="conflict" aria-pressed="false">端口冲突</button>
+    <button type="button" data-set="paused" aria-pressed="false">已暂停</button>
+    <span class="lab" style="margin-left:14px">外观</span>
+    <button type="button" class="theme-btn" data-theme="light" aria-pressed="true">浅色</button>
+    <button type="button" class="theme-btn" data-theme="dark" aria-pressed="false">深色</button>
+  </div>
+
+  <div class="stage">
+    <!-- 顶部菜单栏 -->
+    <div class="menubar">
+      <span class="apple"></span>
+      <span class="appname">拾光</span>
+      <span class="menu">文件</span>
+      <span class="menu">编辑</span>
+      <span class="menu">显示</span>
+      <span class="menu">照片</span>
+      <span class="menu">视频</span>
+      <span class="menu">窗口</span>
+      <span class="menu">帮助</span>
+      <div class="right">
+        <span class="mi-extra">拼</span>
+        <span class="statitem" aria-label="拾光主机" id="statusHost" title="点击展开 / 收起（⌘ 可拖动排序）">
+          <svg class="ic brand-ic"><use href="#i-brand"/></svg>
+          <i class="dot-red"></i>
+        </span>
+        <span class="mi-extra">9</span>
+        <svg class="ic" style="width:14px;height:14px;opacity:.9"><use href="#i-wifi"/></svg>
+        <span style="font-size:11px;opacity:.85;font-variant-numeric:tabular-nums">82%</span>
+        <span class="clock">周三 14:22</span>
+      </div>
+    </div>
+
+    <div class="reopen-hint" id="reopenHint">面板已收起 · 点右上角图标再展开</div>
+    <div class="reopen-hint icon-hint" id="iconHiddenHint">菜单栏图标已隐藏 · 点此恢复</div>
+
+    <!-- 审批浮窗 -->
+    <div class="approval glass">
+      <div class="ahead">
+        <div class="aorb"><svg class="ic"><use href="#i-iphone"/></svg></div>
+        <div>
+          <div class="atitle">「iPhone 15」请求连接</div>
+          <div class="adev">192.168.1.23 · 局域网</div>
+        </div>
+        <span class="achip">后台浮窗</span>
+      </div>
+      <div class="acode"><i>4</i><i>8</i><i>2</i><i>9</i><i>3</i><i>1</i></div>
+      <p class="ahint">请与手机屏幕上显示的数字核对一致。允许后，这台设备可以浏览本机的照片与影片。</p>
+      <div class="acount">
+        <div class="abar"><i></i></div>
+        <span class="m">27 秒后自动拒绝</span>
+      </div>
+      <div class="aactions">
+        <button class="btn btn-primary" type="button"><svg class="ic"><use href="#i-check"/></svg>允许</button>
+        <button class="btn" type="button"><svg class="ic"><use href="#i-x"/></svg>拒绝</button>
+      </div>
+    </div>
+
+    <!-- 菜单栏面板 -->
+    <div class="panel glass">
+      <div class="phead">
+        <span class="brand-orb"><svg class="ic"><use href="#i-brand"/></svg></span>
+        <div>
+          <div class="ptitle">拾光 · 主机</div>
+          <div class="psub" id="psub">正在广播 · 1 个待确认</div>
+        </div>
+        <span class="pill" id="pill">广播中</span>
+        <span class="switch" role="img" aria-label="多端访问开关"></span>
+      </div>
+
+      <div class="stats">
+        <div class="stat"><div class="k">在线设备</div><div class="v">2<small>台</small></div></div>
+        <div class="stat"><div class="k">待审批</div><div class="v" id="statPending">1</div></div>
+        <div class="stat"><div class="k">今日请求</div><div class="v">148</div></div>
+      </div>
+      <div class="traffic">
+        <span class="t">上行 <b>3.2 MB/s</b></span>
+        <svg class="spark" viewBox="0 0 120 24" preserveAspectRatio="none" aria-hidden="true">
+          <defs>
+            <linearGradient id="sg" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0" stop-color="#BD8B44" stop-opacity=".34"/>
+              <stop offset="1" stop-color="#BD8B44" stop-opacity="0"/>
+            </linearGradient>
+          </defs>
+          <path d="M0 18 L12 16 L24 19 L36 12 L48 15 L60 9 L72 13 L84 7 L96 11 L108 6 L120 8 L120 24 L0 24 Z" fill="url(#sg)"/>
+          <path d="M0 18 L12 16 L24 19 L36 12 L48 15 L60 9 L72 13 L84 7 L96 11 L108 6 L120 8" fill="none" stroke="#BD8B44" stroke-width="1.2" stroke-linejoin="round"/>
+        </svg>
+        <span class="t">累计 <b>1.8 GB</b></span>
+      </div>
+
+      <div class="divider"></div>
+
+      <div class="sec sec-pending">
+        <div class="seclab">等待确认 <span class="count">1</span></div>
+        <div class="appr">
+          <div class="appr-top">
+            <div>
+              <div class="appr-name">iPhone 15</div>
+              <div class="appr-ip">192.168.1.23</div>
+            </div>
+            <span class="appr-time">27s</span>
+          </div>
+          <div class="appr-code"><i>4</i><i>8</i><i>2</i><i>9</i><i>3</i><i>1</i></div>
+          <div class="appr-actions">
+            <button class="btn btn-accent" type="button">允许</button>
+            <button class="btn" type="button">拒绝</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="sec sec-devices">
+        <div class="seclab">在线设备 <span class="count">2</span></div>
+        <div class="dev">
+          <svg class="ic"><use href="#i-iphone"/></svg>
+          <div>
+            <div class="dev-name">iPhone 15</div>
+            <div class="dev-meta">浏览图库 · 刚拉取 24 张缩略图</div>
+          </div>
+          <span class="dev-time">2 分钟前</span>
+        </div>
+        <div class="dev">
+          <svg class="ic"><use href="#i-laptop"/></svg>
+          <div>
+            <div class="dev-name">MacBook Pro</div>
+            <div class="dev-meta">播放视频 · 1.2 MB/s</div>
+          </div>
+          <span class="dev-time">刚刚</span>
+        </div>
+      </div>
+
+      <div class="sec sec-addr">
+        <div class="addr">
+          <svg class="ic"><use href="#i-wifi"/></svg>
+          <code>192.168.1.10:52341</code>
+          <button class="btn btn-mini" type="button"><svg class="ic"><use href="#i-copy"/></svg>复制</button>
+        </div>
+      </div>
+
+      <div class="banner">
+        <svg class="ic"><use href="#i-alert"/></svg>
+        <div>端口 <b>52341</b> 被占用，已改用 <b>52342</b>。客户端需要重新填写上面的地址。</div>
+      </div>
+
+      <div class="paused-note">已暂停监听与广播，已配对的设备与令牌全部保留。恢复后无需重新配对。</div>
+
+      <div class="actions">
+        <button class="btn" type="button"><svg class="ic"><use href="#i-plus"/></svg>生成配对码</button>
+        <button class="btn" type="button">
+          <span class="pause-label"><svg class="ic"><use href="#i-pause"/></svg>暂停服务</span>
+          <span class="resume-label"><svg class="ic"><use href="#i-play"/></svg>恢复服务</span>
+        </button>
+      </div>
+
+      <div class="sec">
+        <div class="seclab">最近事件</div>
+        <div class="events">
+          <div class="ev"><time>14:22</time><span>iPhone 15 请求连接，等待确认</span></div>
+          <div class="ev"><time>14:05</time><span>端口 52341 被占用，改用 52342</span></div>
+          <div class="ev"><time>13:58</time><span>MacBook Pro 开始播放视频</span></div>
+        </div>
+      </div>
+
+      <div class="pfoot">
+        <div class="login">登录时自动启动<span class="mini"></span></div>
+        <div class="footrow">
+          <button class="btn" type="button">打开拾光</button>
+          <button class="btn" type="button"><svg class="ic"><use href="#i-sliders"/></svg>主机设置</button>
+        </div>
+        <div class="quit"><svg class="ic"><use href="#i-power"/></svg>退出拾光…</div>
+      </div>
+    </div>
+
+    <!-- Dock：保留 -->
+    <div class="dock" aria-hidden="true">
+      <div class="tile t-photos active"><img src="assets/brand/icon_128.png" alt="" style="width:100%;height:100%;border-radius:11px;object-fit:cover"></div>
+      <div class="tile t-drive"><svg><use href="#i-grid"/></svg></div>
+      <div class="tile t-notes"><svg><use href="#i-clock"/></svg></div>
+      <div class="tile t-music"><svg><use href="#i-play"/></svg></div>
+      <div class="tile t-settings"><svg><use href="#i-sliders"/></svg></div>
+    </div>
+  </div>
+
+  <div class="caption">
+    <span><i></i>面板 336pt · 与现有 HostMenuBarView 同宽级</span>
+    <span><i></i>审批浮窗 360pt · NSPanel nonactivating · 不抢焦点</span>
+    <span><i></i>30 秒无响应自动拒绝</span>
+    <span><i></i>Dock 保留，点按恢复主窗口</span>
+    <span><i></i>点图标、面板外或按 Esc 收起</span>
+  </div>
+
+  <div class="setting-demo">
+    <div>
+      <div class="sd-kicker">设置 · 多端访问</div>
+      <div class="sd-title">菜单栏图标</div>
+      <p class="sd-desc">图标只在开启多端访问后出现，落在系统菜单栏右侧状态区；关闭多端访问时图标与进程一起退出。开启期间可以把它藏起来，避免本就不宽裕的状态区再挤一格。</p>
+      <div class="seg" role="group" aria-label="菜单栏图标显示策略">
+        <button type="button" data-icon="running" class="on">开启时显示</button>
+        <button type="button" data-icon="never">不显示</button>
+      </div>
+      <p class="sd-note" id="sdNote">当前：<b>开启时显示</b>。多端访问开启期间常驻菜单栏；关闭后图标与进程一起退出。</p>
+    </div>
+    <div class="mini-wrap">
+      <div class="mini-label">菜单栏预览</div>
+      <div class="minibar">
+        <span class="mi">拼</span>
+        <span class="mhost" id="miniHost"><svg class="ic brand-ic"><use href="#i-brand"/></svg><span class="mbadge">1</span></span>
+        <span class="mi">9</span>
+        <svg class="ic" style="width:12px;height:12px;opacity:.8"><use href="#i-wifi"/></svg>
+        <span class="mtime">14:22</span>
+      </div>
+    </div>
+  </div>
+
+  <div class="notes">
+    <div class="note">
+      <div class="ni"><svg class="ic"><use href="#i-radio"/></svg></div>
+      <h4>图标与红点</h4>
+      <p>图标是品牌小标「外环 + 六边形光瞳」的矢量 template，18pt 下清晰、跟随菜单栏明暗；待审批时在右上角叠红点。图标只在<b>多端访问开启后</b>存在。</p>
+    </div>
+    <div class="note">
+      <div class="ni"><svg class="ic"><use href="#i-grid"/></svg></div>
+      <h4>统计只回答一件事</h4>
+      <p>有没有人在看我的图库。<b>在线</b>取 lastSeen 60 秒窗口，<b>今日请求</b>按路由计数，<b>上行</b>拆元数据 / 缩略图 / 原片，全部内存计算，不落库。</p>
+    </div>
+    <div class="note">
+      <div class="ni"><svg class="ic"><use href="#i-alert"/></svg></div>
+      <h4>审批的判据是验证码</h4>
+      <p>允许多端共同核对 6 位数字，这是防中间人的唯一环节。浮窗不激活 App、不切 Space，超时自动拒绝，队列上限 3；同一请求也会投递到<b>通知中心</b>，带验证码与允许/拒绝动作。</p>
+    </div>
+    <div class="note">
+      <div class="ni"><svg class="ic"><use href="#i-pause"/></svg></div>
+      <h4>暂停 ≠ 关闭</h4>
+      <p><b>暂停</b>只停监听与广播，令牌与设备表保留；<b>退出</b>才终止进程。端口冲突不再静默换端口，必须在面板与事件里说明。</p>
+    </div>
+  </div>
+
+  <div class="rule"></div>
+  <a class="doclink" href="host-menu-bar-2026-12.md">配套设计文档：host-menu-bar-2026-12.md<svg class="ic"><use href="#i-check"/></svg></a>
+</div>
+
+<script>
+  const bodies = document.body;
+  const pill = document.getElementById('pill');
+  const psub = document.getElementById('psub');
+  const statPending = document.getElementById('statPending');
+  const panelEl = document.querySelector('.panel');
+  const approvalEl = document.querySelector('.approval');
+  const hint = document.getElementById('reopenHint');
+  const stage = document.querySelector('.stage');
+  const statusHost = document.getElementById('statusHost');
+  const iconHiddenHint = document.getElementById('iconHiddenHint');
+  let iconStrategy = 'running';
+
+  function collapsePanel(){
+    panelEl.classList.add('is-hidden');
+    approvalEl.classList.add('is-hidden');
+    hint.classList.toggle('show', iconStrategy !== 'never');
+  }
+  function expandPanel(){
+    panelEl.classList.remove('is-hidden');
+    approvalEl.classList.remove('is-hidden');
+    hint.classList.remove('show');
+  }
+
+  statusHost.addEventListener('click', e => {
+    e.stopPropagation();
+    panelEl.classList.contains('is-hidden') ? expandPanel() : collapsePanel();
+  });
+
+  document.addEventListener('keydown', e => {
+    if (e.key === 'Escape') collapsePanel();
+  });
+
+  stage.addEventListener('click', e => {
+    if (e.target.closest('.panel, .approval, #statusHost')) return;
+    if (!panelEl.classList.contains('is-hidden')) collapsePanel();
+  });
+
+  const states = {
+    running:  { pill: '广播中',   sub: '正在广播 · 0 个待确认', pending: '0' },
+    pending:  { pill: '广播中',   sub: '正在广播 · 1 个待确认', pending: '1' },
+    conflict: { pill: '端口冲突', sub: '监听中 · 端口已更换',     pending: '0' },
+    paused:   { pill: '已暂停',   sub: '已暂停 · 配对设备保留',   pending: '0' }
+  };
+
+  document.querySelectorAll('.switcher button[data-set]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const key = btn.dataset.set;
+      bodies.dataset.state = key;
+      pill.textContent = states[key].pill;
+      psub.textContent = states[key].sub;
+      statPending.textContent = states[key].pending;
+      expandPanel();
+      applyIconStrategy(iconStrategy);
+      document.querySelectorAll('.switcher button[data-set]').forEach(b => {
+        b.setAttribute('aria-pressed', String(b === btn));
+      });
+    });
+  });
+
+  const miniHost = document.getElementById('miniHost');
+  const sdNote = document.getElementById('sdNote');
+  const iconNotes = {
+     running: '当前：<b>开启时显示</b>。多端访问开启期间常驻菜单栏；关闭后图标与进程一起退出。',
+     never: '当前：<b>不显示</b>。开启期间也不占状态区，审批改走系统通知；若通知权限被拒，该选项在设置里不可选，避免请求没有入口。'
+   };
+  document.querySelectorAll('.seg button').forEach(btn => {
+    btn.setAttribute('aria-pressed', String(btn.classList.contains('on')));
+    btn.addEventListener('click', () => applyIconStrategy(btn.dataset.icon));
+  });
+
+  iconHiddenHint.addEventListener('click', e => {
+    e.stopPropagation();
+    applyIconStrategy('running');
+    panelEl.classList.remove('is-hidden');
+    hint.classList.remove('show');
+  });
+
+  function applyIconStrategy(key){
+    iconStrategy = key;
+    document.querySelectorAll('.seg button').forEach(b => {
+      b.classList.toggle('on', b.dataset.icon === key);
+      b.setAttribute('aria-pressed', String(b.dataset.icon === key));
+    });
+    // 「暂停」仍保留图标，否则没有入口恢复服务；只有「不显示」才隐藏。
+    const showMini = key !== 'never';
+    miniHost.classList.toggle('off', !showMini);
+    statusHost.style.display = key === 'never' ? 'none' : '';
+    iconHiddenHint.classList.toggle('show', key === 'never');
+    sdNote.innerHTML = iconNotes[key];
+  }
+
+  pill.textContent = states.pending.pill;
+  psub.textContent = states.pending.sub;
+  statPending.textContent = states.pending.pending;
+
+  // 外观：默认跟随系统，手动切换后按选择预览。
+  const themeButtons = document.querySelectorAll('.theme-btn');
+  function setTheme(theme){
+    document.body.dataset.theme = theme;
+    themeButtons.forEach(b => b.setAttribute('aria-pressed', String(b.dataset.theme === theme)));
+  }
+  themeButtons.forEach(btn => btn.addEventListener('click', () => setTheme(btn.dataset.theme)));
+  if (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches) setTheme('dark');
+</script>
+</body>
+</html>

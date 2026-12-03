@@ -15,8 +15,13 @@ struct CinemaHeroCard: View {
 
     var body: some View {
         ZStack(alignment: .bottomLeading) {
-            CinemaArtwork(urlString: entry.backdropURL ?? entry.posterURL, contentMode: .fill)
+            // 底图放 overlay：`aspectRatio(.fill)` 会按原图比例返回比容器更宽的尺寸，
+            // 直接当 ZStack 子节点会把整页撑宽。
+            Color.clear
                 .frame(height: 260)
+                .overlay {
+                    CinemaArtwork(urlString: entry.backdropURL ?? entry.posterURL, contentMode: .fill)
+                }
                 .clipped()
 
             LinearGradient(colors: [.clear, .black.opacity(0.30), .black.opacity(0.86)],
@@ -167,6 +172,8 @@ struct CinemaPosterCard: View {
                     // 左上铺满画质 / 音质 / 类型角标（可换行），右上只留评分与版本。
                     // 左角标用 maxWidth 而不是定宽：窄卡片时先压缩它，评分 / 未识别角标不会被挤出卡片。
                     HStack(alignment: .top, spacing: 5) {
+                        // 聚合影院里标明这张卡来自哪个网盘：复用左上角标行，不额外占高度。
+                        CinemaSourceBadge(mountID: entry.file.cloudMountID)
                         if showFormatBadge {
                             CinemaSpecBadges(tags: badgeTags, fontSize: 8)
                                 .frame(maxWidth: 102, alignment: .leading)
@@ -391,6 +398,8 @@ struct CinemaListRow: View {
     let spec: String
     let badge: String
     let progress: CinemaProgressRecord?
+    /// 聚合影院的来源盘名：副标题前缀，单盘影院为 nil。
+    var sourceName: String? = nil
     let onOpen: () -> Void
     /// 单击先选中；默认同时进详情，关掉后单击只选中、双击才进详情。
     var selected = false
@@ -486,7 +495,8 @@ struct CinemaListRow: View {
                 .font(.system(size: 12.5, weight: .semibold))
                 .foregroundStyle(Color.primary.opacity(hovered ? 1 : 0.92))
                 .lineLimit(1)
-            Text(subtitle)
+            // 聚合影院里副标题前缀盘名；用同一段文本，不额外增加布局层级。
+            Text(sourceName.map { "\($0) · \(subtitle)" } ?? subtitle)
                 .font(.system(size: 10))
                 .foregroundStyle(.secondary)
                 .lineLimit(1)

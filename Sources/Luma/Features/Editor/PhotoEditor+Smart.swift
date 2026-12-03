@@ -137,31 +137,37 @@ extension PhotoEditorView {
         isSaving = true
         let renderState = state
         Task {
+            // 渲染与 JPEG 编码都放后台：全尺寸编码在主线上一卡就是几百毫秒，
+            // 而 `save()` 是 ⌘S / 完成编辑的必经路径。
             let rendered = await Task.detached(priority: .userInitiated) {
-                PhotoRenderer.renderCG(base: baseCI, state: renderState, maxPixel: nil)
+                () -> (image: CGImage, data: Data)? in
+                guard let image = PhotoRenderer.renderCG(base: baseCI,
+                                                         state: renderState,
+                                                         maxPixel: nil),
+                      let data = Self.encodeJPEG(image) else { return nil }
+                return (image, data)
             }.value
-            guard let rendered,
-                  let data = jpegData(from: rendered) else {
+            guard let rendered else {
                 isSaving = false
                 store.showToast("保存失败")
                 return
             }
             if photo.isSystem {
                 // 系统照片：整帧作为非破坏性调整写回「照片」。
-                store.saveSystemEdit(photoID: photo.id, jpegData: data)
+                store.saveSystemEdit(photoID: photo.id, jpegData: rendered.data)
                 isSaving = false
                 return
             }
-            store.commitEditedImage(photoID: photo.id,
-                                    jpegData: data,
-                                    pixelWidth: rendered.width,
-                                    pixelHeight: rendered.height,
-                                    recipe: renderState.jsonString)
+            await store.commitEditedImage(photoID: photo.id,
+                                          jpegData: rendered.data,
+                                          pixelWidth: rendered.image.width,
+                                          pixelHeight: rendered.image.height,
+                                          recipe: renderState.jsonString)
             isSaving = false
         }
     }
 
-    func jpegData(from image: CGImage) -> Data? {
+    nonisolated static func encodeJPEG(_ image: CGImage) -> Data? {
         let rep = NSBitmapImageRep(cgImage: image)
         return rep.representation(using: .jpeg, properties: [.compressionFactor: 0.94])
     }

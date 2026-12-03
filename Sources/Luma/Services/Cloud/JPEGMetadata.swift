@@ -5,6 +5,7 @@ import UniformTypeIdentifiers
 import AVFoundation
 import Network
 import NetFS
+import LumaSourceKit
 
 
 /// 只依赖已下载的字节片段，解析 JPEG 尺寸、渐进式标记与 EXIF 内嵌缩略图。
@@ -123,35 +124,6 @@ enum JPEGMetadata {
 
 // MARK: - 缩略图加载
 
-actor CloudConcurrencyGate {
-    private let limit: Int
-    private var active = 0
-    private var waiters: [CheckedContinuation<Void, Never>] = []
-
-    init(limit: Int) {
-        self.limit = limit
-    }
-
-    func acquire() async {
-        if active < limit, waiters.isEmpty {
-            active += 1
-            return
-        }
-        await withCheckedContinuation { continuation in
-            waiters.append(continuation)
-        }
-        active += 1
-    }
-
-    func release() {
-        active = max(0, active - 1)
-        if let next = waiters.first {
-            waiters.removeFirst()
-            next.resume()
-        }
-    }
-}
-
 actor CloudThumbnailLoader {
     static let shared = CloudThumbnailLoader()
 
@@ -246,6 +218,10 @@ actor CloudThumbnailLoader {
     private static func generate(cacheURL: URL, mount: CloudMount, path: String,
                                  password: String, isVideo: Bool) async -> CloudThumbnailResult {
         let empty = CloudThumbnailResult(image: nil, size: nil, duration: nil)
+        if mount.kind == .localDirectory {
+            return await generateLocal(cacheURL: cacheURL, mount: mount, path: path,
+                                       isVideo: isVideo)
+        }
         if mount.kind == .smb {
             return await generateSMB(cacheURL: cacheURL, mount: mount, path: path,
                                      password: password, isVideo: isVideo)
@@ -360,6 +336,37 @@ actor CloudThumbnailLoader {
         guard let client = SMBClient(mount: mount, password: password),
               (try? await client.ensureMounted()) != nil,
               let file = client.fileURL(path: path) else { return empty }
+        try? FileManager.default.createDirectory(at: cacheURL.deletingLastPathComponent(),
+                                                 withIntermediateDirectories: true)
+        if isVideo {
+            // 微信聊天视频自带同名 `_thumb.jpg` 封面：直接用它出图，省一次 ffmpeg 抽帧，
+            // 而且旧视频即便原文件已不在本机也还有封面可用。
+            if WeChatDirectoryLayout.isWeChat(root: mount.baseURL) {
+                let cover = URL(fileURLWithPath: file.deletingPathExtension().path + "_thumb.jpg")
+                if FileManager.default.fileExists(atPath: cover.path) {
+                    ImportService.makeImageThumbnail(url: cover, destination: cacheURL, maxPixel: 900)
+                    if let image = NSImage(contentsOf: cacheURL) {
+                        return CloudThumbnailResult(image: image, size: nil, duration: nil)
+                    }
+                }
+            }
+            ImportService.makeVideoThumbnail(url: file, destination: cacheURL)
+            guard let image = NSImage(contentsOf: cacheURL) else { return empty }
+            return CloudThumbnailResult(image: image, size: nil, duration: nil)
+        }
+        let size = ImageLoader.sourcePixelSize(url: file)
+        ImportService.makeImageThumbnail(url: file, destination: cacheURL, maxPixel: 900)
+        guard let image = NSImage(contentsOf: cacheURL) else { return empty }
+        return CloudThumbnailResult(image: image, size: size, duration: nil)
+    }
+
+    /// 本机目录就在本机文件系统上：直接读文件生成缩略图，不做任何网络请求。
+    private static func generateLocal(cacheURL: URL, mount: CloudMount, path: String,
+                                      isVideo: Bool) async -> CloudThumbnailResult {
+        let empty = CloudThumbnailResult(image: nil, size: nil, duration: nil)
+        guard let file = LocalDirectoryClient.resolve(root: mount.baseURL, relativePath: path) else {
+            return empty
+        }
         try? FileManager.default.createDirectory(at: cacheURL.deletingLastPathComponent(),
                                                  withIntermediateDirectories: true)
         if isVideo {

@@ -210,6 +210,9 @@ extension GalleryView {
         } else if isCloudStoragesHubScope {
             // 网络存储总览：总览 / 存储 / 影院 / 续播 / 管理并入工具栏同一行。
             CloudStoragesHubTabs()
+        } else if isLocalStoragesHubScope {
+            // 本地存储总览只有一页卡片墙，中区留空，标题交给窗口工具栏。
+            EmptyView()
         } else if isTVHubScope {
             // 网络电视总览：频道 / 电视源 / 状态并入工具栏同一行。
             // 点开具体源后只显示这一个源，工具栏换成源内浏览条。
@@ -218,6 +221,9 @@ extension GalleryView {
             } else {
                 TVHubTabs()
             }
+        } else if isAtlasScope {
+            // 星图：首页 / 人物 / 作品 / 标签 / 画布 / 国内与电视、网络资源同一套工具栏分页。
+            AtlasHubTabs()
         } else if isNetworkCinemaScope {
             // 网络影院：详情页只显示正在看的这部片；聚合页才有分页胶囊。
             // 点开具体源后不在顶部占位，分类与内容全部交给页面自己展示。
@@ -438,11 +444,8 @@ extension GalleryView {
         if !isHubBarScope {
             galleryActionPill
         }
-        // 这些模块的每个分页都保留同一个顶栏搜索，切换 tab 时右侧不会少一块。
-        // 地点 / 地图有自己的搜索框，其余页面（含「值得重看」）统一用全局搜索 + 内嵌问 AI。
-        if !isPlacesScope && !isMapScope {
-            gallerySearchField
-        }
+        // 统一搜索（含内嵌「问 AI」）不在这里：它单独占一个固定在最右的工具栏项，
+        // 见 GalleryView 的 `.toolbar`。地点 / 地图仍用自己的搜索框。
     }
 
     func chipPill(icon: String, text: String) -> some View {

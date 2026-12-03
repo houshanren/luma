@@ -1,9 +1,8 @@
 import Foundation
-import AppKit
 import CoreImage
 import LumaCore
 import LumaContentCore
-import SwiftUI
+
 
 /// 一次批量美化的结果，供推荐面板与智能助手复用。
 struct BeautyBatchResult {
@@ -414,7 +413,7 @@ extension LibraryStore {
             beautyApplyProgress = Double(index) / Double(max(1, targets.count))
         }
 
-        commitBeautyRenders(renders)
+        await commitBeautyRenders(renders)
         isApplyingBeauty = false
         beautyApplyProgress = 0
 
@@ -782,15 +781,14 @@ extension LibraryStore {
     }
 
     /// 一次写入全部渲染结果与缩略图，只 `save()` 一次。
-    private func commitBeautyRenders(_ renders: [BeautyRender]) {
+    /// 写盘与缩略图在后台逐张做：一批几十张、每张几 MB，留在主线程会卡住整个界面。
+    private func commitBeautyRenders(_ renders: [BeautyRender]) async {
         guard !renders.isEmpty else { return }
         LibraryPaths.prepare()
         for render in renders {
             guard let index = photos.firstIndex(where: { $0.id == render.id }) else { continue }
             let filename = render.id.uuidString + ".jpg"
             let url = LibraryPaths.edited.appendingPathComponent(filename)
-            try? render.data.write(to: url, options: .atomic)
-
             var updated = photos[index]
             updated.editedFilename = filename
             updated.pixelWidth = render.width
@@ -798,7 +796,20 @@ extension LibraryStore {
             updated.editRecipe = render.recipe
             // 渲染结果已经包含旋转，清掉旋转元数据避免二次旋转。
             updated.rotation = nil
-            ImportService.makeImageThumbnail(url: url, destination: LibraryPaths.thumbnailURL(for: updated))
+            let destination = LibraryPaths.thumbnailURL(for: updated)
+
+            let written = await Task.detached(priority: .userInitiated) { () -> Bool in
+                do {
+                    try render.data.write(to: url, options: .atomic)
+                } catch {
+                    return false
+                }
+                ImportService.makeImageThumbnail(url: url, destination: destination)
+                return true
+            }.value
+            // 写失败就不发布这一张，避免「界面说已美化、文件却没落盘」。
+            guard written else { continue }
+
             updated.editVersion += 1
             photos[index] = updated
             ImageLoader.invalidate(photo: updated)

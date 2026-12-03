@@ -117,6 +117,8 @@ public final class VideoPlayerModel {
     private var timeObserver: Any?
     private var cancellables: Set<AnyCancellable> = []
     private var itemCancellables: Set<AnyCancellable> = []
+    /// 远端 HLS 的本机中转：绕开系统代理（代理下 AVPlayer 的 HTTP/2 常被 CDN 掐断）。
+    private var hlsRelay: HLSRelay?
     private var pipObservers: Set<AnyCancellable> = []
     private var endObserver: NSObjectProtocol?
     private weak var pipController: AVPictureInPictureController?
@@ -202,6 +204,7 @@ public final class VideoPlayerModel {
 
     deinit {
         player.pause()
+        hlsRelay?.stop()
         if let timeObserver {
             player.removeTimeObserver(timeObserver)
         }
@@ -288,7 +291,23 @@ public final class VideoPlayerModel {
                      timelineOffset: Double = 0, startAt: Double? = nil,
                      forwardBufferDuration: Double = BufferProfile.defaultProfile.forwardBufferDuration,
                      startsImmediately: Bool = false) {
-        load(asset: AVURLAsset(url: url, options: options), probe: probe,
+        // 远端 HLS 走本机中转：影视站 CDN 常校验 UA / Referer，系统代理还会把
+        // AVPlayer 的 HTTP/2 请求直接掐断（只报「网络连接中断」）。
+        var playURL = url
+        var playOptions = options
+        if url.scheme?.lowercased() == "https", url.absoluteString.lowercased().contains(".m3u8") {
+            let headers = options["AVURLAssetHTTPHeaderFieldsKey"] as? [String: String] ?? [:]
+            hlsRelay?.stop()
+            let relay = HLSRelay(headers: headers)
+            if let local = try? relay.localURL(for: url) {
+                hlsRelay = relay
+                playURL = local
+                playOptions.removeValue(forKey: "AVURLAssetHTTPHeaderFieldsKey")
+            } else {
+                relay.stop()
+            }
+        }
+        load(asset: AVURLAsset(url: playURL, options: playOptions), probe: probe,
              autoplay: autoplay, loop: loop, muted: muted,
              timelineOffset: timelineOffset, startAt: startAt,
              forwardBufferDuration: forwardBufferDuration,

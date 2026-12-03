@@ -4,7 +4,45 @@ import UniformTypeIdentifiers
 import LumaContentCore
 import LumaDomain
 
-/// 全窗口回忆影片：Ken Burns 推进 + 交叉淡入淡出。
+/// 回忆影片的转场：交叉淡入 / 推近 / 横移。
+package enum MemoryTransition: String, CaseIterable, Identifiable {
+    case crossfade
+    case zoom
+    case slide
+
+    package var id: String { rawValue }
+
+    package var title: String {
+        switch self {
+        case .crossfade: return "交叉淡入"
+        case .zoom: return "推近"
+        case .slide: return "横移"
+        }
+    }
+
+    var transition: AnyTransition {
+        switch self {
+        case .crossfade:
+            return .opacity
+        case .zoom:
+            return .asymmetric(insertion: .scale(scale: 1.05).combined(with: .opacity),
+                               removal: .opacity)
+        case .slide:
+            return .asymmetric(insertion: .move(edge: .trailing),
+                               removal: .move(edge: .leading))
+        }
+    }
+
+    var animation: Animation {
+        switch self {
+        case .crossfade: return .easeInOut(duration: 0.6)
+        case .zoom: return .easeOut(duration: 0.65)
+        case .slide: return .easeInOut(duration: 0.55)
+        }
+    }
+}
+
+/// 全窗口回忆影片：Ken Burns 推进 + 可选转场 + 本地配乐。
 /// 宿主能力由 `MemoryHost` 注入，不直接依赖 App 的 `LibraryStore`。
 package struct MemoryMovieView<Host: MemoryHost>: View {
     @EnvironmentObject private var host: Host
@@ -25,11 +63,21 @@ package struct MemoryMovieView<Host: MemoryHost>: View {
     @State private var style: MemoryStyle = .classic
     @State private var isExporting = false
     @State private var exportProgress: Double = 0
+    /// 可编辑片段：默认是回忆里的全部照片，用户可以在播放前删减。
+    @State private var clips: [PhotoItem] = []
+    @State private var showsClipEditor = false
+    /// 转场、配乐与每段时长都记忆上次的选择。
+    @AppStorage("memoryTransition") private var transitionRaw = MemoryTransition.crossfade.rawValue
+    @AppStorage("memoryMusicPath") private var musicPath = ""
+    @AppStorage("memoryClipSeconds") private var secondsPerClip: Double = 4.0
 
-    private let slideDuration: Double = 4.0
+    private var transition: MemoryTransition {
+        MemoryTransition(rawValue: transitionRaw) ?? .crossfade
+    }
+
     private let timer = Timer.publish(every: 0.05, on: .main, in: .common).autoconnect()
 
-    private var photos: [PhotoItem] { memory.photos }
+    private var photos: [PhotoItem] { clips.isEmpty ? memory.photos : clips }
     private var current: PhotoItem? {
         photos.indices.contains(index) ? photos[index] : nil
     }
@@ -49,8 +97,9 @@ package struct MemoryMovieView<Host: MemoryHost>: View {
                         .clipped()
                 }
                 .ignoresSafeArea()
+                .clipped()
                 .id(index)
-                .transition(.opacity)
+                .transition(transition.transition)
             } else {
                 ProgressView()
                     .controlSize(.large)
@@ -87,17 +136,24 @@ package struct MemoryMovieView<Host: MemoryHost>: View {
         }
         .onAppear {
             style = memory.style
+            if clips.isEmpty { clips = memory.photos }
             preload(after: 0)
             loadImage(at: 0)
             startKenBurns()
             installKeyMonitor()
+            // 配乐：上次选过的文件还在就接着用。
+            if !musicPath.isEmpty, FileManager.default.fileExists(atPath: musicPath) {
+                MemoryAudioPlayer.shared.load(URL(fileURLWithPath: musicPath))
+                MemoryAudioPlayer.shared.play()
+            }
         }
         .onDisappear {
             removeKeyMonitor()
+            MemoryAudioPlayer.shared.pause()
         }
         .onReceive(timer) { _ in
             guard isPlaying, !isExporting else { return }
-            progress += 0.05 / slideDuration
+            progress += 0.05 / max(1.0, secondsPerClip)
             if progress >= 1 {
                 advance(1)
             }
@@ -138,7 +194,7 @@ package struct MemoryMovieView<Host: MemoryHost>: View {
         let horizontal: CGFloat = index % 2 == 0 ? 1 : -1
         let vertical: CGFloat = index % 4 < 2 ? 1 : -1
         let travel = style.panAmount * 900
-        withAnimation(.easeInOut(duration: slideDuration)) {
+        withAnimation(.easeInOut(duration: max(1.0, secondsPerClip))) {
             kenBurnsScale = range.end
             kenBurnsOffset = CGSize(width: horizontal * travel, height: vertical * travel * 0.5)
         }
@@ -186,6 +242,84 @@ package struct MemoryMovieView<Host: MemoryHost>: View {
             .fixedSize()
             .help("回忆风格")
 
+            // 转场：交叉淡入 / 推近 / 横移。
+            Menu {
+                ForEach(MemoryTransition.allCases) { option in
+                    Button {
+                        transitionRaw = option.rawValue
+                    } label: {
+                        if option == transition {
+                            Label(option.title, systemImage: "checkmark")
+                        } else {
+                            Text(option.title)
+                        }
+                    }
+                }
+            } label: {
+                HStack(spacing: 5) {
+                    Image(systemName: "rectangle.on.rectangle")
+                        .font(.system(size: 10.5, weight: .semibold))
+                    Text(transition.title)
+                        .font(.system(size: 11, weight: .medium))
+                }
+                .foregroundStyle(.white)
+                .padding(.horizontal, 10)
+                .padding(.vertical, 6)
+                .background(Color.white.opacity(0.14), in: Capsule())
+            }
+            .menuStyle(.borderlessButton)
+            .menuIndicator(.hidden)
+            .fixedSize()
+            .help("转场效果")
+
+            // 片段编辑：删减照片、调整每段时长。
+            Button {
+                showsClipEditor.toggle()
+            } label: {
+                HStack(spacing: 5) {
+                    Image(systemName: "film.stack")
+                        .font(.system(size: 10.5, weight: .semibold))
+                    Text("\(photos.count) 段")
+                        .font(.system(size: 11, weight: .medium))
+                }
+                .foregroundStyle(.white)
+                .padding(.horizontal, 10)
+                .padding(.vertical, 6)
+                .background(Color.white.opacity(0.14), in: Capsule())
+            }
+            .buttonStyle(.plain)
+            .popover(isPresented: $showsClipEditor, arrowEdge: .bottom) {
+                clipEditor
+            }
+            .help("编辑片段：删减照片、调整每段时长")
+
+            // 本地配乐。
+            Menu {
+                Button("选择本地音乐…") {
+                    if let url = MemoryAudioPlayer.shared.chooseFile() {
+                        musicPath = url.path
+                        MemoryAudioPlayer.shared.load(url)
+                        if isPlaying { MemoryAudioPlayer.shared.play() }
+                    }
+                }
+                if !musicPath.isEmpty {
+                    Button("移除配乐") {
+                        musicPath = ""
+                        MemoryAudioPlayer.shared.clear()
+                    }
+                }
+            } label: {
+                Image(systemName: musicPath.isEmpty ? "music.note" : "music.note.list")
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(.white)
+                    .frame(width: 28, height: 28)
+                    .background(Color.white.opacity(0.14), in: Circle())
+            }
+            .menuStyle(.borderlessButton)
+            .menuIndicator(.hidden)
+            .fixedSize()
+            .help(musicPath.isEmpty ? "选择本地音乐作为配乐" : "当前配乐：\(MemoryAudioPlayer.shared.title ?? "")")
+
             Button {
                 exportMovie()
             } label: {
@@ -214,6 +348,64 @@ package struct MemoryMovieView<Host: MemoryHost>: View {
         }
     }
 
+    /// 片段编辑面板：缩略图可删、时长可调。
+    private var clipEditor: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 8) {
+                Text("片段")
+                    .font(.system(size: 12, weight: .semibold))
+                Text("\(clips.count) 段")
+                    .font(.system(size: 10))
+                    .foregroundStyle(.secondary)
+                Spacer()
+                Button("恢复全部") {
+                    clips = memory.photos
+                    images = [:]
+                    index = 0
+                    progress = 0
+                    loadImage(at: 0)
+                    startKenBurns()
+                }
+                .controlSize(.small)
+                .disabled(clips.count == memory.photos.count)
+            }
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 8) {
+                    ForEach(Array(clips.enumerated()), id: \.element.id) { offset, photo in
+                        ClipThumb(photo: photo) { removeClip(at: offset) }
+                    }
+                }
+                .padding(.vertical, 1)
+            }
+            .frame(height: 80)
+            HStack(spacing: 8) {
+                Text("每段时长")
+                    .font(.system(size: 11))
+                    .foregroundStyle(.secondary)
+                Slider(value: $secondsPerClip, in: 2...8, step: 0.5) { editing in
+                    guard !editing else { return }
+                    progress = 0
+                    startKenBurns()
+                }
+                Text(String(format: "%.1f 秒", secondsPerClip))
+                    .font(.system(size: 11, design: .monospaced))
+                    .foregroundStyle(.secondary)
+            }
+        }
+        .padding(14)
+        .frame(width: 400)
+    }
+
+    private func removeClip(at offset: Int) {
+        guard clips.indices.contains(offset), clips.count > 1 else { return }
+        clips.remove(at: offset)
+        images = [:]
+        if index >= clips.count { index = max(0, clips.count - 1) }
+        progress = 0
+        loadImage(at: index)
+        startKenBurns()
+    }
+
     private var bottomBar: some View {
         VStack(spacing: 10) {
             GeometryReader { proxy in
@@ -229,7 +421,7 @@ package struct MemoryMovieView<Host: MemoryHost>: View {
                 controlButton("backward.end.fill", help: "上一张 (←)") { advance(-1) }
                 controlButton(isPlaying ? "pause.fill" : "play.fill",
                               help: isPlaying ? "暂停 (空格)" : "播放 (空格)") {
-                    isPlaying.toggle()
+                    setPlaying(!isPlaying)
                 }
                 controlButton("forward.end.fill", help: "下一张 (→)") { advance(1) }
                 Spacer()
@@ -269,11 +461,13 @@ package struct MemoryMovieView<Host: MemoryHost>: View {
             cancel: nil
         )
 
-        let snapshot = memory
+        var snapshot = memory
+        snapshot.photos = photos
         let chosenStyle = style
         Task {
             do {
-                try await MemoryExporter.export(memory: snapshot, style: chosenStyle, to: url) { value in
+                try await MemoryExporter.export(memory: snapshot, style: chosenStyle,
+                                                secondsPerClip: secondsPerClip, to: url) { value in
                     Task { @MainActor in
                         exportProgress = value
                         host.updateSourceJob(jobID,
@@ -315,8 +509,18 @@ package struct MemoryMovieView<Host: MemoryHost>: View {
     private func advance(_ delta: Int) {
         guard !photos.isEmpty else { return }
         progress = 0
-        withAnimation(.easeInOut(duration: 0.6)) {
+        withAnimation(transition.animation) {
             index = (index + delta + photos.count) % photos.count
+        }
+    }
+
+    /// 播放状态与配乐一起切换。
+    private func setPlaying(_ playing: Bool) {
+        isPlaying = playing
+        if playing {
+            MemoryAudioPlayer.shared.play()
+        } else {
+            MemoryAudioPlayer.shared.pause()
         }
     }
 
@@ -363,7 +567,7 @@ package struct MemoryMovieView<Host: MemoryHost>: View {
                 advance(1)
                 return nil
             case 49:
-                isPlaying.toggle()
+                setPlaying(!isPlaying)
                 return nil
             default:
                 return event
@@ -375,6 +579,45 @@ package struct MemoryMovieView<Host: MemoryHost>: View {
         if let keyMonitor {
             NSEvent.removeMonitor(keyMonitor)
             self.keyMonitor = nil
+        }
+    }
+}
+
+/// 片段面板里的一小格胶片：缩略图 + 右上角删除。
+private struct ClipThumb: View {
+    let photo: PhotoItem
+    let onRemove: () -> Void
+
+    @State private var image: NSImage?
+
+    var body: some View {
+        ZStack(alignment: .topTrailing) {
+            Group {
+                if let image {
+                    Image(nsImage: image)
+                        .resizable()
+                        .aspectRatio(contentMode: .fill)
+                } else {
+                    Rectangle().fill(Color.secondary.opacity(0.16))
+                }
+            }
+            .frame(width: 96, height: 72)
+            .clipped()
+            .clipShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
+
+            Button(action: onRemove) {
+                Image(systemName: "xmark.circle.fill")
+                    .font(.system(size: 13))
+                    .foregroundStyle(.white, .black.opacity(0.55))
+            }
+            .buttonStyle(.plain)
+            .padding(3)
+            .help("从回忆中移除这一段")
+        }
+        .task {
+            image = await Task.detached(priority: .utility) {
+                MemoryFrameLoader.image(for: photo, maxPixel: 240)
+            }.value
         }
     }
 }

@@ -1,5 +1,6 @@
 import AppKit
 import SwiftUI
+import LumaSourceKit
 
 /// 粘贴 Cookie：Wuso / V2PH 这类站点在应用内登录会被风控或 Cloudflare 拦下，
 /// 统一改为「浏览器登录 → 复制 Cookie → 粘到这里」。

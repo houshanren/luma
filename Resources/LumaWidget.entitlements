@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <!-- 小组件跑在沙盒里：只读 App 写好的快照。 -->
+    <key>com.apple.security.app-sandbox</key>
+    <true/>
+    <!-- 与主 App 共享快照文件（主 App 非沙盒，直接按路径写入同一位置）。 -->
+    <key>com.apple.security.application-groups</key>
+    <array>
+        <string>group.com.baymax.luma</string>
+    </array>
+</dict>
+</plist>

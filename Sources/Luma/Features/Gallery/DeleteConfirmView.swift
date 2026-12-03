@@ -275,8 +275,10 @@ struct DisconnectConfirmOverlay: View {
                 : "只会从「全部图库」里移除这条记录，不会删除磁盘上的图库文件，之后可以重新打开。"
         case .systemLibrary:
             return "只会移除侧边栏里的连接，不会删除该图库的任何照片或元数据；之后可以随时重新连接。"
-        case .cloudMount:
-            return "会移除挂载并清理本机缓存的缩略图与收藏记录；网盘上的文件不受影响，随时可以重新接入。"
+        case .cloudMount(_, _, let kind):
+            return kind == .localDirectory
+                ? "会移除这条本地目录接入并清理本机缓存的缩略图与收藏记录；目录里的文件不受影响，随时可以重新接入。"
+                : "会移除挂载并清理本机缓存的缩略图与收藏记录；网盘上的文件不受影响，随时可以重新接入。"
         }
     }
 

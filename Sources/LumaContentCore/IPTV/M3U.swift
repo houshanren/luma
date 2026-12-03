@@ -270,6 +270,17 @@ public enum M3UPlaylist {
         for (_, list) in grouped {
             let sorted = list.sorted { score($0) > score($1) }
             guard var best = sorted.first else { continue }
+            // 同一频道可能有多条线路：画质最好的那条未必声明了回看。
+            // 回看能力属于频道，不属于某条直播线路；这里把同频道其它线路声明的
+            // 回看模板补给最佳线路，避免「挑最高画质」时把回看一起挑掉。
+            if (best.entry.catchUpSource ?? "").isEmpty,
+               let donor = sorted.dropFirst().first(where: {
+                   !($0.entry.catchUpSource ?? "").isEmpty
+               }) {
+                best.entry.catchUpSource = resolvedCatchUpTemplate(donor.entry)
+                if best.entry.catchUpDays == nil { best.entry.catchUpDays = donor.entry.catchUpDays }
+                if best.entry.tvgID == nil { best.entry.tvgID = donor.entry.tvgID }
+            }
             var seen = Set<String>([best.entry.url])
             var alternates: [M3UEntry] = []
             for candidate in sorted.dropFirst() where seen.insert(candidate.entry.url).inserted {
@@ -284,6 +295,21 @@ public enum M3UPlaylist {
             if $0.name != $1.name { return $0.name.localizedStandardCompare($1.name) == .orderedAscending }
             return $0.key < $1.key
         }
+    }
+
+    /// 回看模板按「声明它的线路」展开：`?playseek=…` 这类相对写法必须以那条线路的
+    /// 地址为基准；直接拼到另一条线路的地址上会丢查询参数，甚至指向别的频道。
+    static func resolvedCatchUpTemplate(_ entry: M3UEntry) -> String? {
+        guard let raw = entry.catchUpSource?.trimmingCharacters(in: .whitespacesAndNewlines),
+              !raw.isEmpty else { return nil }
+        let lower = raw.lowercased()
+        if lower.hasPrefix("http://") || lower.hasPrefix("https://") { return raw }
+        if raw.hasPrefix("?") {
+            return entry.url.contains("?") ? entry.url + "&" + raw.dropFirst() : entry.url + raw
+        }
+        guard let base = URL(string: entry.url),
+              let resolved = URL(string: raw, relativeTo: base)?.absoluteURL else { return raw }
+        return resolved.absoluteString
     }
 
     private static func score(_ candidate: M3UChannelCandidate) -> Int {

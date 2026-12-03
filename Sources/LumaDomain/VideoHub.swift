@@ -2,6 +2,9 @@ import Foundation
 
 /// 视频页的浏览视角：一屏一个维度，点卡片下钻由查看器承担。
 package enum VideoHubDimension: String, CaseIterable, Identifiable {
+    /// 全部：不分组的整面墙。进入视频页的默认视角——只有一层 LazyVGrid，
+    /// 首屏只建可见的卡片；精选 / 年份这类分组墙要为每个可见分组各建一批卡片。
+    case all
     case featured
     case years
     case duration
@@ -12,6 +15,7 @@ package enum VideoHubDimension: String, CaseIterable, Identifiable {
 
     package var title: String {
         switch self {
+        case .all: return "全部"
         case .featured: return "精选"
         case .years: return "年份"
         case .duration: return "时长"
@@ -22,6 +26,7 @@ package enum VideoHubDimension: String, CaseIterable, Identifiable {
 
     package var icon: String {
         switch self {
+        case .all: return "square.grid.2x2"
         case .featured: return "sparkles"
         case .years: return "calendar"
         case .duration: return "timer"

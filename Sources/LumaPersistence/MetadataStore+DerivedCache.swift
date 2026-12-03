@@ -63,17 +63,17 @@ package extension MetadataStore {
             guard let self else { return }
             let now = Date().timeIntervalSince1970
             try? self.db.transaction {
-                for entry in entries {
-                    try self.db.execute("""
-                        INSERT INTO system_analysis (library_path, asset_id, labels, text, feature, updated_at)
-                        VALUES (?, ?, ?, ?, ?, ?)
-                        ON CONFLICT(library_path, asset_id) DO UPDATE SET
-                            labels = excluded.labels,
-                            text = excluded.text,
-                            feature = COALESCE(excluded.feature, system_analysis.feature),
-                            updated_at = excluded.updated_at
-                        """, [libraryPath, entry.id.uuidString, entry.labels, entry.text, entry.feature, now])
-                }
+                try self.db.executeMany("""
+                    INSERT INTO system_analysis (library_path, asset_id, labels, text, feature, updated_at)
+                    VALUES (?, ?, ?, ?, ?, ?)
+                    ON CONFLICT(library_path, asset_id) DO UPDATE SET
+                        labels = excluded.labels,
+                        text = excluded.text,
+                        feature = COALESCE(excluded.feature, system_analysis.feature),
+                        updated_at = excluded.updated_at
+                    """, rows: entries.map {
+                        [libraryPath, $0.id.uuidString, $0.labels, $0.text, $0.feature, now]
+                    })
             }
         }
     }
@@ -84,15 +84,15 @@ package extension MetadataStore {
             guard let self else { return }
             let now = Date().timeIntervalSince1970
             try? self.db.transaction {
-                for entry in entries {
-                    try self.db.execute("""
-                        INSERT INTO system_analysis (library_path, asset_id, feature, updated_at)
-                        VALUES (?, ?, ?, ?)
-                        ON CONFLICT(library_path, asset_id) DO UPDATE SET
-                            feature = excluded.feature,
-                            updated_at = excluded.updated_at
-                        """, [libraryPath, entry.id.uuidString, entry.feature, now])
-                }
+                try self.db.executeMany("""
+                    INSERT INTO system_analysis (library_path, asset_id, feature, updated_at)
+                    VALUES (?, ?, ?, ?)
+                    ON CONFLICT(library_path, asset_id) DO UPDATE SET
+                        feature = excluded.feature,
+                        updated_at = excluded.updated_at
+                    """, rows: entries.map {
+                        [libraryPath, $0.id.uuidString, $0.feature, now]
+                    })
             }
         }
     }
@@ -101,10 +101,13 @@ package extension MetadataStore {
         guard !ids.isEmpty else { return }
         queue.async { [weak self] in
             guard let self else { return }
-            for id in ids {
-                try? self.db.execute("DELETE FROM system_analysis WHERE library_path = ? AND asset_id = ?",
-                                     [libraryPath, id.uuidString])
-            }
+            let list = ids.map(\.uuidString)
+            let marks = Array(repeating: "?", count: list.count).joined(separator: ",")
+            var binds: [Any?] = [libraryPath]
+            binds.append(contentsOf: list.map { $0 as Any? })
+            try? self.db.execute(
+                "DELETE FROM system_analysis WHERE library_path = ? AND asset_id IN (\(marks))",
+                binds)
         }
     }
 

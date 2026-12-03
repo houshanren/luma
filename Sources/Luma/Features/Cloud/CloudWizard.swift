@@ -1,6 +1,7 @@
 import SwiftUI
 import AppKit
 import LumaContentCore
+import LumaSourceKit
 
 // MARK: - 统一接入向导
 //
@@ -76,6 +77,20 @@ struct CloudSetupWizardView: View {
     @State var webdavBrowseError: String?
     @State var webdavBrowseToken = 0
     @State var webdavFiltersFolders = false
+
+    // 本机目录（本地存储）
+    /// 选中的本机目录绝对路径；微信预设会直接填好。
+    @State var localRootPath = ""
+    /// 已成功读过目录（含完全磁盘访问可用）。
+    @State var localDirectoryVerified = false
+    /// 读取被系统拒绝：提示去「完全磁盘访问」授权。
+    @State var localAccessDenied = false
+    /// 本地存储的来源：微信 / 钉钉 / 飞书自动定位，或任意文件夹。
+    @State var localSource: LocalDirectorySource = .wechat
+    /// 已自动找到的聊天应用目录（键 = 来源）。
+    @State var localDetected: [LocalDirectorySource: String] = [:]
+    /// 是否已尝试读取目录：失败时才展示权限 / 未找到提示。
+    @State var localAttempted = false
 
     // 浏览器 Cookie（阿里云盘 / 夸克网盘 / 115 网盘）
     @State var cookieText = ""
@@ -181,6 +196,8 @@ struct CloudSetupWizardView: View {
             case 2: return addedInAlist
             default: return true
             }
+        case .localDirectory:
+            return step == 0 ? localDirectoryVerified : true
         }
     }
 
@@ -232,7 +249,7 @@ struct CloudSetupWizardView: View {
     private var header: some View {
         HStack(spacing: 12) {
             VStack(alignment: .leading, spacing: 2) {
-                Text("网盘接入向导")
+                Text(flow == .localDirectory ? "本地存储接入向导" : "网盘接入向导")
                     .font(.system(size: 15, weight: .semibold))
                 if !headerSubtitle.isEmpty {
                     Text(headerSubtitle)
@@ -293,6 +310,8 @@ struct CloudSetupWizardView: View {
             return "粘贴浏览器 Cookie，不需要开发者资质"
         case .alist:
             return "不需要开发者资质，由 AList 完成各网盘授权"
+        case .localDirectory:
+            return "微信 / 钉钉 / 飞书容器或任意文件夹，只读扫描"
         }
     }
 
@@ -312,10 +331,17 @@ struct CloudSetupWizardView: View {
                 cookieContent
             case .alist:
                 alistContent
+            case .localDirectory:
+                localDirectoryContent
             }
         } else {
             flowSelection
         }
+    }
+
+    /// 这里只列网盘 / NAS：本地目录有自己的「本地存储」入口，不混进网络存储。
+    private var networkFlows: [CloudWizardFlow] {
+        CloudWizardFlow.allCases.filter { $0 != .localDirectory }
     }
 
     private var flowSelection: some View {
@@ -330,7 +356,7 @@ struct CloudSetupWizardView: View {
             LazyVGrid(columns: [GridItem(.flexible(), spacing: 10),
                                 GridItem(.flexible(), spacing: 10)],
                       spacing: 10) {
-                ForEach(CloudWizardFlow.allCases) { item in
+                ForEach(networkFlows) { item in
                     Button {
                         select(item)
                     } label: {
@@ -425,7 +451,7 @@ struct CloudSetupWizardView: View {
         if editingMountID != nil { return "保存" }
         switch flow {
         case .baidu: return "完成"
-        case .smb, .webdav, .quark, .pan115, .aliyunCookie: return "添加"
+        case .smb, .webdav, .quark, .pan115, .aliyunCookie, .localDirectory: return "添加"
         case .alist: return "测试并添加"
         }
     }
@@ -446,6 +472,8 @@ struct CloudSetupWizardView: View {
             addAliyunCookie()
         case .alist:
             addAList()
+        case .localDirectory:
+            addLocalDirectory()
         }
     }
 
@@ -496,6 +524,20 @@ struct CloudSetupWizardView: View {
             cancelSMBDiscovery()
         }
         resetWebDAVBrowse()
+        localRootPath = ""
+        localDirectoryVerified = false
+        localAccessDenied = false
+        localSource = .wechat
+        localDetected = [:]
+        localAttempted = false
+        if flow == .localDirectory {
+            // 进本地存储流程时先自动定位：找到就直接填好路径并校验；
+            // 微信目录固定，授权缺失时也先读一次，露出「完全磁盘访问」引导。
+            detectLocalSources()
+            if let path = localDetected[.wechat] ?? LocalDirectorySource.wechat.candidates.first {
+                applyLocalDirectory(path)
+            }
+        }
         refreshCredentialCandidates(for: flow)
         if let kind = flow.kind, let saved = CloudOAuthStore.credentials(for: kind) {
             clientID = saved.clientID
@@ -509,6 +551,11 @@ struct CloudSetupWizardView: View {
         if step > 0 {
             step -= 1
         } else {
+            // 本地存储与网络存储是独立入口：回退即关闭向导，不回退到网络存储列表
+            if flow == .localDirectory {
+                close()
+                return
+            }
             flow = nil
             cancelSMBDiscovery()
             stopAliyunQRLogin()

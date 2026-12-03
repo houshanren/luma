@@ -1,5 +1,6 @@
 import AppKit
 import SwiftUI
+import LumaSourceKit
 
 /// 女优 / 片商档案：跨源聚合同名作品，按年份排出时间线；关注后显示新片数量。
 struct CatalogPersonProfileView: View {

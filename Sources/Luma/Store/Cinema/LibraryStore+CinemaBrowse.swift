@@ -1,7 +1,8 @@
 import Foundation
-import AppKit
+
 import Combine
 import LumaContentCore
+import LumaSourceKit
 
 /// 影院的浏览侧逻辑：观看状态、筛选、聚合缓存与多版本。
 
@@ -222,7 +223,7 @@ extension LibraryStore {
     }
 
     func buildCinemaSeries(for scope: CinemaScope, matched: Bool) -> [CinemaSeries] {
-        let episodes = (cinemaIndexes[scope] ?? [:]).values
+        let episodes = cinemaEntryIndex(for: scope).values
             .filter { $0.kind == .tv && $0.matched == matched }
         var groups: [String: [CinemaEntry]] = [:]
         for entry in episodes {
@@ -324,7 +325,7 @@ extension LibraryStore {
 
         // 版本数一次算完：卡片渲染时直接查表。
         var versionCounts: [String: Int] = [:]
-        for entry in (cinemaIndexes[scope] ?? [:]).values {
+        for entry in cinemaEntryIndex(for: scope).values {
             versionCounts[cinemaVersionKey(for: entry), default: 0] += 1
         }
         result.versionCounts = versionCounts
@@ -550,7 +551,7 @@ extension LibraryStore {
     func cinemaVersions(for entry: CinemaEntry) -> [CinemaEntry] {
         let scope: CinemaScope = entry.file.cloudMountID.map { .mount($0) } ?? .local
         let key = cinemaVersionKey(for: entry)
-        return (cinemaIndexes[scope] ?? [:]).values
+        return cinemaEntryIndex(for: scope).values
             .filter { cinemaVersionKey(for: $0) == key }
             .sorted { cinemaIsBetterVersion($0, $1) }
     }
@@ -558,7 +559,7 @@ extension LibraryStore {
     func cinemaVersionCount(for entry: CinemaEntry) -> Int {
         let scope: CinemaScope = entry.file.cloudMountID.map { .mount($0) } ?? .local
         let key = cinemaVersionKey(for: entry)
-        return (cinemaIndexes[scope] ?? [:]).values.reduce(0) {
+        return cinemaEntryIndex(for: scope).values.reduce(0) {
             $0 + (cinemaVersionKey(for: $1) == key ? 1 : 0)
         }
     }
@@ -602,6 +603,9 @@ extension LibraryStore {
         switch scope {
         case .local:
             for photo in photos { merge(photo, hint: nil, folderPath: nil) }
+        case .allMounts:
+            // 聚合视图不提供文件夹树，不会走到这里。
+            break
         case .mount(let mountID):
             guard let mount = cloudMounts.first(where: { $0.id == mountID }) else { break }
             let rootPath = cloudRootPath(for: mount)
@@ -770,7 +774,7 @@ extension LibraryStore {
 
     /// 刮削完成后兜底：给这个影院里所有还没设置的剧集补在线片头片尾。
     func autoFillCinemaIntros(for scope: CinemaScope) async {
-        let entries = (cinemaIndexes[scope] ?? [:]).values.filter {
+        let entries = cinemaEntryIndex(for: scope).values.filter {
             $0.kind == .tv && $0.tmdbID != nil && $0.provider == .tmdb
         }
         guard !entries.isEmpty else { return }
@@ -874,6 +878,8 @@ extension LibraryStore {
             data = localNFOData(for: candidate.photo)
         case .mount(let id):
             data = await cloudNFOData(for: candidate, mountID: id)
+        case .allMounts:
+            data = nil
         }
         guard let data, let parsed = CinemaNFO.parse(data: data) else {
             cinemaNFOEmptyFolders.insert(folderKey)

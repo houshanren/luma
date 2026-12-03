@@ -1,8 +1,7 @@
 import Foundation
-import AppKit
-import SwiftUI
 import CoreLocation
 import UniformTypeIdentifiers
+import LumaSourceKit
 
 extension LibraryStore {
     // MARK: - Queries
@@ -57,6 +56,7 @@ extension LibraryStore {
             return selectedKeyword.map { "关键词：#\($0)" } ?? "关键词"
         case .systemLibraries: return "图库"
         case .cloudStorages: return "网络存储"
+        case .localStorages: return "本地存储"
         case .catalogSources: return "网络资源"
         case .atlas: return "拾光星图"
         case .networkCinema: return "网络影院"
@@ -106,10 +106,38 @@ extension LibraryStore {
             return cloudMounts.first(where: { $0.id == id })?.name ?? "网络存储"
         case .cloudCinema(let id):
             return cloudMounts.first(where: { $0.id == id }).map { "\($0.name) · 影院" } ?? "影院"
+        case .cloudCinemaAll:
+            return "全部存储 · 影院"
         case .catalogSource(let id):
             // 分类信息由顶栏舱体承担，窗口标题只保留资源名，避免两处重复。
             return catalogModel.sources.first(where: { $0.id == id })?.name ?? "网络资源"
         case .iptv: return "网络电视"
+        case .aggregatePhotos(let filter):
+            return aggregateTitle(filter, videos: false)
+        case .aggregateVideos(let filter):
+            return aggregateTitle(filter, videos: true)
+        }
+    }
+
+    /// 聚合页面的标题：全部 → 类型名；二级筛选 → 具体分类名。
+    private func aggregateTitle(_ filter: AggregateFilter, videos: Bool) -> String {
+        switch filter {
+        case .all:
+            return videos ? "全部视频" : "全部图片"
+        case .mediaType(let raw):
+            return MediaTypeKey(rawValue: raw)?.title ?? (videos ? "全部视频" : "全部图片")
+        case .scene:
+            return "场景"
+        case .weChat(let raw):
+            return WeChatLocalSource(rawValue: raw)?.title ?? "微信"
+        case .weChatMonth(let month):
+            return "聊天图片 · \(month)"
+        case .year(let year):
+            return String(year)
+        case .duration(let raw):
+            return VideoDurationBucket(rawValue: raw)?.title ?? "视频"
+        case .resolution(let raw):
+            return VideoResolutionBucket(rawValue: raw)?.title ?? "视频"
         }
     }
 
@@ -292,6 +320,9 @@ extension LibraryStore {
         return false
     }
 
+    /// 聚合视角的图片 / 视频页面：只读，数据来自全部本地存储与网络存储的合并集合。
+    var isAggregateScope: Bool { sidebarItem.isAggregateScope }
+
     /// 当前是否是照片网格页面（用于菜单项的可用状态）。
     var isGridScopeForCommands: Bool {
         // 网盘与拾光 / 系统图库一致：普通照片列表才是网格，总览与专用页面不是。
@@ -315,7 +346,7 @@ extension LibraryStore {
         }
     }
 
-    var isReadOnlyScope: Bool { isSystemScope || isCloudScope }
+    var isReadOnlyScope: Bool { isSystemScope || isCloudScope || isAggregateScope }
 
     /// 当前是否是相簿总览页面（「所有相簿」与文件夹层级）。
     var isAlbumOverviewScope: Bool {
@@ -372,10 +403,43 @@ extension LibraryStore {
     /// 媒体类型总览：数量与封面一次遍历算完（本地 / 系统图库共用）。
     var mediaTypeSummary: MediaTypeSummary {
         let key = mediaTypeSummaryToken
+        // 读一次代数，后台算完自增时界面会重新取值。
+        _ = mediaTypeSummaryGeneration
         if mediaTypeSummaryCacheKey == key { return mediaTypeSummaryCacheValue }
-        let summary = makeMediaTypeSummary()
-        cacheMediaTypeSummary(summary, key: key)
-        return summary
+        // 启动分片补齐前不重算：整库遍历一次要几秒，而分片每提交一批都会让缓存失效。
+        // 先用上一次的结果（冷启动时为空），补齐完成后再算一次。
+        if !libraryIndexComplete { return mediaTypeSummaryCacheValue }
+        // 系统图库走索引聚合，本身很快，直接同步取。
+        if isSystemScope, systemIndex != nil {
+            let summary = makeMediaTypeSummary()
+            cacheMediaTypeSummary(summary, key: key)
+            return summary
+        }
+        // 本地大图库：聚合 SQL 放到后台，界面先用上一次结果，算完再刷新。
+        scheduleMediaTypeSummaryCompute(key: key)
+        return mediaTypeSummaryCacheValue
+    }
+
+    private func scheduleMediaTypeSummaryCompute(key: String) {
+        guard mediaTypeSummaryTaskKey != key, let store = metadataStore else { return }
+        mediaTypeSummaryTaskKey = key
+        Task.detached(priority: .utility) { [weak self] in
+            var summary = MediaTypeSummary()
+            for (raw, count) in store.mediaTypeCounts() {
+                if let type = MediaTypeKey(rawValue: raw) {
+                    summary.counts[type] = count
+                }
+            }
+            await MainActor.run {
+                guard let self else { return }
+                self.mediaTypeSummaryTaskKey = nil
+                if self.mediaTypeSummaryToken == key {
+                    self.cacheMediaTypeSummary(summary, key: key)
+                }
+                // 指纹变了也自增一次：下一次读取会按新指纹再排一个任务。
+                self.mediaTypeSummaryGeneration &+= 1
+            }
+        }
     }
 
     /// 汇总指纹：索引 / 内容变化或 PhotoKit 智能相簿就绪后重算。
@@ -383,7 +447,7 @@ extension LibraryStore {
         if isSystemScope, systemIndex != nil {
             return "sys-\(systemIndexSignature)-\(photoKitLongExposureIDs?.count ?? -1)-\(photoKitCinematicIDs?.count ?? -1)"
         }
-        return "\(contentRevision)-\(isSystemScope)"
+        return "\(contentRevision)-\(isSystemScope)-\(libraryIndexComplete)"
     }
 
     /// 已经算好的汇总；冷启动时为 nil，界面据此先显示加载态。
@@ -396,6 +460,29 @@ extension LibraryStore {
     func loadMediaTypeSummary() async -> MediaTypeSummary {
         let key = mediaTypeSummaryToken
         if mediaTypeSummaryCacheKey == key { return mediaTypeSummaryCacheValue }
+        if !libraryIndexComplete { return mediaTypeSummaryCacheValue }
+        // 本地图库：数量与封面都走 SQL，避免为了卡片墙把 130 万张全扫一遍。
+        if !isSystemScope, let store = metadataStore {
+            let (counts, covers) = await Task.detached(priority: .userInitiated) {
+                () -> ([String: Int], [String: PhotoItem]) in
+                let counts = store.mediaTypeCounts()
+                var covers: [String: PhotoItem] = [:]
+                for raw in counts.keys {
+                    if let cover = store.mediaTypeCover(raw) { covers[raw] = cover }
+                }
+                return (counts, covers)
+            }.value
+            var summary = MediaTypeSummary()
+            for (raw, count) in counts {
+                guard let type = MediaTypeKey(rawValue: raw) else { continue }
+                summary.counts[type] = count
+                summary.covers[type] = covers[raw]
+            }
+            guard !Task.isCancelled else { return summary }
+            cacheMediaTypeSummary(summary, key: key)
+            mediaTypeSummaryGeneration &+= 1
+            return summary
+        }
         let system = isSystemScope
         let index = system ? systemIndex : nil
         let overrides = index == nil ? nil : buildSystemQuery(scope: .all)
@@ -420,6 +507,7 @@ extension LibraryStore {
         }.value
         guard !Task.isCancelled else { return summary }
         cacheMediaTypeSummary(summary, key: key)
+        mediaTypeSummaryGeneration &+= 1
         return summary
     }
 
@@ -441,6 +529,8 @@ extension LibraryStore {
                                                 longExposureIDs: photoKitLongExposureIDs,
                                                 cinematicIDs: photoKitCinematicIDs)
         }
+        // 本地图库的同步取值走 `scheduleMediaTypeSummaryCompute` 的 SQL 聚合；
+        // 这里只兜底没有元数据库（旧 JSON 图库）时的内存计算。
         return Self.computeMediaTypeSummary(system: isSystemScope,
                                             index: nil,
                                             overrides: nil,
@@ -600,10 +690,12 @@ extension LibraryStore {
         case .systemLibrary:
             return systemPhotos.filter { $0.deletedAt == nil && !$0.isHidden }
         case .mediaTypes, .scenes, .systemAlbums, .systemMediaTypes, .systemScenes,
-             .systemCollections, .moreItems, .systemMoreItems, .systemLibraries, .cloudStorages,
+             .systemCollections, .moreItems, .systemMoreItems, .systemLibraries,
+             .cloudStorages, .localStorages,
              .catalogSources, .networkCinema, .atlas,
-             .systemHealth, .cinema, .cloudCinema, .catalogSource, .iptv, .assistant:
-            // 总览页只展示分类卡片，不返回照片。
+             .systemHealth, .cinema, .cloudCinema, .cloudCinemaAll, .catalogSource, .iptv, .assistant,
+             .aggregatePhotos, .aggregateVideos:
+            // 总览页只展示分类卡片，不返回照片；聚合页的照片来自合并集合，不走本地列表。
             return []
         case .systemFavorites:
             return systemPhotos.filter { $0.deletedAt == nil && !$0.isHidden && $0.isFavorite }
@@ -754,8 +846,10 @@ extension LibraryStore {
         case .album(let id):
             guard let album = albums.first(where: { $0.id == id }) else { return [] }
             // 相簿内按用户拖拽顺序展示，而不是全局拍摄时间顺序。
-            let byID = Dictionary(uniqueKeysWithValues: live.map { ($0.id, $0) })
+            // 索引按内容版本缓存：之前每次进相簿都现建一份 130 万项的字典，打开要几秒。
+            let byID = buildLocalPhotoIndex()
             return album.photoIDs.compactMap { byID[$0] }
+                .filter { $0.deletedAt == nil && !$0.isHidden }
         case .smartAlbum(let id):
             guard let album = smartAlbums.first(where: { $0.id == id }) else { return [] }
             return live.filter { album.matches($0, analysis: self.analysisIndex[$0.id]) }
@@ -775,7 +869,8 @@ extension LibraryStore {
     }
 
     var basePhotos: [PhotoItem] {
-        photos(for: sidebarItem)
+        if isAggregateScope { return aggregateVisiblePhotos }
+        return photos(for: sidebarItem)
     }
 
     // MARK: - 总览卡片封面
@@ -1108,6 +1203,8 @@ extension LibraryStore {
     }
 
     var visiblePhotos: [PhotoItem] {
+        // 聚合视角：跨来源合并集合，自带筛选与排序缓存。
+        if isAggregateScope { return aggregateVisiblePhotos }
         // 系统图库：索引分页窗口。
         if isSystemPagedScope {
             if let similarScope {
@@ -1277,9 +1374,7 @@ extension LibraryStore {
     var sections: [PhotoSection] {
         // 分段需要遍历全部可见项，按指纹缓存，避免翻页/选中时反复分组。
         let key = SectionsCacheKey(visible: visibleStateKey,
-                                   grouping: grouping,
-                                   stackMode: stackMode,
-                                   stackRevision: stackRevision)
+                                   grouping: grouping)
         if sectionsCacheKey == key { return sectionsCacheValue }
         let value = computeSections()
         sectionsCacheKey = key
@@ -1288,10 +1383,7 @@ extension LibraryStore {
     }
 
     func computeSections() -> [PhotoSection] {
-        // 堆叠形态只在分段这一步收起：查看器 / 选区 / 计数仍然拿完整列表。
-        // 年 / 月总览是按真实数量的卡片页，不做堆叠（堆叠只在照片网格里生效）。
-        let stackable = !(isTimelineScope && grouping != .all)
-        let items = (stackable && isStackingEnabled) ? stackedPhotos(visiblePhotos) : visiblePhotos
+        let items = visiblePhotos
         guard !items.isEmpty else { return [] }
         // 「导入项目」按导入批次分段；系统图库没有批次号，按导入（加入库）日期分组，展示与拾光一致。
         if sidebarItem == .imports || sidebarItem == .systemImports {
@@ -1404,6 +1496,33 @@ extension LibraryStore {
         scrollTargetSection = "\(parts.year ?? year)-\(parts.month ?? 1)"
     }
 
+    /// 从网格继续缩小（捏合到底）：切到月总览，并定位到这张照片所在的月。
+    /// 与 `openMonths(of:)` 的区别是锚点精确到「月」，不是从该年第一个月开始。
+    func openMonths(anchoredAt photoID: UUID?) {
+        grouping = .months
+        guard let photoID, let photo = anyPhoto(id: photoID) else { return }
+        let calendar = Calendar.current
+        let parts = calendar.dateComponents([.year, .month], from: photo.capturedAt)
+        guard let year = parts.year, let month = parts.month else { return }
+        let key = String(format: "%04d-%02d", year, month)
+        if usesSQLOverview {
+            if monthGroups.contains(where: { $0.id == key }) {
+                scrollTargetSection = key
+            } else {
+                pendingMonthScrollYear = year
+                reloadOverviewIfNeeded()
+            }
+            return
+        }
+        scrollTargetSection = key
+    }
+
+    /// 从月视图继续缩小（捏合）：回到年总览，并定位到这一年。
+    func openYears(anchoredAt year: Int) {
+        grouping = .years
+        scrollTargetSection = String(year)
+    }
+
     /// 月总览点击某天：回到所有照片并定位到那天的第一张。
     func openAllPhotos(at photoID: UUID) {
         grouping = .all
@@ -1413,7 +1532,10 @@ extension LibraryStore {
     }
 
     func photo(id: UUID) -> PhotoItem? {
-        localPhoto(id: id)
+        if let hit = localPhoto(id: id) { return hit }
+        // 系统图库是分页窗口：`photos` 还没铺开时，主机取缩略图 / 详情不能直接 404，
+        // 从当前已加载的窗口里再找一次，手机端才能看到这一屏的真实画面。
+        return loadedWindowPhotos.first { $0.id == id }
     }
 
     /// 单张照片查询（本地图库）：先查索引；同一内容版本内累计到阈值后建索引，之后是 O(1)。
@@ -1529,11 +1651,19 @@ extension LibraryStore {
     }
 
     var hiddenCount: Int {
-        photos.lazy.filter { $0.deletedAt == nil && $0.isHidden }.count
+        if hiddenCountCacheKey == contentRevision { return hiddenCountCacheValue }
+        let value = photos.lazy.filter { $0.deletedAt == nil && $0.isHidden }.count
+        hiddenCountCacheKey = contentRevision
+        hiddenCountCacheValue = value
+        return value
     }
 
     var trashCount: Int {
-        photos.lazy.filter { $0.deletedAt != nil }.count
+        if trashCountCacheKey == contentRevision { return trashCountCacheValue }
+        let value = photos.lazy.filter { $0.deletedAt != nil }.count
+        trashCountCacheKey = contentRevision
+        trashCountCacheValue = value
+        return value
     }
 
     var libraryTotalBytes: Int64 {

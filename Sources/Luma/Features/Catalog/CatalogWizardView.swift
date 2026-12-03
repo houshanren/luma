@@ -2,6 +2,7 @@ import AppKit
 import SwiftUI
 import UniformTypeIdentifiers
 import LumaContentCore
+import LumaSourceKit
 
 /// 接入网络资源：地址与文件两种方式合并在同一个面板里。
 /// 地址可以混填配置与站点；文件支持拾光分享包、FongMi 配置与地址文本。
@@ -477,8 +478,8 @@ struct CatalogWizardView: View {
 
         if url.pathExtension.lowercased() == "json" {
             // 1) 拾光分享包：带 format 标记，按范围校验。
-            if let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-               object["format"] as? String == "luma.sources" {
+            if let header = SourceTransferJSON.header(of: data),
+               header.format == SourceTransferJSON.format {
                 switch SourceTransferJSON.decode(CatalogSource.self,
                                                  from: data,
                                                  expecting: entryDomain.transferScope) {
@@ -894,78 +895,15 @@ struct CatalogWizardView: View {
         return output
     }
 
-    /// 按地址自身特征判断类型：JSON 配置文件或 FongMi 相关路径走配置解析，其余按站点处理。
+    /// 地址分类：配置文件（JSON / FongMi）与普通站点。判定规则放在源接入层，避免两处漂移。
     private static func kind(of address: String) -> AddressKind {
-        let lower = address.lowercased()
-        let path = URLComponents(string: address)?.path.lowercased() ?? lower
-        if path.hasSuffix(".json") || lower.contains("fongmi") || path.contains("config") {
-            return .config
-        }
-        return .site
+        CatalogProviders.isConfigAddress(address) ? .config : .site
     }
 
-    /// 按地址挑适配器：苹果CMS 接口优先，其次按域名特征，其余按 91 站处理。
-    /// 配置文件可能一次导出多个影视源，所以统一返回数组。
+    /// 按地址挑适配器并探活：路由表与实现都在 `LumaSourceKit/CatalogProviders.importSources`，
+    /// 这里只做转发，新增站点不需要再改接入向导。
     private func importOne(_ address: String) async throws -> [CatalogSource] {
-        if Self.kind(of: address) == .config {
-            return try await MacCMSCatalogProvider.importConfig(from: address)
-        }
-        let lower = address.lowercased()
-        // 苹果CMS 接口地址：`…/api.php/provide/vod/`，也接受站点根地址。
-        if lower.contains("api.php") || lower.contains("provide/vod") {
-            return [try await MacCMSCatalogProvider.importSource(from: address)]
-        }
-        if lower.contains("91porna") {
-            return [try await NinetyOnePornaCatalogProvider.importSource(from: address)]
-        } else if lower.contains("fofo") {
-            return [try await FoFoCatalogProvider.importSource(from: address)]
-        } else if lower.contains("ikanpp") || lower.contains("9fa9fa") {
-            return [try await IKanPPCatalogProvider.importSource(from: address)]
-        } else if lower.contains("iyf.tv") || lower.contains("kubb.tv") {
-            return [try await IYFCatalogProvider.importSource(from: address)]
-        } else if lower.contains("xsz-av") {
-            return [try await XszCatalogProvider.importSource(from: address)]
-        } else if lower.contains("missav") {
-            return [try await MissavCatalogProvider.importSource(from: address)]
-        } else if lower.contains("avple") {
-            return [try await AvpleCatalogProvider.importSource(from: address)]
-        } else if lower.contains("shise") {
-            return [try await ShiseCatalogProvider.importSource(from: address)]
-        } else if lower.contains("avgle") {
-            return [try await AvgleCatalogProvider.importSource(from: address)]
-        } else if lower.contains("rou.video") {
-            return [try await RouVideoCatalogProvider.importSource(from: address)]
-        } else if lower.contains("91quanji") || lower.contains("quanji") {
-            return [try await QuanjiCatalogProvider.importSource(from: address)]
-        } else if lower.contains("javcl") {
-            return [try await JavClCatalogProvider.importSource(from: address)]
-        } else if lower.contains("madou") {
-            return [try await MadouCatalogProvider.importSource(from: address)]
-        } else if lower.contains("javgg") {
-            return [try await JavGGCatalogProvider.importSource(from: address)]
-        } else if lower.contains("jliji") {
-            return [try await JlijiCatalogProvider.importSource(from: address)]
-        } else if lower.contains("xxss") {
-            return [try await XxssCatalogProvider.importSource(from: address)]
-        } else if lower.contains("aimeir") {
-            return [try await AimeirCatalogProvider.importSource(from: address)]
-        } else if lower.contains("v2ph") {
-            return [try await V2PHCatalogProvider.importSource(from: address)]
-        } else if lower.contains("nshens") {
-            return [try await NshensCatalogProvider.importSource(from: address)]
-        } else if lower.contains("91tutu") {
-            return [try await NinetyOneTutuCatalogProvider.importSource(from: address)]
-        } else if lower.contains("wuso") {
-            return [try await WusoCatalogProvider.importSource(from: address)]
-        } else if lower.contains("tuzac") {
-            return [try await TuzacCatalogProvider.importSource(from: address)]
-        } else if lower.contains("kkc3") || lower.contains("kkc") {
-            return [try await KkcCatalogProvider.importSource(from: address)]
-        } else if lower.contains("knit.bid") || lower.contains("knit") {
-            return [try await KnitCatalogProvider.importSource(from: address)]
-        } else {
-            return [try await NinetyOneCatalogProvider.importSource(from: address)]
-        }
+        try await CatalogProviders.importSources(from: address)
     }
 
     private func shortHost(_ address: String) -> String {

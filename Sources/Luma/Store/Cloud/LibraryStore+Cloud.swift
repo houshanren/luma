@@ -1,10 +1,8 @@
 import Foundation
-import AppKit
-import SwiftUI
 import CoreLocation
 import UniformTypeIdentifiers
 import LumaContentCore
-
+import LumaSourceKit
 
 extension LibraryStore {
     // MARK: - Network storage (WebDAV)
@@ -48,6 +46,13 @@ extension LibraryStore {
     /// 根目录标识：百度用 "/"，其余用 ""。
     func cloudRootPath(for mount: CloudMount) -> String {
         mount.kind == .baidu ? "/" : ""
+    }
+
+    /// 搜索 / AI 检索是否允许出现这个存储的结果：本地目录与网盘各看自己的模块开关。
+    func isCloudMountSearchable(_ mount: CloudMount) -> Bool {
+        mount.kind == .localDirectory
+            ? AppModules.isEnabled(AppModule.local)
+            : AppModules.isEnabled(AppModule.cloud)
     }
 
     /// 探测一个存储是否可连通：与打开网盘走同一条 `CloudService.list`，只读根目录，
@@ -265,6 +270,8 @@ extension LibraryStore {
         cloudModel.selectedFolderPath = path
         cloudModel.overview = nil
         cloudModel.scope = .all
+        // 文件夹相簿与微信来源相簿互斥，避免两个维度叠加后列表变得不可预期。
+        cloudModel.localFilter = nil
         cloudVisibleCacheKey = nil
         cloudScopeCountsCacheKey = nil
         cloudModel.tasks.cancel(.cloudThumbnailPrefetch)
@@ -279,6 +286,7 @@ extension LibraryStore {
         guard cloudModel.selectedFolderPath != nil,
               let mountID = currentCloudMountID else { return }
         cloudModel.selectedFolderPath = nil
+        cloudModel.localFilter = nil
         presentCloudAlbumPhotos(mountID: mountID)
         cloudVisibleCacheKey = nil
         cloudScopeCountsCacheKey = nil
@@ -302,6 +310,9 @@ extension LibraryStore {
             cloudModel.isLoadingCloudFeatures = false
             cloudModel.scanSnapshot = nil
             cloudModel.selectedFolderPath = nil
+            cloudModel.localFilter = nil
+            cloudModel.weChatSummary = nil
+            cloudModel.weChatSummaryKey = ""
             cloudModel.scanMountID = mount.id
             cloudModel.scanIndexPersistedFolderCount = 0
             cloudModel.lastPublishedScanMediaCount = -1
@@ -477,6 +488,12 @@ extension LibraryStore {
         cloudModel.scanPhase = .finished(snapshot.savedAt)
         presentCloudAlbumPhotos(mountID: mount.id)
         migrateLegacyCloudSnapshotIfNeeded(snapshot, mount: mount)
+        // 微信本机目录：从索引快照恢复后也在空闲时补跑端侧识别，只有新增照片需要跑。
+        cloudModel.tasks.adopt(.cloudAnalysisDelay, Task { [weak self] in
+            try? await Task.sleep(nanoseconds: 8_000_000_000)
+            guard let self, !Task.isCancelled else { return }
+            self.startWeChatAutoInsight()
+        })
     }
 
     /// 旧版把整份扫描结果放在 `derived_reports` 的 JSON 里：第一次打开时顺手迁进索引表，
@@ -992,6 +1009,13 @@ extension LibraryStore {
             guard let self, !Task.isCancelled else { return }
             self.scanCloudMetadataIfNeeded()
         })
+        // 微信本机目录：等网格与 EXIF 稳定后自动跑端侧识别（场景 / 图内文字），
+        // 结果落进 cloud_assets，下次打开直接复用，不用用户手动点。
+        cloudModel.tasks.adopt(.cloudAnalysisDelay, Task { [weak self] in
+            try? await Task.sleep(nanoseconds: 6_000_000_000)
+            guard let self, !Task.isCancelled else { return }
+            self.startWeChatAutoInsight()
+        })
         if result.truncated {
             showToast("已扫描 \(result.folderCount) 个文件夹，达到扫描上限；可在「相簿」里查看已扫描的目录")
         }
@@ -1044,13 +1068,24 @@ extension LibraryStore {
     }
 
     func cloudPhotosForSelection() -> [PhotoItem] {
-        guard let selected = cloudModel.selectedFolderPath else { return cloudModel.scanPhotos }
-        let paths = cloudDescendantFolderPaths(of: selected)
-        return cloudModel.scanPhotos.filter { photo in
-            guard let path = photo.cloudPath,
-                  let folder = cloudModel.scanMediaFolder[path] else { return false }
-            return paths.contains(folder)
+        var photos: [PhotoItem]
+        if let selected = cloudModel.selectedFolderPath {
+            let paths = cloudDescendantFolderPaths(of: selected)
+            photos = cloudModel.scanPhotos.filter { photo in
+                guard let path = photo.cloudPath,
+                      let folder = cloudModel.scanMediaFolder[path] else { return false }
+                return paths.contains(folder)
+            }
+        } else {
+            photos = cloudModel.scanPhotos
         }
+        // 微信本机目录：默认只展示用户内容，缩略图与孤儿封面走独立的虚拟相簿入口。
+        if let mount = cloudMounts.first(where: { $0.id == currentCloudMountID }),
+           mount.kind == .localDirectory,
+           WeChatLocalCatalog.isWeChat(root: mount.baseURL) {
+            photos = WeChatLocalCatalog.apply(photos, filter: cloudModel.localFilter)
+        }
+        return photos
     }
 
     /// 选中目录及其所有子目录。

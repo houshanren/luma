@@ -1,0 +1,317 @@
+#if os(iOS)
+import Foundation
+import Observation
+import LumaContentCore
+import LumaDomain
+
+/// 读文件失败统一抛 `SourceError`（`LumaContentCore`）：mac 的源接入用的是同一套错误模型，
+/// 两端对「文件坏了 / 版本太新 / 没内容 / 读不到」给出同一句话。
+
+/// 本地持久化的三组配置：和 macOS 一份源文件一一对应。
+private struct MobileSourceArchive: Codable {
+    var catalogSources: [CatalogSource] = []
+    var cinemaSources: [CatalogSource] = []
+    var television: [TVPlaylist] = []
+}
+
+/// iOS 端的源清单：自己持有、自己持久化，不依赖主机。
+/// `luma.sources` 文件可直接从文件 App、AirDrop 或「我的 iPhone › 拾光」导入。
+///
+/// 分享文件的格式（范围枚举 / 文件外壳 / 编解码）在 `LumaDomain/SourceTransfer`，
+/// 与 mac 共用同一份定义，这里只做「读到哪、写到哪、怎么提示」。
+@MainActor
+@Observable
+package final class MobileSourceStore {
+    package static let shared = MobileSourceStore()
+
+    package private(set) var localCatalogSources: [CatalogSource] = []
+    package private(set) var localCinemaSources: [CatalogSource] = []
+    package private(set) var localTelevision: [TVPlaylist] = []
+    /// 主机上配好的源：连着主机时排在本机源前面（主机为主、本机为辅），离线自动回落本机。
+    package private(set) var hostSnapshot: HostSourcesResponse?
+    /// 最近一次导入 / 删除的一行结果，界面直接做 toast。
+    package private(set) var lastMessage: String?
+
+    /// 展示用的源清单：主机在前，本机同名源让位给主机。
+    package var catalogSources: [CatalogSource] { merge(local: localCatalogSources,
+                                                host: hostSnapshot?.catalog ?? []) }
+    package var cinemaSources: [CatalogSource] { merge(local: localCinemaSources,
+                                               host: hostSnapshot?.cinema ?? []) }
+    package var television: [TVPlaylist] {
+        let host = hostSnapshot?.television ?? []
+        let hostURLs = Set(host.map(\.urlString).filter { !$0.isEmpty })
+        return host + localTelevision.filter { $0.urlString.isEmpty || !hostURLs.contains($0.urlString) }
+    }
+
+    package var hasHostSources: Bool { hostSnapshot?.isEmpty == false }
+
+    package func isHostSource(_ id: UUID) -> Bool {
+        guard let hostSnapshot else { return false }
+        return hostSnapshot.cinema.contains { $0.id == id }
+            || hostSnapshot.catalog.contains { $0.id == id }
+            || hostSnapshot.television.contains { $0.id == id }
+    }
+
+    /// 主机在线时同步一份源清单；离线（或未配对）传 nil，界面立刻只剩本机源。
+    package func applyHostSnapshot(_ snapshot: HostSourcesResponse?) {
+        hostSnapshot = snapshot
+    }
+
+    private func merge(local: [CatalogSource], host: [CatalogSource]) -> [CatalogSource] {
+        let hostKeys = Set(host.map { "\($0.host)|\($0.name)" })
+        return host + local.filter { !hostKeys.contains("\($0.host)|\($0.name)") }
+    }
+
+    private var loaded = false
+
+    private var archiveURL: URL {
+        let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+        return base.appendingPathComponent("LumaMobile", isDirectory: true)
+            .appendingPathComponent("sources.json")
+    }
+
+    private var documentsURL: URL {
+        FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+    }
+
+    init() {
+        reload()
+    }
+
+    // MARK: - 读取 / 写入
+
+    package func reload() {
+        defer { loaded = true }
+        guard let data = try? Data(contentsOf: archiveURL) else {
+            localCatalogSources = []
+            localCinemaSources = []
+            localTelevision = []
+            return
+        }
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        guard let archive = try? decoder.decode(MobileSourceArchive.self, from: data) else { return }
+        localCatalogSources = archive.catalogSources
+        localCinemaSources = archive.cinemaSources
+        localTelevision = archive.television
+    }
+
+    /// 首次启动扫描「文稿」目录里的 json：用户把配置 AirDrop 到「文件」后放进拾光文件夹即可。
+    package func importDocumentsIfNeeded() {
+        if !loaded { reload() }
+        let fm = FileManager.default
+        guard let files = try? fm.contentsOfDirectory(at: documentsURL,
+                                                      includingPropertiesForKeys: nil) else { return }
+        let candidates = files.filter { $0.pathExtension.lowercased() == "json" }
+        guard !candidates.isEmpty else { return }
+        var messages: [String] = []
+        for file in candidates {
+            do {
+                let data = try Data(contentsOf: file)
+                messages.append(try importData(data))
+                try? fm.removeItem(at: file)
+            } catch {
+                messages.append("\(file.lastPathComponent)：\(error.localizedDescription)")
+            }
+        }
+        if !messages.isEmpty { lastMessage = messages.joined(separator: " · ") }
+    }
+
+    // MARK: - 导入
+
+    @discardableResult
+    package func importFile(at url: URL) throws -> String {
+        let scoped = url.startAccessingSecurityScopedResource()
+        defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+        let data: Data
+        do {
+            data = try Data(contentsOf: url)
+        } catch {
+            throw SourceError.unavailable("读不到文件：\(error.localizedDescription)")
+        }
+        return try importData(data)
+    }
+
+    @discardableResult
+    package func importData(_ data: Data) throws -> String {
+        let header = try decodedHeader(data)
+
+        var added = 0
+        var skipped = 0
+
+        switch header.scope {
+        case .catalogResource:
+            let items = try decodeItems(CatalogSource.self, data: data)
+            let known = Set(localCatalogSources.map(\.id))
+            let fresh = items.filter { !known.contains($0.id) }
+            skipped = items.count - fresh.count
+            localCatalogSources.append(contentsOf: fresh)
+            added = fresh.count
+        case .networkCinema:
+            let items = try decodeItems(CatalogSource.self, data: data)
+            let known = Set(localCinemaSources.map(\.id))
+            let fresh = items.filter { !known.contains($0.id) }
+            skipped = items.count - fresh.count
+            localCinemaSources.append(contentsOf: fresh)
+            added = fresh.count
+        case .television:
+            let items = try decodeItems(TVPlaylist.self, data: data)
+            let known = Set(localTelevision.map(\.id))
+            let fresh = items.filter { !known.contains($0.id) }
+            skipped = items.count - fresh.count
+            localTelevision.append(contentsOf: fresh)
+            added = fresh.count
+        }
+
+        guard added > 0 || skipped > 0 else { throw SourceError.parse("文件里没有可导入的配置。") }
+        persist()
+
+        let summary = added == 0
+            ? "没有新增：\(skipped) 个已经存在"
+            : (skipped > 0 ? "已导入 \(added) 个，跳过 \(skipped) 个已存在" : "已导入 \(added) 个")
+        lastMessage = "\(header.scope.title) · \(summary)"
+        return lastMessage ?? summary
+    }
+
+    /// 只读外壳：格式标记与版本号都由共享层判定，两端对同一份文件给出同样的结论。
+    private func decodedHeader(_ data: Data) throws -> SourceTransferHeader {
+        guard let header = SourceTransferJSON.header(of: data),
+              header.format == SourceTransferJSON.format else {
+            throw SourceError.parse("文件格式不正确，或者不是拾光导出的配置。")
+        }
+        guard header.version <= SourceTransferJSON.supportedVersion else {
+            throw SourceError.unsupported("配置版本过新，请更新拾光后再导入。")
+        }
+        return header
+    }
+
+    private func decodeItems<T: Codable>(_ type: T.Type, data: Data) throws -> [T] {
+        guard let items = SourceTransferJSON.items(T.self, from: data) else {
+            throw SourceError.parse("文件格式不正确，或者不是拾光导出的配置。")
+        }
+        return items
+    }
+
+    private func persist() {
+        let archive = MobileSourceArchive(catalogSources: localCatalogSources,
+                                          cinemaSources: localCinemaSources,
+                                          television: localTelevision)
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+        encoder.dateEncodingStrategy = .iso8601
+        guard let data = try? encoder.encode(archive) else { return }
+        let url = archiveURL
+        try? FileManager.default.createDirectory(at: url.deletingLastPathComponent(),
+                                                 withIntermediateDirectories: true)
+        try? data.write(to: url, options: .atomic)
+    }
+
+    // MARK: - 技能码装源
+
+    /// 技能码解出来的源装进本机：返回 true 表示新增，false 表示已存在。
+    /// 去重口径与 mac 一致：网页源按「站点 host + 名称」，电视源按播放列表地址。
+    @discardableResult
+    package func installSkillSource(_ config: SkillSourceConfig) throws -> Bool {
+        switch config.kind {
+        case .cinema, .catalog:
+            let baseURL = (config.baseURL ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !baseURL.isEmpty else { throw SourceError.parse("文件里没有可导入的配置。") }
+            let host = (URLComponents(string: baseURL)?.host ?? baseURL).lowercased()
+            let isCinema = config.kind == .cinema
+            let list = isCinema ? localCinemaSources : localCatalogSources
+            guard !list.contains(where: { $0.host == host && $0.name == config.name }) else { return false }
+
+            let source = CatalogSource(name: config.name,
+                                       kind: CatalogProviderKind(rawValue: config.provider ?? "") ?? .maccms,
+                                       baseURL: baseURL,
+                                       apiBase: config.apiBase,
+                                       addressPageURL: config.addressPageURL,
+                                       userAgent: config.userAgent ?? "",
+                                       referer: config.referer ?? "",
+                                       cookie: config.cookie,
+                                       artworkKey: config.artworkKey,
+                                       artworkIV: config.artworkIV,
+                                       allowsInsecureTLS: config.allowsInsecureTLS,
+                                       categories: [],
+                                       isEnabled: true)
+            if isCinema {
+                localCinemaSources.append(source)
+            } else {
+                localCatalogSources.append(source)
+            }
+            persist()
+            return true
+        case .television:
+            let urlString = (config.playlistURL ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+            let inline = (config.inlinePlaylist ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !urlString.isEmpty || !inline.isEmpty else { throw SourceError.parse("文件里没有可导入的配置。") }
+            if !urlString.isEmpty, localTelevision.contains(where: { $0.urlString == urlString }) { return false }
+
+            var playlist = TVPlaylist(id: UUID(),
+                                      name: config.name,
+                                      urlString: urlString,
+                                      region: TVRegion(rawValue: config.region ?? "") ?? .mainland,
+                                      isEnabled: true,
+                                      epgURLString: config.epgURL)
+            if !inline.isEmpty { playlist.inlinePlaylist = inline }
+            localTelevision.append(playlist)
+            persist()
+            return true
+        }
+    }
+
+    // MARK: - 修改
+
+    package func sources(for scope: SourceTransferScope) -> [CatalogSource] {
+        switch scope {
+        case .catalogResource: return catalogSources
+        case .networkCinema: return cinemaSources
+        case .television: return []
+        }
+    }
+
+    package func setEnabled(_ enabled: Bool, sourceID: UUID, scope: SourceTransferScope) {
+        func update(_ list: inout [CatalogSource]) {
+            guard let index = list.firstIndex(where: { $0.id == sourceID }) else { return }
+            list[index].isEnabled = enabled
+        }
+        switch scope {
+        case .catalogResource: update(&localCatalogSources)
+        case .networkCinema: update(&localCinemaSources)
+        case .television: break
+        }
+        persist()
+    }
+
+    package func remove(sourceID: UUID, scope: SourceTransferScope) {
+        switch scope {
+        case .catalogResource: localCatalogSources.removeAll { $0.id == sourceID }
+        case .networkCinema: localCinemaSources.removeAll { $0.id == sourceID }
+        case .television: localTelevision.removeAll { $0.id == sourceID }
+        }
+        lastMessage = "已删除 \(scope.title) 源"
+        persist()
+    }
+
+    package func setEnabled(_ enabled: Bool, playlistID: UUID) {
+        guard let index = localTelevision.firstIndex(where: { $0.id == playlistID }) else { return }
+        localTelevision[index].isEnabled = enabled
+        persist()
+    }
+
+    /// 优选源：同一时间只有一个，和 mac 的「优选源」是同一个字段（`isPreferred`）。
+    package func setPreferredPlaylist(_ id: UUID?) {
+        guard id == nil || localTelevision.contains(where: { $0.id == id }) else { return }
+        for index in localTelevision.indices {
+            localTelevision[index].isPreferred = (localTelevision[index].id == id)
+        }
+        persist()
+    }
+
+    /// 当前优选源（已启用的那个）。
+    package var preferredPlaylistID: UUID? {
+        television.first { $0.prefersSource && $0.isEnabled }?.id
+            ?? television.first { $0.prefersSource }?.id
+    }
+}
+#endif

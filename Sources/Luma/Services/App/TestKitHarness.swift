@@ -1,7 +1,9 @@
+#if DEBUG
 import AppKit
 import Foundation
 import SwiftUI
 import LumaDomain
+import LumaSourceKit
 
 /// 测试集 / 产品截图的应用内入口。
 ///
@@ -675,7 +677,21 @@ enum TestKitHarness {
             store.navigate(to: .library)
             return true
         case "navigate":
-            return navigate(to: action.target, store: store)
+            return navigate(to: action.target, store: store, tv: tv)
+        case "atlas":
+            // 星图：资料库首轮加载完再切分页，`scope=person` 时顺手打开第一位有作品的人物。
+            let tab = AtlasHubTab(rawValue: action.target ?? "home") ?? .home
+            _ = await waitUntil(timeout: 30) { AtlasStore.shared.isAvailable }
+            store.navigate(to: .atlas)
+            AtlasStore.shared.setHubTab(tab)
+            if action.scope == "person" {
+                _ = await waitUntil(timeout: 30) { !AtlasStore.shared.roster.isEmpty }
+                let roster = AtlasStore.shared.roster
+                if let person = roster.first(where: { $0.workCount > 0 }) ?? roster.first {
+                    AtlasStore.shared.openPerson(person.id)
+                }
+            }
+            return true
         case "viewer":
             store.grouping = .all
             store.thumbnailAspect = .square
@@ -779,7 +795,8 @@ enum TestKitHarness {
         }
     }
 
-    private static func navigate(to target: String?, store: LibraryStore) -> Bool {
+    private static func navigate(to target: String?, store: LibraryStore,
+                                 tv: IPTVBrowserModel) -> Bool {
         switch target {
         case "library": store.navigate(to: .library)
         case "allAlbums": store.navigate(to: .allAlbums)
@@ -810,6 +827,24 @@ enum TestKitHarness {
             } else {
                 store.navigate(to: .cloudStorages)
             }
+        case "aggregatePhotos":
+            // 聚合视角：先切视角再落地页面，截图里才能看到新的侧边栏树。
+            store.sidebarLayoutMode = .byContent
+            store.navigate(to: .aggregatePhotos(.all))
+        case "aggregateVideos":
+            store.sidebarLayoutMode = .byContent
+            store.navigate(to: .aggregateVideos(.all))
+        case "aggregateCinema":
+            store.sidebarLayoutMode = .byContent
+            store.navigate(to: .cloudCinemaAll)
+        case "aggregateResources":
+            store.sidebarLayoutMode = .byContent
+            store.navigate(to: .catalogSources)
+        case "aggregateTelevision":
+            store.sidebarLayoutMode = .byContent
+            tv.focusAllSources()
+            tv.setHubTab(.channels)
+            store.navigate(to: .iptv)
         default:
             return false
         }
@@ -1411,3 +1446,4 @@ enum TestKitHarness {
         return condition()
     }
 }
+#endif

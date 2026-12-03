@@ -1,10 +1,13 @@
 import Foundation
+import LumaDomain
 
 /// 影院相关的敏感信息：家长控制 PIN、在线字幕账号、刮削源密钥，统一走 `LumaKeychainVault`。
 ///
 /// 旧版本的「cinema」保险库由统一保险库首次读取时静默迁移；
 /// 这里所有字段统一加 `cinema.` 前缀，读取结果只来自保险库的一次性缓存。
 /// 旧版存在 `UserDefaults` 的刮削源密钥由 `AppSettings` 在启动时一次性搬进这里。
+///
+/// 前缀与两个刮削键名在 `LumaDomain/CredentialVault`：iPhone / iPad 读的是同一条钥匙串。
 enum CinemaKeychain {
     enum Account: String {
         case parentalPIN = "parental_pin"
@@ -19,7 +22,7 @@ enum CinemaKeychain {
     }
 
     private static func vaultKey(_ account: Account) -> String {
-        "cinema.\(account.rawValue)"
+        CredentialVaultFormat.cinemaPrefix + account.rawValue
     }
 
     static func value(for account: Account) -> String {

@@ -219,13 +219,14 @@ package extension SystemIndex {
             // 本机实测 124 秒 → 0.3 秒）；索引还没建好时退回全表 LIKE。
             var textClause: String?
             var textBinds: [Any?] = []
-            let ftsReady = searchIndex?.isReady ?? false
-            if ftsReady, let fts = searchIndex {
+            let storedIndex = searchIndex.value
+            let ftsReady = storedIndex?.isReady ?? false
+            if ftsReady, let fts = storedIndex {
                 let pks = fts.primaryKeys(matching: [token])
                 if !pks.isEmpty {
                     textClause = "a.Z_PK IN (\(pks.map(String.init).joined(separator: ",")))"
                 }
-            } else if searchIndex != nil, searchIndexStrict {
+            } else if storedIndex != nil, searchIndexStrict {
                 // 索引正在后台建立：主界面先返回空集，界面显示「正在建立搜索索引」。
                 // 不能退回全表 LIKE——137 万行要两分钟，正是用户要求避免的「卡」。
                 // 建好后 store 会刷新网格，搜索结果自动出现。
@@ -351,20 +352,20 @@ package extension SystemIndex {
     /// 图库没变过时直接读上次的快照，变了才延迟一段时间、用 background 优先级重扫，
     /// 避免和首屏 / 翻页抢外接盘的磁盘带宽。
     func startDirectGeoWarmup() {
-        guard direct != nil, directGeoWarmupTask == nil, directGeoPhotos == nil else { return }
+        guard direct != nil, directGeoPhotos.value == nil, directGeoWarmupStarted.takeFirst() else { return }
         let select = directSelect
         let from = directFrom
         let libraryPath = libraryURL.path
         let fingerprint = Self.libraryFingerprint(libraryURL)
-        directGeoWarmupTask = Task.detached(priority: .background) { [weak self] in
+        directGeoWarmupTask.value = Task.detached(priority: .background) { [weak self] in
             guard let self else { return }
             if let cached = Self.loadDirectGeoSnapshot(libraryPath: libraryPath,
                                                        fingerprint: fingerprint) {
                 await MainActor.run {
-                    self.directGeoWarmupTask = nil
-                    self.directGeoPhotos = cached
-                    self.directPlaceTokenIndex = Self.makePlaceTokenIndex(cached)
-                    self.onDirectCountsReady?()
+                    self.directGeoWarmupTask.value = nil
+                    self.directGeoPhotos.value = cached
+                    self.directPlaceTokenIndex.value = Self.makePlaceTokenIndex(cached)
+                    self.onDirectCountsReady.value?()
                 }
                 return
             }
@@ -376,11 +377,15 @@ package extension SystemIndex {
             }
             let placeIndex = photos.map(Self.makePlaceTokenIndex)
             await MainActor.run {
-                self.directGeoWarmupTask = nil
-                guard let photos else { return }
-                self.directGeoPhotos = photos
-                self.directPlaceTokenIndex = placeIndex
-                self.onDirectCountsReady?()
+                self.directGeoWarmupTask.value = nil
+                guard let photos else {
+                    // 这轮没算出来（外接盘掉线等）：放开占位，下次还能再试。
+                    self.directGeoWarmupStarted.value = false
+                    return
+                }
+                self.directGeoPhotos.value = photos
+                self.directPlaceTokenIndex.value = placeIndex
+                self.onDirectCountsReady.value?()
             }
         }
     }
@@ -405,7 +410,7 @@ package extension SystemIndex {
 
     /// 按地名子串匹配资产；地名数据由后台任务准备，未就绪时返回空。
     func directPlaceAssetIDs(matching token: String) -> [String] {
-        guard direct != nil, let index = directPlaceTokenIndex else { return [] }
+        guard direct != nil, let index = directPlaceTokenIndex.value else { return [] }
         let needle = token.lowercased()
         guard !needle.isEmpty else { return [] }
         var ids: Set<String> = []
@@ -689,7 +694,7 @@ package extension SystemIndex {
 
     /// 年总览：计数来自后台快照（按月的真实聚合），每 4 张样本按年份批量取。
     func directYearBuckets(_ query: SystemQuery, sampleLimit: Int) -> [PhotoPeriodBucket] {
-        guard let snapshot = directCounts,
+        guard let snapshot = directCounts.value,
               let months = directOverviewMonthCounts(query, snapshot: snapshot) else { return [] }
         var yearCounts: [String: Int] = [:]
         for (key, value) in months {
@@ -718,7 +723,7 @@ package extension SystemIndex {
     /// 月总览：每个自然月一张卡。直连模式不把每个月的每一天都读进内存，
     /// 因此 `days` 为空，卡片直接用该月样本渲染（由视图按 `isDirectSystemIndex` 分支处理）。
     func directMonthGroups(_ query: SystemQuery, sampleLimit: Int) -> [PhotoMonthGroup] {
-        guard let snapshot = directCounts,
+        guard let snapshot = directCounts.value,
               let months = directOverviewMonthCounts(query, snapshot: snapshot) else { return [] }
         let ascending = query.ascending
         let keys = months.keys.sorted { ascending ? $0 < $1 : $0 > $1 }

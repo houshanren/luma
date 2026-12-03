@@ -20,6 +20,9 @@ final class LocalHLSServer {
     var minSegmentIndexProvider: (() -> Int)?
     /// 请求级诊断（播放列表 / 失败 / 慢响应）：由会话注入，默认关闭。
     var onRequest: ((String) -> Void)?
+    /// 正常播放列表的日志节流：AVPlayer 每几秒拉一次，全记会把日志刷爆。
+    private let playlistLogLock = NSLock()
+    private var lastPlaylistLog = Date.distantPast
 
     init(directory: URL) {
         self.directory = directory
@@ -248,7 +251,7 @@ final class LocalHLSServer {
                           noCache: noCache, extra: extra, headOnly: headOnly)
     }
 
-    /// 请求级诊断：只记播放列表、失败与慢响应，避免正常分片把日志刷爆。
+    /// 请求级诊断：只记失败、慢响应与节流后的播放列表，避免正常分片把日志刷爆。
     /// 卡死排查最需要知道的是「AVPlayer 还在不在拉列表」「分片是不是 404」。
     private func recordRequest(name: String, status: String, body: Data,
                                isPlaylist: Bool, started: Date) {
@@ -266,9 +269,19 @@ final class LocalHLSServer {
             onRequest("HLS 请求失败 " + message)
         } else if ms > 300 {
             onRequest("HLS 响应慢 " + message)
-        } else {
+        } else if shouldLogPlaylist() {
             onRequest("HLS 列表 " + message)
         }
+    }
+
+    /// 正常播放列表每 15 秒才记一条：只用于确认「播放器还在拉列表」。
+    private func shouldLogPlaylist() -> Bool {
+        playlistLogLock.lock()
+        defer { playlistLogLock.unlock() }
+        let now = Date()
+        guard now.timeIntervalSince(lastPlaylistLog) >= 15 else { return false }
+        lastPlaylistLog = now
+        return true
     }
 
     /// ffmpeg 重写播放列表时会先截断再写：直接读可能拿到 0 字节或半截内容。

@@ -86,7 +86,7 @@ struct CloudMountSidebarRow: View {
         ) { _ in
             cover
         } menu: {
-            Button("打开整个网盘") {
+            Button(mount.kind == .localDirectory ? "打开整个目录" : "打开整个网盘") {
                 store.sourceHub.activate(.cloud(mount.id))
                 store.selectCloudFolder(path: nil)
             }
@@ -94,19 +94,32 @@ struct CloudMountSidebarRow: View {
                 store.navigate(to: item)
                 store.refreshCloudDirectory()
             }
+            if mount.kind == .localDirectory {
+                Button("在访达中显示") {
+                    NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: mount.baseURL)])
+                }
+            }
             Divider()
             Button("上移") { store.moveCloudMount(mount.id, by: -1) }
                 .disabled(store.cloudMounts.first?.id == mount.id)
             Button("下移") { store.moveCloudMount(mount.id, by: 1) }
                 .disabled(store.cloudMounts.last?.id == mount.id)
             Divider()
-            Button("打开影院") {
-                store.sourceHub.activate(.mountCinema(mount.id))
+            if mount.kind != .localDirectory {
+                Button("打开影院") {
+                    store.sourceHub.activate(.mountCinema(mount.id))
+                }
+                Button("刮削这个网盘的视频") {
+                    store.startCinemaScrape(for: .mount(mount.id))
+                }
+                Button("重新刮削全部") {
+                    store.startCinemaScrape(for: .mount(mount.id), force: true)
+                }
+                Button("清除刮削结果", role: .destructive) {
+                    store.clearCinemaIndex(for: .mount(mount.id))
+                }
+                Divider()
             }
-            Button("刮削这个网盘的视频") {
-                store.startCinemaScrape(for: .mount(mount.id))
-            }
-            Divider()
             Button("重命名…") {
                 renameText = mount.name
                 showRename = true
@@ -120,7 +133,7 @@ struct CloudMountSidebarRow: View {
                 Button("编辑连接…") {
                     store.presentCloudSheet(mount)
                 }
-            } else {
+            } else if mount.kind != .localDirectory {
                 let alwaysCookie = mount.kind == .quark || mount.kind == .aliyun
                     || mount.kind == .pan115
                 Button(alwaysCookie ? "更新 Cookie…" : "重新授权…") {
@@ -132,14 +145,17 @@ struct CloudMountSidebarRow: View {
                 store.confirmRemoveCloudMount(mount.id)
             }
         }
-        .alert("重命名网络存储", isPresented: $showRename) {
+        .alert(mount.kind == .localDirectory ? "重命名本地存储" : "重命名网络存储",
+               isPresented: $showRename) {
             TextField("名称", text: $renameText)
             Button("取消", role: .cancel) {}
             Button("保存") {
                 store.renameCloudMount(mount.id, to: renameText)
             }
         } message: {
-            Text("只修改侧边栏里的显示名称，不会影响网盘上的内容。")
+            Text(mount.kind == .localDirectory
+                 ? "只修改侧边栏里的显示名称，不会影响目录里的任何文件。"
+                 : "只修改侧边栏里的显示名称，不会影响网盘上的内容。")
         }
     }
 
@@ -181,15 +197,23 @@ struct CloudMountSidebarRow: View {
             return [LumaBrand.cyan.opacity(0.95), LumaBrand.violet.opacity(0.90)]
         case .smb:
             return [Color(red: 0.52, green: 0.48, blue: 0.45), Color(red: 0.30, green: 0.27, blue: 0.25)]
+        case .localDirectory:
+            return [Color(red: 0.55, green: 0.48, blue: 0.42), Color(red: 0.33, green: 0.28, blue: 0.24)]
         }
     }
 
     private var icon: String { mount.kind.symbolName }
 
-    /// 点接入 = 进这个网盘自己的影院：与树里的「影院」入口完全一致，
+    /// 点接入 = 在聚合影院里看这个网盘（来源选择器锁定到它），
     /// 同时展开它自己的分类树；展开态只有一个，其他接入会自动收起。
+    /// 本地目录没有影院，点行直接打开目录网格。
     private func openCinema() {
         setExpanded(true)
+        if mount.kind == .localDirectory {
+            store.sourceHub.activate(.cloud(mount.id))
+            store.selectCloudFolder(path: nil)
+            return
+        }
         store.sourceHub.activate(.mountCinema(mount.id))
     }
 

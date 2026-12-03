@@ -80,7 +80,7 @@ struct CloudStoragesPhotosView: View {
             VStack(alignment: .leading, spacing: 18) {
                 console
 
-                if cloud.mounts.isEmpty {
+                if cloud.networkMounts.isEmpty {
                     LumaEmptyState(symbol: "photo.on.rectangle.angled",
                                    title: "还没有可聚合的图片",
                                    message: "接入网络存储并扫描后，各网盘的图片会汇成一条时间线。",
@@ -109,7 +109,7 @@ struct CloudStoragesPhotosView: View {
         }
     }
 
-    private var reloadKey: String { "\(reloadToken)-\(cloud.mounts.count)" }
+    private var reloadKey: String { "\(reloadToken)-\(cloud.networkMounts.count)" }
 
     // MARK: - 控制台
 
@@ -118,7 +118,7 @@ struct CloudStoragesPhotosView: View {
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 122), spacing: 10)],
                       alignment: .leading,
                       spacing: 10) {
-                CloudHubStatPod(title: "存储", value: "\(cloud.mounts.count)", unit: "个",
+                CloudHubStatPod(title: "存储", value: "\(cloud.networkMounts.count)", unit: "个",
                                 detail: "已接入的网盘",
                                 symbol: "externaldrive.connected.to.line.below",
                                 tint: Color.accentColor)
@@ -227,7 +227,7 @@ struct CloudStoragesPhotosView: View {
                               tint: Color.accentColor,
                               symbol: "square.stack.3d.up.fill",
                               brand: nil)
-                    ForEach(cloud.mounts) { mount in
+                    ForEach(cloud.networkMounts) { mount in
                         mountTile(id: mount.id,
                                   title: mount.name,
                                   count: counts[mount.id] ?? 0,
@@ -347,6 +347,7 @@ struct CloudStoragesPhotosView: View {
         case .baidu: return Color(red: 0.22, green: 0.48, blue: 0.96)
         case .quark: return LumaBrand.violet
         case .pan115: return LumaBrand.amber
+        case .localDirectory: return Color(red: 0.58, green: 0.50, blue: 0.42)
         }
     }
 
@@ -515,7 +516,7 @@ struct CloudStoragesPhotosView: View {
                        message: items.isEmpty
                            ? "先在「存储」里让网盘完成一次扫描，索引里的照片与视频会汇总到这里。"
                            : "换一个存储、类型或关键词试试。",
-                       actions: items.isEmpty && !cloud.mounts.isEmpty
+                       actions: items.isEmpty && !cloud.networkMounts.isEmpty
                            ? [LumaEmptyAction(title: "去存储页扫描", symbol: "arrow.clockwise") {
                                cloud.setStoragesTab(.storages)
                            }]
@@ -582,7 +583,7 @@ struct CloudStoragesPhotosView: View {
     private func reload() async {
         loadSeq += 1
         let seq = loadSeq
-        let mounts = cloud.mounts
+        let mounts = cloud.networkMounts
         indexStates = store.cloudIndexStates()
         guard !mounts.isEmpty else {
             items = []

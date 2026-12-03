@@ -34,9 +34,18 @@ enum Diagnostics {
         return base.appendingPathComponent("Logs/Luma", isDirectory: true)
     }()
     static var logURL: URL { logDirectory.appendingPathComponent("diagnostics.log") }
+    /// 时间格式器只建一次：每条日志新建一个 ISO8601DateFormatter 很贵。
+    private static let formatter: ISO8601DateFormatter = {
+        let formatter = ISO8601DateFormatter()
+        formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        return formatter
+    }()
+    /// 常驻写句柄：之前每条日志都 open/close 一次文件，退出与播放高峰会被这一步拖慢。
+    private static var handle: FileHandle?
 
     static func install() {
         try? FileManager.default.createDirectory(at: logDirectory, withIntermediateDirectories: true)
+        rotateIfNeeded()
         NSSetUncaughtExceptionHandler { exception in
             Diagnostics.record("Uncaught exception: \(exception.name.rawValue) — \(exception.reason ?? "")")
             Diagnostics.record(exception.callStackSymbols.joined(separator: "\n"))
@@ -46,21 +55,33 @@ enum Diagnostics {
 
     static func record(_ message: String, level: Level = .important) {
         guard level.rawValue <= Level.current.rawValue else { return }
-        let formatter = ISO8601DateFormatter()
-        formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
         let line = "[\(formatter.string(from: Date()))] \(message)\n"
+        guard let data = line.data(using: .utf8) else { return }
         lock.lock()
         defer { lock.unlock() }
-        if let data = line.data(using: .utf8) {
-            if FileManager.default.fileExists(atPath: logURL.path),
-               let handle = try? FileHandle(forWritingTo: logURL) {
-                defer { try? handle.close() }
-                _ = try? handle.seekToEnd()
-                try? handle.write(contentsOf: data)
-            } else {
-                try? data.write(to: logURL, options: .atomic)
+        if handle == nil {
+            if !FileManager.default.fileExists(atPath: logURL.path) {
+                FileManager.default.createFile(atPath: logURL.path, contents: nil)
             }
+            handle = try? FileHandle(forWritingTo: logURL)
         }
+        guard let handle else {
+            try? data.write(to: logURL, options: .atomic)
+            return
+        }
+        _ = try? handle.seekToEnd()
+        try? handle.write(contentsOf: data)
+    }
+
+    /// 日志超过 4 MB 时滚存一份 `.1`：长期使用不再无限增长。
+    private static func rotateIfNeeded() {
+        let size = (try? logURL.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0
+        guard size > 4 * 1024 * 1024 else { return }
+        handle?.closeFile()
+        handle = nil
+        let backup = logDirectory.appendingPathComponent("diagnostics.1.log")
+        try? FileManager.default.removeItem(at: backup)
+        try? FileManager.default.moveItem(at: logURL, to: backup)
     }
 
     /// 导出到桌面，返回生成的文件 URL，便于用户附在反馈里。

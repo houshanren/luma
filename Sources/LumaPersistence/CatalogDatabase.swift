@@ -33,37 +33,63 @@ package final class CatalogDatabase {
     package static let shared = CatalogDatabase()
 
     private let lock = NSRecursiveLock()
-    private var connection: SQLiteDatabase?
-    private var connectionPath: String?
+    private var attached: SQLiteDatabase?
+    /// 旧版本目录补索引整库只扫一次；每次统计 / 淘汰都重扫会白读一遍全表。
+    private var didReindexArtwork = false
+    /// 距离上次容量检查新写入的海报字节数。上限在 GB 量级，
+    /// 每下载一张海报就 `SUM(bytes)` 全表扫一次是纯浪费，攒够一批再算。
+    private var bytesSinceEviction: Int64 = 0
+    /// 触发一次容量检查的最小新增量。
+    private static let evictionCheckBytes: Int64 = 64 * 1_000_000
 
     private init() {}
 
     // MARK: - 连接
 
-    private func database() -> SQLiteDatabase? {
-        let url = LibraryPaths.metadataFile
+    /// 复用当前图库的唯一写连接（`MetadataStore.db`）。
+    ///
+    /// 同一个 `Luma.sqlite` 只保留一条写连接：两个连接各自开事务时，WAL 下的写锁与
+    /// checkpoint 会互相阻塞，切库瞬间还可能落到旧目录上。
+    /// 连接由 `MetadataStore` 持有并销毁，这里只借用，不负责关闭。
+    package func attach(_ database: SQLiteDatabase) {
         lock.lock()
-        defer { lock.unlock() }
-        if let connection, connectionPath == url.path { return connection }
-        connection = nil
-        connectionPath = nil
-        try? FileManager.default.createDirectory(at: LibraryPaths.databaseDir,
-                                                 withIntermediateDirectories: true)
-        guard let opened = try? SQLiteDatabase(path: url.path, readonly: false) else {
-            PersistenceLog.record("网络资源存储：无法打开 \(url.lastPathComponent)")
-            return nil
-        }
-        // 先挂上连接再迁移：迁移过程本身要写表，不能再递归打开一份连接。
-        connection = opened
-        connectionPath = url.path
+        let changed = attached !== database
+        attached = database
+        lock.unlock()
+        guard changed else { return }
+        lock.lock()
+        didReindexArtwork = false
+        bytesSinceEviction = 0
+        lock.unlock()
         do {
-            try createSchema(opened)
-            try importLegacyJSONIfNeeded(opened)
-            reindexArtworkIfNeeded(opened)
+            try createSchema(database)
+            try importLegacyJSONIfNeeded(database)
+            reindexArtworkIfNeeded(database)
         } catch {
             PersistenceLog.record("网络资源存储初始化失败：\(error.localizedDescription)")
         }
-        return opened
+    }
+
+    /// 图库关闭 / 切换时解绑。传入连接时只有它仍是当前连接才会解绑，
+    /// 避免旧图库的销毁把新图库的连接顺手摘掉。
+    package func detach(_ database: SQLiteDatabase? = nil) {
+        lock.lock()
+        if let database, attached !== database {
+            lock.unlock()
+            return
+        }
+        attached = nil
+        lock.unlock()
+    }
+
+    private func database() -> SQLiteDatabase? {
+        lock.lock()
+        defer { lock.unlock() }
+        guard let attached else {
+            PersistenceLog.record("网络资源存储：图库写连接尚未就绪，本次读写已跳过")
+            return nil
+        }
+        return attached
     }
 
     private func createSchema(_ db: SQLiteDatabase) throws {
@@ -353,6 +379,9 @@ package final class CatalogDatabase {
             INSERT INTO catalog_artwork(path, source_id, bytes, last_used) VALUES(?, ?, ?, ?)
             ON CONFLICT(path) DO UPDATE SET bytes = excluded.bytes, last_used = excluded.last_used
             """, [path, sourceID.uuidString, bytes, Date().timeIntervalSince1970])
+        lock.lock()
+        bytesSinceEviction += bytes
+        lock.unlock()
     }
 
     /// 批量刷新最近使用时间：网格滚动时先在内存里攒，隔一段时间合并成一次写入。
@@ -383,27 +412,43 @@ package final class CatalogDatabase {
     }
 
     /// 超出容量时按最久未使用删除文件与索引，降到目标的 90% 以下。
+    ///
+    /// `force` 为 `false` 时，新增量不到阈值就直接返回：海报下载完一张就调一次这里，
+    /// 每次都 `SUM(bytes)` 全表扫一遍是白读；用户在设置里调小上限时才用 `force` 立即生效。
     @discardableResult
-    package func evictArtwork(targetBytes: Int64) -> Int {
+    package func evictArtwork(targetBytes: Int64, force: Bool = false) -> Int {
         guard let db = database() else { return 0 }
         reindexArtworkIfNeeded(db)
+        if !force {
+            lock.lock()
+            let pending = bytesSinceEviction
+            lock.unlock()
+            guard pending >= Self.evictionCheckBytes else { return 0 }
+        }
+        lock.lock()
+        bytesSinceEviction = 0
+        lock.unlock()
         let total = Int64(artworkTotalBytes())
         guard total > targetBytes else { return 0 }
         let goal = targetBytes * 9 / 10
-        var excess = total - goal
         let rows = (try? db.query("""
             SELECT path, bytes FROM catalog_artwork ORDER BY last_used ASC
             """)) ?? []
-        var removed = 0
+        var victims: [String] = []
+        var excess = total - goal
         for row in rows {
             guard excess > 0, let path = row["path"]?.string else { break }
-            let bytes = Int64(row["bytes"]?.int64 ?? 0)
-            try? FileManager.default.removeItem(atPath: path)
-            try? db.execute("DELETE FROM catalog_artwork WHERE path = ?", [path])
-            excess -= bytes
-            removed += 1
+            victims.append(path)
+            excess -= Int64(row["bytes"]?.int64 ?? 0)
         }
-        return removed
+        guard !victims.isEmpty else { return 0 }
+        // 索引一次删完；文件逐个删（失败的下次 reindex 会补回索引）。
+        try? db.executeMany("DELETE FROM catalog_artwork WHERE path = ?",
+                            rows: victims.map { [$0] })
+        for path in victims {
+            try? FileManager.default.removeItem(atPath: path)
+        }
+        return victims.count
     }
 
     package func artworkTotalBytes() -> Int64 {
@@ -424,6 +469,11 @@ package final class CatalogDatabase {
 
     /// 旧版本只写了图片文件没有索引：首次查询时扫一遍目录补上。
     private func reindexArtworkIfNeeded(_ db: SQLiteDatabase) {
+        lock.lock()
+        let needed = !didReindexArtwork
+        didReindexArtwork = true
+        lock.unlock()
+        guard needed else { return }
         let count = (try? db.query("SELECT COUNT(*) AS total FROM catalog_artwork"))?
             .first?["total"]?.int ?? 0
         guard count == 0 else { return }

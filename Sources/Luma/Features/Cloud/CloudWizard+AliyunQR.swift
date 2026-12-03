@@ -1,6 +1,7 @@
 import SwiftUI
 import AppKit
 import LumaContentCore
+import LumaSourceKit
 
 // MARK: - 阿里云盘扫码登录（向导内）
 //
@@ -366,7 +367,7 @@ extension CloudSetupWizardView {
     /// 通过后 `cookieVerified` 置位，底部「下一步」就可以直接选接入范围。
     /// 返回 nil 表示成功，返回文案表示失败原因。
     private func finishAliyunQRLogin(refreshToken: String) async -> String? {
-        let result = await store.validateAliyunWebCredential(refreshToken: refreshToken)
+        let result = await store.cloud.validateAliyunWebCredential(refreshToken: refreshToken)
         if result.ok, let token = result.token {
             cookieText = refreshToken
             cookieVerified = true

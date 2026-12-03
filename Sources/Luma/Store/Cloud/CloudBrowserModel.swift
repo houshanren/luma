@@ -1,6 +1,7 @@
 import Observation
 import Foundation
 import LumaContentCore
+import LumaSourceKit
 
 /// 网盘浏览状态：挂载列表、当前目录、加载与弹窗状态。
 /// 由 `LibraryStore` 持有并转发变更，后续可按需让网盘视图单独订阅。
@@ -14,6 +15,12 @@ final class CloudBrowserModel {
     var storagesTab: CloudStoragesHubTab = CloudStoragesHubTab.persisted
 
     var mounts: [CloudMount] = []
+
+    /// 网络存储相关页面只看网盘：本地目录归侧边栏「本地存储」分区，不参与网盘总览。
+    var networkMounts: [CloudMount] { mounts.filter { $0.kind != .localDirectory } }
+
+    /// 本地存储分区列出的本机目录。
+    var localMounts: [CloudMount] { mounts.filter { $0.kind == .localDirectory } }
 
     /// 每个挂载最近一次连通性检测结果：只存在内存，重启后重新检测。
     /// 总览卡片徽章与侧边栏「后台任务」共用这份状态。
@@ -57,6 +64,12 @@ final class CloudBrowserModel {
     var overview: CloudOverviewSection?
     /// 当前选中的文件夹相簿（nil = 整个网盘）。
     var selectedFolderPath: String?
+    /// 微信本地存储的虚拟相簿筛选（来源 / 按月）；nil = 全部内容。
+    /// 与文件夹相簿互斥：选虚拟相簿时清空文件夹，反之亦然。
+    var localFilter: WeChatLocalFilter?
+    /// 微信来源计数与「聊天图片」月份缓存，随扫描清单长度变化重算。
+    var weChatSummary: WeChatLocalSummary?
+    var weChatSummaryKey = ""
     /// 全盘扫描状态与进度。
     var scanPhase: CloudScanPhase = .idle
     var scanFolderCount = 0

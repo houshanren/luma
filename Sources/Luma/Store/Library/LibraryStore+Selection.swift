@@ -1,6 +1,6 @@
 import Foundation
 import AppKit
-import SwiftUI
+
 import CoreLocation
 import UniformTypeIdentifiers
 
@@ -34,8 +34,7 @@ extension LibraryStore {
     func moveSelection(by delta: Int) {
         // 「相似照片」是过滤后的固定集合：选择只在屏幕上这份列表里移动。
         if similarScope != nil {
-            // 堆叠形态下屏幕上只有代表图：方向键按屏幕顺序移动，不能跳到收起的成员上。
-            let items = isStackingEnabled ? stackedPhotos(visiblePhotos) : visiblePhotos
+            let items = visiblePhotos
             guard !items.isEmpty else { return }
             guard let current = selection.first.flatMap({ id in
                 items.firstIndex(where: { $0.id == id })
@@ -102,7 +101,7 @@ extension LibraryStore {
             revealInWindow(target.id)
             return
         }
-        let items = isStackingEnabled ? stackedPhotos(visiblePhotos) : visiblePhotos
+        let items = visiblePhotos
         guard !items.isEmpty else { return }
         let currentIndex = selection.first.flatMap { id in
             items.firstIndex(where: { $0.id == id })
@@ -598,37 +597,6 @@ extension LibraryStore {
         let ext = (name as NSString).pathExtension
         let stem = (name as NSString).deletingPathExtension
         return ext.isEmpty ? stem + " 副本" : "\(stem) 副本.\(ext)"
-    }
-
-    /// 打印所选项目（⌘P）：每张照片一页，等比缩放居中。
-    func printCommand() {
-        let items = photos(forIDs: commandTargetIDs)
-        guard !items.isEmpty else {
-            showToast("没有可打印的项目")
-            return
-        }
-        let localItems = items.filter { !$0.isCloud }
-        guard !localItems.isEmpty else {
-            showToast("云端项目请先导出后再打印")
-            return
-        }
-
-        let printView = PhotoPrintView(items: localItems)
-        let info = (NSPrintInfo.shared.copy() as? NSPrintInfo) ?? NSPrintInfo.shared
-        info.topMargin = 30
-        info.bottomMargin = 30
-        info.leftMargin = 30
-        info.rightMargin = 30
-        info.horizontalPagination = .fit
-        info.verticalPagination = .fit
-        info.isHorizontallyCentered = true
-        info.isVerticallyCentered = true
-
-        let operation = NSPrintOperation(view: printView, printInfo: info)
-        operation.showsPrintPanel = true
-        operation.showsProgressPanel = true
-        operation.jobTitle = "拾光照片"
-        operation.run()
     }
 
     /// 幻灯片播放（⌥⌘P）。

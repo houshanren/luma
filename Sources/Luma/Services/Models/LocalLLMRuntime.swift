@@ -311,6 +311,13 @@ final class LocalLLMRuntime: ObservableObject {
 
     func refresh() async {
         isRuntimeInstalled = Self.locateBinary() != nil
+        // 没装运行时、开关也没开：不必探测端口和拉模型清单，启动与退出都更轻。
+        guard isRuntimeInstalled || ModelRegistry.isEnabled(.localLLM) else {
+            runtimeVersion = nil
+            isServerRunning = false
+            installedModels = []
+            return
+        }
         runtimeVersion = await Self.binaryVersion(at: Self.runtimeBinary)
         isServerRunning = await Self.serverVersion(session: session) != nil
         // 开关是关的：把上次残留的本机服务（旧版本没停干净的孤儿）收掉，
@@ -518,6 +525,8 @@ final class LocalLLMRuntime: ObservableObject {
         serverProcess = nil
         serverLogHandle = nil
         isServerRunning = false
+        // 没启用或没装运行时时不做端口扫描：lsof + ps 要起子进程，会把退出拖慢。
+        guard ModelRegistry.isEnabled(.localLLM), isRuntimeInstalled else { return }
         // 上次崩溃 / 被强杀留下的孤儿服务也一并收掉；这里只发信号，不等待退出。
         Self.terminateListeners(under: Self.runtimeRoot.path)
     }

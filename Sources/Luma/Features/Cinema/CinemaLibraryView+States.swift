@@ -289,13 +289,14 @@ extension CinemaLibraryView {
     }
 
     var emptyState: some View {
-        LumaEmptyState(symbol: "film.stack",
-                       title: mountID == nil ? "影院库还是空的" : "这个网盘的影院还是空的",
+        let perMount = scope.lockedMountID != nil
+        return LumaEmptyState(symbol: "film.stack",
+                       title: perMount ? "这个网盘的影院还是空的" : "影院库还是空的",
                        message: needsConfig
                            ? "先在设置里填写 TMDB API Key，或切换成免 Key 的豆瓣数据源，再回到这里刮削。"
-                           : (mountID == nil
-                              ? "点击顶部的「刮削」按钮开始。会扫描本地视频，按文件名匹配海报、类型与简介。"
-                              : "点击顶部的「刮削」按钮会把当前网盘扫描到的视频逐个匹配海报与简介；匹配不上的会放进「未识别」，仍然可以播放。"),
+                           : (perMount
+                              ? "点击顶部的「刮削」按钮会把当前网盘扫描到的视频逐个匹配海报与简介；匹配不上的会放进「未识别」，仍然可以播放。"
+                              : "点击顶部的「刮削」按钮开始。会扫描全部网络存储里的视频，按文件名匹配海报、类型与简介。"),
                        actions: needsConfig ? [] : [
                            LumaEmptyAction(title: "开始刮削",
                                            symbol: "sparkles",

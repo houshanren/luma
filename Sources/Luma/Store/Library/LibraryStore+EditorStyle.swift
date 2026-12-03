@@ -45,25 +45,39 @@ extension LibraryStore {
         guard !renders.isEmpty else { return 0 }
 
         LibraryPaths.prepare()
+        var applied = 0
         for render in renders {
             guard let position = photos.firstIndex(where: { $0.id == render.id }) else { continue }
             let filename = render.id.uuidString + ".jpg"
             let url = LibraryPaths.edited.appendingPathComponent(filename)
-            try? render.data.write(to: url, options: .atomic)
-
             var updated = photos[position]
             updated.editedFilename = filename
             updated.pixelWidth = render.width
             updated.pixelHeight = render.height
             updated.editRecipe = render.recipe
             updated.rotation = nil
-            ImportService.makeImageThumbnail(url: url, destination: LibraryPaths.thumbnailURL(for: updated))
+            let destination = LibraryPaths.thumbnailURL(for: updated)
+
+            // 写盘 + 缩略图在后台：一批最多几十张、每张几 MB，留在主线程会把界面卡住。
+            let written = await Task.detached(priority: .userInitiated) { () -> Bool in
+                do {
+                    try render.data.write(to: url, options: .atomic)
+                } catch {
+                    return false
+                }
+                ImportService.makeImageThumbnail(url: url, destination: destination)
+                return true
+            }.value
+            // 写失败就跳过这一张：不动内存状态，避免出现「界面说套用了、文件却没落盘」。
+            guard written else { continue }
+
             updated.editVersion += 1
             photos[position] = updated
             ImageLoader.invalidate(photo: updated)
+            applied += 1
         }
         save()
-        return renders.count
+        return applied
     }
 
     private struct StyleRender: Sendable {

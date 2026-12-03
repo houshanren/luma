@@ -1,11 +1,14 @@
 import SwiftUI
 import AppKit
 import Darwin
+import LumaSourceKit
 
 @main
 struct LumaApp: App {
     @NSApplicationDelegateAdaptor(LumaAppDelegate.self) private var appDelegate
     @State private var store: LibraryStore
+    /// 主机 /v1 服务：开关打开时监听端口，供 iPhone / iPad / Android / Windows 连入。
+    @State private var hostServer: HostServerController
     @State private var settings = AppSettings.shared
     /// 照片网格组件（LumaUI）的宿主：组件不依赖 Store / 设置，由这里统一桥接。
     @State private var gridBridge: LibraryPhotoGridBridge
@@ -19,6 +22,7 @@ struct LumaApp: App {
     @AppStorage(AtlasCatalogPaths.defaultsKey) private var atlasCatalogPath = ""
     /// 模块开关随当前图库保存：关掉的模块不再出现在「接入…」菜单里。
     private var cloudModule: Bool { settings.moduleCloud }
+    private var localModule: Bool { settings.moduleLocal }
     private var catalogModule: Bool { settings.moduleCatalog }
     private var televisionModule: Bool { settings.moduleTelevision }
     private var cinemaModule: Bool { settings.moduleCinema }
@@ -29,6 +33,15 @@ struct LumaApp: App {
         signal(SIGPIPE, SIG_IGN)
         // 数据层日志出口：Persistence 不依赖 App，由组合根把 Diagnostics 注入进去。
         PersistenceLog.sink = { Diagnostics.record($0) }
+        // 源解析层（LumaSourceKit）的宿主出口：日志、站点名词典与站点级键值都留在 App，
+        // 解析层本身只依赖 Foundation 与领域模型，iOS 端不注入时自动降级。
+        SourceBridge.logHandler = { Diagnostics.record($0) }
+        SourceBridge.actressNames = { CatalogNameDictionary.payload.actresses }
+        SourceBridge.studioNames = { CatalogNameDictionary.payload.studios }
+        SourceBridge.codeMakers = { CatalogNameDictionary.codeMakers }
+        SourceBridge.prewarmNames = { CatalogNameDictionary.prewarm() }
+        SourceBridge.readValue = { CatalogStore.data(forKey: $0) }
+        SourceBridge.writeValue = { CatalogStore.set($1, forKey: $0) }
         // 领域层的模型资源定位：Domain 不依赖模型安装目录，由组合根注入解析器。
         // 已安装模型目录优先于 App 包，因此标签 / 词表升级要在启动时同步到该目录。
         ModelRegistry.syncBundledTagAssetsIfNeeded()
@@ -41,31 +54,47 @@ struct LumaApp: App {
         PersonAvatarRegistry.cachedProvider = { request in
             PersonAvatarLoader.cached(request)
         }
-        // 组合根注入：Store 只依赖交互协议，AppKit 文件面板 / 弹窗实现留在视图层。
-        let store = LibraryStore()
+        // 组合根：各域 model 与长生命周期 service 先在这里建好，再交给 Store 转发。
+        let environment = AppEnvironment()
+        let store = LibraryStore(environment: environment)
         store.userInteraction = AppKitLibraryUserInteraction()
         // 缩略图组件（LumaUI）不依赖 Store：把原取图管线原样注入，缓存 / 解码 / 取消逻辑不变。
-        ThumbnailLoaderRegistry.load = { [weak store] photo, purpose, onQuick in
+        ThumbnailLoaderRegistry.load = { [weak store] photo, purpose, itemIndex, onQuick in
             guard let store else { return nil }
             return await PhotoThumbnailLoader.load(photo: photo,
                                                   purpose: purpose,
+                                                  itemIndex: itemIndex,
                                                   store: store,
                                                   onQuick: onQuick)
+        }
+        // 停手后的空闲预热：只解小图写缓存，走独立的预取闸门（不与可见格子抢槽位）。
+        ThumbnailPreheatRegistry.preheat = { photos, maxPixel in
+            ImageLoader.prefetchGridQuick(for: photos, maxPixel: maxPixel)
         }
         PersonAvatarRegistry.loadProvider = { [weak store] request in
             guard let store else { return nil }
             return await PersonAvatarLoader.load(request, store: store)
         }
         _store = State(wrappedValue: store)
+        // 设置页与启动路径共用同一个实例，开关状态才有一致的来源。
+        let hostServer = HostServerController.shared
+        _hostServer = State(wrappedValue: hostServer)
         // 网格组件只认 PhotoGridHost：桥接一次，整棵视图树共用同一份。
         _gridBridge = State(wrappedValue: LibraryPhotoGridBridge(store: store,
                                                                       settings: AppSettings.shared,
                                                                       selection: store.selectionModel))
+        // 菜单栏常驻：主机状态、开关、配对码都在这里。图标是否存在由
+        // 「设置 › 多端访问 › 菜单栏图标」决定（默认仅运行时显示）。
+        HostMenuBarPanelController.shared.install(store: store)
         // 本地模型上次已经装好并开着：启动时把本机服务拉起来，再把地址 / 模型名接进助手配置。
         // 放在 App 初始化里而不是某个设置页：用户没打开设置也要能直接用。
         Task { @MainActor in
             await LocalLLMRuntime.shared.refresh()
             store.applyLocalModelConfigIfReady()
+        }
+        // 主机 /v1：默认关闭，开关打开时在启动后监听端口。
+        Task { @MainActor in
+            hostServer.startIfEnabled(store: store)
         }
     }
 
@@ -129,6 +158,9 @@ struct LumaApp: App {
         }
         .defaultSize(width: LumaAppDelegate.preferredWindowSize.width,
                      height: LumaAppDelegate.preferredWindowSize.height)
+        // 窗口尺寸只由用户与状态恢复决定：默认的 `.automatic` 会让窗口跟着内容理想尺寸走，
+        // 换到理想尺寸很小的页面（例如影院：内容全在 overlay 里）时窗口会被拽回最小尺寸。
+        .windowResizability(.contentMinSize)
         .windowToolbarStyle(.unified)
         .commands {
             appCommandGroups
@@ -241,6 +273,12 @@ extension LumaApp {
             .keyboardShortcut("i", modifiers: [.command, .option])
             .disabled(store.isNativeContainer)
 
+            // 磁力播放：不弹输入框，直接读剪贴板；解析与起播都在后台，主线程不卡。
+            Button("播放剪贴板里的磁力链接") {
+                TorrentPlayback.shared.playClipboard(in: store)
+            }
+            .keyboardShortcut("v", modifiers: [.command, .option, .shift])
+
             Button("新建图库…") {
                 store.beginNewLibraryFlow()
             }
@@ -256,6 +294,13 @@ extension LumaApp {
                 if cloudModule {
                     Button("网络存储…") {
                         store.presentCloudWizard()
+                    }
+                }
+
+                // 本地存储：与网络存储共用挂载通道，但归「本地存储」模块开关管。
+                if localModule {
+                    Button("本地目录…") {
+                        store.presentCloudWizard(flow: .localDirectory)
                     }
                 }
 
@@ -369,27 +414,6 @@ extension LumaApp {
             .disabled(!store.canNavigateUp)
 
             Divider()
-
-            // 堆叠浏览形态：与工具栏的堆叠菜单保持同一份状态。
-            Menu("堆叠") {
-                ForEach(StackMode.allCases) { mode in
-                    Button {
-                        store.stackMode = mode
-                    } label: {
-                        if store.stackMode == mode {
-                            Label(mode.title, systemImage: "checkmark")
-                        } else {
-                            Text(mode.title)
-                        }
-                    }
-                }
-                if !store.expandedStackIDs.isEmpty {
-                    Divider()
-                    Button("收起全部堆叠") {
-                        store.collapseAllStacks()
-                    }
-                }
-            }
 
             Button("打开所选") {
                 if let id = store.commandTargetIDs.first {
@@ -997,8 +1021,11 @@ final class LumaAppDelegate: NSObject, NSApplicationDelegate {
     /// 点击 Dock / 再次打开 App 时，如果主窗口已经被关掉（例如助手还在后台跑），重新开一个。
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
         sender.unhide(nil)
-        // 有窗口时只做激活：系统会把该 App 的窗口一起带到前台，
-        // 这里不要再强行 makeKeyAndOrderFront，否则会把正在看的播放器 / 编辑器挤下去。
+        // 最小化的窗口不会跟着 Dock 点击自己回来：先还原，再判断要不要补开。
+        for window in NSApp.windows
+        where window.isMiniaturized && window.styleMask.contains(.titled) && !(window is NSPanel) {
+            window.deminiaturize(nil)
+        }
         if Self.mainWindow() == nil {
             Diagnostics.record("重新打开主窗口：当前没有可见窗口")
             MainWindowBridge.shared.open?()
@@ -1008,19 +1035,29 @@ final class LumaAppDelegate: NSObject, NSApplicationDelegate {
     }
 
     /// 被另一个实例激活、或窗口已被关闭时补开主窗口；有窗口则什么都不做。
+    ///
+    /// 多端访问开着时不再自动补窗：菜单栏面板、审批浮窗与通知都可能让 App 变成活跃，
+    /// 这时候把整个图库拽到前台会打断用户，也让后台审批失去了「不打扰」的意义。
     func applicationDidBecomeActive(_ notification: Notification) {
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) {
             guard Self.mainWindow() == nil else { return }
+            let hostOn = MainActor.assumeIsolated {
+                HostServerController.shared.isRunning
+            }
+            guard !hostOn else { return }
             Diagnostics.record("App 已激活但没有可见窗口，补开主窗口")
             MainWindowBridge.shared.open?()
         }
     }
 
+    /// 真正可用的主窗口：关闭 / 整窗隐藏（`orderOut`）之后窗口对象还留在 `NSApp.windows` 里，
+    /// 但它们不再属于「有窗口」。以前这里把隐形窗口也算作主窗口，导致 Dock 点击永远
+    /// 认为「已经有窗口」而什么都不做，表现就是整个窗口隐藏后再也点不开。
+    /// 最小化的窗口按「还在」处理：Dock 点击会先把它还原，不该再开第二个。
     private static func mainWindow() -> NSWindow? {
         NSApp.windows.first {
-            $0.isVisible && $0.styleMask.contains(.titled) && !($0 is NSPanel) && $0.sheetParent == nil
-        } ?? NSApp.windows.first {
-            $0.styleMask.contains(.titled) && !($0 is NSPanel) && $0.sheetParent == nil
+            ($0.isVisible || $0.isMiniaturized)
+                && $0.styleMask.contains(.titled) && !($0 is NSPanel) && $0.sheetParent == nil
         }
     }
 
@@ -1060,13 +1097,14 @@ final class LumaAppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
-        // 智能助手可能正在跑长任务（刮削 / 批量整理 / 多轮工具调用）：
-        // 这时关掉窗口只收起界面，后台继续执行；完成后从 Dock 重新打开就能看到结果。
-        let aiBusy = MainActor.assumeIsolated {
-            LibraryStore.current?.aiIsResponding == true
+        // 只有「多端访问」在跑（或暂停、令牌保留）时才驻留后台；
+        // 没开这个模式就保持原来的单机逻辑：关掉最后一个窗口即彻底退出。
+        let hostResident = MainActor.assumeIsolated {
+            let host = HostServerController.shared
+            return host.isRunning || host.isPaused
         }
-        Diagnostics.record("最后一个窗口关闭：aiBusy=\(aiBusy)")
-        return !aiBusy
+        Diagnostics.record("最后一个窗口关闭：hostResident=\(hostResident)")
+        return !hostResident
     }
 
     /// 本地模型服务跟着 Luma 走：退出时停掉 ollama serve，模型文件保留，下次启动自动拉起。
@@ -1083,6 +1121,9 @@ final class LumaAppDelegate: NSObject, NSApplicationDelegate {
         guard others.isEmpty else { return }
         MainActor.assumeIsolated {
             LocalLLMRuntime.shared.shutdown()
+            // BT 引擎是子进程：随 App 一起退出，不能留在后台继续占带宽与端口。
+            TorrentPlayback.shared.shutdown()
+            HostServerController.shared.stopTorrentEngine()
         }
     }
 
@@ -1127,8 +1168,13 @@ final class LumaAppDelegate: NSObject, NSApplicationDelegate {
         Diagnostics.install()
         Diagnostics.record("启动完成：applicationDidFinishLaunching")
         NotificationCenter.default.addObserver(forName: NSWindow.willCloseNotification, object: nil, queue: .main) { note in
-            if let window = note.object as? NSWindow, !(window is NSPanel) {
+            if let window = note.object as? NSWindow, !(window is NSPanel), !window.title.isEmpty {
                 Diagnostics.record("窗口即将关闭：\(window.title)")
+            }
+            // 「仅保留菜单栏」模式：最后一个主窗口关掉后把 Dock 图标收掉。
+            // 放到下一轮 runloop：此刻窗口还在 NSApp.windows 里且仍标记可见。
+            DispatchQueue.main.async {
+                MainActor.assumeIsolated { HostDockMode.apply() }
             }
         }
         // 统一凭据只在启动时读一次：把钥匙串授权框收在一次，登录 Cookie / 网盘 / AI
@@ -1142,6 +1188,8 @@ final class LumaAppDelegate: NSObject, NSApplicationDelegate {
         ControlKeyTextShortcuts.install()
         // 空闲时预热 ffmpeg 的杜比视界运行时，把 Vulkan 初始化挪出「点开视频」的等待。
         FFmpegPrewarm.schedule()
+        // 桌面小组件（D1）：启动后、回到前台时、以及每 20 分钟刷新一次快照。
+        WidgetFeedScheduler.start()
         // 星图词典（上万条女优 / 片商）首次读库、建索引要一两秒：
         // 启动时放后台预热，之后打开详情页或人物页不再阻塞主线程。
         Task.detached(priority: .utility) {

@@ -1,4 +1,5 @@
 import Foundation
+import LumaSourceKit
 
 /// 网盘全盘扫描：从挂载根目录广度优先遍历，按目录回调媒体条目，
 /// 供图库式浏览边扫边显示（不下载原图，缩略图与 EXIF 仍按需读取）。
@@ -35,14 +36,18 @@ enum CloudScanner {
     }
 
     /// 系统 / 回收站类目录不参与扫描，避免把 NAS 的 @eaDir 缩略图当成照片。
+    /// 微信 / 钉钉 / 飞书内部目录（缩略图、数据库、缓存等不含用户媒体的目录）也一并跳过。
     private static let skippedFolderNames: Set<String> = [
         "#recycle", "@recycle", "@eadir", ".trashes", ".trash", ".ds_store",
         ".thumbnails", ".cache", ".baidunetdisk", ".photoslibrary",
-        "$recycle.bin", "system volume information", "__macosx"
+        "$recycle.bin", "system volume information", "__macosx",
+        "thumb", "db_storage", "apm_record"
     ]
 
-    static func shouldSkipFolder(_ name: String) -> Bool {
+    static func shouldSkipFolder(_ name: String, allowingMediaThumb: Bool = false) -> Bool {
         let lower = name.lowercased()
+        // 微信 `cache/<月>/Message/<会话>/Thumb` 是聊天图片的明文缩略图，不能按通用缩略图目录跳过。
+        if allowingMediaThumb, lower == "thumb" { return false }
         return skippedFolderNames.contains(lower) || lower.hasPrefix(".")
     }
 
@@ -142,6 +147,12 @@ enum CloudScanner {
         }
 
         let root = mount.kind == .baidu ? "/" : ""
+        // 本机目录是本地枚举，成本远低于网盘；微信目录层级深（会话 / 月份 / 图片），
+        // 默认 1200 个目录会大面积截断，这里单独放宽上限。
+        let isLocalDirectory = mount.kind == .localDirectory
+        let weChatRoot = isLocalDirectory && WeChatDirectoryLayout.isWeChat(root: mount.baseURL)
+        let folderLimit = isLocalDirectory ? 20_000 : maxFolders
+        let mediaLimit = isLocalDirectory ? 60_000 : maxMedia
         let excludedPaths = Set(mount.excludedRoots.map(\.path).filter { !$0.isEmpty })
         // 向导里选过接入范围：只扫描这些目录，并把它们直接挂成侧边栏的顶层相簿。
         let scopeCandidates = mount.scopeRoots.filter {
@@ -219,7 +230,7 @@ enum CloudScanner {
                 if entry.isDirectory {
                     guard !entry.path.isEmpty,
                           !excludedPaths.contains(entry.path),
-                          !shouldSkipFolder(entry.name) else { continue }
+                          !shouldSkipFolder(entry.name, allowingMediaThumb: weChatRoot) else { continue }
                     actualChildren.insert(entry.path)
                     // 增量：父目录列表里的修改时间未变，直接复用上一轮这棵子树的目录与媒体。
                     if let incremental, Self.canReuse(entry, plan: incremental) {
@@ -253,9 +264,9 @@ enum CloudScanner {
             await onBatch(Batch(media: batch, folders: childFolders, container: folder),
                           folderCount,
                           mediaCount)
-            if newMediaCount >= maxMedia { truncated = true }
-            if truncated || newFolderCount >= maxFolders {
-                if newFolderCount >= maxFolders { truncated = true }
+            if newMediaCount >= mediaLimit { truncated = true }
+            if truncated || newFolderCount >= folderLimit {
+                if newFolderCount >= folderLimit { truncated = true }
                 break
             }
         }

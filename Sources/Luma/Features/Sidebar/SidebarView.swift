@@ -13,18 +13,23 @@ let tvSourceDragType = UTType(exportedAs: "com.luma.sidebar-tv-source")
 let systemSidebarDragType = UTType(exportedAs: "com.luma.sidebar-system-item")
 
 struct SidebarView: View {
+    /// 由 RootView 递增：只重建里面的行（修「工具栏重建后左栏一片空白」）。
+    /// 不能像以前那样给整个侧边栏加 `.id` —— ScrollView 连同安全区会一起换新，
+    /// 顶部容易多出一块空白，命中区域还会和画面错开一格。
+    var relayoutToken: Int = 0
     @Environment(LibraryStore.self) var store
     @Environment(CloudBrowserModel.self) var cloud
     @Environment(CatalogBrowserModel.self) var catalog
     @Environment(IPTVBrowserModel.self) var tv
     @Environment(AppSettings.self) var settings
     /// 模块开关随当前图库保存：关闭后整段入口不渲染，搜索也不再返回对应来源。
-    private var showTelevision: Bool { settings.moduleTelevision }
-    private var showCloudModule: Bool { settings.moduleCloud }
-    private var showCatalogModule: Bool { settings.moduleCatalog }
-    private var showCinemaModule: Bool { settings.moduleCinema }
+    var showTelevision: Bool { settings.moduleTelevision }
+    var showCloudModule: Bool { settings.moduleCloud }
+    var showLocalModule: Bool { settings.moduleLocal }
+    var showCatalogModule: Bool { settings.moduleCatalog }
+    var showCinemaModule: Bool { settings.moduleCinema }
     /// 星图不看模块开关：资料库被加载后入口才出现，卸载后整段消失。
-    private var showAtlasLibrary: Bool { AtlasCatalogLibrary.shared.isLoaded }
+    var showAtlasLibrary: Bool { AtlasCatalogLibrary.shared.isLoaded }
     /// 侧边栏相簿默认全部收起，只记录被用户展开的文件夹，避免一次渲染上千行。
     /// 展开 / 收起状态写入本地，下次启动沿用上次的层级。
     @State private var expandedFolders: Set<UUID> =
@@ -45,9 +50,20 @@ struct SidebarView: View {
     /// 默认收起「图库」分区内的当前图库实例，以及「媒体类型」与「场景」；
     /// 展开「图库」先看到实例，再展开实例才看到树，和网络存储一致。
     private static let defaultCollapsedSections: Set<String> = [
-        "library.current", "luma.media", "luma.scenes", "sys.media", "sys.scenes"
+        "library.current", "luma.media", "luma.scenes", "sys.media", "sys.scenes",
+        // 聚合视角：只看当前内容类型，其余一级分区默认收起（点标题时手风琴展开）。
+        "agg.videos", "agg.cinema", "agg.resources", "agg.television",
+        // 聚合视角的时间与分档：年份 / 时长 / 画质可能很长，默认收起。
+        "agg.photos.time", "agg.videos.duration", "agg.videos.quality", "agg.videos.time",
+        // 微信「聊天图片 · 按月」可能有几十个月，默认收起成一个入口。
+        "agg.photos.wechat.months",
+        // 影院 / 资源 / 电视的二级分组：默认只露形态与观看，其余按需展开。
+        "agg.cinema.years", "agg.cinema.genres", "agg.cinema.ratings",
+        "agg.cinema.runtimes", "agg.cinema.resolutions", "agg.cinema.specs",
+        "agg.cinema.countries",
+        "agg.resources.form.video", "agg.resources.form.gallery", "agg.resources.form.comprehensive",
+        "agg.tv.categories", "agg.tv.countries", "agg.tv.sources"
     ]
-    @State private var hoveredSection: String?
     @State private var dropTargetAlbumID: UUID?
     /// 系统相簿被拖到哪个文件夹上方（落点高亮）。
     @State var systemFolderDropTarget: Int64?
@@ -70,27 +86,39 @@ struct SidebarView: View {
 
     var body: some View {
         @Bindable var store = store
-        ScrollView {
+        // 顶部要让给工具栏的那一段，改成自己显式留白，不再让 ScrollView 吃容器安全区。
+        // 原因：窗口内播放器打开 / 关闭时，AppKit 会把侧边栏滚动视图的 top inset 从 52 改成 0，
+        // 而 SwiftUI 侧的安全区仍是 52——列表被画低一格、命中区域却留在原处，
+        // 表现就是顶部多一块空白、点 A 选中 B。显式留白只跟这一层的 safeAreaInsets 走，不会再错位。
+        GeometryReader { chrome in
+            let toolbarInset = max(0, chrome.safeAreaInsets.top)
+            ScrollView {
             // 系统图库可能带成千上万个相簿，侧边栏必须懒加载，否则一次性创建全部行会卡死主线程。
             LazyVStack(alignment: .leading, spacing: 1) {
-                // 智能助手工作台：左侧菜单里的独立一页，不挂在任何图库实例下面。
-                sidebarRow(.assistant, icon: "sparkles", title: "助手", color: Color.accentColor)
-                    .padding(.bottom, 6)
-                librariesSection
-                if showCloudModule {
-                    cloudSection
-                }
-                if showCatalogModule {
-                    catalogSection
-                }
-                if showCinemaModule {
-                    networkCinemaSection
-                }
-                if showTelevision {
-                    tvSection
-                }
-                if showAtlasLibrary {
-                    atlasSection
+                // 视角（来源 / 聚合）在「设置 › 浏览 › 侧边栏」里切换，侧边栏顶部不再占用一行。
+                if store.sidebarLayoutMode == .byContent {
+                    // 聚合视角：一级是内容类型，二级是该类型下所有来源的合并入口。
+                    contentAggregateSections
+                } else {
+                    librariesSection
+                    if showLocalModule {
+                        localSection
+                    }
+                    if showCloudModule {
+                        cloudSection
+                    }
+                    if showCatalogModule {
+                        catalogSection
+                    }
+                    if showCinemaModule {
+                        networkCinemaSection
+                    }
+                    if showTelevision {
+                        tvSection
+                    }
+                    if showAtlasLibrary {
+                        atlasSection
+                    }
                 }
             }
             .padding(.horizontal, 8)
@@ -100,16 +128,32 @@ struct SidebarView: View {
             // 不用 containerRelativeFrame：它在分栏拖拽的实时布局里会按「上一帧的列宽」
             // 算宽，内容会缩成一条贴在右边的窄栏（截图里的错位就是这样来的）。
             .frame(maxWidth: .infinity, alignment: .leading)
+            // 重建只作用于列表内容：ScrollView 与它的安全区保持不变。
+            .id(relayoutToken)
             // 整理面板挂在内容上而不是根视图：根视图已经有命名弹窗，避免两个 sheet 抢同一个挂载点。
             .sheet(item: $store.systemFolderPrompt) { _ in
                 SystemFolderOrganizeSheet()
                     .environment(store)
             }
         }
-        .scrollIndicators(.never)
+            .scrollIndicators(.never)
+            // 显式留出工具栏那一段，并放弃自动安全区：AppKit 的 inset 再怎么变都不影响绘制与命中。
+            .padding(.top, toolbarInset)
+            .ignoresSafeArea(.container, edges: .top)
+        }
         // 截图工具要求「逐层展开」时，把分区 / 文件夹 / 网盘 / 电视源一次展开。
         .onChange(of: store.sidebarExpandRequest) { _, _ in
             expandLevels(focus: store.sidebarExpandTarget)
+        }
+        // 聚合视角：切到某个内容类型时把它展开、其余一级分区合上，保证选中项始终可见。
+        // 从「按来源」行跳到单个挂载时 sidebarItem 不是聚合项，这里不介入。
+        .onChange(of: store.sidebarItem) { _, item in
+            guard store.sidebarLayoutMode == .byContent,
+                  let axis = item.aggregateAxis,
+                  isCollapsed(axis.sectionKey) else { return }
+            withAnimation(settings.motion.layout) {
+                expandExclusively(axis.sectionKey)
+            }
         }
         // 环境光垫在材质下面：侧边栏不是一块死灰，而是一层带颜色的磨砂玻璃。
         .background {
@@ -126,9 +170,18 @@ struct SidebarView: View {
                 .frame(width: 0.5)
                 .allowsHitTesting(false)
         }
-        .safeAreaInset(edge: .bottom) {
-            // 后台任务统一露出：网盘扫描 / 影院刮削 / 健康检测 / 日历补录。
-            SourceJobStatusBar()
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            // 助手入口只在用户「固定」之后出现，且固定在侧边栏最底部，不占日常浏览的位置。
+            VStack(spacing: 0) {
+                if store.isPinned(.system("assistant")) {
+                    sidebarRow(.assistant, icon: "sparkles", title: "助手",
+                               color: Color.accentColor, pinKey: "assistant")
+                        .padding(.horizontal, 8)
+                        .padding(.bottom, 4)
+                }
+                // 后台任务统一露出：网盘扫描 / 影院刮削 / 健康检测 / 日历补录。
+                SourceJobStatusBar()
+            }
         }
         // 拖拽范围收在 150–360：再窄行内文字会挤成省略号，再宽只是给行尾留白。
         // 内容本身用上面 LazyVStack 的 frame(maxWidth: .infinity) 跟随列宽：
@@ -185,6 +238,9 @@ struct SidebarView: View {
                     }
                 }
             }
+            // 侧边栏行必须有稳定身份：LazyVStack 里的行在树变化（展开 / 收起 / 切换视角）后
+            // 若被复用，会出现「高亮和点击不在同一行」的错位。
+            .id(item)
     }
 
     /// 「固定」区已经展示过的入口，原分区不再重复出现。
@@ -196,7 +252,12 @@ struct SidebarView: View {
     /// 「媒体类型」分区的入口：数量为 0 的不占位，已固定的只在「固定」区出现。
     func visibleMediaTypes(system: Bool) -> [MediaTypeKey] {
         let keys = system ? MediaTypeKey.allCases : MediaTypeKey.localCases
-        return keys.filter { (mediaTypeCounts[$0] ?? 0) > 0 && isUnpinned($0.rawValue) }
+        // 启动分片补齐前还数不出媒体类型：先把入口摆出来（不显示数量），
+        // 补完后自然回到「只显示数量 > 0」的规则，避免整段消失再出现。
+        let indexing = !system && !store.libraryIndexComplete
+        return keys.filter {
+            (mediaTypeCounts[$0] ?? 0) > 0 || (indexing && isUnpinned($0.rawValue))
+        }
     }
 
     /// 「更多项目」分区的入口顺序：与对应总览页一致；
@@ -250,7 +311,7 @@ struct SidebarView: View {
                 .padding(.horizontal, 12)
                 .padding(.vertical, 3)
         } else {
-            ForEach(store.pinnedItems) { item in
+            ForEach(store.pinnedItems.filter { $0 != .system("assistant") }) { item in
                 pinnedItemRow(item, system: system)
                     .onDrag { pinnedDragProviderForSidebar(item) }
                     .onDrop(of: [pinnedSidebarDragType],
@@ -421,13 +482,7 @@ struct SidebarView: View {
                             store.navigate(to: .folder(folder.id))
                         } label: {
                             HStack(spacing: LumaMetrics.sidebarRowSpacing) {
-                                Image(systemName: "folder.fill")
-                                    .font(.system(size: 12))
-                                    .foregroundStyle(.secondary)
-                                    .frame(width: LumaMetrics.sidebarCoverSize, height: LumaMetrics.sidebarCoverSize)
-                                    .background(Color.primary.opacity(0.08),
-                                                in: RoundedRectangle(cornerRadius: LumaMetrics.sidebarCoverRadius,
-                                                                     style: .continuous))
+                                LocalFolderCoverView(folderID: folder.id)
                                 Text(folder.name)
                                     .font(.system(size: LumaMetrics.sidebarTextSize))
                                     .lineLimit(1)
@@ -481,6 +536,7 @@ struct SidebarView: View {
                     }
                 }
             }
+            .id(folder.id)
         )
     }
 
@@ -499,7 +555,7 @@ struct SidebarView: View {
                 }
                 .padding(.leading, albumLeadingPadding(level, scope: scope))
                 .padding(.trailing, 8)
-                .padding(.vertical, 2)
+                .padding(.vertical, 3)
                 .contentShape(Rectangle())
                 .background {
                     if dropTargetAlbumID == album.id {
@@ -514,6 +570,7 @@ struct SidebarView: View {
             }
             .buttonStyle(.plain)
         }
+        .id(album.id)
         .onDrop(of: [.plainText], isTargeted: Binding(
             get: { dropTargetAlbumID == album.id },
             set: { targeted in
@@ -588,11 +645,12 @@ struct SidebarView: View {
                     Spacer(minLength: 0)
                 }
                 .padding(.horizontal, 8)
-                .padding(.vertical, 2)
+                .padding(.vertical, 3)
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
         }
+        .id(item)
         .contextMenu {
             Button("打开智能相簿") { store.navigate(to: item) }
             Button(store.isPinned(.smartAlbum(album.id)) ? "取消固定" : "固定到侧边栏") {
@@ -627,7 +685,6 @@ struct SidebarView: View {
             topPadding: topPadding,
             indent: indent,
             isModule: isModule,
-            isHovered: hoveredSection == key,
             onOpen: navigateTo.map { item in
                 {
                     if isTopLevelSection(key) {
@@ -642,9 +699,6 @@ struct SidebarView: View {
             },
             menu: menu
         )
-        .onHover { inside in
-            hoveredSection = inside ? key : (hoveredSection == key ? nil : hoveredSection)
-        }
     }
 
     func toggleSection(_ key: String) {
@@ -662,10 +716,13 @@ struct SidebarView: View {
         persistExpansionState()
     }
 
-    /// 顶层分区（图库 / 网络存储 / 网络资源 / 网络电视）做手风琴：
+    /// 顶层分区（图库 / 本地存储 / 网络存储 / 网络资源 / 网络电视）做手风琴：
     /// 展开一个，其余已展开的顶层分区自动合上；嵌套分区不参与。
     private static let topLevelSectionKeys: Set<String> = [
-        "library", "cloud", "catalog", "netcinema", "tv", "atlas"
+        "library", "local", "cloud", "catalog", "netcinema", "tv", "atlas",
+        SidebarContentAxis.photos.sectionKey, SidebarContentAxis.videos.sectionKey,
+        SidebarContentAxis.cinema.sectionKey, SidebarContentAxis.resources.sectionKey,
+        SidebarContentAxis.television.sectionKey
     ]
 
     private func isTopLevelSection(_ key: String) -> Bool {
@@ -675,7 +732,12 @@ struct SidebarView: View {
     /// 当前真正渲染出来的顶层分区：只在这些分区之间做手风琴，
     /// 避免把当前模式里看不见的分区也写进「已收起」。
     private var visibleTopLevelSectionKeys: [String] {
+        if store.sidebarLayoutMode == .byContent {
+            // 聚合视角的五个内容类型分区之间做手风琴，与来源视角的键互不影响。
+            return SidebarContentAxis.allCases.map(\.sectionKey)
+        }
         var keys: [String] = ["library"]
+        if showLocalModule { keys.append("local") }
         if showCloudModule { keys.append("cloud") }
         if showCatalogModule { keys.append("catalog") }
         if showCinemaModule { keys.append("netcinema") }

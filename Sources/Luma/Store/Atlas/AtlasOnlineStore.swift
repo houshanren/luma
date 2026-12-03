@@ -1,5 +1,6 @@
 import Foundation
 import Observation
+import LumaSourceKit
 
 /// 网络资源里的一条在线条目：视频或图集。
 struct AtlasOnlineEntry: Identifiable, Hashable, Codable {

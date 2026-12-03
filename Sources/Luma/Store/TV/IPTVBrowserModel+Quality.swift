@@ -1,4 +1,3 @@
-import AppKit
 import Foundation
 import LumaContentCore
 
@@ -84,20 +83,9 @@ extension IPTVBrowserModel {
 
     /// 频道的静态画质排名：优先用解析出的画质数字（1080p / 4K），
     /// 没有再按台名里的高清标记估一档。只用于同名频道之间挑源，不参与播放参数判断。
+    /// 实现在 `TVChannelQuality`，与 iPhone / iPad 共用一份。
     nonisolated static func qualityRank(_ channel: TVChannel) -> Int {
-        if let label = channel.qualityLabel,
-           let value = Int(label.lowercased().replacingOccurrences(of: "p", with: "")),
-           value > 0 {
-            return value
-        }
-        let name = channel.name.lowercased()
-        if name.contains("4k") || name.contains("uhd") { return 2160 }
-        if name.contains("1080") || name.contains("fhd") { return 1080 }
-        if name.contains("高清") || name.contains("hd") { return 1000 }
-        if name.contains("720") { return 720 }
-        if name.contains("576") { return 576 }
-        if name.contains("sd") { return 480 }
-        return 0
+        TVChannelQuality.rank(channel)
     }
 
     func recordProbePoint(channelID: String, report: TVProbeReport) {

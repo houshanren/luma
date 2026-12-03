@@ -168,6 +168,7 @@ extension LibraryStore {
         switch scope {
         case .local: return .cinema
         case .mount(let id): return .cloudCinema(id)
+        case .allMounts: return .cloudCinemaAll
         }
     }
 

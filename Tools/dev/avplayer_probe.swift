@@ -46,6 +46,12 @@ struct ProbeReport: Codable {
     var likelyToKeepUp: Bool?
     var playerError: String?
     var elapsedSeconds: Double
+    /// 从创建 AVPlayerItem 到 readyToPlay 的秒数（网络片源的"可播"耗时）。
+    var readySeconds: Double?
+    /// 从 play() 到解出第一帧像素的秒数（真实首帧）。
+    var firstFrameSeconds: Double?
+    /// 从 play() 到播放进度连续走过 1 秒的耗时（用户感知的"起播完成"）。
+    var steadySeconds: Double?
     /// 手动选中的 HLS 音轨（验证多音轨 master 的即时切换）。
     var selectedAudio: String?
     /// AVPlayerItem.tracks：HLS 的 AVURLAsset.tracks 常常为空，
@@ -116,6 +122,9 @@ func describe(_ url: URL, headers: [String: String],
         likelyToKeepUp: nil,
         playerError: nil,
         elapsedSeconds: 0,
+        readySeconds: nil,
+        firstFrameSeconds: nil,
+        steadySeconds: nil,
         selectedAudio: nil,
         itemTracks: nil,
         displayEDR: NSScreen.main.map { Double($0.maximumExtendedDynamicRangeColorComponentValue) },
@@ -174,15 +183,22 @@ func describe(_ url: URL, headers: [String: String],
     }
 
     // 真正起播：AVPlayerItem 进入 readyToPlay 后 play 1.5 秒，记录速率与错误。
+    let itemStartedAt = Date()
     let item = AVPlayerItem(asset: asset)
     let player = AVPlayer(playerItem: item)
     player.isMuted = true
     player.automaticallyWaitsToMinimizeStalling = true
+    // 首帧像素检测：解码器真的吐出一帧才算"看见了"。
+    let output = AVPlayerItemVideoOutput(pixelBufferAttributes: [
+        kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA
+    ])
+    item.add(output)
 
     let deadline = Date().addingTimeInterval(15)
     while item.status == .unknown, Date() < deadline {
         try? await Task.sleep(nanoseconds: 100_000_000)
     }
+    report.readySeconds = Date().timeIntervalSince(itemStartedAt)
     switch item.status {
     case .readyToPlay: report.itemStatus = "readyToPlay"
     case .failed: report.itemStatus = "failed"
@@ -233,7 +249,30 @@ func describe(_ url: URL, headers: [String: String],
                               + ":enabled=\(itemTrack.isEnabled)")
         }
         report.itemTracks = itemTracks
+        let playStartedAt = Date()
         player.play()
+        // 等第一帧真的出来：copyPixelBuffer 为空只说明还没解出画面。
+        var sawFrame: Double?
+        while Date().timeIntervalSince(playStartedAt) < 5 {
+            let time = item.currentTime()
+            if output.copyPixelBuffer(forItemTime: time, itemTimeForDisplay: nil) != nil {
+                sawFrame = Date().timeIntervalSince(playStartedAt)
+                break
+            }
+            try? await Task.sleep(nanoseconds: 20_000_000)
+        }
+        report.firstFrameSeconds = sawFrame
+        // 起播完成 = 进度真的走过 1 秒；只看 readyToPlay 会把"黑屏等数据"算成已起播。
+        var steady: Double?
+        while Date().timeIntervalSince(playStartedAt) < 20 {
+            let seconds = player.currentTime().seconds
+            if seconds.isFinite, seconds >= 1.0 {
+                steady = Date().timeIntervalSince(playStartedAt)
+                break
+            }
+            try? await Task.sleep(nanoseconds: 50_000_000)
+        }
+        report.steadySeconds = steady
         try? await Task.sleep(nanoseconds: 1_500_000_000)
         report.playedRate = Double(player.rate)
         let seconds = player.currentTime().seconds

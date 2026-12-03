@@ -275,9 +275,12 @@ extension CinemaLibraryView {
         let progress = store.cinemaProgress[entry.id]
         let isFavorite = store.cinemaUserState(for: entry.id).favorite
         return ZStack(alignment: .bottomLeading) {
-            CinemaArtwork(urlString: entry.backdropURL ?? entry.posterURL, maxPixelSize: 1600)
-                .frame(maxWidth: .infinity)
+            // 底图放 overlay：fill 模式会返回比容器更宽的尺寸，直接当子节点会撑宽整页。
+            Color.clear
                 .frame(height: 344)
+                .overlay {
+                    CinemaArtwork(urlString: entry.backdropURL ?? entry.posterURL, maxPixelSize: 1600)
+                }
                 .clipped()
             LinearGradient(colors: [.black.opacity(0.05), .black.opacity(0.35), .black.opacity(0.92)],
                            startPoint: .top, endPoint: .bottom)
@@ -377,9 +380,12 @@ extension CinemaLibraryView {
         let resume = resumeEpisode(for: item)
         let watched = watchedEpisodeCount(item)
         return ZStack(alignment: .bottomLeading) {
-            CinemaArtwork(urlString: item.backdropURL ?? item.posterURL, maxPixelSize: 1600)
-                .frame(maxWidth: .infinity)
+            // 底图放 overlay：fill 模式会返回比容器更宽的尺寸，直接当子节点会撑宽整页。
+            Color.clear
                 .frame(height: 344)
+                .overlay {
+                    CinemaArtwork(urlString: item.backdropURL ?? item.posterURL, maxPixelSize: 1600)
+                }
                 .clipped()
             LinearGradient(colors: [.black.opacity(0.05), .black.opacity(0.35), .black.opacity(0.92)],
                            startPoint: .top, endPoint: .bottom)

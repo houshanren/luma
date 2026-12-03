@@ -1,9 +1,10 @@
 import Foundation
 import AppKit
-import SwiftUI
+
 import CoreLocation
 import UniformTypeIdentifiers
 import LumaContentCore
+import LumaSourceKit
 
 extension LibraryStore {
     // MARK: - Compression

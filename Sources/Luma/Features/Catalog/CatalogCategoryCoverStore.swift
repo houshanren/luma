@@ -1,6 +1,7 @@
 import Foundation
 import Observation
 import LumaContentCore
+import LumaSourceKit
 
 /// 二级分类（衣着 / 身材 / 玩法…）的门面图：取该分类第一页里第一张内容的封面。
 ///

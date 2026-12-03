@@ -8,13 +8,8 @@ struct AtlasHubView: View {
     @Environment(LibraryStore.self) private var store
 
     var body: some View {
-        @Bindable var atlas = atlas
-        VStack(spacing: 0) {
-            header
-            Divider().opacity(0.15)
-            content
-        }
-        .background(LumaAmbientBackground(intensity: 0.55))
+        content
+            .background(LumaAmbientBackground(intensity: 0.55))
         .task { atlas.bootstrapIfNeeded() }
         .onAppear { consumePending() }
         .onChange(of: store.searchText) { _, _ in syncWindowSearch() }
@@ -34,134 +29,6 @@ struct AtlasHubView: View {
         let keyword = store.searchText.trimmingCharacters(in: .whitespacesAndNewlines)
         guard atlas.searchText != keyword else { return }
         atlas.searchText = keyword
-    }
-
-    // MARK: 页头
-
-    private var header: some View {
-        @Bindable var atlas = atlas
-        return VStack(alignment: .leading, spacing: 10) {
-            HStack(alignment: .firstTextBaseline, spacing: 12) {
-                VStack(alignment: .leading, spacing: 3) {
-                    HStack(spacing: 8) {
-                        Image(systemName: "sparkles")
-                            .font(.system(size: 15, weight: .semibold))
-                            .foregroundStyle(Color.accentColor)
-                        Text("拾光星图")
-                            .font(.system(size: 20, weight: .bold, design: .serif))
-                        Text("FILM ATLAS")
-                            .font(.system(size: 9.5, weight: .semibold, design: .rounded))
-                            .tracking(2)
-                            .foregroundStyle(.tertiary)
-                    }
-                    Text(atlas.mode.subtitle)
-                        .font(.system(size: 11))
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
-                }
-                Spacer()
-                totalsChips
-            }
-
-            HStack(spacing: 10) {
-                searchField
-                AtlasModeBar(mode: $atlas.mode)
-                Spacer(minLength: 0)
-            }
-
-            if atlas.mode == .discover || atlas.mode == .people || atlas.mode == .works {
-                regionChips
-            }
-        }
-        .padding(.horizontal, 20)
-        .padding(.top, 13)
-        .padding(.bottom, 11)
-        .background(alignment: .top) {
-            LinearGradient(colors: [Color.accentColor.opacity(0.06), .clear],
-                           startPoint: .top, endPoint: .bottom)
-                .frame(height: 120)
-                .allowsHitTesting(false)
-        }
-    }
-
-    private var searchField: some View {
-        @Bindable var atlas = atlas
-        return HStack(spacing: 6) {
-            Image(systemName: "magnifyingglass")
-                .font(.system(size: 10.5))
-                .foregroundStyle(.tertiary)
-            TextField("搜索人物、番号或片名", text: $atlas.searchText)
-                .textFieldStyle(.plain)
-                .font(.system(size: 11.5))
-            if !atlas.searchText.isEmpty {
-                Button {
-                    atlas.searchText = ""
-                } label: {
-                    Image(systemName: "xmark.circle.fill")
-                        .font(.system(size: 10))
-                        .foregroundStyle(.tertiary)
-                }
-                .buttonStyle(.plain)
-            }
-        }
-        .padding(.horizontal, 9)
-        .frame(width: 236, height: 27)
-        .background(Color.primary.opacity(0.05), in: Capsule(style: .continuous))
-        .overlay {
-            Capsule(style: .continuous)
-                .strokeBorder(Color.primary.opacity(0.08), lineWidth: 0.5)
-        }
-    }
-
-    private var totalsChips: some View {
-        HStack(spacing: 8) {
-            chip("人物", AtlasLook.compact(atlas.totals.people))
-            chip("作品", AtlasLook.compact(atlas.totals.works))
-            chip("分类", AtlasLook.compact(atlas.totals.genres))
-        }
-    }
-
-    private func chip(_ title: String, _ value: String) -> some View {
-        VStack(alignment: .trailing, spacing: 1) {
-            Text(value)
-                .font(.system(size: 13, weight: .semibold, design: .rounded))
-                .monospacedDigit()
-            Text(title)
-                .font(.system(size: 9))
-                .foregroundStyle(.tertiary)
-        }
-        .padding(.horizontal, 10)
-        .padding(.vertical, 5)
-        .background(Color.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
-    }
-
-    private var regionChips: some View {
-        @Bindable var atlas = atlas
-        let regions: [(String?, String)] = [(nil, "全部"), ("japan", "日本"), ("china", "大陆"),
-                                            ("taiwan", "台湾"), ("hongkong", "香港"),
-                                            ("korea", "韩国"), ("western", "欧美")]
-        return HStack(spacing: 5) {
-            ForEach(regions, id: \.1) { item in
-                Button {
-                    atlas.regionFilter = item.0
-                } label: {
-                    Text(item.1)
-                        .font(.system(size: 10.5, weight: .medium))
-                        .foregroundStyle(atlas.regionFilter == item.0 ? Color.white : Color.secondary)
-                        .padding(.horizontal, 9)
-                        .padding(.vertical, 3.5)
-                        .background {
-                            if atlas.regionFilter == item.0 {
-                                Capsule().fill(Color.accentColor.opacity(0.85))
-                            } else {
-                                Capsule().fill(Color.primary.opacity(0.05))
-                            }
-                        }
-                }
-                .buttonStyle(.plain)
-            }
-            Spacer(minLength: 0)
-        }
     }
 
     @ViewBuilder
@@ -184,14 +51,15 @@ struct AtlasHubView: View {
                 AtlasGalleriesView()
             case .people:
                 AtlasArchiveView()
+            case .domestic:
+                AtlasDomesticView()
             }
         }
     }
 
     private func consumePending() {
         if let id = atlas.pendingPersonID {
-            atlas.mode = .people
-            atlas.selectedPersonID = id
+            atlas.openPerson(id)
             atlas.pendingPersonID = nil
         }
         if let id = atlas.pendingWorkID {

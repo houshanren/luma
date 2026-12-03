@@ -1,6 +1,7 @@
 import AppKit
 import SwiftUI
 import LumaContentCore
+import LumaSourceKit
 
 // MARK: - 连接 / 编辑网络存储
 
@@ -838,7 +839,7 @@ struct CloudMountInfoView: View {
                     .font(.system(size: 13, weight: .semibold))
                 row("类型", mount.kind.title)
                 if mount.scopeRoots.isEmpty {
-                    row("浏览范围", "整个网盘")
+                    row("浏览范围", mount.kind == .localDirectory ? "整个目录" : "整个网盘")
                 } else {
                     row("浏览范围", "\(mount.scopeRoots.count) 个目录："
                         + mount.scopeRoots.prefix(3).map(\.name).joined(separator: "、"))
@@ -847,7 +848,10 @@ struct CloudMountInfoView: View {
                     row("排除目录", "\(mount.excludedRoots.count) 个："
                         + mount.excludedRoots.prefix(3).map(\.name).joined(separator: "、"))
                 }
-                if mount.kind == .webdav || mount.kind == .smb {
+                if mount.kind == .localDirectory {
+                    row("本机目录", mount.baseURL)
+                    row("授权", "完全磁盘访问（只读）")
+                } else if mount.kind == .webdav || mount.kind == .smb {
                     row("服务器", mount.baseURL)
                     if !mount.username.isEmpty {
                         row("账号", mount.username)
@@ -861,11 +865,13 @@ struct CloudMountInfoView: View {
                 }
                 row("当前路径", store.cloudBreadcrumbChain.map(\.name).joined(separator: " / "))
                 row("内容", "\(store.cloudRootFolders.count) 个相簿 · \(cloud.photos.count) 个媒体")
-                Text(mount.kind == .smb
-                     ? "SMB 挂载。只读浏览，原图与视频按需读取，缩略图缓存在本地图库；不支持上传、重命名与删除。"
-                     : store.isCurrentCloudWritable
-                        ? "WebDAV 挂载。原图与视频按需读取，缩略图写入本地缓存；支持上传、重命名、新建文件夹与删除。"
-                        : "官方网盘挂载。原图与视频按需读取，缩略图为服务端生成；当前为只读浏览。")
+                Text(mount.kind == .localDirectory
+                     ? "本地目录。只读扫描，原图与视频按需读取，缩略图缓存在本地图库；不修改、不移动、不删除目录里的任何文件。"
+                     : mount.kind == .smb
+                        ? "SMB 挂载。只读浏览，原图与视频按需读取，缩略图缓存在本地图库；不支持上传、重命名与删除。"
+                        : store.isCurrentCloudWritable
+                           ? "WebDAV 挂载。原图与视频按需读取，缩略图写入本地缓存；支持上传、重命名、新建文件夹与删除。"
+                           : "官方网盘挂载。原图与视频按需读取，缩略图为服务端生成；当前为只读浏览。")
                     .font(.system(size: 10.5))
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)

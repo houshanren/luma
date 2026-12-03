@@ -3,6 +3,10 @@ import CoreGraphics
 import Combine
 import Observation
 
+// 起流会话编排 ffmpeg 转封装与本地 HLS，只在主机（macOS）编译；
+// 客户端播放远端 /v1 HLS，不需要这一层。
+#if os(macOS)
+
 /// 一次边下边播起流的完整输入：由 App 的播放页提供，内核不解析图库 / 网盘 / 剧集。
 public struct PlaybackStreamContext {
     public var photoID: UUID
@@ -55,6 +59,8 @@ public struct PlaybackStreamContext {
     /// 换片令牌：起流完成后用来判断这次请求是否已经过期。
     public var generation: Int
     public var isCurrent: () -> Bool
+    /// 磁力流：起步预读一个缓冲窗口，砍掉 readrate 带来的首段等待。
+    public var prefetchBurst: Bool
 
     public init(photoID: UUID,
                 title: String,
@@ -87,7 +93,8 @@ public struct PlaybackStreamContext {
                 isLive: Bool = false,
                 directRemoteInput: Bool = false,
                 generation: Int,
-                isCurrent: @escaping () -> Bool) {
+                isCurrent: @escaping () -> Bool,
+                prefetchBurst: Bool = false) {
         self.photoID = photoID
         self.title = title
         self.sourceURL = sourceURL
@@ -120,6 +127,7 @@ public struct PlaybackStreamContext {
         self.directRemoteInput = directRemoteInput
         self.generation = generation
         self.isCurrent = isCurrent
+        self.prefetchBurst = prefetchBurst
     }
 }
 
@@ -496,7 +504,8 @@ public final class PlaybackSession {
                 cacheSignature: context.cacheSignature,
                 isLive: context.isLive,
                 directRemoteInput: context.directRemoteInput,
-                refreshSource: context.refreshSource)
+                refreshSource: context.refreshSource,
+                prefetchBurst: context.prefetchBurst)
             do {
                 // 起流要做目录清理、拉起 ffmpeg、等服务写首段：全部是阻塞操作，
                 // 放后台执行，否则打开视频的瞬间界面会停住。
@@ -801,3 +810,5 @@ public final class PlaybackSession {
         }
     }
 }
+
+#endif

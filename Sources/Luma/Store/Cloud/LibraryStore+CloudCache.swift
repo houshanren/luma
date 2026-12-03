@@ -94,10 +94,14 @@ extension LibraryStore {
     /// 打开某个网盘时回填人物聚类结果与已扫描标记。
     func loadCloudCacheForMount(_ mountID: UUID) {
         guard let store = metadataStore else { return }
-        let people = store.loadCloudPeople(mountID: mountID)
-        if !people.isEmpty {
-            cloudModel.people = people
-            cloudScopeCountsCacheKey = nil
+        // 人物聚类是一次 SQLite 读：放后台，点侧边栏时不占主线程。
+        Task { [weak self] in
+            let people = await Task.detached(priority: .userInitiated) {
+                store.loadCloudPeople(mountID: mountID)
+            }.value
+            guard let self, self.cloudModel.insightMountID == mountID, !people.isEmpty else { return }
+            self.cloudModel.people = people
+            self.cloudScopeCountsCacheKey = nil
         }
     }
 

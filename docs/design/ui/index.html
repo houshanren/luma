@@ -1,0 +1,176 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>拾光 Luma · UI 原型总览</title>
+<link rel="stylesheet" href="../assets/proto/base.css">
+<style>
+body{
+  min-height:100vh;background:
+    radial-gradient(900px 620px at 10% -10%,rgba(47,107,255,.10),transparent 62%),
+    radial-gradient(820px 560px at 100% 0%,rgba(140,90,255,.07),transparent 58%),
+    #EEF1F5;
+  padding:56px 32px 64px;color:var(--text);
+}
+.wrap{max-width:1120px;margin:0 auto}
+.hd{display:flex;align-items:center;gap:12px}
+.hd .logo{width:38px;height:38px;border-radius:12px;overflow:hidden;flex:none;
+  box-shadow:0 8px 20px -10px rgba(47,107,255,.6)}
+.hd .logo img{width:100%;height:100%;object-fit:cover;display:block}
+.hd h1{font-size:21px;font-weight:700;letter-spacing:-.5px}
+.hd .sub{font-size:11.5px;color:var(--text-3);margin-top:2px}
+.lead{margin-top:22px;font-size:12.5px;line-height:1.85;color:var(--text-2);max-width:860px}
+.lead b{color:var(--text)}
+.meta{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px}
+.pill{display:inline-flex;align-items:center;gap:6px;height:26px;padding:0 10px;border-radius:999px;
+  background:#fff;border:.5px solid var(--line-2);font-size:10.5px;font-weight:600;color:var(--text-2)}
+.pill i{width:5px;height:5px;border-radius:50%;background:var(--ok)}
+.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;margin-top:30px}
+@media(max-width:980px){.grid{grid-template-columns:repeat(2,1fr)}}
+@media(max-width:660px){.grid{grid-template-columns:1fr}}
+.card{display:flex;flex-direction:column;background:#fff;border:.5px solid var(--line);
+  border-radius:18px;padding:18px;box-shadow:0 18px 40px -34px rgba(16,24,40,.45);
+  transition:transform .18s ease,box-shadow .18s ease}
+.card:hover{transform:translateY(-2px);box-shadow:0 26px 50px -34px rgba(16,24,40,.5)}
+.card .tag{display:inline-flex;align-self:flex-start;align-items:center;gap:5px;height:22px;padding:0 8px;
+  border-radius:6px;font-size:9.5px;font-weight:700;letter-spacing:.04em;text-transform:uppercase}
+.card h2{font-size:16px;font-weight:700;letter-spacing:-.3px;margin-top:12px}
+.card .dim{font:600 10px/1 var(--mono);color:var(--text-4);margin-top:5px;letter-spacing:.04em}
+.card p{font-size:11.5px;line-height:1.7;color:var(--text-2);margin-top:10px;flex:1}
+.card ul{list-style:none;display:flex;flex-wrap:wrap;gap:5px;margin-top:12px}
+.card li{font-size:10px;font-weight:600;color:var(--text-2);background:var(--surface-2);
+  border-radius:6px;padding:4px 7px}
+.card a{display:flex;align-items:center;justify-content:space-between;margin-top:16px;height:34px;
+  padding:0 12px;border-radius:9px;background:var(--text);color:#fff;font-size:11.5px;font-weight:650;
+  text-decoration:none}
+.card a span{opacity:.55;font:600 10px/1 var(--mono)}
+.card.t-phone .tag{color:#2f6bff;background:rgba(47,107,255,.1)}
+.card.t-tab .tag{color:#7a5cff;background:rgba(122,92,255,.1)}
+.card.t-tv .tag{color:#b8791a;background:rgba(184,121,26,.12)}
+.card.t-desk .tag{color:#17976a;background:rgba(23,151,106,.1)}
+.sec{margin-top:40px}
+.sec h3{font-size:14px;font-weight:700;letter-spacing:-.2px}
+.sec .sh{font-size:11.5px;color:var(--text-3);margin-top:4px}
+.cols{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-top:14px}
+@media(max-width:900px){.cols{grid-template-columns:1fr}}
+.panel{background:#fff;border:.5px solid var(--line);border-radius:14px;padding:16px}
+.panel b{display:block;font-size:12px;font-weight:650}
+.panel span{display:block;font-size:10.5px;color:var(--text-3);line-height:1.7;margin-top:6px}
+.panel a{color:var(--accent);text-decoration:none;font-weight:600}
+.panel .files{font:500 10px/1.9 var(--mono);color:var(--text-3);margin-top:8px}
+.foot{margin-top:44px;padding-top:16px;border-top:.5px solid var(--line);
+  display:flex;align-items:center;gap:10px;font-size:10.5px;color:var(--text-4)}
+.foot .sp{flex:1}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="hd">
+    <span class="logo"><img src="../assets/brand/icon_128.png" alt="拾光 Luma"></span>
+    <div>
+      <h1>拾光 Luma · UI 原型总览</h1>
+      <div class="sub">五端原型集中入口 · 共享样式与真实素材 · 2026-12-01</div>
+    </div>
+  </div>
+
+  <p class="lead">
+    原型全部是 <b>纯 HTML / CSS / JS 单文件</b>，共用 <b>assets/proto</b> 的设计令牌、SVG 图标与数据，
+    以及 <b>assets/photos · assets/cinema</b> 的真实素材，不依赖构建、不联网、不使用占位图。
+    结构上遵循「<b>单一主机 + 多薄客户端</b>」：Mac / Windows 作主机，其余端通过 <b>/v1</b> 读写。
+  </p>
+  <div class="meta">
+    <span class="pill"><i></i>纯白浅色 + 暗场影院</span>
+    <span class="pill"><i></i>共享 40 张真实照片 / 12 部真实影视</span>
+    <span class="pill"><i></i>5 端 JS 语法校验通过</span>
+  </div>
+
+  <div class="grid">
+    <div class="card t-phone">
+      <span class="tag">随身客户端</span>
+      <h2>iPhone</h2>
+      <div class="dim">390 × 844 · Swift 复用</div>
+      <p>五标签（图库 / 影院 / 电视 / 助手 / 我的）。图库用「一行时间档 + 聚合卡片导轨」，影院用「单行分类 + 筛选光箱」，详情对齐 Mac 全量。</p>
+      <ul><li>聚合导轨</li><li>筛选光箱</li><li>本机同步</li><li>实况照片</li></ul>
+      <a href="luma-iphone-prototype/index.html">打开原型 <span>↗</span></a>
+    </div>
+
+    <div class="card t-tab">
+      <span class="tag">大屏客户端</span>
+      <h2>iPad</h2>
+      <div class="dim">1194 × 834 · 三栏</div>
+      <p>侧栏对齐 Mac（来源 / 图库 / 设备全部可操作），影院与图库同 iPhone 的聚合逻辑，功能拾起可即时隐藏分组与标题。</p>
+      <ul><li>Mac 侧栏</li><li>四布局</li><li>演员页</li><li>编辑器</li></ul>
+      <a href="luma-ipad-prototype/index.html">打开原型 <span>↗</span></a>
+    </div>
+
+    <div class="card t-tv">
+      <span class="tag">客厅观影端</span>
+      <h2>Android TV</h2>
+      <div class="dim">1280 × 720 · D-pad</div>
+      <p>一级分类直达：顶部即 电影 / 剧集 / 综艺 / 纪录片 / 演唱会 / 动漫 / 动画片。每类是独立聚合页（Hero + 继续观看 + 海报墙）。</p>
+      <ul><li>一级分类</li><li>全局搜索</li><li>我的 dock</li><li>直播回看</li></ul>
+      <a href="luma-android-tv-prototype/index.html">打开原型 <span>↗</span></a>
+    </div>
+
+    <div class="card t-phone">
+      <span class="tag">随身客户端</span>
+      <h2>Android 手机</h2>
+      <div class="dim">390 × 844 · Material You</div>
+      <p>首版做「影院 + IPTV」，详情页对齐 iPhone 全量；相册回传与编辑、电视遥控、系统级能力与 Android 专属外观。</p>
+      <ul><li>影院 + IPTV</li><li>回传编辑</li><li>遥控</li><li>Material You</li></ul>
+      <a href="luma-android-phone-prototype/index.html">打开原型 <span>↗</span></a>
+    </div>
+
+    <div class="card t-desk">
+      <span class="tag">桌面主机</span>
+      <h2>Windows</h2>
+      <div class="dim">1440 × 900 · 主机</div>
+      <p>原样复刻 Mac 的目录图库与影院详情，可作为主机提供 <b>/v1</b>；功能拾起、技能码、设备状态与 Mac 同构。</p>
+      <ul><li>Mac 复刻</li><li>双主机</li><li>技能码</li><li>设备状态</li></ul>
+      <a href="luma-windows-prototype/index.html">打开原型 <span>↗</span></a>
+    </div>
+
+    <div class="card">
+      <span class="tag" style="color:var(--text-3);background:var(--surface-2)">共享层</span>
+      <h2>设计系统</h2>
+      <div class="dim">assets/proto</div>
+      <p>跨端唯一来源：颜色令牌、字号、圆角、阴影、SVG 图标与 40 张照片 / 12 部影视数据。改一次，五端同时生效。</p>
+      <ul><li>base.css</li><li>icons.js</li><li>data.js</li></ul>
+      <a href="../assets/proto/base.css">查看令牌 <span>↗</span></a>
+    </div>
+  </div>
+
+  <div class="sec">
+    <h3>共享资产与规则</h3>
+    <div class="sh">原型只做界面与交互；所有口径以文档为准。</div>
+    <div class="cols">
+      <div class="panel">
+        <b>共享样式</b>
+        <span>纯白浅色（#FFFFFF）+ 暗场影院；分隔线 0.5px，层级不靠底色差。改令牌即全端生效。</span>
+        <div class="files">base.css · icons.js · data.js</div>
+      </div>
+      <div class="panel">
+        <b>真实素材</b>
+        <span>40 张实拍照片、12 部影视的海报 / 剧照 / 演员图；不画假图、不用占位图。</span>
+        <div class="files">assets/photos · assets/cinema</div>
+      </div>
+      <div class="panel">
+        <b>规则与能力</b>
+        <span>跨端规则、能力矩阵与各端子文档集中在 docs/product，原型与文档同源更新。</span>
+        <div class="files">
+          <a href="../../product/luma-cross-platform-rules-2026-11.md">跨端规则</a> ·
+          <a href="../../product/luma-capability-matrix-2026-12.md">能力矩阵</a>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="foot">
+    <span>拾光 Luma · UI 原型总览</span>
+    <span class="sp"></span>
+    <span>build 260 · 2026-12-01</span>
+  </div>
+</div>
+</body>
+</html>

@@ -1,0 +1,1 @@
+PhotosKnowledgeGraph.GraphManager	: _TtCs12_SwiftObject	inst=0

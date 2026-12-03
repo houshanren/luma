@@ -1,0 +1,2 @@
+CloudPhotoServicesUtilities	: NSObject	inst=0
+CloudPhotoServices	: NSObject	inst=0

@@ -314,13 +314,19 @@ extension PhotoViewerView {
                     }
                     .disabled(!store.aiAssistAvailability.isReady)
                 }
-                // 窗口内浏览时，幻灯片 / 胶片条 / 信息 / 收藏 / 共享都在工具栏右侧有独立按钮，
-                // 菜单里不再重复；全屏查看器的顶部只有一排圆钮，这些入口继续保留在这里。
-                if !embedded {
+                // 幻灯片、胶片条与智能美化默认收进这里，工具栏只留最常用的几个图标。
+                if !photo.isVideo {
                     Button("幻灯片播放") { store.presentSlideshow() }
+                        .disabled(store.visibleCount == 0)
                     Button(settings.viewerFilmstrip ? "隐藏底部缩略图" : "显示底部缩略图") {
                         settings.viewerFilmstrip.toggle()
                     }
+                }
+                if !photo.isVideo, (!photo.isReadOnly || photo.isSystem), store.canScanBeauty {
+                    Button("智能美化…") { store.showBeautyPanel = true }
+                }
+                // 全屏查看器的顶部只有一排圆钮，信息 / 收藏 / 共享也继续保留在菜单里。
+                if !embedded {
                     Button(viewer.showInfoPanel ? "隐藏信息面板" : "显示信息面板") {
                         viewer.showInfoPanel.toggle()
                     }

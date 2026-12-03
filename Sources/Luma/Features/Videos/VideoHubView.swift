@@ -37,7 +37,7 @@ struct VideoHubView: View {
             store.refreshVideoHubIfNeeded()
         }
         .onChange(of: store.sidebarItem) { _, _ in
-            store.videoHubDimension = .featured
+            store.videoHubDimension = .all
             store.videoHubLayout = .wall
             store.videoHubFilter = VideoHubFilter()
             previewingID = nil
@@ -69,10 +69,14 @@ struct VideoHubView: View {
                         statsRow
                         if layout == .wall {
                             dimensionBar
-                            if dimension == .featured {
-                                rails
+                            if dimension == .all {
+                                allVideosWall
+                            } else {
+                                if dimension == .featured {
+                                    rails
+                                }
+                                groupedWall
                             }
-                            groupedWall
                         } else {
                             timeline
                         }
@@ -202,6 +206,7 @@ struct VideoHubView: View {
 
     private var dimensionEntries: [(VideoHubDimension, Int)] {
         [
+            (.all, data.videos.count),
             (.featured, data.videos.count),
             (.years, data.years.count),
             (.duration, data.durations.count),
@@ -346,10 +351,36 @@ struct VideoHubView: View {
             .background(Capsule(style: .continuous).fill(Color.accentColor.opacity(0.12)))
     }
 
+    // MARK: - 全部
+
+    /// 全部：不分组的整面墙。
+    ///
+    /// 默认视角曾经是「精选」，而精选走的是按年份的分组墙：每个年份先铺 120 张卡片。
+    /// 上千段视频时，进页面就要同时建好几个年份的首屏卡片，明显卡一下。
+    /// 这里只有一层 LazyVGrid，首屏只建可见的那几行。
+    private var allVideosWall: some View {
+        let items = data.videos
+        return LazyVGrid(
+            columns: [GridItem(.adaptive(minimum: videoCardMinWidth,
+                                         maximum: videoCardMinWidth * 1.7),
+                               spacing: 16)],
+            alignment: .leading,
+            spacing: 18
+        ) {
+            ForEach(items, id: \.id) { photo in
+                VideoCard(photo: photo,
+                          context: items,
+                          aspect: 4.0 / 3.0,
+                          previewingID: $previewingID)
+            }
+        }
+    }
+
     // MARK: - 分组墙
 
     private var activeGroups: [VideoGroup] {
         switch dimension {
+        case .all: return []
         case .featured, .years: return data.years
         case .duration: return data.durations
         case .places: return data.places

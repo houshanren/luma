@@ -388,7 +388,11 @@
   - `SettingsView` 5,077→762、`AIAssistantView` 4,724→728、`CatalogDetailView` 3,003→708，共 35 个 `+区域` 文件
 - [x] **J1 Widget 快照单副本** — 完成于 2026-12-03
   - 先图后 feed、读写共用候选列表、读侧按 mtime 取最新并跳过中间态
-  - **仍未配置 App Group entitlement**：当前实际落在小组件容器，跨进程可见性靠约定
+- [x] **J1-b iOS App Group** — 完成于 2026-12-03
+  - `Resources/LumaMobile.entitlements` 与 `LumaMobileWidget.entitlements` 补上 `com.apple.security.application-groups` = `group.ai.luma.shared`，与 `WidgetFeedStore.appGroupID` 的 iOS 分支逐字一致
+  - 修前：`containerURL(forSecurityApplicationGroupIdentifier:)` 返回 nil，App 只能写进自己的沙盒，扩展读不到 → **真机上四个小组件全空**；模拟器因为走 `/tmp/luma-widget` 兜底看不出来
+  - 实测：构建后 `LumaMobile.app-Simulated.xcent` 与 `LumaMobileWidgets.appex-Simulated.xcent` 都含该分组；启动 App 后共享容器里出现 `WidgetFeed.json` + `WidgetImages/`
+  - 注意：真机安装需要带 App Group 能力的签名（免费 Apple ID 重签会丢掉该能力，届时小组件仍是空态）
 
 ---
 
@@ -472,7 +476,7 @@ find Sources/LumaMobileUI -name '*.swift' -exec wc -l {} + | sort -rn | head -6 
 | **品牌色同名两套** | `LumaDesign.LumaBrand`（官网色）⟷ `LumaMobileUI.LumaBrand`（暮金） | **新识别**（S5） |
 | **标题归一化两份** | `TMDBAPI.cleanedTitle` ⟷ `MobileHotKey.normalize` | **S3 已修** |
 | 视图层直接做 IO | `AtlasComponents.swift:115` 的 `URLSession.shared.data`；`VideoScrubThumbnails.swift:232` 起 `Process()` | 未动（C1/C2） |
-| Widget 跨进程可见性 | App Group entitlement 未配置 | 未动（J1 遗留） |
+| Widget 跨进程可见性 | App Group entitlement 未配置 | **已修（J1-b）** |
 
 ### 8.3 结论变化说明
 
@@ -537,3 +541,4 @@ Android 冷启动 `am start -W`：`TotalTime 1873 ms`（模拟器 + swiftshader 
 | 2026-12-03 | S5 完成 | 以 mac 为准：`LumaDesign.LumaBrand` 与 772 处引用一行未动；移动端 `LumaBrand` → `MobileBrand`（78 处 + `LumaBrandTile`），同名遮蔽消除。`PhoneTheme` 三套主题的颜色改为引用 `MobileBrand`，字面量逐位照抄（像素零变化）；`MobileTokens` 的 ok / warn / danger 收为同一份。登记 `MobileTokens`（iPad 原型）与 `PhoneTheme`（iPhone 暮金）为合法双值层。`swift build` + 两个 scheme 通过 |
 | 2026-12-03 | S7 完成 | 新增 `LumaDomain/Playback/PlaybackProgressPolicy`：`resumeThreshold` / `finishTolerance` / `hasPosition` / `isFinished` / `sameEpisode`。三个函数 `@inlinable`，热路径开销等同于内联比较，零分配零 IO，`flush()` 写盘策略未动。mac 四处与 iOS 两处调用点改为语义调用，`LibraryStore+Cinema` 里裸写的 `> 3` 一并收掉。`LumaDataChecks` 新增 12 条断言；`swift build` + iPhone / iPad scheme 通过 |
 | 2026-12-03 | E3 完成 | 新增 `LumaDomain/RemoteContract/HostCompatibility`：`HostCapability` 五能力位 + 版本状态 + 文案 + `HostInfoResponse` 扩展。iOS 的 `MobileHostModel.hostCompatibility` / `hostEnables` 接了 `PhoneRootView.visibleTabs` 与 `PadRootView.visiblePrimary`，版本不一致弹同一份文案；Android 新增 `core/HostCompatibility.kt` 并按 `features` 过滤页签。`LumaDataChecks` 新增 11 条断言；`swift build` + 两个 iOS scheme + `make android` 通过（Windows 未编译） |
+| 2026-12-03 | J1-b 完成 | iOS 主 App 与小组件扩展补 App Group `group.ai.luma.shared`。修前真机小组件读不到快照（模拟器靠 `/tmp` 兜底看不出来）。实测两个 target 的 Simulated xcent 都带该分组，启动后共享容器出现 `WidgetFeed.json` 与 `WidgetImages/`。顺带跑通 Windows：`Luma.Windows.Core` + `Checks`（net9.0）`0 警告 0 错误`，`App` 是 `net9.0-windows` 只能在 Windows 上编；三个生成物 check 一致 |

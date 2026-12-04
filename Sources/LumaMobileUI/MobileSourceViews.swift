@@ -901,6 +901,9 @@ struct MobileCatalogDetailView: View {
     /// 聚合到的其它源：谁有这部片、各有多少集、实测延迟。
     @State private var sourceOptions: [SourceOption] = []
     @State private var sourcesLoading = false
+    /// 这一轮要问几个源、已经问完几个：源多时让「正在找同片」有进度感。
+    @State private var sourcesTarget = 0
+    @State private var sourcesScanned = 0
     /// 换源时 +1：上一轮聚合回来的结果不该落到新来源的页面上。
     @State private var sourceToken = UUID()
     /// 剧集：倒序 / 分段 / 一屏先铺多少条。
@@ -1567,7 +1570,7 @@ struct MobileCatalogDetailView: View {
                     .font(.system(size: 11, weight: .bold))
                     .kerning(1)
                     .foregroundStyle(theme.text4)
-                Text(sourcesLoading ? "正在找同片…" : "\(options.count) 个站点")
+                Text(sourcesLoading ? "正在找同片… \(sourcesScanned)/\(sourcesTarget)" : "\(options.count) 个站点")
                     .font(.system(size: 10.5))
                     .foregroundStyle(theme.text4)
                 Spacer(minLength: 0)
@@ -3164,18 +3167,31 @@ struct MobileCatalogDetailView: View {
         sourceOptions = options
         let currentID = source.id
         let title = item.title
-        // 按上次量到的延迟排序：快的先打，没量过的排后面。
-        let candidates = Array(mobileAggregateSearchSources()
+        // 别的源最多问几个：手机上影院源上限 10 个，留一格给当前源，
+        // 这样 10 个源都能被这条「来源」轨覆盖到。
+        // 排序：实测快的先打；没量过的按原始顺序（影院源在前、资源源在后）。
+        let candidates = mobileAggregateSearchSources()
             .filter { $0.id != currentID && MobileCatalogClient.isSupported($0) }
+            .enumerated()
             .sorted { left, right in
-                (Self.latencyMemory[left.id] ?? .max) < (Self.latencyMemory[right.id] ?? .max)
+                let lhs = Self.latencyMemory[left.element.id]
+                let rhs = Self.latencyMemory[right.element.id]
+                switch (lhs, rhs) {
+                case let (lhs?, rhs?): return lhs == rhs ? left.offset < right.offset : lhs < rhs
+                case (_?, nil): return true
+                case (nil, _?): return false
+                case (nil, nil): return left.offset < right.offset
+                }
             }
-            .prefix(4))
+            .prefix(Self.maxForeignSources)
+            .map(\.element)
+        sourcesTarget = candidates.count
+        sourcesScanned = 0
 
         // 第一段：先把搜索跑完，谁的片名对上了就先出一张卡（集数待解析）。
-        // 每批最多 2 个，四个站一起抓只会互相拖慢。
+        // 一批 4 个：源多的站点（10 个源）也能在一两轮里问完，慢站不至于把整条轨拖住。
         var hits: [(source: CatalogSource, item: CatalogItem, latency: Int)] = []
-        for batch in Self.chunks(candidates, size: 2) {
+        for batch in Self.chunks(candidates, size: 4) {
             await withTaskGroup(of: (source: CatalogSource, item: CatalogItem, latency: Int)?.self) { group in
                 for candidate in batch {
                     group.addTask {
@@ -3192,6 +3208,8 @@ struct MobileCatalogDetailView: View {
                         group.cancelAll()
                         return
                     }
+                    // 没命中也算问过：进度条走的是「问完了几个源」。
+                    sourcesScanned += 1
                     guard let result else { continue }
                     hits.append(result)
                     Self.latencyMemory[result.source.id] = result.latency
@@ -3206,7 +3224,7 @@ struct MobileCatalogDetailView: View {
         }
 
         // 第二段：逐个补集数（也把完整剧集表留下，补集直接用）。
-        for batch in Self.chunks(hits, size: 2) {
+        for batch in Self.chunks(hits, size: 3) {
             await withTaskGroup(of: (UUID, [CatalogEpisode])?.self) { group in
                 for hit in batch {
                     group.addTask {
@@ -3238,6 +3256,9 @@ struct MobileCatalogDetailView: View {
 
     /// 上一次各站点的实测延迟：下次先打快的，首张卡出得更早。
     @MainActor private static var latencyMemory: [UUID: Int] = [:]
+
+    /// 同片聚合最多再问几个源（不含当前源）：影院源上限 10 个，这里留一格给当前源。
+    private static let maxForeignSources = 9
 
     /// 把数组切成每批 `size` 个：并发上限就靠它。
     private static func chunks<T>(_ items: [T], size: Int) -> [[T]] {

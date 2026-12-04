@@ -84,6 +84,7 @@
 | [AI 界面设计](docs/design/luma-ai-inspector-2026-11.html) | 四形工作台（含独立窗口）、点一次开关、三向拖拽、可见性矩阵、控制台、创意工坊、六种对话新动作、设置地图、七种内容状态与缺口审计 |
 | [AI 助手界面设计](docs/design/luma-ai-chat-redesign-2026-11.html) | 一份文档：对话（过程 / 回答 / 结果三层、长指令折叠、轨迹单行、轮次细轨、回到最新、420/680/980 三档宽度适配）、三个关键状态、八类内容渲染卡（照片 / 影片 / 剧集 / 搜索 / 统计 / 定时 / 节目单 / 错误）、助手独立设置窗口四组九项（概览 / 对话 / 工具 / 技能 / 连接器 / MCP / 安全 / 自动化 / 外观与用量）、空状态与组件令牌、人在回路三出口（追问 / 推荐下一步 / 接着可以）与推荐偏好；系统设置只做接入与启用 |
 | [视频播放能力](docs/playback/video-playback-capability-design-2026-11.md) | 播放链路、HDR / 杜比视界、转码、音频、画面、缓冲、字幕的现状、实测与验收口径 |
+| [磁力播放 Mac 设计](docs/playback/torrent-playback-mac-design-2026-12.md) | 入口分层、任务面板、搜索结果排序与过滤、索引源边界、分期 |
 | [图库竞品分析](docs/product/luma-competitive-analysis-2026-11.md) | 与 Apple 照片 / Google 相册 / Lightroom / Mylio / Eagle / Immich 的分类对比 |
 | [影院海报墙分析](docs/design/cinema-poster-wall/index.html) | 芝杜海报墙与 Infuse 8.5 的能力矩阵、交互与视觉拆解 |
 | [电视直播竞品分析](docs/product/iptv-competitor-report-2026-11.html) | TiviMate / Smarters / GSE / Channels / Jellyfin 等产品的直播能力对比 |

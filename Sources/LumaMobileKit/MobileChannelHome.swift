@@ -22,20 +22,33 @@ package enum MobileChannelKind: String, CaseIterable, Hashable {
     package var title: String { rawValue }
 
     /// 站点的分类名不统一：同一档可能有好几个叫法，能对上就按这一档排。
+    /// 采集站常见的带前缀写法（体育赛事 / 爽文短剧 / 儿童儿歌 / 动画片）靠下面的包含匹配兜住。
     package var aliases: [String] {
         switch self {
+        case .drama: return ["电视剧", "连续剧", "剧集"]
+        case .movie: return ["电影"]
+        case .variety: return ["综艺"]
         case .anime: return ["动漫", "动画", "番剧"]
-        case .kids: return ["少儿", "儿童", "亲子"]
-        case .sports: return ["体育", "体院", "赛事"]
-        case .concert: return ["演唱会", "音乐现场", "演出"]
-        case .documentary: return ["纪录片", "记录片"]
+        case .kids: return ["少儿", "儿童", "亲子", "儿歌"]
+        case .sports: return ["体育", "体院", "赛事", "足球", "篮球", "NBA"]
+        case .concert: return ["演唱会", "音乐现场", "演出", "晚会"]
+        case .documentary: return ["纪录片", "记录片", "纪实"]
+        case .shortPlay: return ["短剧", "微短剧", "漫剧", "爽剧"]
         case .generic: return []
-        default: return [rawValue]
         }
     }
 
+    /// 先认精确名，再认包含：站点分类常带后缀（`体育赛事`、`爽文短剧`、`儿童儿歌`），
+    /// 精确匹配接不住就永远落到通用骨架，短剧的竖屏双列、体育的横版大图都白配了。
     package static func match(_ category: String) -> MobileChannelKind? {
-        allCases.first { $0.aliases.contains(category) }
+        let name = category.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !name.isEmpty else { return nil }
+        if let exact = allCases.first(where: { $0.aliases.contains(name) }) {
+            return exact
+        }
+        return allCases.first { kind in
+            kind != .generic && kind.aliases.contains { name.contains($0) }
+        }
     }
 }
 
@@ -215,6 +228,9 @@ package enum MobileChannelHomeBuilder {
                 scored.filter { airState($0).isOngoing })
             add("anime.ended", "已完结", "补番不用等", recipe.style,
                 scored.filter { airState($0).isEnded })
+            // 采集站极少有独立的「少儿」分类，小朋友看的都混在动画里：按片名认，不靠分类猜。
+            add("anime.kids", "少儿向", "奥特曼 · 佩奇 · 汪汪队", recipe.style,
+                scored.filter { isKidsFacing($0) })
             add("anime.douban", "豆瓣高分", "站内能播的优先", recipe.style,
                 doubanCards(doubanTop, in: scored))
 
@@ -409,6 +425,20 @@ package enum MobileChannelHomeBuilder {
     private static func isRecent(_ card: MobileCinemaCard, now: Date) -> Bool {
         guard let date = card.item?.publishedAt, date <= now else { return false }
         return now.timeIntervalSince(date) <= 7 * 86_400
+    }
+
+    /// 少儿向片名里会出现的固定 IP / 童谣词。只认片名，不猜分类，也不按简介推断。
+    private static let kidsKeywords = [
+        "奥特曼", "小猪佩奇", "佩奇", "汪汪队", "熊出没", "超级飞侠", "宝宝巴士",
+        "儿歌", "童谣", "巧虎", "猪猪侠", "喜羊羊", "小马宝莉", "萌鸡小队",
+        "布鲁可", "巴啦啦", "爱探险的朵拉", "托马斯", "海底小纵队", "迷你特工队",
+        "贝乐虎", "碰碰狐", "大耳朵图图", "舒克和贝塔", "葫芦娃", "大头儿子"
+    ]
+
+    private static func isKidsFacing(_ card: MobileCinemaCard) -> Bool {
+        let title = card.title
+        guard !title.isEmpty else { return false }
+        return kidsKeywords.contains { title.contains($0) }
     }
 
     // MARK: 配方

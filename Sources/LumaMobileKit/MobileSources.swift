@@ -162,23 +162,24 @@ package final class MobileSourceStore {
         let header = try decodedHeader(data)
 
         var added = 0
+        var updated = 0
         var skipped = 0
 
         switch header.scope {
         case .catalogResource:
             let items = try decodeItems(CatalogSource.self, data: data)
-            let known = Set(localCatalogSources.map(\.id))
-            let fresh = items.filter { !known.contains($0.id) }
-            skipped = items.count - fresh.count
-            localCatalogSources.append(contentsOf: fresh)
-            added = fresh.count
+            let result = CatalogSourceMerge.apply(items, to: localCatalogSources)
+            localCatalogSources = result.list
+            added = result.added
+            updated = result.updated
+            skipped = result.list.count - items.count
         case .networkCinema:
             let items = try decodeItems(CatalogSource.self, data: data)
-            let known = Set(localCinemaSources.map(\.id))
-            let fresh = items.filter { !known.contains($0.id) }
-            skipped = items.count - fresh.count
-            localCinemaSources.append(contentsOf: fresh)
-            added = fresh.count
+            let result = CatalogSourceMerge.apply(items, to: localCinemaSources)
+            localCinemaSources = result.list
+            added = result.added
+            updated = result.updated
+            skipped = result.list.count - items.count
         case .television:
             let items = try decodeItems(TVPlaylist.self, data: data)
             let known = Set(localTelevision.map(\.id))
@@ -188,12 +189,15 @@ package final class MobileSourceStore {
             added = fresh.count
         }
 
-        guard added > 0 || skipped > 0 else { throw SourceError.parse("文件里没有可导入的配置。") }
+        guard added > 0 || updated > 0 || skipped > 0 else { throw SourceError.parse("文件里没有可导入的配置。") }
         persist()
 
-        let summary = added == 0
-            ? "没有新增：\(skipped) 个已经存在"
-            : (skipped > 0 ? "已导入 \(added) 个，跳过 \(skipped) 个已存在" : "已导入 \(added) 个")
+        // 导入以文件为准：同一个站覆盖本机旧配置，未出现的本机源原样保留。
+        var parts: [String] = []
+        if updated > 0 { parts.append("更新 \(updated) 个") }
+        if added > 0 { parts.append("新增 \(added) 个") }
+        if skipped > 0 { parts.append("保留 \(skipped) 个本机独有") }
+        let summary = parts.isEmpty ? "没有变化" : parts.joined(separator: "，")
         lastMessage = "\(header.scope.title) · \(summary)"
         return lastMessage ?? summary
     }

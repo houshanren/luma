@@ -45,6 +45,10 @@ package final class MobileFeedStore {
     private var hasMore = true
     private var ranked: [FeedItem] = []
     private var sources: [CatalogSource] = []
+    /// 当前这一批是按哪些源招回的：启用清单换人时据此决定要不要重新招一批。
+    private var batchSourceKey = ""
+    /// 换源请求撞上正在招的那一批：等它落地再补一次。
+    private var pendingSourceReload = false
     private var signals: [FeedSignal] = []
     /// 曝光表：条目键 → 最后一次露面的时间。
     private var exposure: [String: Double] = [:]
@@ -111,14 +115,29 @@ package final class MobileFeedStore {
     // MARK: - 取流
 
     package func reload(force: Bool = false) async {
-        guard !isLoading else { return }
-        if !force, !items.isEmpty { return }
+        guard !isLoading else {
+            // 上一批还在招：等它落地后再对着最新的源清单看一次，别把新源漏掉。
+            pendingSourceReload = true
+            return
+        }
+        // 主机刚下发的源（或开关变化）会让启用清单换人：这时手上这批是按旧源招回的，
+        // 得重新招一批，否则首页会一直停在老的几个源上。
+        let live = MobileSourceStore.shared.sources(for: .networkCinema)
+            .filter { $0.isEnabled && MobileCatalogClient.isSupported($0) }
+        let liveKey = live.map(\.id.uuidString).joined(separator: ",")
+        if !force, !items.isEmpty, liveKey == batchSourceKey { return }
         isLoading = true
-        defer { isLoading = false }
+        defer {
+            isLoading = false
+            if pendingSourceReload {
+                pendingSourceReload = false
+                Task { await self.reload() }
+            }
+        }
         statusText = nil
 
-        sources = MobileSourceStore.shared.sources(for: .networkCinema)
-            .filter { $0.isEnabled && MobileCatalogClient.isSupported($0) }
+        sources = live
+        batchSourceKey = liveKey
         guard !sources.isEmpty else {
             items = []
             ranked = []

@@ -18,6 +18,17 @@ package struct MobileCloudAccount: Identifiable, Codable, Hashable {
 
     package var kindTitle: String { kind == "webdav" ? "WebDAV" : kind }
 
+    /// 同一条挂载的身份：主机和手机各自生成 UUID 时，靠「种类 + 地址 + 用户名」认出是同一条，
+    /// 不会因为两端 id 不同而把同一台 NAS 列两遍。
+    package var identityKey: String {
+        let base = baseURL.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        let user = username.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        if base.isEmpty {
+            return "\(kind)|\(name.trimmingCharacters(in: .whitespacesAndNewlines).lowercased())"
+        }
+        return "\(kind)|\(base)|\(user)"
+    }
+
     package init(id: UUID = UUID(), name: String, baseURL: String, username: String,
                  allowsInsecureTLS: Bool = false, kind: String = "webdav") {
         self.id = id
@@ -106,7 +117,17 @@ package final class MobileCloudStore {
             accounts = []
             return
         }
-        accounts = list
+        // 以前主机下发的挂载是按 id 增量补进来的：主机那边换过一次 id，本机就多一份同样的网盘。
+        // 读盘时按身份收一次口，历史里已经堆出来的重复也不再显示。
+        let unique = Self.deduped(list)
+        accounts = unique
+        if unique.count != list.count { persist() }
+    }
+
+    /// 同一个身份只留第一条（先来的那条带着已有的登录态）。
+    private static func deduped(_ list: [MobileCloudAccount]) -> [MobileCloudAccount] {
+        var seen = Set<String>()
+        return list.filter { seen.insert($0.identityKey).inserted }
     }
 
     private func persist() {
@@ -125,7 +146,8 @@ package final class MobileCloudStore {
     /// 已经存在的账号保持本机设置不变。主机离线不影响这些账号。
     package func applyHostMounts(_ mounts: [HostCloudSource]) {
         var changed = false
-        for mount in mounts where !accounts.contains(where: { $0.id == mount.id }) {
+        for mount in mounts
+        where !accounts.contains(where: { $0.id == mount.id || $0.identityKey == mountIdentityKey(mount) }) {
             let account = MobileCloudAccount(id: mount.id,
                                              name: mount.name,
                                              baseURL: mount.baseURL,
@@ -140,6 +162,13 @@ package final class MobileCloudStore {
             changed = true
         }
         if changed { persist() }
+    }
+
+    /// 主机挂载的身份口径：与本机账号同一套，主机重新生成 id 也不会认成新挂载。
+    private func mountIdentityKey(_ mount: HostCloudSource) -> String {
+        MobileCloudAccount(id: mount.id, name: mount.name, baseURL: mount.baseURL,
+                           username: mount.username, allowsInsecureTLS: mount.trustSelfSigned,
+                           kind: mount.kind).identityKey
     }
 
     package func remove(_ account: MobileCloudAccount) {

@@ -303,6 +303,9 @@ package struct CinemaRail: Identifiable {
     package var hasMore: Bool = false
     /// 分类模式下这一轨对应的站点分类，续页时继续用它。
     package var category: CatalogCategory?
+    /// 关键词模式下这一轨的搜索词：站点没有这一档分类时（演唱会在多数采集站里就属于这种），
+    /// 续页要靠它接着搜，各站第 2 页起是不同条目。
+    package var keyword: String?
 
     package var id: String { source.id.uuidString }
 
@@ -311,13 +314,15 @@ package struct CinemaRail: Identifiable {
                  error: String? = nil,
                  page: Int = 1,
                  hasMore: Bool = false,
-                 category: CatalogCategory? = nil) {
+                 category: CatalogCategory? = nil,
+                 keyword: String? = nil) {
         self.source = source
         self.items = items
         self.error = error
         self.page = page
         self.hasMore = hasMore
         self.category = category
+        self.keyword = keyword
     }
 }
 

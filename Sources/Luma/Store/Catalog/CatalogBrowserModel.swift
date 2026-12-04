@@ -1783,6 +1783,39 @@ final class CatalogBrowserModel {
         rebuildTodaySpotlight()
     }
 
+    /// 导入覆盖：同一个站（同类型同域名）以文件为准覆盖，保留本机 id 与登录态；
+    /// 本机独有的源接在后面，不被这次导入删掉。返回合并后排在最前的那条源。
+    @discardableResult
+    func applyImportedSources(_ incoming: [CatalogSource]) -> UUID? {
+        guard !incoming.isEmpty else { return nil }
+        let domains = Set(incoming.map(\.domain))
+        var rebuilt: [CatalogSource] = []
+        var done = Set<CatalogDomain>()
+        var firstID: UUID?
+        for source in sources {
+            guard domains.contains(source.domain) else {
+                rebuilt.append(source)
+                continue
+            }
+            guard done.insert(source.domain).inserted else { continue }
+            let merged = CatalogSourceMerge.apply(incoming.filter { $0.domain == source.domain },
+                                                  to: sources.filter { $0.domain == source.domain })
+            if firstID == nil { firstID = merged.list.first?.id }
+            rebuilt += merged.list
+        }
+        // 本机还没接过这类源：直接把文件里的铺上。
+        for domain in domains where !done.contains(domain) {
+            let list = incoming.filter { $0.domain == domain }
+            if firstID == nil { firstID = list.first?.id }
+            rebuilt += list
+        }
+        sources = rebuilt
+        saveSources()
+        CatalogTrust.sync(sources: sources)
+        rebuildTodaySpotlight()
+        return firstID
+    }
+
     // MARK: - 配置导入导出
 
     /// 导出某个域的来源配置：只装这一域的源，导入时不会跨域混入。

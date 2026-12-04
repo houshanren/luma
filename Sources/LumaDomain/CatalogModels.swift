@@ -485,6 +485,46 @@ package struct CatalogSource: Identifiable, Codable, Hashable {
     }
 }
 
+package extension CatalogSource {
+    /// 同一条源的稳定身份：站点类型 + 归一化域名（`host` 已小写）。
+    /// 导出再导入时 UUID 会变，靠它认出「还是本机那个站」，导入才能覆盖而不是再加一条。
+    var identityKey: String { "\(kind.rawValue)|\(host)" }
+}
+
+/// 导入覆盖：以文件为准合并进本机已有的源。
+package enum CatalogSourceMerge {
+    /// - 同一个站（`identityKey` 相同）用文件里的内容覆盖，但保留本机 `id`（播放进度按源 id 记）
+    ///   与登录态（Cookie 属于本机凭据，文件里不带）。
+    /// - 文件里的顺序排在前，本机独有的源按原顺序接在后面。
+    /// - 文件内重复的同站条目只取第一条。
+    package static func apply(_ incoming: [CatalogSource],
+                              to existing: [CatalogSource]) -> (list: [CatalogSource], added: Int, updated: Int) {
+        var byKey: [String: CatalogSource] = [:]
+        for source in existing where byKey[source.identityKey] == nil {
+            byKey[source.identityKey] = source
+        }
+        var list: [CatalogSource] = []
+        var seen = Set<String>()
+        var added = 0
+        var updated = 0
+        for var item in incoming {
+            let key = item.identityKey
+            guard seen.insert(key).inserted else { continue }
+            if let old = byKey[key] {
+                item.id = old.id
+                item.cookie = old.cookie
+                item.cookieExpiresAt = old.cookieExpiresAt
+                updated += 1
+            } else {
+                added += 1
+            }
+            list.append(item)
+        }
+        list += existing.filter { !seen.contains($0.identityKey) }
+        return (list, added, updated)
+    }
+}
+
 /// 合集页（专题 / 人物与作品实体）：自身不是图集列表，而是它名下的套图集合。
 package extension CatalogCategory {
     var isCollectionPage: Bool {

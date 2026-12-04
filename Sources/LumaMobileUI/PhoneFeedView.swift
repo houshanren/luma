@@ -373,6 +373,8 @@ struct PhoneFeedView: View {
     @Environment(PhoneToast.self) private var toast
 
     @State private var store = MobileFeedStore.shared
+    /// 源清单：主机刚下发的源要能触发首页重新招一批。
+    @State private var sourceStore = MobileSourceStore.shared
     @State private var pool = FeedPlayerPool()
     @State private var currentID: String?
     @State private var showDrawer = false
@@ -386,6 +388,11 @@ struct PhoneFeedView: View {
     private var currentItem: FeedItem? {
         guard let currentID else { return nil }
         return store.items.first { $0.id == currentID }
+    }
+
+    /// 启用中的影院源：换了人才重招，用来判断「这批是不是按旧源招的」。
+    private var feedSourcesKey: String {
+        sourceStore.cinemaSources.filter(\.isEnabled).map(\.id.uuidString).joined(separator: ",")
     }
 
     var body: some View {
@@ -457,6 +464,11 @@ struct PhoneFeedView: View {
         }
         .onChange(of: store.items.count) { _, _ in
             if currentID == nil { currentID = store.items.first?.id }
+        }
+        // 源清单换了人（主机下发了新源 / 关掉了旧源）：首页按新的一批重招，
+        // 否则会一直停在冷启动那一刻的那几个源上。
+        .onChange(of: feedSourcesKey) { _, _ in
+            Task { await store.reload() }
         }
         .onChange(of: store.generation) { _, _ in
             // 新一批算完：正在顶住的那张如果不在新批里，就落到新的第一张。

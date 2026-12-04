@@ -41,6 +41,11 @@ struct PhoneCinemaView: View {
     /// 已接入源真实存在的分类（含二级）：筛选里只留能命中这些分类的词，
     /// 点了一定有结果，不会变成一次无意义的全文搜索。
     @State private var filterCategories: [CatalogCategory] = []
+    /// 能真正命中的筛选项：换源时算一次，抽屉每帧渲染只读结果。
+    /// 这几个词表以前在 body 里现算，一次要跑几千次分类打分，抽屉滑入动画会明显发卡。
+    @State private var filterRegions: [String] = []
+    @State private var filterGenres: [String] = []
+    @State private var filterBadges: [String] = []
     /// 分类是否已经读过一遍：没读过时不能把「没选项」当成「站点不支持」。
     @State private var filterCategoriesLoaded = false
     /// 编排结果缓存：拖动时 body 每帧重跑，编排不能跟着每帧重算。
@@ -153,7 +158,7 @@ struct PhoneCinemaView: View {
     /// 固定频道：不能删，永远按这个顺序排在最前（首页由 feedKey 固定在最前）。
     static let pinnedChannels = ["推荐", "电视剧", "电影", "短剧", "综艺"]
     /// 频道面板里可以补充的频道。默认只展示上面这几档，其余等用户自己加。
-    static let extraChannels = ["动漫", "纪录片", "少儿", "体育", "知识", "音乐", "资讯", "游戏", "AI短剧", "人文", "生活"]
+    static let extraChannels = ["动漫", "纪录片", "少儿", "体育", "演唱会", "知识", "音乐", "资讯", "游戏", "AI短剧", "人文", "生活"]
     /// 特色频道：点了直接用这个词搜全站。
     static let specialChannels: [(String, String)] = [
         ("4K 专区", "4K"), ("系列片", "系列"), ("演员合集", "合集"),
@@ -1021,26 +1026,32 @@ struct PhoneCinemaView: View {
 
     /// 条件词是否真的能命中某个已接入源的分类（走引擎同一套别名展开与打分）。
     /// 命中不了就不出现在筛选里：那种词点下去只会变成一次无意义的全文搜索。
-    private func isFilterable(_ term: String) -> Bool {
-        guard !filterCategories.isEmpty else { return false }
-        let expanded = CatalogBrowseEngine.expandedTerms(term, taxonomy: MobileCatalogClient.taxonomy)
-        return filterCategories.contains {
-            CatalogBrowseEngine.score(category: $0, terms: expanded, isChild: false) > 0
+    /// 只在换源时算一次，结果放进 `filterRegions / filterGenres / filterBadges`。
+    private static func filterOptions(for categories: [CatalogCategory])
+        -> (regions: [String], genres: [String], badges: [String]) {
+        guard !categories.isEmpty else { return ([], [], []) }
+        let taxonomy = MobileCatalogClient.taxonomy
+        func filterable(_ term: String) -> Bool {
+            let expanded = CatalogBrowseEngine.expandedTerms(term, taxonomy: taxonomy)
+            return categories.contains {
+                CatalogBrowseEngine.score(category: $0, terms: expanded, isChild: false) > 0
+            }
         }
+        return (taxonomy.regions.map(\.title).filter(filterable),
+                Array(taxonomy.genres.map(\.title).filter(filterable).prefix(16)),
+                taxonomy.badges.map(\.title).filter(filterable))
     }
 
     private var regionOptions: [String] {
-        ["全部"] + MobileCatalogClient.taxonomy.regions.map(\.title).filter { isFilterable($0) }
+        ["全部"] + filterRegions
     }
 
     private var genreOptions: [String] {
-        ["全部"] + MobileCatalogClient.taxonomy.genres.map(\.title)
-            .filter { isFilterable($0) }
-            .prefix(16)
+        ["全部"] + filterGenres
     }
 
     private var badgeOptions: [String] {
-        ["全部"] + MobileCatalogClient.taxonomy.badges.map(\.title).filter { isFilterable($0) }
+        ["全部"] + filterBadges
     }
 
     /// 筛选项跟着源走：换了源之后，原来选中的词可能已经不存在了，直接落回「全部」。
@@ -2139,7 +2150,7 @@ struct PhoneCinemaView: View {
         guard !channelLoading.contains(raw), channelCache[raw] == nil else { return }
         channelLoading.insert(raw)
         defer { channelLoading.remove(raw) }
-        let sources = Array(enabledSources.prefix(6))
+        let sources = Array(enabledSources.prefix(10))
         guard !sources.isEmpty else { return }
         let rails = await Self.channelRails(for: raw, sources: sources)
         guard !Task.isCancelled, !rails.isEmpty else { return }
@@ -2203,11 +2214,14 @@ struct PhoneCinemaView: View {
                         return CinemaRail(source: source, items: outcome.items, error: nil,
                                           page: outcome.page, hasMore: outcome.hasMore, category: match)
                     }
-                    // 站点没有这一档（游戏 / 音乐 / 知识 …）：退回关键词搜索。
+                    // 站点没有这一档（游戏 / 音乐 / 演唱会 …）：退回关键词搜索，续页沿用同一个词。
                     if let page = try? await MobileCatalogClient.search(source, keyword: keyword, page: 1) {
                         return CinemaRail(source: source,
                                           items: page.items.filter { literalHit($0, keyword: keyword) },
-                                          error: nil, page: page.page, hasMore: false, category: nil)
+                                          error: nil,
+                                          page: page.page,
+                                          hasMore: page.hasMore,
+                                          keyword: keyword)
                     }
                     return CinemaRail(source: source, items: [])
                 }
@@ -2758,8 +2772,8 @@ struct CinemaHeroCard: View {
                             sourceSectionBlock(section)
                         }
                     }
-                    if enabledSources.count > 6 {
-                        Text("仅展示前 6 个源 · 其余在「影院源」里切换")
+                    if enabledSources.count > 10 {
+                        Text("仅展示前 10 个源 · 其余在「影院源」里切换")
                             .font(.system(size: 10.5))
                             .foregroundStyle(theme.text4)
                             .frame(maxWidth: .infinity)
@@ -2852,8 +2866,8 @@ struct CinemaHeroCard: View {
                 }
             }
 
-            if enabledSources.count > 6 {
-                Text("仅展示前 6 个源 · 其余在「影院源」里切换")
+            if enabledSources.count > 10 {
+                Text("仅展示前 10 个源 · 其余在「影院源」里切换")
                     .font(.system(size: 10.5))
                     .foregroundStyle(theme.text4)
                     .frame(maxWidth: .infinity)
@@ -3051,26 +3065,49 @@ struct CinemaHeroCard: View {
 
     /// 站点自带的分类：把每个已接入源的一级分类并成一条轨。
     /// 分类清单变了就不再重排（否则点一下分类整条轨都在跳）。
+    ///
+    /// 十个源并发、缓存优先：以前是一个源一个源地等站点回话，弱网时抽屉里
+    /// 那几组条件要等好几秒才出现；现在有缓存就立刻铺出来。
     private func refreshCategoryTitles() async {
+        let targets = Array(enabledSources.prefix(10))
+        guard !targets.isEmpty else {
+            filterCategoriesLoaded = true
+            return
+        }
+        let fetched = await withTaskGroup(of: (Int, [CatalogCategory]).self) { group in
+            // 同时最多问 4 个站点：再多会和首页导轨抢带宽；缓存命中的基本是立刻回来。
+            var iterator = targets.enumerated().makeIterator()
+            for _ in 0..<min(4, targets.count) {
+                guard let item = iterator.next() else { break }
+                group.addTask { (item.offset, await Self.loadCategories(item.element)) }
+            }
+            var rows: [(Int, [CatalogCategory])] = []
+            while let row = await group.next() {
+                rows.append(row)
+                guard let item = iterator.next() else { continue }
+                group.addTask { (item.offset, await Self.loadCategories(item.element)) }
+            }
+            return rows.sorted { $0.0 < $1.0 }.map(\.1)
+        }
+        guard !Task.isCancelled else { return }
+
         var seen = Set<String>()
         var list: [String] = []
         var all: [CatalogCategory] = []
-        for source in Array(enabledSources.prefix(6)) {
-            var categories: [CatalogCategory] = []
-            if let live = try? await MobileCatalogClient.categories(source) {
-                categories = live
-            }
-            if categories.isEmpty, let cached = await MobileCatalogClient.cachedCategories(source) {
-                categories = cached
-            }
+        for categories in fetched {
             for top in categories where seen.insert(top.title).inserted {
                 list.append(top.title)
             }
             all.append(contentsOf: Self.flattened(categories))
         }
-        guard !Task.isCancelled else { return }
         if list != categoryTitles { categoryTitles = list }
-        if all != filterCategories { filterCategories = all }
+        if all != filterCategories {
+            filterCategories = all
+            let options = Self.filterOptions(for: all)
+            filterRegions = options.regions
+            filterGenres = options.genres
+            filterBadges = options.badges
+        }
         filterCategoriesLoaded = true
         // 源被删 / 分类被站点改名后，当前分类可能已经不存在。
         if !categoryOptions.contains(category) { category = Self.feedKey }
@@ -3080,8 +3117,16 @@ struct CinemaHeroCard: View {
         categories.flatMap { [$0] + flattened($0.children ?? []) }
     }
 
+    /// 一个源的分类：缓存优先，没缓存才问站点。
+    private static func loadCategories(_ source: CatalogSource) async -> [CatalogCategory] {
+        if let cached = await MobileCatalogClient.cachedCategories(source), !cached.isEmpty {
+            return cached
+        }
+        return (try? await MobileCatalogClient.categories(source)) ?? []
+    }
+
     private func prefillFromCache(token: UUID) async {
-        let targets = Array(enabledSources.prefix(6))
+        let targets = Array(enabledSources.prefix(10))
         guard !targets.isEmpty else { return }
         if isAllCategory {
             guard rails.isEmpty || rails.map(\.id) != targets.map(\.id.uuidString) else { return }
@@ -3122,7 +3167,7 @@ struct CinemaHeroCard: View {
     }
 
     private func loadRails(token: UUID) async {
-        let targets = Array(enabledSources.prefix(6))
+        let targets = Array(enabledSources.prefix(10))
         guard !targets.isEmpty else {
             rails = []
             return
@@ -3170,7 +3215,7 @@ struct CinemaHeroCard: View {
     }
 
     private func loadCategory(token: UUID) async {
-        let targets = Array(enabledSources.prefix(6))
+        let targets = Array(enabledSources.prefix(10))
         guard !targets.isEmpty else {
             sections = []
             return
@@ -3253,8 +3298,10 @@ struct CinemaHeroCard: View {
         let source = rail.source
         guard rail.hasMore, !pagingSources.contains(source.id) else { return }
         pagingSources.insert(source.id)
-        let isCategory = rail.category != nil
+        // 分类轨与关键词轨都落在频道页（sections），只有综合页的源轨走 rails。
+        let isCategory = rail.category != nil || rail.keyword != nil
         let category = rail.category
+        let keyword = rail.keyword
         let nextPage = rail.page + 1
         Task {
             defer { pagingSources.remove(source.id) }
@@ -3262,6 +3309,12 @@ struct CinemaHeroCard: View {
                 let page: CatalogPage
                 if let category {
                     page = try await MobileCatalogClient.category(source, category: category, page: nextPage)
+                } else if let keyword {
+                    // 关键词轨续页：搜索接口本身会翻页（量子「演唱会」22 页），照旧只留字面命中的。
+                    let found = try await MobileCatalogClient.search(source, keyword: keyword, page: nextPage)
+                    page = CatalogPage(items: found.items.filter { Self.literalHit($0, keyword: keyword) },
+                                       page: found.page,
+                                       hasMore: found.hasMore)
                 } else {
                     page = try await MobileCatalogClient.home(source, page: nextPage)
                 }

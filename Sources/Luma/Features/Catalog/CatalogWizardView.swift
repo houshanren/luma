@@ -1004,26 +1004,22 @@ struct CatalogWizardView: View {
     private func add() {
         let usable = imported.filter { !$0.failed }.compactMap(\.source)
         guard !usable.isEmpty else { return }
-        var firstID: UUID?
-        for var source in usable {
-            // 同类型、同域名的站点已经在图库里：重新导入时不再加一份。
-            if catalog.sources.contains(where: { $0.kind == source.kind && $0.host == source.host }) {
-                continue
-            }
-            source.isEnabled = enableAfterAdd
+        // 导入以最新文件为准：同类型同域名的旧配置被这一份覆盖，不再跳过。
+        let prepared = usable.map { source -> CatalogSource in
+            var copy = source
+            copy.isEnabled = enableAfterAdd
             // 登录态是本机凭据：分享文件里的 Cookie 不导入，需要用户自己登录。
-            source.cookie = nil
-            source.cookieExpiresAt = nil
+            copy.cookie = nil
+            copy.cookieExpiresAt = nil
             // 旧文件没有永久地址：按站点类型补上内置发布页，导入后也能自动找镜像。
-            if source.addressPageURL == nil {
-                source.addressPageURL = source.kind.defaultAddressPageURL
+            if copy.addressPageURL == nil {
+                copy.addressPageURL = copy.kind.defaultAddressPageURL
             }
-            source.allowsInsecureTLS = imported.count == 1 ? allowInsecure : false
-            catalog.addSource(source)
-            if firstID == nil { firstID = source.id }
+            copy.allowsInsecureTLS = imported.count == 1 ? allowInsecure : false
+            return copy
         }
-        guard let firstID else {
-            errorMessage = "这些站点都已经在图库里了，不需要重复添加。"
+        guard let firstID = catalog.applyImportedSources(prepared) else {
+            errorMessage = "没有可添加的站点。"
             return
         }
         // 影视源只回网络影院，网页资源站才回网络资源的频道页。

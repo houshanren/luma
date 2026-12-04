@@ -36,18 +36,108 @@ package struct MobileChannelGroup: Identifiable, Hashable {
     package var id: String { name }
 }
 
+/// 一条可切换的直播线路：同名频道在不同源里，各自的地址、请求头与协议都可能不同。
+package struct MobileTVLine: Identifiable, Hashable {
+    package var url: String
+    package var headers: [String: String]
+    package var isHLS: Bool
+    /// 所属源的名字：播放器的「换源」菜单按它分组。
+    package var sourceName: String
+    package var quality: String?
+
+    package var id: String { url }
+
+    /// 菜单里的一行：画质 + 协议。
+    package var title: String {
+        var parts: [String] = []
+        if let quality, !quality.isEmpty { parts.append(quality) }
+        parts.append(isHLS ? "HLS" : "HTTP")
+        return parts.joined(separator: " · ")
+    }
+
+    package init(url: String, headers: [String: String], isHLS: Bool,
+                 sourceName: String, quality: String? = nil) {
+        self.url = url
+        self.headers = headers
+        self.isHLS = isHLS
+        self.sourceName = sourceName
+        self.quality = quality
+    }
+}
+
 /// 直播源与 mac 共用 `LumaSourceKit/TVPlaylistService`：拉取、解析、地区 / 省份 / 回看推导
 /// 只写一份。并线、分组、排序与画质档位在 `LumaDomain/TV/TVChannelWall`，
 /// 这里只负责把 `TVChannel` 包成界面要的形状。
 package enum MobileIPTVClient {
     package static func channels(for playlist: TVPlaylist) async throws -> [MobileChannel] {
         let snapshot = try await TVPlaylistService.load(for: playlist)
-        return snapshot.channels.map { MobileChannel(tv: $0) }
+        let list = snapshot.channels.map { MobileChannel(tv: $0) }
+        remember(list, for: playlist.id)
+        return list
     }
 
     /// 上次缓存的频道：秒开用，随后再用网络结果替换。
     package static func cachedChannels(for playlist: TVPlaylist) -> [MobileChannel] {
-        (TVPlaylistService.cachedSnapshot(for: playlist)?.channels ?? []).map { MobileChannel(tv: $0) }
+        let list = (TVPlaylistService.cachedSnapshot(for: playlist)?.channels ?? []).map { MobileChannel(tv: $0) }
+        if !list.isEmpty { remember(list, for: playlist.id) }
+        return list
+    }
+
+    // MARK: - 换源线路
+
+    /// 最近一次解析出的各源频道：播放器换源要按「同名频道」找到其它源里的线路，
+    /// 并把那条线路自己的请求头一起带上，否则跨源换过去会 403。
+    private static let recentLock = NSLock()
+    private static var recentBySource: [UUID: [MobileChannel]] = [:]
+
+    private static func remember(_ channels: [MobileChannel], for id: UUID) {
+        recentLock.lock()
+        defer { recentLock.unlock() }
+        recentBySource[id] = channels
+    }
+
+    private static func recentChannels(for id: UUID) -> [MobileChannel]? {
+        recentLock.lock()
+        defer { recentLock.unlock() }
+        return recentBySource[id]
+    }
+
+    /// 换源菜单：同名频道在各源里的全部线路（地址 + 请求头 + 协议），当前线路排最前。
+    package static func playbackLines(for channel: MobileChannel,
+                                      playlists: [TVPlaylist]) -> [MobileTVLine] {
+        let key = TVChannel.normalizedName(channel.name)
+        var lines: [MobileTVLine] = []
+        var seen = Set<String>()
+        func append(_ url: String, headers: [String: String], isHLS: Bool,
+                    source: String, quality: String?) {
+            guard !url.isEmpty, seen.insert(url).inserted else { return }
+            lines.append(MobileTVLine(url: url, headers: headers, isHLS: isHLS,
+                                      sourceName: source, quality: quality))
+        }
+        for playlist in playlists {
+            let list = recentChannels(for: playlist.id) ?? cachedChannels(for: playlist)
+            guard !list.isEmpty else { continue }
+            for candidate in list where TVChannel.normalizedName(candidate.name) == key {
+                for (index, url) in candidate.tv.streamLines.enumerated() {
+                    append(url,
+                           headers: candidate.headers,
+                           isHLS: index == 0 ? candidate.tv.isHLS : TVLineMetadata.inferredHLS(for: url),
+                           source: playlist.name,
+                           quality: candidate.tv.qualityLabel)
+                }
+            }
+        }
+        if let index = lines.firstIndex(where: { $0.url == channel.url }) {
+            if index > 0 { lines.insert(lines.remove(at: index), at: 0) }
+        } else {
+            // 当前地址不在缓存里（刚换过源 / 本地导入）：也放进来，菜单里始终看得到自己。
+            lines.insert(MobileTVLine(url: channel.url,
+                                      headers: channel.headers,
+                                      isHLS: channel.tv.isHLS,
+                                      sourceName: playlists.first { $0.id == channel.tv.playlistID }?.name ?? "当前线路",
+                                      quality: channel.tv.qualityLabel), at: 0)
+        }
+        return lines
     }
 
     /// 多源缓存合并：上次退出时的频道墙布局，打开即复用。
@@ -217,8 +307,11 @@ package enum MobileEPG {
                 "Accept-Encoding": "gzip"
             ], timeout: 30)
             // 有些源直接给 .xml.gz 文件（APTV 的 x-tvg-url 就是），先解压再解析。
-            let data = gunzip(raw) ?? raw
-            let parsed = XMLTVParser.parse(data) ?? TVEPGData(programs: [], channelNames: [:])
+            // 9 MB 的节目单解压 + 解析要几百毫秒，放到后台做，切到夜航时不卡这一下。
+            let parsed = await Task.detached(priority: .userInitiated) {
+                let data = gunzip(raw) ?? raw
+                return XMLTVParser.parse(data) ?? TVEPGData(programs: [], channelNames: [:])
+            }.value
             if !parsed.programs.isEmpty {
                 await store(parsed, urlString: urlString)
             }
@@ -269,10 +362,13 @@ package enum MobileEPG {
     }
 
     package static func cachedSnapshot(urlString: String) async -> Snapshot? {
-        guard let data = await MobileCache.read(.epg, key: cacheKey(urlString)),
-              let payload = try? JSONDecoder().decode(CachedEPG.self, from: data) else { return nil }
-        return Snapshot(data: TVEPGData(programs: payload.programs, channelNames: payload.channelNames),
-                        savedAt: payload.savedAt)
+        guard let data = await MobileCache.read(.epg, key: cacheKey(urlString)) else { return nil }
+        // 缓存里是十几万条节目的 JSON：在主线程解会把切页卡住，放到后台解完再回主线程。
+        return await Task.detached(priority: .userInitiated) {
+            guard let payload = try? JSONDecoder().decode(CachedEPG.self, from: data) else { return nil }
+            return Snapshot(data: TVEPGData(programs: payload.programs, channelNames: payload.channelNames),
+                            savedAt: payload.savedAt)
+        }.value
     }
 
     /// 缓存没过期就直接读本地；过期（或没缓存）才联网，网络失败时退回旧缓存。

@@ -12,12 +12,15 @@ struct WatchTrailEntry: Identifiable {
         case cinema
         case resource
         case television
+        /// 记录还在，但它所属的源已经被删除 / 重建（UUID 对不上了）。
+        case removed
 
         var title: String {
             switch self {
             case .cinema: return "影院"
             case .resource: return "资源"
             case .television: return "电视"
+            case .removed: return "已移除"
             }
         }
 
@@ -26,6 +29,7 @@ struct WatchTrailEntry: Identifiable {
             case .cinema: return "film"
             case .resource: return "play.rectangle.on.rectangle"
             case .television: return "tv"
+            case .removed: return "questionmark.folder"
             }
         }
 
@@ -34,6 +38,7 @@ struct WatchTrailEntry: Identifiable {
             case .cinema: return MobileBrand.amber
             case .resource: return MobileBrand.gold
             case .television: return MobileBrand.ember
+            case .removed: return Color(white: 0.55)
             }
         }
     }
@@ -64,7 +69,7 @@ enum WatchTrailEntries {
         var playlists: [UUID: TVPlaylist] = [:]
         for playlist in store.television { playlists[playlist.id] = playlist }
 
-        return MobileProgressStore.shared.recent(limit: limit).compactMap { progress in
+        return MobileProgressStore.shared.recent(limit: limit).map { progress in
             if let source = cinemas[progress.sourceID] {
                 return WatchTrailEntry(progress: progress,
                                        kind: .cinema,
@@ -86,7 +91,12 @@ enum WatchTrailEntries {
                                        source: nil,
                                        playlist: playlist)
             }
-            return nil
+            // 源被删除或重建：记录不丢，标「已移除」继续显示，只能长按删除。
+            return WatchTrailEntry(progress: progress,
+                                   kind: .removed,
+                                   sourceName: "源已移除",
+                                   source: nil,
+                                   playlist: nil)
         }
     }
 }
@@ -141,12 +151,17 @@ struct PhoneWatchTrailView: View {
     var onOpenTV: (TVPlaylist) -> Void = { _ in }
 
     @Environment(\.phoneTheme) private var theme
+    @Environment(MobilePlaybackCenter.self) private var playback
+    @Environment(PhoneToast.self) private var toast
     @State private var entries: [WatchTrailEntry] = []
     /// 源清单是主机连上后才补进来的：等它铺开再读一次足迹。
     @State private var sources = MobileSourceStore.shared
     @State private var filter: Filter = .all
+    /// 正在解析地址的那一条：连点不会重复发请求。
+    @State private var playingKey: String?
     /// 大卡背景：铺满整宽的封面（横版裁切），电视则用台标居中。
     @State private var heroImage: UIImage?
+    @State private var showClearConfirm = false
 
     private enum Filter: String, CaseIterable, Identifiable {
         case all
@@ -222,6 +237,25 @@ struct PhoneWatchTrailView: View {
         .background(theme.bg)
         .navigationTitle("观看足迹")
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            if !entries.isEmpty {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button {
+                        showClearConfirm = true
+                    } label: {
+                        Text("清理")
+                            .font(.system(size: 14, weight: .medium))
+                            .foregroundStyle(MobileTokens.Color.goldDeep)
+                    }
+                }
+            }
+        }
+        .confirmationDialog("清空全部观看足迹？", isPresented: $showClearConfirm, titleVisibility: .visible) {
+            Button("清空全部足迹", role: .destructive) { clearAll() }
+            Button("取消", role: .cancel) {}
+        } message: {
+            Text("首页的「继续观看」也会一起清掉，播放进度不再保留。只想删一条，可以长按那一行。")
+        }
         .onAppear { reload() }
         .onChange(of: sources.catalogSources.count) { _, _ in reload() }
         .onChange(of: sources.cinemaSources.count) { _, _ in reload() }
@@ -321,12 +355,14 @@ struct PhoneWatchTrailView: View {
                     }
 
                     HStack(spacing: 5) {
-                        Image(systemName: entry.isLive ? "tv" : "play.fill")
+                        Image(systemName: entry.kind == .removed ? "exclamationmark.triangle"
+                              : (entry.isLive ? "tv" : "play.fill"))
                             .font(.system(size: 9, weight: .bold))
-                        Text(entry.isLive ? "回到电视" : (entry.progress.seconds > 0 ? "接着看" : "打开"))
+                        Text(entry.kind == .removed ? "源已移除"
+                             : (entry.isLive ? "回到电视" : (entry.progress.seconds > 0 ? "接着看" : "打开")))
                             .font(.system(size: 11.5, weight: .semibold))
                     }
-                    .foregroundStyle(MobileBrand.glow)
+                    .foregroundStyle(entry.kind == .removed ? theme.text3 : MobileBrand.glow)
                     .padding(.horizontal, 12)
                     .padding(.vertical, 6)
                     .background(MobileBrand.amber.opacity(0.22), in: Capsule())
@@ -443,6 +479,17 @@ struct PhoneWatchTrailView: View {
                 }
                 .buttonStyle(PhonePressStyle())
                 .contextMenu {
+                    if !entry.isLive, let source = entry.source {
+                        Button {
+                            onOpen(source,
+                                   CatalogItem(id: entry.progress.itemID,
+                                               title: entry.title,
+                                               coverURL: entry.progress.coverURL,
+                                               remark: ""))
+                        } label: {
+                            Label("查看详情", systemImage: "info.circle")
+                        }
+                    }
                     Button(role: .destructive) {
                         remove(entry)
                     } label: {
@@ -572,6 +619,9 @@ struct PhoneWatchTrailView: View {
 
     /// 行内第三行：影视报进度，电视报「上次看」。
     private func detailLine(_ entry: WatchTrailEntry) -> String {
+        if entry.kind == .removed {
+            return "来源已移除，无法继续播放"
+        }
         if entry.isLive {
             return "上次观看 · \(dayTitle(Calendar.current.startOfDay(for: entry.progress.updatedAt)))"
         }
@@ -621,19 +671,63 @@ struct PhoneWatchTrailView: View {
             onOpenTV(playlist)
             return
         }
-        guard let source = entry.source else { return }
+        // 足迹上点「接着看」就直接续播：不再先跳到详情页。
+        play(entry)
+    }
+
+    /// 从足迹续播：取详情 → 找到上次那一集 → 解析地址 → 交给全局播放器。
+    private func play(_ entry: WatchTrailEntry) {
+        guard let source = entry.source else {
+            toast.show("这个源已经移除，没法接着播；长按可以删掉这条足迹")
+            return
+        }
+        guard playingKey == nil else { return }
         let progress = entry.progress
-        onOpen(source,
-               CatalogItem(id: progress.itemID,
-                           title: progress.title,
-                           coverURL: progress.coverURL,
-                           remark: ""))
+        playingKey = entry.id
+        Task {
+            defer { playingKey = nil }
+            let probe = CatalogItem(id: progress.itemID,
+                                    title: progress.title,
+                                    coverURL: progress.coverURL,
+                                    remark: "")
+            guard let detail = try? await MobileCatalogClient.detail(source, item: probe) else {
+                toast.show("暂时取不到这一条的详情")
+                return
+            }
+            let episode = detail.episodes.first { $0.index == progress.episode }
+                ?? detail.episodes.first
+            guard let episode,
+                  let stream = try? await MobileCatalogClient.stream(source, episode: episode) else {
+                toast.show("取不到播放地址")
+                return
+            }
+            var target = MobilePlaybackTarget(title: progress.title,
+                                              subtitle: episode.name ?? episode.title,
+                                              url: stream.url.absoluteString,
+                                              headers: stream.headers,
+                                              trustSelfSigned: source.allowsInsecureTLS == true)
+            target.progressSourceID = source.id
+            target.progressItemID = progress.itemID
+            target.progressEpisode = episode.index
+            target.progressCoverURL = progress.coverURL
+            playback.play(target)
+        }
     }
 
     private func remove(_ entry: WatchTrailEntry) {
         MobileProgressStore.shared.remove(sourceID: entry.progress.sourceID,
                                           itemID: entry.progress.itemID)
         withAnimation(.easeOut(duration: 0.2)) { reload() }
+    }
+
+    /// 清空后立刻收起筛选条与日期分组：停在空状态，不再显示旧的分组标题。
+    private func clearAll() {
+        MobileProgressStore.shared.clearAll()
+        withAnimation(.easeOut(duration: 0.22)) {
+            entries = []
+            filter = .all
+        }
+        toast.show("已清空观看足迹")
     }
 
     // MARK: - 时间

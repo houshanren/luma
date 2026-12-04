@@ -96,8 +96,8 @@ package struct FoFoCatalogProvider: CatalogProvider {
 
         let genre = Self.excerpt("类型", in: html)
         let region = Self.excerpt("制片国家/地区", in: html)
-        let director = Self.excerpt("导演", in: html)
-        let actors = Self.excerpt("主演", in: html)
+        let director = Self.people("导演", in: html)
+        let actors = Self.people("主演", in: html)
         let synopsis = Self.excerpt("剧情简介", in: html)
 
         var facts: [CatalogDetailFact] = []
@@ -323,6 +323,17 @@ package struct FoFoCatalogProvider: CatalogProvider {
         let pattern = #"<div class="product-excerpt">\#(label)：<span>([\s\S]*?)</span>"#
         let raw = CatalogHTML.first(pattern, in: html) ?? ""
         return collapse(CatalogHTML.stripTags(raw))
+    }
+
+    /// 导演 / 主演在页面上是一串 `<a>`：直接 stripTags 会用人名之间的空格连成一串，
+    /// 手机端按顿号拆人时就会把「成毅 林更新 …」整段当成一个人。
+    /// 这里在每段链接结束处补一个顿号，拆出来的才是逐个姓名。
+    private static func people(_ label: String, in html: String) -> String {
+        let pattern = #"<div class="product-excerpt">\#(label)：<span>([\s\S]*?)</span>"#
+        let raw = CatalogHTML.first(pattern, in: html) ?? ""
+        let separated = raw.replacingOccurrences(of: "</a>", with: "、")
+        return collapse(CatalogHTML.stripTags(separated))
+            .trimmingCharacters(in: CharacterSet(charactersIn: " 、,，/"))
     }
 
     private static func clean(_ raw: String) -> String {

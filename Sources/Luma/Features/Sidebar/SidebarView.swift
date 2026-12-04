@@ -86,13 +86,10 @@ struct SidebarView: View {
 
     var body: some View {
         @Bindable var store = store
-        // 顶部要让给工具栏的那一段，改成自己显式留白，不再让 ScrollView 吃容器安全区。
-        // 原因：窗口内播放器打开 / 关闭时，AppKit 会把侧边栏滚动视图的 top inset 从 52 改成 0，
-        // 而 SwiftUI 侧的安全区仍是 52——列表被画低一格、命中区域却留在原处，
-        // 表现就是顶部多一块空白、点 A 选中 B。显式留白只跟这一层的 safeAreaInsets 走，不会再错位。
-        GeometryReader { chrome in
-            let toolbarInset = max(0, chrome.safeAreaInsets.top)
-            ScrollView {
+        // 顶部不要自己补留白：侧边栏的滚动视图从窗口顶端开始，工具栏那一段由 AppKit
+        // 用 contentInsets 让出（实测 insetTop=52）。以前在这里再加 padding + ignoresSafeArea，
+        // 等于同一段空白留两遍——画面被压低 64pt、命中区还在原处，就是「顶部空一块、点 A 选中 B」。
+        ScrollView {
             // 系统图库可能带成千上万个相簿，侧边栏必须懒加载，否则一次性创建全部行会卡死主线程。
             LazyVStack(alignment: .leading, spacing: 1) {
                 // 视角（来源 / 聚合）在「设置 › 浏览 › 侧边栏」里切换，侧边栏顶部不再占用一行。
@@ -136,11 +133,7 @@ struct SidebarView: View {
                     .environment(store)
             }
         }
-            .scrollIndicators(.never)
-            // 显式留出工具栏那一段，并放弃自动安全区：AppKit 的 inset 再怎么变都不影响绘制与命中。
-            .padding(.top, toolbarInset)
-            .ignoresSafeArea(.container, edges: .top)
-        }
+        .scrollIndicators(.never)
         // 截图工具要求「逐层展开」时，把分区 / 文件夹 / 网盘 / 电视源一次展开。
         .onChange(of: store.sidebarExpandRequest) { _, _ in
             expandLevels(focus: store.sidebarExpandTarget)

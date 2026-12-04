@@ -57,7 +57,12 @@ package struct DoubanClient: CinemaMetadataSource {
     }
 
     private func suggest(query: String) async throws -> [CinemaMatch] {
-        let data = try await get(path: "/j/subject_suggest", query: [URLQueryItem(name: "q", value: query)])
+        // 站点标题常带 `(2026)`、`[国语版]`、`第二季` 这类尾巴，豆瓣按原样搜会直接 0 条；
+        // 先按和 TMDB 同一套规则剪掉装饰再查。剪空了（例如片名本身就叫「2046」）就退回原词。
+        let cleaned = TitleNormalizer.cleaned(query)
+        let effective = cleaned.isEmpty ? query.trimmingCharacters(in: .whitespacesAndNewlines) : cleaned
+        guard !effective.isEmpty else { return [] }
+        let data = try await get(path: "/j/subject_suggest", query: [URLQueryItem(name: "q", value: effective)])
         guard let list = (try? JSONSerialization.jsonObject(with: data)) as? [[String: Any]] else {
             throw DoubanError.blocked
         }

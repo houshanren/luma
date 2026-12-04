@@ -157,6 +157,14 @@ struct PhoneMeView: View {
         }
         .background(theme.bg)
         .onAppear { trailRevision += 1 }
+        // 切去别的页签时收掉二级页：左右滑回来看到的是「我的」本身，不是上次的详情。
+        .onReceive(NotificationCenter.default.publisher(for: .lumaPhoneTabChanged)) { note in
+            let from = note.userInfo?["from"] as? String
+            let to = note.userInfo?["to"] as? String
+            if from == PhoneTab.me.rawValue, to != PhoneTab.me.rawValue {
+                path.removeAll()
+            }
+        }
         .task { await cache.refresh() }
         .task {
             #if DEBUG

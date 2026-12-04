@@ -1,8 +1,19 @@
 #if os(iOS)
 import SwiftUI
 import UIKit
+import Observation
 import LumaDomain
 import LumaMobileKit
+
+/// 页面压在深色大图 / 视频上时，系统交给我们的那层 chrome 要跟着转深：
+/// - 顶部：状态栏文字转白（首页 / 推荐），浅色模式下黑字压在暗画面上等于看不见；
+/// - 底部：胶囊底栏转深色玻璃、文字转白（只有整屏压着视频的首页需要）。
+@MainActor
+@Observable
+final class PhoneChromeModel {
+    var lightStatusBar = false
+    var darkTabBar = false
+}
 
 /// 分段控件：不再用灰底胶囊，改成「文字 + 金色短横」的极简分段，
 /// 和底部栏、筛选轨同一套语言；选中靠字重与颜色区分。
@@ -417,6 +428,161 @@ struct PhonePressStyle: ButtonStyle {
             .scaleEffect(configuration.isPressed ? 0.96 : 1)
             .opacity(configuration.isPressed ? 0.94 : 1)
             .animation(.easeOut(duration: 0.14), value: configuration.isPressed)
+    }
+}
+
+// MARK: - 顶部频道轨
+
+/// 影院与全屏流共用的一条频道轨：字号、字重、下划线与滑动方式只有这一份。
+/// `onImage` 为真时整条压在画面上，文字转白、下划线转白；否则用主题色 + 金色下划线。
+struct PhoneChannelRail: View {
+    var channels: [(key: String, title: String)]
+    var activeKey: String
+    /// 首尾是否留出页面边距：全屏流夹在两个圆按钮中间，只留 12。
+    var horizontalPadding: CGFloat = 12
+    var onImage: Bool = false
+    var onSelect: (String) -> Void = { _ in }
+
+    @Namespace private var underline
+    @Environment(\.phoneTheme) private var theme
+
+    private var normalColor: Color { onImage ? .white : theme.text }
+    private var dimColor: Color { onImage ? .white.opacity(0.72) : theme.text3 }
+
+    private var barFill: AnyShapeStyle {
+        if onImage { return AnyShapeStyle(Color.white) }
+        return AnyShapeStyle(LinearGradient(colors: [MobileTokens.Color.gold,
+                                                     MobileTokens.Color.goldDeep],
+                                            startPoint: .leading,
+                                            endPoint: .trailing))
+    }
+
+    var body: some View {
+        ScrollViewReader { proxy in
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 17) {
+                    ForEach(channels, id: \.key) { channel in
+                        let active = channel.key == activeKey
+                        Button {
+                            guard !active else { return }
+                            UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                            onSelect(channel.key)
+                        } label: {
+                            VStack(spacing: 4) {
+                                Text(channel.title)
+                                    .font(.system(size: active ? 17 : 13.5,
+                                                  weight: active ? .bold : .medium))
+                                    .foregroundStyle(active ? normalColor : dimColor)
+                                    .shadow(color: onImage ? .black.opacity(0.5) : .clear,
+                                            radius: 4, y: 1)
+                                    // 选中会变大一号：给定高、按底边对齐，整条的字基线才不会跳。
+                                    .frame(height: 21, alignment: .bottom)
+                                ZStack {
+                                    Capsule()
+                                        .fill(Color.clear)
+                                        .frame(width: 16, height: 2.5)
+                                    if active {
+                                        Capsule()
+                                            .fill(barFill)
+                                            .frame(width: 16, height: 2.5)
+                                            .shadow(color: onImage ? .black.opacity(0.25) : .clear,
+                                                    radius: 2, y: 1)
+                                            .matchedGeometryEffect(id: "channel-underline", in: underline)
+                                    }
+                                }
+                                .frame(height: 2.5)
+                            }
+                            .frame(height: 40)
+                            .padding(.horizontal, 1)
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .id(channel.key)
+                    }
+                }
+                .padding(.horizontal, horizontalPadding)
+            }
+            // 切到靠后的频道时把它滚进可见范围，不用自己扒着找。
+            .onChange(of: activeKey) { _, key in
+                withAnimation(.easeInOut(duration: 0.22)) {
+                    proxy.scrollTo(key, anchor: .center)
+                }
+            }
+            // 冷启动就停在靠后的频道（比如上次看到体育）时，也让它在可见位置：
+            // 不带 anchor 只滚到刚好露出，停在「首页」时是原地不动。
+            .onAppear {
+                DispatchQueue.main.async { proxy.scrollTo(activeKey) }
+            }
+        }
+    }
+}
+
+// MARK: - 影院顶部浮层
+
+/// 影院所有页面共用的一条顶栏：左 `≡`、中间频道、右「搜索 + 竖向三点」。
+/// 整条压在内容上，背景只做一层从上到下的渐隐（压图用黑、浅色页用底色），
+/// 所以每一页都是穿透到顶部的。
+struct PhoneCinemaTopBar: View {
+    var channels: [(key: String, title: String)]
+    var activeKey: String
+    /// 压在画面 / 轮播图上时：文字转白、按钮用半透明黑底。
+    var onImage: Bool = false
+    var onMenu: () -> Void = {}
+    var onSelectChannel: (String) -> Void = { _ in }
+    var onSearch: () -> Void = {}
+    var onMore: () -> Void = {}
+
+    @Environment(\.phoneTheme) private var theme
+
+    private var scrim: Color { onImage ? Color.black.opacity(0.52) : theme.bg }
+
+    var body: some View {
+        HStack(spacing: 8) {
+            button("line.3.horizontal", size: 16, label: "菜单", action: onMenu)
+
+            PhoneChannelRail(channels: channels,
+                             activeKey: activeKey,
+                             horizontalPadding: 2,
+                             onImage: onImage,
+                             onSelect: onSelectChannel)
+                .frame(maxWidth: .infinity)
+                .frame(height: 40)
+
+            button("magnifyingglass", size: 15, label: "搜索", action: onSearch)
+            button("ellipsis", size: 13, rotated: true, label: "全部频道", action: onMore)
+        }
+        .padding(.horizontal, 14)
+        .padding(.top, 6)
+        .padding(.bottom, 4)
+        .background(alignment: .top) {
+            LinearGradient(colors: [scrim, scrim.opacity(0)],
+                           startPoint: .top, endPoint: .bottom)
+                .frame(height: onImage ? 160 : 118)
+                .ignoresSafeArea(edges: .top)
+                .allowsHitTesting(false)
+        }
+    }
+
+    private func button(_ name: String,
+                        size: CGFloat,
+                        rotated: Bool = false,
+                        label: String,
+                        action: @escaping () -> Void) -> some View {
+        Button {
+            UIImpactFeedbackGenerator(style: .light).impactOccurred()
+            action()
+        } label: {
+            Image(systemName: name)
+                .font(.system(size: size, weight: .semibold))
+                .rotationEffect(.degrees(rotated ? 90 : 0))
+                .foregroundStyle(onImage ? Color.white : theme.text)
+                .shadow(color: onImage ? .black.opacity(0.35) : .clear, radius: 4, y: 1)
+                .frame(width: 36, height: 36)
+                .background(Circle().fill(onImage ? Color.black.opacity(0.30) : theme.surface2))
+                .contentShape(Circle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(label)
     }
 }
 

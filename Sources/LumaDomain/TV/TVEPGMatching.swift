@@ -125,14 +125,20 @@ package enum TVEPGMatching {
         }
         if !aliases.isEmpty {
             let matched = data.channelNames.compactMap { id, displays -> (id: String, score: Int)? in
-                guard displays.contains(where: { !aliasKeys($0).isDisjoint(with: aliases) }) else { return nil }
+                // 只接受确认属于同一台的 display-name：
+                // 「CCTV1」不能去吃「CCTV1 香港」的排期，「凤凰卫视」也不能去吃「凤凰卫视资讯台」。
+                let hits = displays.filter {
+                    !aliasKeys($0).isDisjoint(with: aliases)
+                        && !isSeparateVariant($0, of: channel.name)
+                }
+                guard !hits.isEmpty else { return nil }
                 // 「CCTV1」这类只有台号的条目常常只排了当天，优先用「CCTV-1 综合」这种带说明的完整排期；
                 // 同档位再取名字最短的，避免混进「高清 / 地方版」之类。
                 func score(_ name: String) -> Int {
                     let bare = (cctvNumber(name).map { "cctv\($0)" } == key(name)) ? 1000 : 0
                     return bare + key(name).count
                 }
-                let best = displays.map(score).min() ?? Int.max
+                let best = hits.map(score).min() ?? Int.max
                 return (id, best)
             }.sorted { $0.score < $1.score }
             for candidate in matched {
@@ -145,19 +151,48 @@ package enum TVEPGMatching {
         // 4. 兜底：台名互相包含；只在上面全没命中时用，避免「CCTV5」吃掉「CCTV5+」。
         if ids.isEmpty {
             let matched = data.channelNames
-                .filter { _, displays in displays.contains { similar($0, channel.name) } }
+                .filter { _, displays in
+                    displays.contains {
+                        similar($0, channel.name) && !isSeparateVariant($0, of: channel.name)
+                    }
+                }
                 .sorted { lhs, rhs in
                     let left = lhs.value.map { key($0).count }.min() ?? Int.max
                     let right = rhs.value.map { key($0).count }.min() ?? Int.max
                     return left < right
                 }
-            for candidate in matched {
-                let before = ids.count
-                add(candidate.key)
-                if ids.count > before { break }
+            // 包含匹配本身就有歧义：同时命中多个频道时宁可没有节目单，
+            // 也不要把「凤凰卫视资讯台」的排期安到「凤凰卫视」头上。
+            if let best = matched.first,
+               matched.count == 1
+                || (matched[1].value.map { key($0).count }.min() ?? Int.max)
+                    > (best.value.map { key($0).count }.min() ?? Int.max) {
+                add(best.key)
             }
         }
         return ids
+    }
+
+    // MARK: - 子频道排除
+
+    /// 明显是另一个频道的后缀：地区版 / 付费频道 / 独立子台。
+    /// 台名前缀相同不代表同一台——`CCTV1` 与 `CCTV1香港`、`凤凰卫视` 与
+    /// `凤凰卫视资讯台` 各有各的节目单，混用就是张冠李戴。
+    private static let separateChannelMarkers = [
+        "香港", "澳门", "美洲", "欧洲", "非洲", "亚洲",
+        "plus", "4k", "8k", "uhd",
+        "高尔夫", "网球", "风云", "怀旧", "戏曲", "女性", "时装",
+        "购物", "证券", "中学生", "发现之旅", "老故事", "新科动漫",
+        "资讯", "中文台", "剧场", "测试"
+    ]
+
+    /// `display` 是否只是台名前缀相同、实际是另一个频道。
+    private static func isSeparateVariant(_ display: String, of channelName: String) -> Bool {
+        let displayKey = key(display)
+        let baseKey = key(channelName)
+        guard displayKey.count > baseKey.count, displayKey.hasPrefix(baseKey) else { return false }
+        let extra = String(displayKey.dropFirst(baseKey.count))
+        return separateChannelMarkers.contains { extra.contains($0) }
     }
 
     // MARK: - 台名别名

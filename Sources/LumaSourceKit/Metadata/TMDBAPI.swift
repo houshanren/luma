@@ -84,7 +84,14 @@ package struct TMDBAPI {
 
     /// 页面用的宽松版本：任何失败都当没数据，不打断界面。
     package func object(path: String, items: [URLQueryItem]) async -> [String: Any]? {
-        try? await request(path: path, items: items)
+        do {
+            return try await request(path: path, items: items)
+        } catch {
+            #if DEBUG
+            NSLog("[LumaTMDB] %@ 请求失败：%@", path, String(describing: error))
+            #endif
+            return nil
+        }
     }
 
     package func imageURL(path: String?, size: String) -> String? {
@@ -113,32 +120,67 @@ package struct TMDBAPI {
         return Int(text.prefix(4))
     }
 
-    /// 搜索打分：精确同名 > 包含 > 年份接近，同分取更热的一条。
+    /// 搜索打分：精确同名 > 包含（越接近越像）> 年份吻合，同分取更热的一条。
     /// 同名重制剧里挑更主流的那一版；`requirePath` 用于只收带海报 / 剧照的条目。
+    ///
+    /// 两条硬规则，避免把剧集资料配到同名的另一部片上：
+    /// - 影视类型对不上（要剧集却命中电影）直接跳过；
+    /// - 年份差两年以上基本是重制版，扣到出局。
     package static func bestMatch(in results: [[String: Any]],
                                   query: String,
                                   isTV: Bool,
                                   year: Int?,
                                   requirePath: String? = nil) -> [String: Any]? {
         let target = normalizedTitle(query)
-        let scored = results.compactMap { item -> (Int, Double, [String: Any])? in
-            if let requirePath, (item[requirePath] as? String)?.isEmpty != false { return nil }
+        guard !target.isEmpty else { return nil }
+        let wantedType = isTV ? "tv" : "movie"
+
+        var best: (score: Double, heat: Double, item: [String: Any])?
+        for item in results {
+            if let requirePath, (item[requirePath] as? String)?.isEmpty != false { continue }
+            if let type = item["media_type"] as? String, type != wantedType { continue }
+
             let names = [item["name"], item["original_name"], item["title"], item["original_title"]]
                 .compactMap { $0 as? String }
                 .map(normalizedTitle)
-            var score = 0
-            if names.contains(where: { $0 == target }) { score += 100 }
-            else if names.contains(where: { $0.contains(target) || target.contains($0) }) { score += 55 }
-            else { return nil }
-            if let year, let releaseYear = TMDBAPI.year(from: (item[isTV ? "first_air_date" : "release_date"] as? String)) {
-                score += abs(releaseYear - year) <= 1 ? 30 : -20
+                .filter { !$0.isEmpty }
+            guard let similarity = similarity(names: names, target: target) else { continue }
+
+            var score = similarity
+            if let year,
+               let release = Self.year(from: item[isTV ? "first_air_date" : "release_date"] as? String) {
+                switch abs(release - year) {
+                case 0: score += 14
+                case 1: score -= 4
+                case 2: score -= 26
+                default: score -= 70
+                }
             }
-            let popularity = (item["popularity"] as? NSNumber)?.doubleValue ?? 0
-            return (score, popularity, item)
+            // 同分时优先「有人看过的」那条：投票数比 popularity 更能代表正主。
+            let heat = (item["vote_count"] as? NSNumber)?.doubleValue
+                ?? (item["popularity"] as? NSNumber)?.doubleValue ?? 0
+
+            if best == nil || score > best!.score || (score == best!.score && heat > best!.heat) {
+                best = (score, heat, item)
+            }
         }
-        return scored.max { left, right in
-            left.0 != right.0 ? left.0 < right.0 : left.1 < right.1
-        }?.2
+        guard let best, best.score > 0 else { return nil }
+        return best.item
+    }
+
+    /// 片名相似度：完全同名 100；包含关系按长度比例给 55–80 分，
+    /// 「谷雨」能命中「谷雨时节」，但压不过真正同名的条目。
+    private static func similarity(names: [String], target: String) -> Double? {
+        if names.contains(target) { return 100 }
+        var best: Double = -1
+        for name in names {
+            guard !name.isEmpty else { continue }
+            guard name.contains(target) || target.contains(name) else { continue }
+            let short = Double(min(name.count, target.count))
+            let long = Double(max(name.count, target.count))
+            best = max(best, 55 + (long > 0 ? short / long : 0) * 25)
+        }
+        return best > 0 ? best : nil
     }
 
     private static let session: URLSession = {

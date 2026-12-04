@@ -91,6 +91,13 @@ package enum TVPlaylistService {
         guard let url = URL(string: address) else {
             throw SourceError.parse("播放列表地址无效：\(playlist.urlString)")
         }
+        // `inline://…` 这类只是分享包的占位地址：真正的 M3U 文本应该内嵌在源里。
+        // 缺文本时 URLSession 只会报一句 unsupported URL，这里换成能照着做的提示。
+        let scheme = url.scheme?.lowercased() ?? ""
+        guard scheme == "http" || scheme == "https" else {
+            throw SourceError.parse("「\(playlist.name)」没有播放列表文本（\(address)）。"
+                + "在 Mac 上重新导入一次分享包，或在本机重新导入。")
+        }
         let response = try await HTTPSourceTransport.shared.send(
             HTTPTransportRequest(url: url, timeout: 25),
             profile: .luma,

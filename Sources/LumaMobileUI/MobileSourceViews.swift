@@ -830,14 +830,37 @@ struct CatalogWideBackdrop: View {
 }
 
 struct MobileCatalogDetailView: View {
-    let source: CatalogSource
-    let item: CatalogItem
+    /// 入口站点与条目。换源后以 `source` / `item` 这两个计算属性为准。
+    private let originSource: CatalogSource
+    private let originItem: CatalogItem
     /// 点主演头像：推进同一个导航栈里的演员页。
     var onOpenPerson: ((String) -> Void)?
     /// 右侧详情栏：iPad 影院把详情收进 36% 宽的一列，这里强制走紧凑布局。
     var railLayout: Bool = false
 
+    init(source: CatalogSource,
+         item: CatalogItem,
+         onOpenPerson: ((String) -> Void)? = nil,
+         railLayout: Bool = false) {
+        self.originSource = source
+        self.originItem = item
+        self.onOpenPerson = onOpenPerson
+        self.railLayout = railLayout
+    }
+
+    /// 在同一页里换源：面板里挑一个站点，整页就地刷新，不额外压一层详情页。
+    private struct SourceSwitch {
+        var source: CatalogSource
+        var item: CatalogItem
+    }
+
+    @State private var switched: SourceSwitch?
+
+    private var source: CatalogSource { switched?.source ?? originSource }
+    private var item: CatalogItem { switched?.item ?? originItem }
+
     @Environment(\.phoneTheme) private var theme
+    @Environment(\.dismiss) private var dismiss
     /// iPad 的常规宽度走大屏档案布局：全宽背景 + 左海报右资料 + 剧集网格。
     @Environment(\.horizontalSizeClass) private var sizeClass
     @Environment(PhoneToast.self) private var toast
@@ -855,20 +878,98 @@ struct MobileCatalogDetailView: View {
     @State private var expanded = false
     @State private var progress: CatalogProgress?
 
+    // MARK: 穿透式头图与模块化信息
+
+    /// 状态栏高度：头图要压到屏幕最上沿，返回键得自己躲开灵动岛。
+    @State private var safeTop: CGFloat = 0
+    /// 头图轮播停在哪一张（多图才有意义）。
+    @State private var heroIndex = 0
+    /// TMDB 补的横版背景图：站点只给竖版封面时，头图靠它才不是一张放大糊掉的图。
+    @State private var backdropImages: [String] = []
+    /// 豆瓣评分：只在真的匹配到条目时才显示。
+    @State private var doubanScore: Double?
+    /// 豆瓣评分对应的片名键：换片才清，换源不清。
+    @State private var doubanKey = ""
+    /// 已匹配过的多源结果缓存：同一部片换源回来、再次打开都不重搜。
+    @MainActor private static var sourceCache: [String: (at: Date, options: [SourceOption])] = [:]
+    private static let sourceCacheTTL: TimeInterval = 15 * 60
+    /// 横版背景图缓存：同一部片换源不重新问 TMDB。
+    @MainActor private static var backdropCache: [String: (at: Date, images: [String])] = [:]
+    private static let backdropCacheTTL: TimeInterval = 6 * 3_600
+    /// 评分类 / 来源面板这类弹层，统一收在一个枚举里，同一时间只开一个。
+    @State private var sheet: DetailSheet?
+    /// 聚合到的其它源：谁有这部片、各有多少集、实测延迟。
+    @State private var sourceOptions: [SourceOption] = []
+    @State private var sourcesLoading = false
+    /// 换源时 +1：上一轮聚合回来的结果不该落到新来源的页面上。
+    @State private var sourceToken = UUID()
+    /// 剧集：倒序 / 分段 / 一屏先铺多少条。
+    @State private var episodeDescending = false
+    @State private var episodeGroupKey = "all"
+    @State private var episodeLimit = 60
+    /// 分段只在详情到手时算一次：上千集的站点标题逐条跑正则，不能每帧都来一遍。
+    @State private var episodeSegments: [EpisodeGroup] = []
+    /// 从其它源补到尾部的集：集号 → 那一集与它自己的站点。
+    @State private var foreignEpisodes: [Int: ForeignEpisode] = [:]
+    @State private var jumpText = ""
+    /// 滚动到某一集：交给 ScrollViewReader 执行，避免自己持着 proxy。
+    @State private var jumpTarget: Int?
+    /// 左缘右滑返回的跟手位移。
+    @State private var backDrag: CGFloat = 0
+    /// 防连击：系统自带的下滑返回如果同时响应，也只会退一页。
+    @State private var lastPopAt = Date.distantPast
+    /// 这一屏的来源列表对应的片名键：同一部片就沿用已匹配的结果。
+    @State private var sourcesTitleKey = ""
+
+    private enum DetailSheet: String, Identifiable {
+        case jump
+        var id: String { rawValue }
+    }
+
+    /// 聚合到的一个站点：同一部片在它那里叫什么、有多少集、点一次要走多久。
+    private struct SourceOption: Identifiable {
+        var source: CatalogSource
+        var item: CatalogItem
+        var episodes: Int?
+        /// 该站的完整剧集表：补集时直接从这里接，不用再请求一次。
+        var episodeList: [CatalogEpisode] = []
+        /// 实测毫秒：只作参考，也用来决定下一次先打哪个源。
+        var latency: Int?
+        var id: UUID { source.id }
+    }
+
+    /// 从别的源补到当前列表尾部的一集：播放与进度都要落在它自己的源上。
+    private struct ForeignEpisode {
+        var episode: CatalogEpisode
+        var option: SourceOption
+    }
+
+    /// 剧集的一段：季 / 年份 / 集数区间，作为顶部那颗 tab。
+    private struct EpisodeGroup: Identifiable {
+        var id: String
+        var title: String
+        var episodes: [CatalogEpisode]
+    }
+
     private var shown: CatalogDetail? { detail }
 
     var body: some View {
         Group {
             if sizeClass == .regular && !railLayout {
                 wideBody
+                    // 标题在头图里已经有了，导航栏不再重复一遍；返回按钮留在左上角。
+                    .navigationTitle("")
+                    .navigationBarTitleDisplayMode(.inline)
             } else {
                 compactBody
             }
         }
         .background(theme.bg)
-        // 标题在头图里已经有了，导航栏不再重复一遍；返回按钮留在左上角。
-        .navigationTitle("")
-        .navigationBarTitleDisplayMode(.inline)
+        .sheet(item: $sheet) { which in
+            switch which {
+            case .jump: jumpSheet
+            }
+        }
         .task(id: item.id) { await loadDetail() }
         // `.task` 在 push 动画或页面被临时移除时可能被取消，回到页面时补一次，
         // 避免出现「点了没反应、再点一次才出内容」。
@@ -887,133 +988,488 @@ struct MobileCatalogDetailView: View {
     }
 
     private var compactBody: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 0) {
-                // 大图做背景，标题直接落在图上：不再「海报 + 白卡」两层叠。
-                heroBackdrop
-
+        ScrollViewReader { proxy in
+            ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
-                    titleBlock
-                    if let detail {
-                        ratingRow(detail)
-                        synopsisRow
-                        actionRow(detail)
-                        if !castMembers(detail).isEmpty {
-                            heroCast(castMembers(detail))
-                                .padding(.top, 10)
+                    heroCarousel
+
+                    VStack(alignment: .leading, spacing: 0) {
+                        if let detail {
+                            factChipRow(detail)
+                            ratingLine(detail)
+                            synopsisRow
+                            actionRow(detail)
+                            castRail(detail)
+                            sourceRail(detail)
+                            episodeSection(detail)
+                            if !detail.tags.isEmpty { tagsBlock(detail) }
+                            if !detail.articleImages.isEmpty { galleryBlock(detail) }
+                        } else if let errorText {
+                            errorBlock(errorText)
+                                .padding(.top, 14)
+                        } else {
+                            loadingStage
                         }
-                        sourceRow
-                        episodeSection(detail)
-                        basicInfoBlock(detail)
-                        if !detail.tags.isEmpty { tagsBlock(detail) }
-                        if !detail.articleImages.isEmpty { galleryBlock(detail) }
-                    } else if let errorText {
-                        errorBlock(errorText)
-                            .padding(.top, 6)
-                    } else {
-                        VStack(alignment: .leading, spacing: 10) {
-                            PhoneDetailSectionsSkeleton()
-                            // 6 秒还没回来：先告诉用户在等站点，而不是让骨架一直转。
-                            if slowHint {
-                                Text("站点响应有点慢，还在解析…")
-                                    .font(.system(size: 11))
-                                    .foregroundStyle(theme.text4)
-                            }
-                        }
-                        .padding(.top, 16)
                     }
+                    .padding(.horizontal, PhoneSpacing.page)
+                    .padding(.top, 16)
+                    .padding(.bottom, 40)
                 }
-                .padding(.horizontal, PhoneSpacing.page)
-                // 标题压在渐变上：头图下缘已经渐到页面底色，文字仍然清楚。
-                .padding(.top, -44)
-                .padding(.bottom, 28)
+                // 左缘往右拖：整页跟着手走，松手过了阈值就返回。
+                .offset(x: backDrag)
+            }
+            // 头图从状态栏铺下来：内容整体上移，返回键用 safeTop 自己躲开灵动岛。
+            .ignoresSafeArea(edges: .top)
+            .scrollIndicators(.hidden)
+            .overlay(alignment: .topLeading) {
+                // 侧栏自带关闭按钮，别再叠一颗返回键。
+                if !railLayout { floatingBack }
+            }
+            .background(alignment: .leading) {
+                // 右滑时从左边露出一条深色，像把这一页推开。
+                if !railLayout, backDrag > 0.5 {
+                    Color(red: 0.09, green: 0.08, blue: 0.07)
+                        .ignoresSafeArea()
+                        .opacity(min(1, backDrag / 220))
+                        .allowsHitTesting(false)
+                }
+            }
+            .simultaneousGesture(backSwipe, including: railLayout ? .subviews : .all)
+            .toolbar(.hidden, for: .navigationBar)
+            .task { readSafeTop() }
+            .onChange(of: jumpTarget) { _, target in
+                guard let target else { return }
+                withAnimation(.easeInOut(duration: 0.34)) {
+                    proxy.scrollTo("ep-\(target)", anchor: .center)
+                }
+                jumpTarget = nil
             }
         }
+    }
+
+    /// 左缘右滑返回：系统导航栏被收掉后，这一步得自己接住。
+    private var backSwipe: some Gesture {
+        DragGesture(minimumDistance: 12)
+            .onChanged { value in
+                guard value.startLocation.x < 30,
+                      value.translation.width > 0,
+                      value.translation.width > abs(value.translation.height) else { return }
+                backDrag = min(value.translation.width, 320)
+            }
+            .onEnded { value in
+                let dx = value.translation.width
+                let fast = dx > 90 || (dx > 40 && value.predictedEndTranslation.width > 220)
+                if value.startLocation.x < 30, fast, dx > abs(value.translation.height) {
+                    backDrag = 0
+                    guard Date().timeIntervalSince(lastPopAt) > 0.45 else { return }
+                    lastPopAt = Date()
+                    dismiss()
+                } else {
+                    withAnimation(.spring(response: 0.3, dampingFraction: 0.9)) { backDrag = 0 }
+                }
+            }
+    }
+
+    /// 加载态：不用一块灰骨架占满屏，先给一句话和一个会呼吸的徽记。
+    private var loadingStage: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(spacing: 8) {
+                ProgressView().controlSize(.small).tint(theme.accent)
+                Text("正在聚合这一部")
+                    .font(.system(size: 12.5, weight: .medium))
+                    .foregroundStyle(theme.text2)
+            }
+            Text("解析站点详情 · 匹配剧集 · 找同片的其它来源")
+                .font(.system(size: 10.5))
+                .foregroundStyle(theme.text4)
+            PhoneDetailSectionsSkeleton()
+            if slowHint {
+                Text("站点响应有点慢，还在解析…")
+                    .font(.system(size: 11))
+                    .foregroundStyle(theme.text4)
+            }
+        }
+    }
+
+    /// 悬浮返回键：头图在上面，系统的导航栏收掉，返回用这一颗半透明圆钮。
+    private var floatingBack: some View {
+        Button {
+            dismiss()
+        } label: {
+            Image(systemName: "chevron.left")
+                .font(.system(size: 15, weight: .semibold))
+                .foregroundStyle(theme.text)
+                .frame(width: 38, height: 38)
+                .background(.ultraThinMaterial, in: Circle())
+                .overlay(Circle().stroke(theme.line, lineWidth: 0.5))
+                .shadow(color: .black.opacity(0.14), radius: 8, y: 3)
+        }
+        .buttonStyle(.plain)
+        .padding(.leading, PhoneSpacing.page)
+        .padding(.top, safeTop + 6)
+        .accessibilityLabel("返回")
+    }
+
+    private func readSafeTop() {
+        guard safeTop == 0 else { return }
+        let window = UIApplication.shared.connectedScenes
+            .compactMap { $0 as? UIWindowScene }
+            .flatMap(\.windows)
+            .first { $0.isKeyWindow }
+        if let inset = window?.safeAreaInsets.top, inset > 0 { safeTop = inset }
     }
 
     // MARK: - 沉浸头图
 
-    /// 横版剧照铺满，下缘渐到页面底色；没有剧照时用海报裁切。
-    private var heroBackdrop: some View {
-        CatalogWideBackdrop(source: source,
-                            urlString: detail?.articleImages.first ?? item.coverURL,
-                            blur: 0)
-            .frame(maxWidth: .infinity)
-            .frame(height: 236)
-            .overlay {
-                LinearGradient(stops: [
-                    .init(color: .black.opacity(0.42), location: 0),
-                    .init(color: .black.opacity(0.22), location: 0.34),
-                    .init(color: theme.bg.opacity(0.72), location: 0.74),
-                    .init(color: theme.bg, location: 1)
-                ], startPoint: .top, endPoint: .bottom)
-            }
-            .clipped()
+    /// 头图高度：图上沿压进状态栏，标题落在下缘的渐隐里。
+    /// iPad 侧栏没有状态栏这一层，别再白留一截。
+    private var heroHeight: CGFloat { 292 + (railLayout ? 0 : safeTop) }
+
+    /// 头图轮播的图源：站点剧照在前，TMDB 的横版背景图补在后面。
+    /// 站点常常只给竖版封面，所以横图单独从 TMDB 拉一批（见 `loadBackdrops`）。
+    private var heroImages: [String] {
+        var list: [String] = []
+        if let detail { list += detail.articleImages }
+        list += backdropImages
+        var seen = Set<String>()
+        return Array(list.filter { !$0.isEmpty && seen.insert($0).inserted }.prefix(8))
     }
 
-    private var titleBlock: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Text(item.title)
-                .font(.system(size: 25, weight: .bold))
-                .foregroundStyle(theme.text)
-                .lineLimit(2)
-                .minimumScaleFactor(0.82)
-            HStack(spacing: 6) {
-                if let badge = item.episodeBadge {
-                    Text(badge)
-                        .font(.system(size: 10, weight: .semibold))
-                        .foregroundStyle(theme.accent)
-                        .padding(.horizontal, 7)
-                        .padding(.vertical, 3)
-                        .background(theme.accentSoft, in: Capsule())
-                        .fixedSize()
+    /// 一张横图都没有时（站点没剧照、TMDB 也没匹配到）就走「渐变 + 海报卡」，
+    /// 不再拿竖版封面放大虚化——那只会糊成一片。
+    private var heroIsPlaceholder: Bool { heroImages.isEmpty }
+
+    /// 全幅头图：多图时自动轮播 + 右下角页码点，底部渐隐到页面底色，
+    /// 标题直接压在渐隐上——信息不再「海报 + 白卡」两层叠。
+    private var heroCarousel: some View {
+        let images = heroImages
+        return ZStack(alignment: .bottomLeading) {
+            Group {
+                if images.isEmpty {
+                    heroBlankCanvas
+                } else if images.count == 1 {
+                    CatalogWideBackdrop(source: source, urlString: images[0], blur: 0)
+                } else {
+                    TabView(selection: $heroIndex) {
+                        ForEach(Array(images.enumerated()), id: \.offset) { pair in
+                            CatalogWideBackdrop(source: source, urlString: pair.element, blur: 0)
+                                .tag(pair.offset)
+                        }
+                    }
+                    .tabViewStyle(.page(indexDisplayMode: .never))
+                    // 自动轮播：换图或手指接管会取消上一次等待，不会越转越快。
+                    .task(id: "\(heroIndex)-\(images.count)") {
+                        guard images.count > 1 else { return }
+                        try? await Task.sleep(for: .seconds(5))
+                        guard !Task.isCancelled else { return }
+                        withAnimation(.easeInOut(duration: 0.55)) {
+                            heroIndex = (heroIndex + 1) % images.count
+                        }
+                    }
                 }
-                if let detail, !metaLine(detail).isEmpty {
-                    Text(metaLine(detail))
-                        .font(.system(size: 10.5))
+            }
+            .frame(height: heroHeight)
+
+            LinearGradient(stops: [
+                .init(color: .black.opacity(images.isEmpty ? 0.18 : 0.46), location: 0),
+                .init(color: .black.opacity(images.isEmpty ? 0.08 : 0.20), location: 0.28),
+                .init(color: theme.bg.opacity(0.42), location: 0.56),
+                .init(color: theme.bg.opacity(0.88), location: 0.76),
+                .init(color: theme.bg, location: 1)
+            ], startPoint: .top, endPoint: .bottom)
+            .allowsHitTesting(false)
+
+            if heroIsPlaceholder, !item.coverURL.isEmpty {
+                heroPosterCard
+            }
+
+            heroTitleRow
+                .padding(.horizontal, PhoneSpacing.page)
+                .padding(.bottom, 4)
+        }
+        .frame(height: heroHeight)
+        .clipped()
+        .animation(.easeOut(duration: 0.28), value: heroIsPlaceholder)
+        .animation(.easeOut(duration: 0.28), value: images.count)
+    }
+
+    /// 没有横图时的底：一层深色渐变 + 右上角一抹品牌光，不做任何模糊。
+    private var heroBlankCanvas: some View {
+        ZStack {
+            LinearGradient(colors: [Color(red: 0.16, green: 0.14, blue: 0.11),
+                                    Color(red: 0.06, green: 0.06, blue: 0.07)],
+                           startPoint: .topLeading, endPoint: .bottomTrailing)
+            RadialGradient(colors: [theme.accent.opacity(0.30), .clear],
+                           center: .topTrailing, startRadius: 8, endRadius: 320)
+        }
+    }
+
+    /// 没有横图时补一张清楚的海报：竖版原样摆放，比放大虚化有信息量。
+    private var heroPosterCard: some View {
+        HStack {
+            Spacer(minLength: 0)
+            CatalogArtwork(source: source, urlString: item.coverURL,
+                           aspect: source.posterRatio)
+                .frame(width: 92)
+                .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 10, style: .continuous)
+                        .stroke(.white.opacity(0.18), lineWidth: 0.5)
+                )
+                .shadow(color: .black.opacity(0.42), radius: 16, y: 8)
+        }
+        .padding(.trailing, 20)
+        .padding(.bottom, 104)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
+    }
+
+    private var heroTitleRow: some View {
+        HStack(alignment: .bottom, spacing: 10) {
+            VStack(alignment: .leading, spacing: 7) {
+                Text(item.title)
+                    .font(.system(size: 26, weight: .bold))
+                    .foregroundStyle(theme.text)
+                    .lineLimit(2)
+                    .minimumScaleFactor(0.78)
+                HStack(spacing: 6) {
+                    if let badge = item.episodeBadge {
+                        Text(badge)
+                            .font(.system(size: 10, weight: .semibold))
+                            .foregroundStyle(theme.accent)
+                            .padding(.horizontal, 7)
+                            .padding(.vertical, 3)
+                            .background(theme.accentSoft, in: Capsule())
+                            .fixedSize()
+                    }
+                }
+            }
+            Spacer(minLength: 0)
+            if heroImages.count > 1 {
+                heroDots
+            }
+        }
+    }
+
+    /// 多图时的小页码：当前那张拉长成小金条，其余是灰点。
+    private var heroDots: some View {
+        HStack(spacing: 4) {
+            ForEach(0..<heroImages.count, id: \.self) { index in
+                Capsule()
+                    .fill(index == heroIndex ? theme.accent : theme.text4.opacity(0.55))
+                    .frame(width: index == heroIndex ? 14 : 5, height: 5)
+                    .animation(.easeOut(duration: 0.22), value: heroIndex)
+            }
+        }
+        .padding(.horizontal, 7)
+        .padding(.vertical, 5)
+        .background(.black.opacity(0.28), in: Capsule())
+    }
+
+    /// 头部信息只留这一行 chips：类型 / 年份 / 地区 / 状态 打头，其余资料接在后面，
+/// 一条事实只出现一次——所以页尾不再单开「基本信息」。
+    @ViewBuilder
+    private func factChipRow(_ detail: CatalogDetail) -> some View {
+        let facts = mergedFacts(detail)
+        if !facts.isEmpty {
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 6) {
+                    ForEach(facts, id: \.label) { row in
+                        HStack(spacing: 4) {
+                            Text(row.label)
+                                .font(.system(size: 9.5))
+                                .foregroundStyle(theme.text4)
+                            Text(row.value)
+                                .font(.system(size: 11, weight: .medium))
+                                .foregroundStyle(theme.text2)
+                                .lineLimit(1)
+                        }
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 5)
+                        .background(theme.surface2, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
+                    }
+                }
+            }
+        }
+    }
+
+    /// 合并后的事实：先放「一眼要看到」的四件，再接站点给的其余字段。
+    /// 已被角标说过的集数 / 状态不再重复，演职与评分各自有专门的位置。
+    private func mergedFacts(_ detail: CatalogDetail) -> [(label: String, value: String)] {
+        var rows: [(label: String, value: String)] = []
+        let badge = item.episodeBadge
+        let badgeHasCount = badge?.rangeOfCharacter(from: .decimalDigits) != nil
+
+        // 1) 四件关键事实（角标已经写清状态时就不再占一格）。
+        for pair in quickFactMatches(detail) {
+            if pair.title == "状态", badge != nil { continue }
+            rows.append((label: pair.title, value: pair.value))
+        }
+
+        // 2) 站点缺的，用 TMDB 最佳匹配补上：类型、年份。
+        if !rows.contains(where: { $0.label == "类型" }),
+           let genres = tmdb?.genres, !genres.isEmpty {
+            rows.append((label: "类型", value: genres.prefix(2).joined(separator: " / ")))
+        }
+        if !rows.contains(where: { $0.label.contains("年份") || $0.label.contains("年代") }),
+           let year = tmdb?.year {
+            rows.append((label: "年份", value: "\(year)"))
+        }
+
+        // 3) 站点的其余字段：去掉已用的、演职的、评分的，以及和角标重复的集数。
+        let used = Set(rows.map(\.label))
+        let consumed = Set(quickFactMatches(detail).map(\.fact.id))
+        var rest = remainingFacts(detail)
+            .filter { !consumed.contains($0.id) && !$0.label.contains("评分") }
+            .map { (label: $0.label, value: $0.value) }
+            .filter { !used.contains($0.label) }
+
+        if badgeHasCount {
+            rest = rest.filter { !($0.label.contains("集") || $0.label.contains("状态") || $0.label.contains("更新")) }
+        }
+        rows += rest
+
+        // 3) 角标没写集数时，把「共几集」补上（含从别的源补来的集）。
+        if badge == nil, !detail.episodes.isEmpty {
+            let count = allEpisodes(detail).count
+            rows.append((label: "集数",
+                         value: detail.isCollection ? "\(count) 条" : "\(count) 集"))
+        }
+
+        var seen = Set<String>()
+        return rows.filter { seen.insert($0.label).inserted }
+    }
+
+    /// 主评分一个大圆环：豆瓣 > TMDB > 站点，右侧一行小字把另外几家并排写完。
+    @ViewBuilder
+    private func ratingLine(_ detail: CatalogDetail) -> some View {
+        let douban = doubanScore
+        let tmdbScore = tmdb?.rating
+        let site = siteScore(detail)
+        let primary: (label: String, score: Double, note: String)? = {
+            if let douban, douban > 0 { return ("豆瓣评分", douban, "满分 10 分") }
+            if let tmdbScore, tmdbScore > 0 {
+                return ("TMDB 评分", tmdbScore, ratingNote(detail, isTMDB: true))
+            }
+            if let site, site > 0 { return ("站点评分", site, "满分 10 分") }
+            return nil
+        }()
+
+        if let primary {
+            HStack(spacing: 10) {
+                ZStack {
+                    Circle().stroke(theme.line2, lineWidth: 2.6)
+                    Circle()
+                        .trim(from: 0, to: min(1, max(0, primary.score / 10)))
+                        .stroke(LinearGradient(colors: [theme.accent, theme.accent.opacity(0.62)],
+                                               startPoint: .top, endPoint: .bottom),
+                                style: StrokeStyle(lineWidth: 2.6, lineCap: .round))
+                        .rotationEffect(.degrees(-90))
+                    Text(String(format: "%.1f", primary.score))
+                        .font(.system(size: 11.5, weight: .bold))
+                        .foregroundStyle(theme.text)
+                        .monospacedDigit()
+                }
+                .frame(width: 38, height: 38)
+
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(primary.label)
+                        .font(.system(size: 9.5, weight: .medium))
+                        .kerning(0.4)
+                        .foregroundStyle(theme.text4)
+                    Text(primary.note)
+                        .font(.system(size: 11))
+                        .foregroundStyle(theme.text2)
+                }
+                Spacer(minLength: 6)
+                let others = otherScores(detail, primary: primary.label)
+                if !others.isEmpty {
+                    Text(others.joined(separator: " · "))
+                        .font(.system(size: 10))
                         .foregroundStyle(theme.text3)
                         .lineLimit(1)
                 }
             }
+            .padding(.top, 12)
         }
     }
 
-    /// 评分与来源压在同一行：分数、人数、源名，一眼看到「能不能播、在哪播」。
-    private func ratingRow(_ detail: CatalogDetail) -> some View {
-        HStack(alignment: .center, spacing: 10) {
-            ratingStrip(detail)
-            Spacer(minLength: 0)
-            HStack(spacing: 4) {
-                Image(systemName: "square.stack.3d.up.fill")
-                    .font(.system(size: 8.5))
-                Text(source.name)
-                    .lineLimit(1)
-            }
-            .font(.system(size: 9.5, weight: .medium))
-            .foregroundStyle(theme.text3)
-            .padding(.horizontal, 7)
-            .padding(.vertical, 3)
-            .background(theme.surface2, in: Capsule())
+    private func ratingNote(_ detail: CatalogDetail, isTMDB: Bool) -> String {
+        if isTMDB, let count = tmdb?.voteCount, count > 0 {
+            return "\(count.formatted()) 人评分"
         }
-        .padding(.top, 9)
+        return "满分 10 分"
+    }
+
+    /// 副评分一行：除了主评分之外还有哪几家给过分。
+    private func otherScores(_ detail: CatalogDetail, primary: String) -> [String] {
+        var parts: [String] = []
+        if !primary.contains("豆瓣"), let douban = doubanScore, douban > 0 {
+            parts.append("豆瓣 " + String(format: "%.1f", douban))
+        }
+        if !primary.contains("TMDB"), let score = tmdb?.rating, score > 0 {
+            parts.append("TMDB " + String(format: "%.1f", score))
+        }
+        if !primary.contains("站点"), let site = siteScore(detail) {
+            parts.append("站点 " + String(format: "%.1f", site))
+        }
+        return parts
+    }
+
+    /// 头图下方那一排只放四件事：类型、年份、地区、状态。
+    /// 顺手把命中的原始事实一起带出去，后面的资料网格据此去重。
+    private func quickFactMatches(_ detail: CatalogDetail) -> [(title: String, value: String, fact: CatalogDetailFact)] {
+        let wanted = ["类型", "年份", "地区", "状态"]
+        var result: [(title: String, value: String, fact: CatalogDetailFact)] = []
+        for label in wanted {
+            let aliases: [String] = {
+                switch label {
+                case "年份": return ["年份", "年代", "上映", "首播"]
+                case "地区": return ["地区", "国家"]
+                case "状态": return ["状态", "更新", "备注"]
+                default: return [label]
+                }
+            }()
+            if let fact = detail.facts.first(where: { candidate in
+                aliases.contains { candidate.label.contains($0) } && !candidate.value.isEmpty
+            }) {
+                var value = fact.value
+                if value.count > 12 { value = String(value.prefix(12)) + "…" }
+                result.append((title: label, value: value, fact: fact))
+            }
+        }
+        return result
     }
 
     @ViewBuilder
     private var synopsisRow: some View {
         if !synopsisText.0.isEmpty {
-            Text(synopsisText.0)
-                .font(.system(size: 12))
-                .foregroundStyle(theme.text2)
-                .lineSpacing(3)
-                .lineLimit(expanded ? nil : 2)
-                .padding(.top, 9)
-                .onTapGesture {
-                    withAnimation(.easeOut(duration: 0.18)) { expanded.toggle() }
+            VStack(alignment: .leading, spacing: 5) {
+                Text(synopsisText.0)
+                    .font(.system(size: 12.5))
+                    .foregroundStyle(theme.text2)
+                    .lineSpacing(3.5)
+                    .lineLimit(expanded ? nil : 3)
+                if synopsisText.1 {
+                    Button {
+                        withAnimation(.easeOut(duration: 0.18)) { expanded.toggle() }
+                    } label: {
+                        HStack(spacing: 3) {
+                            Text(expanded ? "收起" : "展开简介")
+                            Image(systemName: expanded ? "chevron.up" : "chevron.down")
+                                .font(.system(size: 8, weight: .bold))
+                        }
+                        .font(.system(size: 10.5, weight: .medium))
+                        .foregroundStyle(theme.accent)
+                    }
+                    .buttonStyle(.plain)
                 }
+            }
+            .padding(.top, 12)
         }
     }
 
     /// 播放入口放在简介下面：第一屏就能播，不用滚到底部找按钮。
+    /// 有续看记录时按钮本身就是一张「继续看」卡：第几集、看到第几分几秒都在上面。
     @ViewBuilder
     private func actionRow(_ detail: CatalogDetail) -> some View {
         HStack(spacing: 8) {
@@ -1021,22 +1477,39 @@ struct MobileCatalogDetailView: View {
                 Button {
                     resume(detail)
                 } label: {
-                    HStack(spacing: 7) {
-                        if loadingEpisode != nil {
-                            ProgressView().controlSize(.mini).tint(theme.bg)
-                            Text("正在解析…")
-                        } else {
-                            Image(systemName: "play.fill").font(.system(size: 11, weight: .bold))
-                            Text(primaryActionTitle).lineLimit(1)
+                    HStack(spacing: 9) {
+                        ZStack {
+                            Circle().fill(theme.bg.opacity(0.18))
+                            if loadingEpisode != nil {
+                                ProgressView().controlSize(.mini).tint(theme.bg)
+                            } else {
+                                Image(systemName: "play.fill")
+                                    .font(.system(size: 12, weight: .bold))
+                                    .foregroundStyle(theme.bg)
+                            }
+                        }
+                        .frame(width: 26, height: 26)
+
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text(loadingEpisode != nil ? "正在解析…" : playActionTitle)
+                                .font(.system(size: 14, weight: .semibold))
+                            if let subtitle = playActionSubtitle {
+                                Text(subtitle)
+                                    .font(.system(size: 10.5, weight: .medium))
+                                    .foregroundStyle(theme.bg.opacity(0.72))
+                            }
                         }
                         Spacer(minLength: 0)
                     }
-                    .font(.system(size: 13.5, weight: .semibold))
                     .foregroundStyle(theme.bg)
-                    .padding(.horizontal, 14)
-                    .frame(height: 44)
-                    .background(theme.accent.opacity(loadingEpisode == nil ? 1 : 0.75),
-                                in: RoundedRectangle(cornerRadius: 11, style: .continuous))
+                    .padding(.horizontal, 12)
+                    .frame(height: 52)
+                    .background(
+                        LinearGradient(colors: [theme.accent, theme.accent.opacity(0.84)],
+                                       startPoint: .topLeading, endPoint: .bottomTrailing),
+                        in: RoundedRectangle(cornerRadius: 13, style: .continuous)
+                    )
+                    .shadow(color: theme.accent.opacity(0.28), radius: 10, y: 4)
                 }
                 .buttonStyle(.plain)
                 .disabled(loadingEpisode != nil)
@@ -1045,15 +1518,15 @@ struct MobileCatalogDetailView: View {
                     openViewer(detail.articleImages, from: first)
                 } label: {
                     HStack(spacing: 7) {
-                        Image(systemName: "photo").font(.system(size: 11, weight: .bold))
+                        Image(systemName: "photo").font(.system(size: 12, weight: .bold))
                         Text("看大图")
                         Spacer(minLength: 0)
                     }
-                    .font(.system(size: 13.5, weight: .semibold))
+                    .font(.system(size: 14, weight: .semibold))
                     .foregroundStyle(theme.bg)
                     .padding(.horizontal, 14)
-                    .frame(height: 44)
-                    .background(theme.accent, in: RoundedRectangle(cornerRadius: 11, style: .continuous))
+                    .frame(height: 52)
+                    .background(theme.accent, in: RoundedRectangle(cornerRadius: 13, style: .continuous))
                 }
                 .buttonStyle(.plain)
             }
@@ -1062,73 +1535,383 @@ struct MobileCatalogDetailView: View {
                 Image(systemName: "square.and.arrow.up")
                     .font(.system(size: 15, weight: .semibold))
                     .foregroundStyle(theme.text2)
-                    .frame(width: 44, height: 44)
-                    .background(theme.surface2, in: RoundedRectangle(cornerRadius: 11, style: .continuous))
+                    .frame(width: 52, height: 52)
+                    .background(theme.surface2, in: RoundedRectangle(cornerRadius: 13, style: .continuous))
             }
         }
-        .padding(.top, 11)
+        .padding(.top, 13)
     }
 
-    private var primaryActionTitle: String {
+    private var playActionTitle: String {
         guard let progress, progress.seconds > 0 else { return "播放" }
-        return "继续第 \(progress.episode) 集 · \(MobilePlayerModel.clock(progress.seconds))"
+        return "继续看"
     }
 
-    /// 源名只在详情页出现一次；点开源站管理才看得到列表。
-    private var sourceRow: some View {
-        HStack(spacing: 7) {
-            Image(systemName: "square.stack.3d.up.fill")
-                .font(.system(size: 9))
-                .foregroundStyle(theme.accent)
-            Text("来源 · \(source.name)")
-                .font(.system(size: 11.5, weight: .medium))
-                .foregroundStyle(theme.text2)
-                .lineLimit(1)
-            Spacer(minLength: 0)
-            Text("线路自动选最快")
+    /// 续看的副行：第几集 + 看到哪一秒；没有记录就不显示。
+    private var playActionSubtitle: String? {
+        guard let progress, progress.seconds > 0 else { return nil }
+        return "第 \(progress.episode) \(detail?.isCollection == true ? "条" : "集") · \(MobilePlayerModel.clock(progress.seconds))"
+    }
+
+    /// 来源：像演员表一样横着铺开一排站点卡。
+    /// 卡片上写清集数与实测延迟，「最全」给集数最多的、「最快」给延迟最低的；
+    /// 当前源不会自己跳走，想换点一下就行。
+    @ViewBuilder
+    private func sourceRail(_ detail: CatalogDetail) -> some View {
+        let options = dedupedSourceOptions(detail)
+        let richest = richestOption(options)
+        let fastest = fastestOption(options)
+        VStack(alignment: .leading, spacing: 9) {
+            HStack(spacing: 5) {
+                Text("来源")
+                    .font(.system(size: 11, weight: .bold))
+                    .kerning(1)
+                    .foregroundStyle(theme.text4)
+                Text(sourcesLoading ? "正在找同片…" : "\(options.count) 个站点")
+                    .font(.system(size: 10.5))
+                    .foregroundStyle(theme.text4)
+                Spacer(minLength: 0)
+                if let richest, richest.source.id != source.id {
+                    Button {
+                        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                        switchTo(richest)
+                    } label: {
+                        HStack(spacing: 3) {
+                            Text("用最全的 \(richest.source.name)")
+                            Image(systemName: "arrow.right")
+                                .font(.system(size: 8, weight: .bold))
+                        }
+                        .font(.system(size: 10, weight: .medium))
+                        .foregroundStyle(theme.accent)
+                        .lineLimit(1)
+                    }
+                    .buttonStyle(.plain)
+                } else {
+                    Text("当前已是最全")
+                        .font(.system(size: 9.5))
+                        .foregroundStyle(theme.text4)
+                }
+            }
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 8) {
+                    ForEach(options) { option in
+                        sourceCard(option,
+                                   isCurrent: option.source.id == source.id,
+                                   isRichest: option.source.id == richest?.source.id,
+                                   isFastest: option.source.id == fastest?.source.id)
+                    }
+                    if sourcesLoading {
+                        searchingSourceCard
+                    }
+                }
+                .padding(.vertical, 1)
+                .padding(.horizontal, 1)
+            }
+        }
+        .padding(.top, 18)
+    }
+
+    /// 同一站点可能在源清单里存在两份（影院一份、资源一份），按站名合并。
+    /// 留下当前源，否则留集数多的那条——列表里不该出现两个一模一样的名字。
+    private func dedupedSourceOptions(_ detail: CatalogDetail) -> [SourceOption] {
+        var list = sourceOptions
+        if list.isEmpty {
+            list = [SourceOption(source: source,
+                                 item: item,
+                                 episodes: detail.episodes.isEmpty ? nil : detail.episodes.count,
+                                 latency: nil)]
+        }
+        var seenIDs = Set<UUID>()
+        var nameSlots: [String: Int] = [:]
+        var result: [SourceOption] = []
+        for option in list {
+            guard seenIDs.insert(option.source.id).inserted else { continue }
+            let name = option.source.name.trimmingCharacters(in: .whitespaces)
+            if let slot = nameSlots[name] {
+                let existing = result[slot]
+                if existing.source.id != source.id,
+                   (option.episodes ?? 0) > (existing.episodes ?? 0) {
+                    result[slot] = option
+                }
+                continue
+            }
+            nameSlots[name] = result.count
+            result.append(option)
+        }
+        return result
+    }
+
+    private func sourceCard(_ option: SourceOption,
+                            isCurrent: Bool,
+                            isRichest: Bool,
+                            isFastest: Bool) -> some View {
+        Button {
+            UIImpactFeedbackGenerator(style: .light).impactOccurred()
+            switchTo(option)
+        } label: {
+            VStack(alignment: .leading, spacing: 4) {
+                HStack(spacing: 4) {
+                    Text(option.source.name)
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundStyle(isCurrent ? theme.accent : theme.text)
+                        .lineLimit(1)
+                    Spacer(minLength: 0)
+                    if isCurrent {
+                        Image(systemName: "checkmark.circle.fill")
+                            .font(.system(size: 10.5))
+                            .foregroundStyle(theme.accent)
+                    }
+                }
+                Text(sourceOptionNote(option))
+                    .font(.system(size: 9.5))
+                    .foregroundStyle(theme.text4)
+                    .lineLimit(1)
+                HStack(spacing: 4) {
+                    if isRichest { sourceTag("最全", color: theme.accent) }
+                    if isFastest { sourceTag("最快", color: theme.ok) }
+                }
+                .frame(height: 13, alignment: .leading)
+            }
+            .padding(.horizontal, 10)
+            .padding(.vertical, 8)
+            .frame(width: 138, height: 66, alignment: .leading)
+            .background(isCurrent ? theme.accentSoft : theme.surface,
+                        in: RoundedRectangle(cornerRadius: 11, style: .continuous))
+            .overlay {
+                RoundedRectangle(cornerRadius: 11, style: .continuous)
+                    .stroke(isCurrent ? theme.accent.opacity(0.45) : theme.line,
+                            lineWidth: isCurrent ? 1 : 0.5)
+            }
+        }
+        .buttonStyle(.plain)
+    }
+
+    private func sourceTag(_ text: String, color: Color) -> some View {
+        Text(text)
+            .font(.system(size: 8.5, weight: .semibold))
+            .foregroundStyle(color)
+            .padding(.horizontal, 5)
+            .padding(.vertical, 1.5)
+            .background(color.opacity(0.13), in: Capsule())
+    }
+
+    /// 还在别处找源时的那张占位卡：三点呼吸，告诉他不是卡死了。
+    private var searchingSourceCard: some View {
+        HStack(spacing: 6) {
+            ProgressView().controlSize(.mini).tint(theme.text4)
+            Text("找同片中")
                 .font(.system(size: 10))
                 .foregroundStyle(theme.text4)
         }
-        .padding(.horizontal, 11)
-        .frame(height: 38)
-        .background(theme.surface2, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-        .padding(.top, 10)
+        .padding(.horizontal, 12)
+        .frame(width: 116, height: 66)
+        .background(theme.surface2, in: RoundedRectangle(cornerRadius: 11, style: .continuous))
     }
 
-    /// 选集：短剧 / 剧集用数字网格，一眼看到更新到第几集；合集仍用列表。
+    /// 最全的源：集数最多的那批里优先当前源，其次延迟最低。
+    /// 集数一样就不劝人换站——换了也不多一集。
+    private func richestOption(_ options: [SourceOption]) -> SourceOption? {
+        guard !options.isEmpty else { return nil }
+        let top = options.map { $0.episodes ?? 0 }.max() ?? 0
+        let candidates = options.filter { ($0.episodes ?? 0) == top }
+        if let current = candidates.first(where: { $0.source.id == source.id }) { return current }
+        return candidates.min { ($0.latency ?? .max) < ($1.latency ?? .max) }
+    }
+
+    /// 最快的源：只认实测到延迟的那几个，没测过的（当前源）不参与比。
+    private func fastestOption(_ options: [SourceOption]) -> SourceOption? {
+        let measured = options.filter { $0.latency != nil }
+        guard measured.count > 1 else { return nil }
+        return measured.min { ($0.latency ?? .max) < ($1.latency ?? .max) }
+    }
+
+    private func sourceOptionNote(_ option: SourceOption) -> String {
+        var parts: [String] = []
+        if let episodes = option.episodes, episodes > 0 {
+            parts.append("\(episodes) 集")
+        } else if option.episodes == 0 {
+            parts.append("暂无剧集")
+        } else {
+            parts.append("集数待解析")
+        }
+        if let latency = option.latency {
+            parts.append(latency < 1000 ? "\(latency) ms" : String(format: "%.1f s", Double(latency) / 1000))
+        }
+        return parts.joined(separator: " · ")
+    }
+
+    /// 换源：清掉旧的详情，交给 `.task(id: item.id)` 重新拉；整页不重新压栈。
+    /// 已匹配到的来源、背景图、评分都留着——同一部片，不用从头再问一遍。
+    private func switchTo(_ option: SourceOption) {
+        sheet = nil
+        guard option.source.id != source.id else { return }
+        detail = nil
+        tmdb = nil
+        errorText = nil
+        sourceToken = UUID()
+        episodeSegments = []
+        episodeLimit = 60
+        heroIndex = 0
+        expanded = false
+        episodeGroupKey = "all"
+        episodeDescending = false
+        switched = SourceSwitch(source: option.source, item: option.item)
+        progress = MobileProgressStore.shared.progress(sourceID: option.source.id,
+                                                       itemID: option.item.id)
+    }
+
+    /// 剧集：一行标题 + 分段 tab + 定位 + 列表。
+    /// 有分集标题的走大行卡（缩略图 + 集名 + 两行简介），只有集号的走集号网格。
     @ViewBuilder
     private func episodeSection(_ detail: CatalogDetail) -> some View {
         if !detail.episodes.isEmpty {
-            VStack(alignment: .leading, spacing: 8) {
+            let groups = episodeSegments
+            let total = allEpisodes(detail)
+            VStack(alignment: .leading, spacing: 9) {
                 HStack(alignment: .firstTextBaseline, spacing: 6) {
-                    Text(detail.isCollection ? "合集" : "选集")
-                        .font(.system(size: 13, weight: .bold))
+                    Text(detail.isCollection ? "合集" : "剧集")
+                        .font(.system(size: 14, weight: .bold))
                         .foregroundStyle(theme.text)
-                    if let progress, progress.seconds > 0 {
-                        Text("看到第 \(progress.episode) 集")
+                    Text(detail.isCollection ? "共 \(total.count) 条" : "共 \(total.count) 集")
+                        .font(.system(size: 10.5))
+                        .foregroundStyle(theme.text4)
+                    if let progress,
+                       total.contains(where: { $0.index == progress.episode }) {
+                        Text("看到第 \(progress.episode) \(detail.isCollection ? "条" : "集")")
                             .font(.system(size: 10.5, weight: .medium))
                             .foregroundStyle(theme.accent)
                     }
+                    if !foreignEpisodes.isEmpty {
+                        Text("补 \(foreignEpisodes.count) 集")
+                            .font(.system(size: 9, weight: .semibold))
+                            .foregroundStyle(theme.ok)
+                            .padding(.horizontal, 5)
+                            .padding(.vertical, 1.5)
+                            .background(theme.ok.opacity(0.12), in: Capsule())
+                    }
                     Spacer(minLength: 0)
-                    Text("共 \(detail.episodes.count) \(detail.isCollection ? "条" : "集")")
-                        .font(.system(size: 10.5))
-                        .foregroundStyle(theme.text4)
+                    sortToggle
                 }
-                if detail.isCollection {
-                    episodeBlock(detail)
+
+                HStack(spacing: 8) {
+                    if groups.count > 1 {
+                        ScrollView(.horizontal, showsIndicators: false) {
+                            HStack(spacing: 6) {
+                                groupTab("all", title: "全部")
+                                ForEach(groups) { group in
+                                    groupTab(group.id, title: group.title)
+                                }
+                            }
+                        }
+                    } else {
+                        Spacer(minLength: 0)
+                    }
+                    locateChip(detail)
+                }
+
+                let listed = groups.first(where: { $0.id == episodeGroupKey })?.episodes ?? total
+                let shown = visibleEpisodes(detail, groups: groups)
+                if usesRowCards(detail) {
+                    LazyVStack(spacing: 9) {
+                        ForEach(shown) { episode in
+                            episodeRowCard(detail, episode)
+                                .id("ep-\(episode.index)")
+                        }
+                    }
                 } else {
-                    episodeGrid(detail)
+                    episodeGrid(detail, shown: shown)
+                }
+
+                if listed.count > shown.count {
+                    Button {
+                        withAnimation(.easeOut(duration: 0.2)) { episodeLimit += 120 }
+                    } label: {
+                        Text("继续显示剩下的 \(listed.count - shown.count) 集")
+                            .font(.system(size: 11.5, weight: .medium))
+                            .foregroundStyle(theme.accent)
+                            .frame(maxWidth: .infinity)
+                            .frame(height: 38)
+                            .background(theme.surface2, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                    }
+                    .buttonStyle(.plain)
                 }
             }
-            .padding(.top, 16)
+            .padding(.top, 18)
         }
     }
 
-    private func episodeGrid(_ detail: CatalogDetail) -> some View {
+    /// 正序 / 倒序：追更的人想看最新一集，不必翻到底。
+    private var sortToggle: some View {
+        Button {
+            UIImpactFeedbackGenerator(style: .light).impactOccurred()
+            withAnimation(.easeOut(duration: 0.2)) { episodeDescending.toggle() }
+        } label: {
+            HStack(spacing: 3) {
+                Image(systemName: episodeDescending ? "arrow.down" : "arrow.up")
+                    .font(.system(size: 8.5, weight: .bold))
+                Text(episodeDescending ? "最新在前" : "从第 1 集")
+                    .font(.system(size: 10.5, weight: .medium))
+            }
+            .foregroundStyle(theme.text2)
+            .padding(.horizontal, 8)
+            .padding(.vertical, 5)
+            .background(theme.surface2, in: Capsule())
+        }
+        .buttonStyle(.plain)
+    }
+
+    private func groupTab(_ key: String, title: String) -> some View {
+        let active = episodeGroupKey == key
+        return Button {
+            UIImpactFeedbackGenerator(style: .light).impactOccurred()
+            withAnimation(.easeOut(duration: 0.18)) {
+                episodeGroupKey = key
+                episodeLimit = 60
+            }
+        } label: {
+            Text(title)
+                .font(.system(size: 11.5, weight: active ? .semibold : .regular))
+                .foregroundStyle(active ? theme.bg : theme.text2)
+                .lineLimit(1)
+                .padding(.horizontal, 10)
+                .padding(.vertical, 6)
+                .background(active ? theme.accent : theme.surface2, in: Capsule())
+        }
+        .buttonStyle(.plain)
+    }
+
+    /// 「定位」：有续看记录就滚到那一集，没有就弹一个输集号的框。
+    private func locateChip(_ detail: CatalogDetail) -> some View {
+        let target = progress.flatMap { progress in
+            allEpisodes(detail).contains(where: { $0.index == progress.episode }) ? progress.episode : nil
+        }
+        return Button {
+            if let target {
+                jump(to: target, in: detail)
+            } else {
+                jumpText = ""
+                sheet = .jump
+            }
+        } label: {
+            HStack(spacing: 4) {
+                Image(systemName: "location.fill").font(.system(size: 8.5))
+                Text(target.map { "定位到 \($0) 集" } ?? "跳集")
+                    .font(.system(size: 10.5, weight: .medium))
+            }
+            .foregroundStyle(theme.accent)
+            .padding(.horizontal, 9)
+            .padding(.vertical, 6)
+            .background(theme.accentSoft, in: Capsule())
+        }
+        .buttonStyle(.plain)
+    }
+
+    private func episodeGrid(_ detail: CatalogDetail, shown: [CatalogEpisode]) -> some View {
         LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 5), count: 8),
                   spacing: 5) {
-            ForEach(detail.episodes) { episode in
+            ForEach(shown) { episode in
                 let current = progress?.episode == episode.index
+                let foreign = foreignEpisodes[episode.index] != nil
                 Button {
                     play(episode)
                 } label: {
@@ -1145,38 +1928,300 @@ struct MobileCatalogDetailView: View {
                         }
                     }
                     .frame(height: 34)
+                    // 补来的集右上角点一颗小绿点：一看就知道不是这一家的。
+                    .overlay(alignment: .topTrailing) {
+                        if foreign {
+                            Circle()
+                                .fill(theme.ok)
+                                .frame(width: 4, height: 4)
+                                .padding(3)
+                        }
+                    }
                 }
                 .buttonStyle(.plain)
                 .disabled(loadingEpisode != nil)
+                .id("ep-\(episode.index)")
             }
         }
     }
 
-    /// 基本信息：站点 facts 全量铺开，放在选集之后，不占首屏。
-    @ViewBuilder
-    private func basicInfoBlock(_ detail: CatalogDetail) -> some View {
-        let facts = remainingFacts(detail)
-        if !facts.isEmpty {
-            VStack(alignment: .leading, spacing: 8) {
-                sectionTitle("基本信息")
-                LazyVGrid(columns: [GridItem(.flexible(), spacing: 12),
-                                    GridItem(.flexible(), spacing: 12)],
-                          alignment: .leading, spacing: 7) {
-                    ForEach(facts) { fact in
-                        HStack(alignment: .top, spacing: 5) {
-                            Text(fact.label)
+    /// 大行卡：左边剧照压着集号，右边集名 + 两行剧情——一张卡就说清「这集讲什么」。
+    private func episodeRowCard(_ detail: CatalogDetail, _ episode: CatalogEpisode) -> some View {
+        let current = progress?.episode == episode.index
+        let foreign = foreignEpisodes[episode.index]
+        let info = tmdb?.episodes[episode.index]
+        let name = (info?.name ?? episode.name ?? "").trimmingCharacters(in: .whitespaces)
+        let blurb = (info?.overview ?? episode.duration ?? "").trimmingCharacters(in: .whitespaces)
+        return Button {
+            play(episode)
+        } label: {
+            HStack(alignment: .top, spacing: 10) {
+                ZStack(alignment: .bottomLeading) {
+                    episodeStill(episode, info: info, source: foreign?.option.source ?? source)
+                        .frame(width: 116)
+                    Text(detail.isCollection ? "第 \(episode.index) 条" : "第 \(episode.index) 集")
+                        .font(.system(size: 9, weight: .semibold))
+                        .foregroundStyle(.white)
+                        .padding(.horizontal, 5)
+                        .padding(.vertical, 2)
+                        .background(.black.opacity(0.58),
+                                    in: RoundedRectangle(cornerRadius: 4, style: .continuous))
+                        .padding(5)
+                    if current {
+                        RoundedRectangle(cornerRadius: 8, style: .continuous)
+                            .stroke(theme.accent, lineWidth: 1.5)
+                    }
+                    if loadingEpisode == episode.index {
+                        RoundedRectangle(cornerRadius: 8, style: .continuous)
+                            .fill(.black.opacity(0.45))
+                        ProgressView().controlSize(.small).tint(.white)
+                    }
+                }
+
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(name.isEmpty
+                         ? (detail.isCollection ? "第 \(episode.index) 条" : "第 \(episode.index) 集")
+                         : name)
+                        .font(.system(size: 12.5, weight: current ? .semibold : .medium))
+                        .foregroundStyle(current ? theme.accent : theme.text)
+                        .lineLimit(1)
+                    if loadingEpisode == episode.index {
+                        HStack(spacing: 5) {
+                            ProgressView().controlSize(.mini).tint(theme.accent)
+                            Text("正在解析播放地址…")
                                 .font(.system(size: 10.5))
-                                .foregroundStyle(theme.text4)
-                                .frame(width: 40, alignment: .leading)
-                            Text(fact.value)
-                                .font(.system(size: 11))
-                                .foregroundStyle(theme.text2)
-                                .lineLimit(2)
+                                .foregroundStyle(theme.text3)
                         }
+                    } else if !blurb.isEmpty {
+                        Text(blurb)
+                            .font(.system(size: 10.5))
+                            .foregroundStyle(theme.text3)
+                            .lineSpacing(1.5)
+                            .lineLimit(2)
+                    } else if let progress, current, progress.seconds > 0 {
+                        Text("上次看到 \(MobilePlayerModel.clock(progress.seconds))")
+                            .font(.system(size: 10.5))
+                            .foregroundStyle(theme.accent)
+                    }
+                }
+                .padding(.top, 1)
+                Spacer(minLength: 0)
+                if let foreign {
+                    Text(foreign.option.source.name)
+                        .font(.system(size: 8.5, weight: .medium))
+                        .foregroundStyle(theme.text4)
+                        .lineLimit(1)
+                        .padding(.horizontal, 5)
+                        .padding(.vertical, 2)
+                        .background(theme.surface2, in: Capsule())
+                        .padding(.top, 1)
+                }
+            }
+            .padding(7)
+            .background(theme.surface, in: RoundedRectangle(cornerRadius: 11, style: .continuous))
+            .overlay {
+                RoundedRectangle(cornerRadius: 11, style: .continuous)
+                    .stroke(current ? theme.accent.opacity(0.45) : theme.line,
+                            lineWidth: current ? 1 : 0.5)
+            }
+            .opacity(loadingEpisode == nil || loadingEpisode == episode.index ? 1 : 0.55)
+        }
+        .buttonStyle(.plain)
+        // 正在解析某一集时，其它集不再响应，避免连点发出多次解析。
+        .disabled(loadingEpisode != nil)
+    }
+
+    // MARK: 剧集分组
+
+    /// 当前屏的完整剧集表：当前源的在前，别的源补来的接在尾部。
+    private func allEpisodes(_ detail: CatalogDetail) -> [CatalogEpisode] {
+        guard !foreignEpisodes.isEmpty else { return detail.episodes }
+        var list = detail.episodes
+        list += foreignEpisodes.values.map(\.episode).sorted { $0.index < $1.index }
+        return list
+    }
+
+    /// 重新算一遍「从别的源补哪几集」。
+    ///
+    /// 只在编号对得上时才补，一条错的集比少一集更难查：
+    /// - 那个源必须**包含当前源的全部集号**（说明两边编号是同一套）；
+    /// - 多出来的必须都在当前最大集之后（只补尾部，绝不插在中间）；
+    /// - 补的数量不超过当前列表的三分之一（23 → 26 可以，23 → 100 不合并）。
+    private func refreshEpisodePlan() {
+        guard let detail, !detail.episodes.isEmpty else {
+            foreignEpisodes = [:]
+            return
+        }
+        let base = detail.episodes
+        let baseIndices = Set(base.map(\.index))
+        guard let baseMax = baseIndices.max(), base.count >= 2 else {
+            foreignEpisodes = [:]
+            episodeSegments = episodeGroups(base)
+            return
+        }
+        let allowance = max(5, base.count / 3)
+        var plan: [Int: ForeignEpisode] = [:]
+        for option in sourceOptions {
+            guard option.source.id != source.id, !option.episodeList.isEmpty else { continue }
+            let otherIndices = Set(option.episodeList.map(\.index))
+            guard otherIndices.isSuperset(of: baseIndices) else { continue }
+            let extras = option.episodeList.filter {
+                !baseIndices.contains($0.index) && $0.index > baseMax
+            }
+            guard !extras.isEmpty, extras.count <= allowance else { continue }
+            for episode in extras where plan[episode.index] == nil {
+                plan[episode.index] = ForeignEpisode(episode: episode, option: option)
+            }
+        }
+        foreignEpisodes = plan
+        episodeSegments = episodeGroups(allEpisodes(detail))
+    }
+
+    /// 分段规则：能分出季就按季，其次按年份，最后把长剧切成 50 集一段。
+    private func episodeGroups(_ episodes: [CatalogEpisode]) -> [EpisodeGroup] {
+        guard episodes.count > 12 else { return [] }
+        if let seasons = bucket(episodes, marker: Self.seasonMarker), seasons.count > 1 {
+            return seasons.map { EpisodeGroup(id: "season-\($0.key)", title: $0.key, episodes: $0.value) }
+        }
+        if let years = bucket(episodes, marker: Self.yearMarker), years.count > 1 {
+            return years
+                .sorted { $0.key > $1.key }
+                .map { EpisodeGroup(id: "year-\($0.key)", title: $0.key, episodes: $0.value) }
+        }
+        guard episodes.count > 60 else { return [] }
+        var result: [EpisodeGroup] = []
+        var start = 0
+        while start < episodes.count {
+            let slice = Array(episodes[start..<min(start + 50, episodes.count)])
+            guard let first = slice.first?.index, let last = slice.last?.index else { break }
+            result.append(EpisodeGroup(id: "range-\(first)", title: "\(first)–\(last)", episodes: slice))
+            start += 50
+        }
+        return result
+    }
+
+    /// 按单集标题里的标记分桶；归不进去的（花絮 / 预告）另起一档「其它」。
+    private func bucket(_ episodes: [CatalogEpisode],
+                        marker: (String) -> String?) -> [(key: String, value: [CatalogEpisode])]? {
+        var order: [String] = []
+        var buckets: [String: [CatalogEpisode]] = [:]
+        for episode in episodes {
+            guard let key = marker(episode.name ?? "") else { continue }
+            if buckets[key] == nil { order.append(key) }
+            buckets[key, default: []].append(episode)
+        }
+        guard order.count > 1 else { return nil }
+        let rest = episodes.filter { marker($0.name ?? "") == nil }
+        if !rest.isEmpty {
+            order.append("其它")
+            buckets["其它"] = rest
+        }
+        return order.compactMap { key in buckets[key].map { (key: key, value: $0) } }
+    }
+
+    private static func seasonMarker(_ name: String) -> String? {
+        guard !name.isEmpty else { return nil }
+        let patterns = [#"第[0-9一二三四五六七八九十百]+季"#,
+                        #"(?i)season\s*[0-9]{1,2}"#,
+                        #"(?i)\bS[0-9]{1,2}\b"#]
+        for pattern in patterns {
+            if let range = name.range(of: pattern, options: .regularExpression) {
+                return String(name[range]).uppercased()
+            }
+        }
+        return nil
+    }
+
+    private static func yearMarker(_ name: String) -> String? {
+        guard let range = name.range(of: #"(19|20)[0-9]{2}"#, options: .regularExpression)
+        else { return nil }
+        return String(name[range])
+    }
+
+    private func visibleEpisodes(_ detail: CatalogDetail, groups: [EpisodeGroup]) -> [CatalogEpisode] {
+        var list = groups.first(where: { $0.id == episodeGroupKey })?.episodes ?? allEpisodes(detail)
+        if episodeDescending { list.reverse() }
+        if list.count > episodeLimit { list = Array(list.prefix(episodeLimit)) }
+        return list
+    }
+
+    private func usesRowCards(_ detail: CatalogDetail) -> Bool {
+        if detail.isCollection { return true }
+        guard !detail.episodes.isEmpty else { return false }
+        let named = detail.episodes.filter {
+            !($0.name ?? "").trimmingCharacters(in: .whitespaces).isEmpty
+        }.count
+        return named * 3 >= detail.episodes.count
+    }
+
+    // MARK: 跳集
+
+    private var jumpSheet: some View {
+        PhoneSheet(title: "跳到第几集",
+                   subtitle: detail.map { "共 \(allEpisodes($0).count) 集，输入集号直接定位。" } ?? "") {
+            VStack(alignment: .leading, spacing: 12) {
+                TextField("集号", text: $jumpText)
+                    .keyboardType(.numberPad)
+                    .font(.system(size: 22, weight: .semibold).monospacedDigit())
+                    .foregroundStyle(theme.text)
+                    .padding(.horizontal, 14)
+                    .frame(height: 56)
+                    .background(theme.surface2, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                HStack(spacing: 8) {
+                    if let first = detail?.episodes.first {
+                        quickJump("第 \(first.index) 集", first.index)
+                    }
+                    if let progress, detail?.episodes.contains(where: { $0.index == progress.episode }) == true {
+                        quickJump("继续 \(progress.episode)", progress.episode)
+                    }
+                    if let last = detail?.episodes.last {
+                        quickJump("最新 \(last.index)", last.index)
+                    }
+                }
+                PrimaryButton(title: "定位") {
+                    if let index = Int(jumpText.trimmingCharacters(in: .whitespaces)),
+                       let detail {
+                        jump(to: index, in: detail)
                     }
                 }
             }
-            .padding(.top, 16)
+        }
+    }
+
+    private func quickJump(_ title: String, _ index: Int) -> some View {
+        Button {
+            if let detail { jump(to: index, in: detail) }
+        } label: {
+            Text(title)
+                .font(.system(size: 11.5, weight: .medium))
+                .foregroundStyle(theme.text2)
+                .padding(.horizontal, 10)
+                .padding(.vertical, 7)
+                .background(theme.surface2, in: Capsule())
+        }
+        .buttonStyle(.plain)
+    }
+
+    /// 定位：先切到包含它的分段、把条数放宽，再让 ScrollViewReader 滚过去。
+    private func jump(to index: Int, in detail: CatalogDetail) {
+        let total = allEpisodes(detail)
+        guard total.contains(where: { $0.index == index }) else { return }
+        sheet = nil
+        if let group = episodeSegments.first(where: {
+            $0.episodes.contains(where: { $0.index == index })
+        }) {
+            episodeGroupKey = group.id
+            if let offset = group.episodes.firstIndex(where: { $0.index == index }) {
+                // 倒序时目标从尾部数起：先把条数放宽到它实际出现的位置。
+                let position = episodeDescending ? group.episodes.count - 1 - offset : offset
+                episodeLimit = max(60, position + 20)
+            }
+        } else {
+            episodeLimit = max(episodeLimit, total.count)
+        }
+        Task {
+            try? await Task.sleep(for: .milliseconds(140))
+            jumpTarget = index
         }
     }
 
@@ -1394,13 +2439,14 @@ struct MobileCatalogDetailView: View {
 
     /// 大屏剧集：16:9 卡片铺网格，4–6 列随宽度自适应。
     private func wideEpisodeBlock(_ detail: CatalogDetail) -> some View {
-        VStack(alignment: .leading, spacing: 12) {
+        let episodes = allEpisodes(detail)
+        return VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 8) {
                 Text(detail.isCollection ? "合集" : "剧集")
                     .font(.system(size: 11, weight: .bold))
                     .kerning(1)
                     .foregroundStyle(theme.text4)
-                Text("\(detail.episodes.count) \(detail.isCollection ? "条" : "集")")
+                Text("\(episodes.count) \(detail.isCollection ? "条" : "集")")
                     .font(.system(size: 10.5))
                     .foregroundStyle(theme.text4)
                 Spacer()
@@ -1412,7 +2458,7 @@ struct MobileCatalogDetailView: View {
             }
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 208, maximum: 300), spacing: 16)],
                       alignment: .leading, spacing: 18) {
-                ForEach(detail.episodes) { episode in
+                ForEach(episodes) { episode in
                     wideEpisodeCard(detail, episode)
                 }
             }
@@ -1422,10 +2468,11 @@ struct MobileCatalogDetailView: View {
     private func wideEpisodeCard(_ detail: CatalogDetail, _ episode: CatalogEpisode) -> some View {
         let current = progress?.episode == episode.index
         let info = tmdb?.episodes[episode.index]
+        let owner = foreignEpisodes[episode.index]?.option.source
         return Button { play(episode) } label: {
             VStack(alignment: .leading, spacing: 6) {
                 ZStack(alignment: .bottomLeading) {
-                    episodeStill(episode, info: info)
+                    episodeStill(episode, info: info, source: owner)
                         .frame(maxWidth: .infinity)
                         .clipShape(RoundedRectangle(cornerRadius: 9))
                     Text(detail.isCollection ? "第 \(episode.index) 条" : "第 \(episode.index) 集")
@@ -1504,32 +2551,52 @@ struct MobileCatalogDetailView: View {
 
     @State private var errorText: String?
 
-    /// 主演：头图里一排带头像的小卡片，点谁就进谁的作品页。
-    private func heroCast(_ names: [String]) -> some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 6) {
-                Text("主演")
-                    .font(.system(size: 9.5))
-                    .foregroundStyle(theme.text4)
-                ForEach(Array(names.prefix(8)), id: \.self) { name in
-                    Button {
-                        onOpenPerson?(name)
-                    } label: {
-                        HStack(spacing: 4) {
-                            MobilePersonAvatar(name: name, size: 20)
-                            Text(name)
-                                .font(.system(size: 10.5))
-                                .foregroundStyle(theme.text3)
-                                .lineLimit(1)
-                        }
-                        .padding(.trailing, 6)
-                        .contentShape(Rectangle())
+    /// 演职人员：一行大头像横滑，名字在头像下面，点到谁就进谁的作品页。
+    @ViewBuilder
+    private func castRail(_ detail: CatalogDetail) -> some View {
+        let names = castMembers(detail)
+        if !names.isEmpty {
+            VStack(alignment: .leading, spacing: 8) {
+                HStack(spacing: 5) {
+                    Text("演职人员")
+                        .font(.system(size: 11, weight: .bold))
+                        .kerning(1)
+                        .foregroundStyle(theme.text4)
+                    Text("\(names.count) 人")
+                        .font(.system(size: 10.5))
+                        .foregroundStyle(theme.text4)
+                    Spacer(minLength: 0)
+                    if onOpenPerson != nil {
+                        Text("点头像看作品")
+                            .font(.system(size: 9.5))
+                            .foregroundStyle(theme.text4)
                     }
-                    .buttonStyle(.plain)
+                }
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(alignment: .top, spacing: 14) {
+                        ForEach(names, id: \.self) { name in
+                            Button {
+                                onOpenPerson?(name)
+                            } label: {
+                                VStack(spacing: 6) {
+                                    MobilePersonAvatar(name: name, size: 52)
+                                    Text(name)
+                                        .font(.system(size: 11))
+                                        .foregroundStyle(theme.text2)
+                                        .lineLimit(1)
+                                        .frame(width: 64)
+                                }
+                            }
+                            .buttonStyle(.plain)
+                            .disabled(onOpenPerson == nil)
+                        }
+                    }
+                    .padding(.vertical, 2)
+                    .padding(.horizontal, 1)
                 }
             }
+            .padding(.top, 18)
         }
-        .frame(height: 24)
     }
 
     /// 头图信息带：站点 facts（类型 / 年份 / 地区 / 状态 / 语言…）压成一排小胶囊，
@@ -1665,13 +2732,22 @@ struct MobileCatalogDetailView: View {
             .contains(where: { fact.label.contains($0) }) {
             let pieces = fact.value
                 .components(separatedBy: CharacterSet(charactersIn: "/、,，·|;；"))
-                .map { $0.trimmingCharacters(in: .whitespaces) }
+                .flatMap { piece -> [String] in
+                    let name = piece.trimmingCharacters(in: .whitespaces)
+                    guard !name.isEmpty else { return [] }
+                    // 纯中文的「成毅 林更新 姜珮瑶」再按空格拆开；
+                    // 带拉丁字母的（Tom Hanks）保留整体，别把英文名拆散。
+                    if name.contains(" "), name.allSatisfy({ $0 == " " || !$0.isASCII }) {
+                        return name.split(separator: " ").map(String.init)
+                    }
+                    return [name]
+                }
                 .filter { !$0.isEmpty && $0.count <= 16 }
             for name in pieces where !names.contains(name) {
                 names.append(name)
             }
         }
-        return Array(names.prefix(16))
+        return Array(names.prefix(24))
     }
 
     private func castBlock(_ detail: CatalogDetail) -> some View {
@@ -1753,114 +2829,21 @@ struct MobileCatalogDetailView: View {
         }
     }
 
-    /// 剧集：每条一张横卡——左边剧照压着「第 N 集」，右边剧名与一句剧情。
-    /// 剧照与单集简介来自 TMDB 的 season 接口；没配 Key 或没匹配到时退回站点的单集封面。
-    private func episodeBlock(_ detail: CatalogDetail) -> some View {
-        VStack(alignment: .leading, spacing: 9) {
-            HStack {
-                Text(detail.isCollection ? "合集" : "剧集")
-                    .font(.system(size: 11, weight: .bold))
-                    .kerning(1)
-                    .foregroundStyle(theme.text4)
-                Spacer()
-                if let progress, progress.seconds > 0 {
-                    Text(detail.isCollection ? "看到第 \(progress.episode) 条" : "看到第 \(progress.episode) 集")
-                        .font(.system(size: 10.5, weight: .medium))
-                        .foregroundStyle(theme.accent)
-                }
-                Text("\(detail.episodes.count) \(detail.isCollection ? "条" : "集")")
-                    .font(.system(size: 10.5))
-                    .foregroundStyle(theme.text4)
-            }
-
-            LazyVStack(spacing: 8) {
-                ForEach(detail.episodes) { episode in
-                    episodeRow(detail, episode)
-                }
-            }
-        }
-        .padding(.top, 2)
-    }
-
-    @ViewBuilder
-    private func episodeRow(_ detail: CatalogDetail, _ episode: CatalogEpisode) -> some View {
-        let current = progress?.episode == episode.index
-        let info = tmdb?.episodes[episode.index]
-        Button {
-            play(episode)
-        } label: {
-            HStack(alignment: .top, spacing: 10) {
-                ZStack(alignment: .bottomLeading) {
-                    episodeStill(episode, info: info)
-                        .frame(width: 108)
-                    Text(detail.isCollection ? "第 \(episode.index) 条" : "第 \(episode.index) 集")
-                        .font(.system(size: 9, weight: .semibold))
-                        .foregroundStyle(.white)
-                        .padding(.horizontal, 5)
-                        .padding(.vertical, 2)
-                        .background(.black.opacity(0.56),
-                                    in: RoundedRectangle(cornerRadius: 4, style: .continuous))
-                        .padding(5)
-                    if loadingEpisode == episode.index {
-                        RoundedRectangle(cornerRadius: 8, style: .continuous)
-                            .fill(.black.opacity(0.45))
-                        ProgressView().controlSize(.small).tint(.white)
-                    }
-                }
-
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(info?.name ?? episode.name ?? "第 \(episode.index) 集")
-                        .font(.system(size: 12, weight: current ? .semibold : .medium))
-                        .foregroundStyle(current ? theme.accent : theme.text)
-                        .lineLimit(1)
-                    if loadingEpisode == episode.index {
-                        HStack(spacing: 5) {
-                            ProgressView().controlSize(.mini).tint(theme.accent)
-                            Text("正在解析播放地址…")
-                                .font(.system(size: 10.5))
-                                .foregroundStyle(theme.text3)
-                        }
-                    } else if let overview = info?.overview, !overview.isEmpty {
-                        Text(overview)
-                            .font(.system(size: 10.5))
-                            .foregroundStyle(theme.text3)
-                            .lineSpacing(1.5)
-                            .lineLimit(2)
-                    } else if let duration = episode.duration, !duration.isEmpty {
-                        Text(duration)
-                            .font(.system(size: 10.5))
-                            .foregroundStyle(theme.text4)
-                    }
-                }
-                .padding(.top, 1)
-
-                Spacer(minLength: 0)
-            }
-            .padding(7)
-            .background(theme.surface, in: RoundedRectangle(cornerRadius: 11, style: .continuous))
-            .overlay {
-                RoundedRectangle(cornerRadius: 11, style: .continuous)
-                    .stroke(current ? theme.accent.opacity(0.45) : theme.line,
-                            lineWidth: current ? 1 : 0.5)
-            }
-            .opacity(loadingEpisode == nil || loadingEpisode == episode.index ? 1 : 0.55)
-        }
-        .buttonStyle(.plain)
-        // 正在解析某一集时，其它集不再响应，避免连点发出多次解析。
-        .disabled(loadingEpisode != nil)
-    }
-
     /// 单集剧照：TMDB 优先，其次站点单集封面；
     /// 都没有时用作品海报压暗 + 集数，不再是白白一块灰。
+    /// 从别的源补来的集，封面和兜底海报都要走它自己的源。
     @ViewBuilder
-    private func episodeStill(_ episode: CatalogEpisode, info: MobileTMDB.Episode?) -> some View {
+    private func episodeStill(_ episode: CatalogEpisode,
+                              info: MobileTMDB.Episode?,
+                              source: CatalogSource? = nil) -> some View {
+        let owner = source ?? self.source
         if let url = info?.stillURL, !url.isEmpty {
             RemoteArtwork(urlString: url, aspect: 16.0 / 9.0)
         } else if !episode.coverURL.isEmpty {
-            CatalogArtwork(source: source, urlString: episode.coverURL, aspect: 16.0 / 9.0)
+            CatalogArtwork(source: owner, urlString: episode.coverURL, aspect: 16.0 / 9.0)
         } else {
             ZStack {
-                CatalogArtwork(source: source, urlString: item.coverURL, aspect: 16.0 / 9.0)
+                CatalogArtwork(source: owner, urlString: item.coverURL, aspect: 16.0 / 9.0)
                 Color.black.opacity(0.48)
                 Text("\(episode.index)")
                     .font(.system(size: 22, weight: .bold, design: .serif))
@@ -1905,6 +2888,21 @@ struct MobileCatalogDetailView: View {
         return Int(String(fact.value.prefix(4)))
     }
 
+    /// 电影还是剧集：集数优先，其次站点分类；都没线索才按电影处理。
+    /// fofo / ikanpp 的线路解析经常拿不到分集，只看集数会把剧集送进电影库，TMDB 必然 0 命中。
+    private func isSeries(_ detail: CatalogDetail) -> Bool {
+        if detail.isCollection { return false }
+        if detail.episodes.count > 1 { return true }
+        let raw = [item.categoryID ?? "", detail.item.categoryID ?? ""]
+            .joined(separator: " ")
+            .lowercased()
+        guard !raw.isEmpty else { return false }
+        let markers = ["tv", "series", "dianshiju", "zongyi", "dongman",
+                       "anime", "variety", "documentary", "short",
+                       "剧", "动漫", "综艺", "纪录"]
+        return markers.contains { raw.contains($0) }
+    }
+
     private func episodeLabel(_ index: Int) -> String {
         "第 \(index + 1) 集"
     }
@@ -1923,9 +2921,13 @@ struct MobileCatalogDetailView: View {
         // 一次只解析一条：连点不会发出多次请求，也不会让播放器抢同一个位置。
         guard loadingEpisode == nil else { return }
         loadingEpisode = episode.index
+        // 补来的集只在自己那个源上能播：地址、封面、进度都落在它自己身上。
+        let owner = foreignEpisodes[episode.index]?.option
+        let playSource = owner?.source ?? source
+        let playItem = owner?.item ?? item
         Task {
             do {
-                let stream = try await MobileCatalogClient.stream(source, episode: episode)
+                let stream = try await MobileCatalogClient.stream(playSource, episode: episode)
                 #if DEBUG
                 NSLog("[LumaSource] 播放 %@ hls=%@ headers=%@", stream.url.absoluteString,
                       stream.isHLS ? "1" : "0", stream.headers.keys.sorted().joined(separator: ","))
@@ -1934,11 +2936,11 @@ struct MobileCatalogDetailView: View {
                                                 subtitle: episode.name ?? episode.title,
                                                 url: stream.url.absoluteString,
                                                 headers: stream.headers,
-                                                trustSelfSigned: source.allowsInsecureTLS == true,
-                                                progressSourceID: source.id,
-                                                progressItemID: item.id,
+                                                trustSelfSigned: playSource.allowsInsecureTLS == true,
+                                                progressSourceID: playSource.id,
+                                                progressItemID: playItem.id,
                                                 progressEpisode: episode.index,
-                                                progressCoverURL: item.coverURL,
+                                                progressCoverURL: playItem.coverURL,
                                                 episodeInfo: episodeInfo(for: episode)),
                             queue: makeQueue(from: episode))
             } catch {
@@ -1949,28 +2951,34 @@ struct MobileCatalogDetailView: View {
     }
 
     /// 当前详情页的剧集队列：播放器点上一集 / 下一集时按需解析地址。
+    /// 补来的集要回到它自己的源去解析。
     private func makeQueue(from episode: CatalogEpisode) -> MobilePlaybackQueue {
-        let episodes = detail?.episodes ?? []
+        let episodes = detail.map { allEpisodes($0) } ?? []
         let index = episodes.firstIndex { $0.index == episode.index } ?? 0
-        let source = self.source
-        let item = self.item
+        let pageTitle = item.title
+        let fallbackSource = source
+        let fallbackItem = item
+        let foreign = foreignEpisodes
         return MobilePlaybackQueue(index: index,
                                    count: episodes.count,
                                    titles: episodes.map(\.title)) { targetIndex in
             guard targetIndex >= 0, targetIndex < episodes.count else { return nil }
             let next = episodes[targetIndex]
-            guard let stream = try? await MobileCatalogClient.stream(source, episode: next) else {
+            let owner = foreign[next.index]?.option
+            let playSource = owner?.source ?? fallbackSource
+            let playItem = owner?.item ?? fallbackItem
+            guard let stream = try? await MobileCatalogClient.stream(playSource, episode: next) else {
                 return nil
             }
-            return MobilePlaybackTarget(title: item.title,
+            return MobilePlaybackTarget(title: pageTitle,
                                         subtitle: next.name ?? next.title,
                                         url: stream.url.absoluteString,
                                         headers: stream.headers,
-                                        trustSelfSigned: source.allowsInsecureTLS == true,
-                                        progressSourceID: source.id,
-                                        progressItemID: item.id,
+                                        trustSelfSigned: playSource.allowsInsecureTLS == true,
+                                        progressSourceID: playSource.id,
+                                        progressItemID: playItem.id,
                                         progressEpisode: next.index,
-                                        progressCoverURL: item.coverURL,
+                                        progressCoverURL: playItem.coverURL,
                                         episodeInfo: episodeInfo(for: next))
         }
     }
@@ -2027,8 +3035,17 @@ struct MobileCatalogDetailView: View {
             slowHint = false
             detail = result
             errorText = nil
+            episodeSegments = episodeGroups(result.episodes)
             // 站点详情先上屏；TMDB 的评分 / 剧照另起一次请求，慢或超时都不挡页面。
             isLoading = false
+            // 聚合页的「还有哪些源有」单独跑，别按住首屏。
+            Task { await loadOtherSources(for: result) }
+            // 站点没给横图才去 TMDB 要：有剧照就不必多打两个请求。
+            if result.articleImages.isEmpty {
+                Task { await loadBackdrops(for: result) }
+            }
+            // 豆瓣评分单独补：榜单缓存里有就零请求，没有才带 Cookie 问一次。
+            Task { await loadDoubanRating(for: result) }
             await loadTMDBAdditions(for: result)
             #if DEBUG
             // 截图与冒烟用：SIMCTL_CHILD_LUMA_DEV_PLAY_FIRST=1
@@ -2044,6 +3061,10 @@ struct MobileCatalogDetailView: View {
                 scheduleRetry()
                 return
             }
+            #if DEBUG
+            NSLog("[LumaDetail] %@ · %@ 详情失败：%@",
+                  source.name, item.title, String(describing: error))
+            #endif
             errorText = error.localizedDescription
         }
     }
@@ -2058,16 +3079,230 @@ struct MobileCatalogDetailView: View {
         }
     }
 
+    // MARK: 横版背景图
+
+    /// 站点只给竖版封面时，去 TMDB 要这部片的横版背景图，喂给头图轮播。
+    /// 换源 / 换片后旧结果一律丢弃，别把上一部片的图铺到这一部上。
+    private func loadBackdrops(for result: CatalogDetail) async {
+        let key = MobileHotKey.normalize(result.item.title)
+        // 同一部片换源回来：直接用上次的横图，不再问一次 TMDB。
+        if let cached = Self.backdropCache[key],
+           Date().timeIntervalSince(cached.at) < Self.backdropCacheTTL,
+           !cached.images.isEmpty {
+            backdropImages = cached.images
+            return
+        }
+        backdropImages = []
+        guard MobileTMDB.isConfigured else { return }
+        let targetID = item.id
+        let isTV = isSeries(result)
+        let images = await MobileTMDB.backdrops(title: result.item.title,
+                                                isTV: isTV,
+                                                year: releaseYear(from: result))
+        guard !Task.isCancelled, item.id == targetID else { return }
+        backdropImages = images
+        if !images.isEmpty { Self.backdropCache[key] = (Date(), images) }
+        // 图换了一批，轮播从头开始，别停在上一次的页码上。
+        heroIndex = 0
+    }
+
+    /// 豆瓣评分：先看榜单缓存里有没有同名条目（零请求），没有再按 Cookie 去问一次。
+    private func loadDoubanRating(for result: CatalogDetail) async {
+        let key = MobileHotKey.normalize(result.item.title)
+        if doubanKey != key {
+            doubanKey = key
+            doubanScore = nil
+        }
+        guard doubanScore == nil else { return }
+        await MobileHotStore.shared.loadIfNeeded()
+        let pool = MobileHotStore.shared.douban + MobileHotStore.shared.doubanTop
+        if let hit = pool.first(where: { MobileHotKey.normalize($0.title) == key }),
+           let score = Double(hit.badge ?? ""), score > 0 {
+            doubanScore = score
+            return
+        }
+        let isTV = isSeries(result)
+        let score = await MobileDouban.rating(title: result.item.title,
+                                              isTV: isTV,
+                                              year: releaseYear(from: result))
+        guard !Task.isCancelled else { return }
+        if let score, score > 0 { doubanScore = score }
+    }
+
+    // MARK: 聚合来源
+
+    /// 去别的站点找同一部片：谁有、多少集、点一次多慢。
+    /// 同一部片只搜一次：结果按片名键留在缓存里，换源回来、再次打开都直接用。
+    private func loadOtherSources(for detail: CatalogDetail) async {
+        let key = MobileHotKey.normalize(detail.item.title)
+        if sourcesTitleKey != key {
+            sourcesTitleKey = key
+            sourceOptions = []
+        }
+        // 这一屏已经匹配过：保留，不再重搜。
+        if !sourceOptions.isEmpty {
+            ensureCurrentSourceOption(detail)
+            return
+        }
+        if let cached = Self.sourceCache[key],
+           Date().timeIntervalSince(cached.at) < Self.sourceCacheTTL {
+            sourceOptions = cached.options
+            ensureCurrentSourceOption(detail)
+            return
+        }
+        guard !sourcesLoading else { return }
+        sourcesLoading = true
+        let token = sourceToken
+        defer { sourcesLoading = false }
+
+        var options: [SourceOption] = [
+            SourceOption(source: source, item: item,
+                         episodes: detail.episodes.isEmpty ? nil : detail.episodes.count,
+                         episodeList: detail.episodes,
+                         latency: nil)
+        ]
+        sourceOptions = options
+        let currentID = source.id
+        let title = item.title
+        // 按上次量到的延迟排序：快的先打，没量过的排后面。
+        let candidates = Array(mobileAggregateSearchSources()
+            .filter { $0.id != currentID && MobileCatalogClient.isSupported($0) }
+            .sorted { left, right in
+                (Self.latencyMemory[left.id] ?? .max) < (Self.latencyMemory[right.id] ?? .max)
+            }
+            .prefix(4))
+
+        // 第一段：先把搜索跑完，谁的片名对上了就先出一张卡（集数待解析）。
+        // 每批最多 2 个，四个站一起抓只会互相拖慢。
+        var hits: [(source: CatalogSource, item: CatalogItem, latency: Int)] = []
+        for batch in Self.chunks(candidates, size: 2) {
+            await withTaskGroup(of: (source: CatalogSource, item: CatalogItem, latency: Int)?.self) { group in
+                for candidate in batch {
+                    group.addTask {
+                        let clock = Date()
+                        guard let page = try? await MobileCatalogClient.search(candidate,
+                                                                               keyword: title,
+                                                                               page: 1),
+                              let hit = Self.match(page.items, title: title) else { return nil }
+                        return (candidate, hit, Int(Date().timeIntervalSince(clock) * 1000))
+                    }
+                }
+                for await result in group {
+                    guard !Task.isCancelled, token == sourceToken else {
+                        group.cancelAll()
+                        return
+                    }
+                    guard let result else { continue }
+                    hits.append(result)
+                    Self.latencyMemory[result.source.id] = result.latency
+                    options.append(SourceOption(source: result.source,
+                                                item: result.item,
+                                                episodes: nil,
+                                                latency: result.latency))
+                    // 不按集数重排：按「最快优先」的顺序稳定下来，卡片不来回跳。
+                    sourceOptions = options
+                }
+            }
+        }
+
+        // 第二段：逐个补集数（也把完整剧集表留下，补集直接用）。
+        for batch in Self.chunks(hits, size: 2) {
+            await withTaskGroup(of: (UUID, [CatalogEpisode])?.self) { group in
+                for hit in batch {
+                    group.addTask {
+                        guard let found = try? await MobileCatalogClient.detail(hit.source,
+                                                                                item: hit.item)
+                        else { return nil }
+                        return (hit.source.id, found.episodes)
+                    }
+                }
+                for await result in group {
+                    guard !Task.isCancelled, token == sourceToken else {
+                        group.cancelAll()
+                        return
+                    }
+                    guard let (id, episodes) = result,
+                          let index = options.firstIndex(where: { $0.source.id == id }) else { continue }
+                    options[index].episodes = episodes.count
+                    options[index].episodeList = episodes
+                    sourceOptions = options
+                    refreshEpisodePlan()
+                }
+            }
+        }
+        guard !Task.isCancelled, token == sourceToken else { return }
+        refreshEpisodePlan()
+        // 结果留在缓存里：换源回来 / 过一会再进，都不再搜一遍。
+        Self.sourceCache[sourcesTitleKey] = (Date(), sourceOptions)
+    }
+
+    /// 上一次各站点的实测延迟：下次先打快的，首张卡出得更早。
+    @MainActor private static var latencyMemory: [UUID: Int] = [:]
+
+    /// 把数组切成每批 `size` 个：并发上限就靠它。
+    private static func chunks<T>(_ items: [T], size: Int) -> [[T]] {
+        guard size > 0 else { return [items] }
+        return stride(from: 0, to: items.count, by: size).map {
+            Array(items[$0..<min($0 + size, items.count)])
+        }
+    }
+
+    /// 换源后当前站点可能不在已有列表里（比如缓存里没有它）：补一张，选中态才对。
+    private func ensureCurrentSourceOption(_ detail: CatalogDetail) {
+        guard !sourceOptions.contains(where: { $0.source.id == source.id }) else { return }
+        sourceOptions.insert(SourceOption(source: source,
+                                          item: item,
+                                          episodes: detail.episodes.isEmpty ? nil : detail.episodes.count,
+                                          episodeList: detail.episodes,
+                                          latency: nil),
+                             at: 0)
+        refreshEpisodePlan()
+    }
+
+    /// 站点搜索是模糊匹配，这里只认片名对得上的那一条（去掉季 / 年份 / 标点再比）。
+    private static func match(_ items: [CatalogItem], title: String) -> CatalogItem? {
+        let target = normalTitle(title)
+        guard !target.isEmpty else { return items.first }
+        if let exact = items.first(where: { normalTitle($0.title) == target }) { return exact }
+        return items.first { candidate in
+            let name = normalTitle(candidate.title)
+            guard name.count > 2, target.count > 2 else { return false }
+            return name.contains(target) || target.contains(name)
+        }
+    }
+
+    private static func normalTitle(_ text: String) -> String {
+        var result = text.lowercased()
+        for pattern in [#"第[0-9一二三四五六七八九十百]+季"#, #"(?i)season\s*[0-9]{1,2}"#,
+                        #"(19|20)[0-9]{2}"#, #"[\s《》「」【】\[\]（）()·・:：\-—_.,，!！?？]"#] {
+            result = result.replacingOccurrences(of: pattern, with: "", options: .regularExpression)
+        }
+        return result
+    }
+
     /// TMDB 补全：失败静默（详情页照常用站点数据），结果在 Kit 里有缓存，重复进入不再请求。
     private func loadTMDBAdditions(for result: CatalogDetail) async {
         guard tmdb == nil else { return }
+        let year = releaseYear(from: result)
+        let series = isSeries(result)
         let meta = await MobileTMDB.enrich(title: item.title,
-                                           year: releaseYear(from: result),
-                                           // 单集条目（电影）走电影库，多集才查剧集分季。
-                                           isTV: !result.isCollection && result.episodes.count > 1,
+                                           year: year,
+                                           // 集数拿不到时按站点分类判断，别把剧集送进电影库。
+                                           isTV: series,
                                            episodeCount: result.episodes.count)
         guard !Task.isCancelled else { return }
-        tmdb = meta
+        if let meta {
+            tmdb = meta
+            return
+        }
+        // 第一次超时 / 断网（国内直连 TMDB 经常抖）：等一会静默再试一次，
+        // 别让一次抖动把整页的评分和单集资料都清零。
+        try? await Task.sleep(for: .milliseconds(1_500))
+        guard !Task.isCancelled, tmdb == nil else { return }
+        tmdb = await MobileTMDB.enrich(title: item.title,
+                                       year: year,
+                                       isTV: series,
+                                       episodeCount: result.episodes.count)
     }
 }
 
@@ -2254,13 +3489,10 @@ struct MobileTVChannelsView: View {
                                                    itemID: channel.id,
                                                    title: channel.name,
                                                    coverURL: channel.logo ?? "")
-            player.play(MobilePlaybackTarget(title: channel.name,
-                                            subtitle: channel.group,
-                                            url: channel.url,
-                                            headers: channel.headers,
-                                            guide: MobilePlaybackGuide(channelName: channel.name,
-                                                                       tv: channel.tv,
-                                                                       epgURLString: MobileEPG.epgURL(for: playlist))))
+            player.play(.tvLive(channel: channel,
+                                wall: channels,
+                                playlists: [playlist],
+                                epgURLString: MobileEPG.epgURL(for: playlist)))
         } label: {
             HStack(spacing: 10) {
                 ChannelMark(channel: channel, size: 34)

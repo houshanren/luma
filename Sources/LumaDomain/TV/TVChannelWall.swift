@@ -43,8 +43,11 @@ package enum TVChannelWall {
 
     /// 同名频道并线。
     /// - bestQuality：与 Mac 的「最优源」一致，同名不同画质也并成一条并保留画质最高的；
-    ///   关闭时只用「本台线路」的顺序，先到的源优先。
+    ///   关闭时只并完全相同的台名，先到的源优先。
     /// - preferred：优选源，同画质时优先采用它的线路。
+    ///
+    /// 三端共用这一份规则：Mac 的 `aggregatedChannels`、iPhone 的频道墙、iPad 的
+    /// 节目单网格都走这里，避免「同一个台在手机上并了、在 Mac 上没并」。
     package static func merge(_ lists: [[TVChannel]],
                               preferred: UUID? = nil,
                               bestQuality: Bool = true) -> [TVChannel] {
@@ -52,7 +55,7 @@ package enum TVChannelWall {
         var order: [String] = []
         for list in lists {
             for channel in list {
-                let key = TVChannel.normalizedName(channel.name)
+                let key = matchKey(channel.name, bestQuality: bestQuality)
                 guard var existing = buckets[key] else {
                     buckets[key] = channel
                     order.append(key)
@@ -94,5 +97,14 @@ package enum TVChannelWall {
             }
         }
         return sorted(order.compactMap { buckets[$0] })
+    }
+
+    /// 同名判定键：
+    /// - bestQuality 开：去掉画质后缀（高清 / 4K / HD…），同名不同画质并成一条；
+    /// - 关闭：只抹平标点与大小写（`CCTV-1` 与 `CCTV1` 仍算同一台），画质版本保持独立。
+    /// `+` 要保留：`CCTV5+` 是独立频道，不能并进 `CCTV5`。
+    private static func matchKey(_ name: String, bestQuality: Bool) -> String {
+        if bestQuality { return TVChannel.normalizedName(name) }
+        return name.lowercased().filter { $0.isLetter || $0.isNumber || $0 == "+" }
     }
 }

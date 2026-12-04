@@ -36,6 +36,21 @@ struct TVPlaybackOverlay: View {
     @State private var hoveredProgramID: String?
 
     private var currentProgram: TVEPGProgram? { tv.currentProgram(for: channel) }
+
+    /// 回看时真正在播的那一档：名字与时间取播放器里的这一条，
+    /// 不能拿「这个台现在直播的节目」顶替，否则 OSD 会张冠李戴。
+    private var catchupProgram: TVEPGProgram? {
+        guard channel.isCatchUp, let photo = store.tvPlaybackPhoto(for: photoID) else { return nil }
+        let start = photo.capturedAt
+        return TVEPGProgram(id: "catchup-\(photo.id.uuidString)",
+                            channelID: channel.tvgID ?? channel.id,
+                            title: photo.title ?? channel.name,
+                            start: start,
+                            end: start.addingTimeInterval(max(photo.duration ?? 0, 60)))
+    }
+
+    /// OSD 与节目单共用的「这一档」：直播看当前节目，回看看真正点开的那档。
+    private var displayProgram: TVEPGProgram? { catchupProgram ?? currentProgram }
     private var lineCount: Int { store.tvLineCount(for: photoID) }
 
     var body: some View {
@@ -97,14 +112,15 @@ struct TVPlaybackOverlay: View {
         .animation(.easeOut(duration: 0.2), value: controlsVisible)
         .animation(.easeOut(duration: 0.22), value: showGuide)
         .task { tv.loadEPGIfNeeded() }
+        .onAppear { dayOffset = catchupDayOffset }
         .onChange(of: showGuide) { _, open in
             // 打开「节目信息」时按需检查节目单：内存缓存够新就直接用，
             // 过期才把刷新排进后台任务，不挡播放。
             if open { tv.loadEPGIfNeeded() }
         }
         .onChange(of: currentProgram?.id) { _, _ in
-            // 节目切换时把抽屉拉回「今天」，避免停在上一次翻到的日期。
-            if dayOffset != 0, currentProgram != nil { dayOffset = 0 }
+            // 直播节目切换时把抽屉拉回「今天」；回看停在它自己的那一天。
+            if !channel.isCatchUp, dayOffset != 0, currentProgram != nil { dayOffset = 0 }
         }
         .onChange(of: model.isPlaying) { _, playing in
             // 暂停直播即进入时移，底部展开时间河。
@@ -116,6 +132,8 @@ struct TVPlaybackOverlay: View {
             timeshiftActive = false
             riverFrame = nil
             riverCatchUp = nil
+            // 换到回看时，抽屉直接翻到这档节目播出的那一天。
+            dayOffset = catchupDayOffset
         }
         .onChange(of: timeshiftActive) { _, active in
             if active {
@@ -174,7 +192,7 @@ struct TVPlaybackOverlay: View {
                     }
                 }
                 HStack(spacing: 5) {
-                    if let program = currentProgram {
+                    if let program = displayProgram {
                         Text(program.title)
                             .font(.system(size: 10.5))
                             .foregroundStyle(.white.opacity(0.82))
@@ -197,16 +215,18 @@ struct TVPlaybackOverlay: View {
                 }
             }
 
-            // 节目进度：与工具栏频道舱同一条细线。
-            GeometryReader { proxy in
-                ZStack(alignment: .leading) {
-                    Capsule().fill(Color.white.opacity(0.16))
-                    Capsule().fill(TVBrand.wave)
-                        .frame(width: max(0, proxy.size.width
-                                          * (currentProgram.map(programProgress) ?? 0)))
+            // 节目进度：与工具栏频道舱同一条细线。回看有自己的进度条，这里不再画「节目已播比例」。
+            if !channel.isCatchUp {
+                GeometryReader { proxy in
+                    ZStack(alignment: .leading) {
+                        Capsule().fill(Color.white.opacity(0.16))
+                        Capsule().fill(TVBrand.wave)
+                            .frame(width: max(0, proxy.size.width
+                                              * (displayProgram.map(programProgress) ?? 0)))
+                    }
                 }
+                .frame(width: 110, height: 2)
             }
-            .frame(width: 110, height: 2)
         }
         .padding(.horizontal, 10)
         .padding(.vertical, 6)
@@ -696,14 +716,19 @@ struct TVPlaybackOverlay: View {
                     }
                 }
                 .onAppear {
-                    if let current = currentProgram, dayOffset == 0 {
-                        proxy.scrollTo(current.id, anchor: .center)
+                    if let target = scrollTargetID {
+                        proxy.scrollTo(target, anchor: .center)
                     }
                 }
                 .onChange(of: dayOffset) { _, _ in
-                    if let current = currentProgram, dayOffset == 0 {
-                        proxy.scrollTo(current.id, anchor: .center)
+                    if let target = scrollTargetID {
+                        proxy.scrollTo(target, anchor: .center)
                     }
+                }
+                .onChange(of: scrollTargetID) { _, target in
+                    // 节目单是异步到的：目标节目出现后再补一次滚动。
+                    guard let target else { return }
+                    proxy.scrollTo(target, anchor: .center)
                 }
             }
             .frame(maxHeight: .infinity)
@@ -787,7 +812,14 @@ struct TVPlaybackOverlay: View {
                     }
                 }
                 Spacer(minLength: 0)
-                if isLive, dayOffset == 0 {
+                if channel.isCatchUp {
+                    Text("回看")
+                        .font(.system(size: 9, weight: .bold))
+                        .foregroundStyle(TVBrand.onGold)
+                        .padding(.horizontal, 7)
+                        .padding(.vertical, 2.5)
+                        .background(TVBrand.gold.opacity(0.9), in: Capsule(style: .continuous))
+                } else if isLive, dayOffset == 0 {
                     TVLiveBadge()
                 }
             }
@@ -1048,6 +1080,25 @@ struct TVPlaybackOverlay: View {
 
     // MARK: - 数据
 
+    /// 节目单抽屉要滚到哪一条：回看滚到真正在播的那档，直播滚到当前节目。
+    private var scrollTargetID: String? {
+        if channel.isCatchUp, let photo = store.tvPlaybackPhoto(for: photoID) {
+            return dayPrograms.first {
+                abs($0.start.timeIntervalSince(photo.capturedAt)) < 120
+            }?.id
+        }
+        return currentProgram?.id
+    }
+
+    /// 回看节目所在的日期偏移（0 = 今天，1 = 昨天…）。
+    private var catchupDayOffset: Int {
+        guard channel.isCatchUp, let photo = store.tvPlaybackPhoto(for: photoID) else { return 0 }
+        let calendar = Calendar.current
+        return calendar.dateComponents([.day],
+                                       from: calendar.startOfDay(for: photo.capturedAt),
+                                       to: calendar.startOfDay(for: Date())).day ?? 0
+    }
+
     private var dayPrograms: [TVEPGProgram] {
         let calendar = Calendar.current
         guard let day = calendar.date(byAdding: .day, value: -dayOffset, to: Date()) else { return [] }
@@ -1059,11 +1110,14 @@ struct TVPlaybackOverlay: View {
     }
 
     private var dayOffsets: [Int] {
-        guard isLive else { return [0] }
         let supportsCatchUp = !(channel.catchUpSource ?? "").isEmpty
         // 正数 = 过去（回看天数由源声明），负数 = 未来（预约）。
         // 与节目回看页一致：前天 / 昨天 / 今天 / 明天 / 后天。
         let past = supportsCatchUp ? min(6, channel.effectiveCatchUpDays - 1) : 0
+        if channel.isCatchUp {
+            // 回看只翻过去：默认停在它播出的那一天，也能继续往前翻。
+            return Array(0...max(past, min(6, catchupDayOffset)))
+        }
         return Array(-2...past)
     }
 

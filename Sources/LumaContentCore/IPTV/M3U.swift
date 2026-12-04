@@ -321,7 +321,36 @@ public enum M3UPlaylist {
         if lower.contains("not 24/7") { value -= 3 }
         if lower.contains("geo-blocked") { value -= 4 }
         if entry.groupTitle?.lowercased() == "undefined" { value -= 1 }
+        // 地址里带台号的线路更可信：有些清单把地方台的流挂在央视名下（例如标成
+        // CCTV-1、实际放的是县级台）。画质标得再高也不能当正片，这里让它压过画质分。
+        if urlMentionsChannel(candidate) { value += 3000 }
         return value
+    }
+
+    /// 线路地址里是否带这个台的台号（`cctv1` / `cctv1hd` / `phoenix`）。
+    /// 只认长度 ≥ 4 且不是纯数字的 token，避免 `tvg-id="1"` 这类清单误伤。
+    private static func urlMentionsChannel(_ candidate: M3UChannelCandidate) -> Bool {
+        let token = urlToken(candidate.key)
+        guard token.count >= 4, !token.allSatisfy(\.isNumber) else { return false }
+        let url = candidate.entry.url.lowercased()
+        var start = url.startIndex
+        while let range = url.range(of: token, range: start..<url.endIndex) {
+            let next = range.upperBound
+            // `cctv1` 不能匹配到 `cctv10`：台号后面紧跟数字就继续往后找。
+            if next == url.endIndex || !url[next].isNumber { return true }
+            start = next
+        }
+        return false
+    }
+
+    /// 从去重键里取台号：`CCTV1.cn@HD` → `cctv1`，`CCTV-1` → `cctv`，
+    /// `cctv1综合` → `cctv1`（遇到非 ASCII 就截断）。
+    private static func urlToken(_ key: String) -> String {
+        let base = key.split(separator: "@").first.map(String.init) ?? key
+        let noCountry = base.split(separator: ".").first.map(String.init) ?? base
+        let lower = noCountry.lowercased()
+        let ascii = lower.prefix { $0.isASCII && ($0.isLetter || $0.isNumber) }
+        return String(ascii)
     }
 
     private static func dedupeKey(_ entry: M3UEntry) -> String {

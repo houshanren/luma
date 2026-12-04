@@ -371,7 +371,10 @@ struct VideoPlayerStage: View {
             if !context.source.name.isEmpty { badges.append(context.source.name) }
         } else if let channel = tvPlaybackChannel {
             title = channel.name
-            if let program = store.tvModel.currentProgram(for: channel) {
+            if channel.isCatchUp {
+                // 回看：副标题是真正点开的那一档，不能显示这个台正在直播的节目。
+                subtitle = photo.title
+            } else if let program = store.tvModel.currentProgram(for: channel) {
                 subtitle = program.title
             }
             badges.append(channel.isCatchUp ? "回看" : "直播")

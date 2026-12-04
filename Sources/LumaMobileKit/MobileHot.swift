@@ -143,12 +143,25 @@ package enum MobileDouban {
 
     /// `type` 取 `movie` / `tv`；`tag=热门` 就是豆瓣自己的热播概念。
     package static func hot(isTV: Bool, limit: Int = 20) async -> [MobileHotItem] {
+        await fetch(isTV: isTV, tag: "热门", sort: "recommend", limit: limit, subtitle: "豆瓣热门")
+    }
+
+    /// 豆瓣高分：同一套接口换 `tag=豆瓣高分` + 按评分排，用来做首页的高分榜。
+    package static func topRated(isTV: Bool, limit: Int = 20) async -> [MobileHotItem] {
+        await fetch(isTV: isTV, tag: "豆瓣高分", sort: "rank", limit: limit, subtitle: "豆瓣高分")
+    }
+
+    private static func fetch(isTV: Bool,
+                              tag: String,
+                              sort: String,
+                              limit: Int,
+                              subtitle: String) async -> [MobileHotItem] {
         guard var components = URLComponents(string: "https://movie.douban.com/j/search_subjects")
         else { return [] }
         components.queryItems = [
             URLQueryItem(name: "type", value: isTV ? "tv" : "movie"),
-            URLQueryItem(name: "tag", value: "热门"),
-            URLQueryItem(name: "sort", value: "recommend"),
+            URLQueryItem(name: "tag", value: tag),
+            URLQueryItem(name: "sort", value: sort),
             URLQueryItem(name: "page_limit", value: String(limit)),
             URLQueryItem(name: "page_start", value: "0")
         ]
@@ -174,13 +187,33 @@ package enum MobileDouban {
             return MobileHotItem(origin: .douban,
                                  id: "douban|\(id)",
                                  title: title,
-                                 subtitle: "豆瓣热门",
+                                 subtitle: subtitle,
                                  posterURL: poster ?? "",
                                  badge: rate.map { String(format: "%.1f", $0) },
                                  isTV: isTV,
                                  rank: index + 1)
         }
     }
+
+    /// 按片名取豆瓣评分：先 `subject_suggest` 命中条目，再由 `subject_abstract` 带出 rate。
+    /// 匿名就能查，Cookie 只用来提高成功率；失败一律当没有，同一部片半小时内只问一次。
+    package static func rating(title: String, isTV: Bool, year: Int?) async -> Double? {
+        let key = MobileHotKey.normalize(title)
+        guard key.count >= 2 else { return nil }
+        if let hit = ratingCache[key], Date().timeIntervalSince(hit.at) < 1_800 {
+            return hit.score
+        }
+        let client = DoubanClient(apiBase: "https://movie.douban.com",
+                                  cookie: MobileScrapeConfig.doubanCookie,
+                                  timeout: 8)
+        let hits = (try? await client.search(query: title, isTV: isTV, year: year)) ?? []
+        let score = hits.compactMap(\.rating).first
+        ratingCache[key] = (Date(), score)
+        return score
+    }
+
+    /// 豆瓣评分缓存：标题键 → 时间 + 分数（nil 也记，免得每次进详情都白问一次）。
+    private static var ratingCache: [String: (at: Date, score: Double?)] = [:]
 
     /// 豆瓣海报有防盗链，取图要带 movie.douban.com 的 Referer。
     @MainActor
@@ -227,11 +260,16 @@ package final class MobileHotStore {
 
     package private(set) var tmdb: [MobileHotItem] = []
     package private(set) var douban: [MobileHotItem] = []
+    /// 高分榜：豆瓣 / TMDB 各一份，和热播榜一起缓存。
+    package private(set) var doubanTop: [MobileHotItem] = []
+    package private(set) var tmdbTop: [MobileHotItem] = []
     package private(set) var isLoadingTMDB = false
     package private(set) var isLoadingDouban = false
     /// 拉过一轮且确实为空：界面上把这一档收掉，不再留一个空壳。
     package private(set) var tmdbHidden = false
     package private(set) var doubanHidden = false
+    package private(set) var tmdbTopHidden = false
+    package private(set) var doubanTopHidden = false
 
     private var lastLoaded: Date?
 
@@ -248,6 +286,8 @@ package final class MobileHotStore {
         await withTaskGroup(of: Void.self) { group in
             group.addTask { await self.loadTMDB() }
             group.addTask { await self.loadDouban() }
+            group.addTask { await self.loadDoubanTop() }
+            group.addTask { await self.loadTMDBTop() }
         }
     }
 
@@ -266,8 +306,8 @@ package final class MobileHotStore {
         isLoadingTMDB = tmdb.isEmpty
         defer { isLoadingTMDB = false }
 
-        async let movies = MobileTMDB.trending(kind: .movie)
-        async let shows = MobileTMDB.trending(kind: .tv)
+        async let movies = MobileTMDB.trendingFast(kind: .movie)
+        async let shows = MobileTMDB.trendingFast(kind: .tv)
         let (movieList, tvList) = await (movies, shows)
         let merged = (movieList + tvList)
             .sorted { $0.popularity > $1.popularity }
@@ -321,6 +361,70 @@ package final class MobileHotStore {
         douban = ranked
         doubanHidden = false
         await Self.write(Envelope(savedAt: Date(), items: ranked), key: "hot.douban")
+    }
+
+    // MARK: 豆瓣高分
+
+    private func loadDoubanTop() async {
+        if doubanTop.isEmpty, let cached = await Self.read("hot.douban.top") {
+            doubanTop = cached.items
+            if Date().timeIntervalSince(cached.savedAt) < Self.ttl { return }
+        }
+        async let movies = MobileDouban.topRated(isTV: false)
+        async let shows = MobileDouban.topRated(isTV: true)
+        let (movieList, tvList) = await (movies, shows)
+        var merged: [MobileHotItem] = []
+        for index in 0..<max(movieList.count, tvList.count) {
+            if index < movieList.count { merged.append(movieList[index]) }
+            if index < tvList.count { merged.append(tvList[index]) }
+            if merged.count >= 20 { break }
+        }
+        guard !merged.isEmpty else {
+            doubanTopHidden = doubanTop.isEmpty
+            return
+        }
+        var ranked = merged
+        for index in ranked.indices { ranked[index].rank = index + 1 }
+        doubanTop = ranked
+        doubanTopHidden = false
+        await Self.write(Envelope(savedAt: Date(), items: ranked), key: "hot.douban.top")
+    }
+
+    // MARK: TMDB 高分
+
+    private func loadTMDBTop() async {
+        guard MobileTMDB.isConfigured else {
+            tmdbTopHidden = true
+            return
+        }
+        if tmdbTop.isEmpty, let cached = await Self.read("hot.tmdb.top") {
+            tmdbTop = cached.items
+            if Date().timeIntervalSince(cached.savedAt) < Self.ttl { return }
+        }
+        async let movies = MobileTMDB.topRated(kind: .movie)
+        async let shows = MobileTMDB.topRated(kind: .tv)
+        let (movieList, tvList) = await (movies, shows)
+        let merged = (movieList + tvList)
+            .sorted { ($0.rating ?? 0) > ($1.rating ?? 0) }
+            .prefix(20)
+            .enumerated()
+            .map { index, item in
+                MobileHotItem(origin: .tmdb,
+                              id: "tmdb|\(MobileHotKey.normalize(item.title))",
+                              title: item.title,
+                              subtitle: "TMDB 高分",
+                              posterURL: item.posterURL ?? "",
+                              badge: item.rating.map { String(format: "%.1f", $0) },
+                              isTV: item.isTV,
+                              rank: index + 1)
+            }
+        guard !merged.isEmpty else {
+            tmdbTopHidden = tmdbTop.isEmpty
+            return
+        }
+        tmdbTop = merged
+        tmdbTopHidden = false
+        await Self.write(Envelope(savedAt: Date(), items: merged), key: "hot.tmdb.top")
     }
 
     // MARK: 缓存读写

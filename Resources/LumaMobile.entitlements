@@ -1,13 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
-<dict>
-    <!-- 与小组件共享 WidgetFeed 快照（App Group 名与 LumaDomain/WidgetFeed.swift 的
-         `WidgetFeedStore.appGroupID` 必须逐字一致）。缺这一项时 App 写得到、小组件读不到，
-         四个小组件在真机上会全部是空的；模拟器因为走 /tmp 兜底看不出来。 -->
-    <key>com.apple.security.application-groups</key>
-    <array>
-        <string>group.ai.luma.shared</string>
-    </array>
-</dict>
+<dict/>
 </plist>

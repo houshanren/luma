@@ -677,7 +677,8 @@ struct TVTonightView: View {
 
     /// 指定同播频道时的动作：多台同播菜单与默认动作走同一份判断。
     private func openSport(_ event: TVSportEvent, channel: TVChannel, now: Date) {
-        let program = event.program
+        // 每台自己的排期：同播不等于同时开播，回看窗口必须按这一台的节目算。
+        let program = event.programs[channel.id] ?? event.program
         if program.isLive {
             store.openTVChannel(channel)
         } else if program.end <= now {

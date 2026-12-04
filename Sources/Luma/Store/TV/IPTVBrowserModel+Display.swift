@@ -31,7 +31,8 @@ extension IPTVBrowserModel {
         }
         let list: [TVChannel]
         if let focusedPlaylistID {
-            list = channels.filter { $0.playlistID == focusedPlaylistID }
+            // 单源视图也按统一的频道顺序排：台号与「全部源」视图保持同一套编号。
+            list = TVChannelOrder.sorted(channels.filter { $0.playlistID == focusedPlaylistID })
         } else {
             list = aggregatedChannels
         }
@@ -41,47 +42,18 @@ extension IPTVBrowserModel {
 
     /// 聚合频道墙：同名频道只保留一份。
     /// 「默认最优源」开启时同名不同画质（高清 / 4K）也并成一条，并保留画质最高的那条；
-    /// 关闭时沿用原来的规则：只并完全相同的台名，按源顺序优先。
+    /// 关闭时只并完全相同的台名，按源顺序优先。
+    ///
+    /// 合并规则与 iPhone / iPad 共用 `TVChannelWall.merge`：三条端现在连
+    /// 「回看模板借补」「台标借补」「线路并集」都一致，不再各写一套。
     var aggregatedChannels: [TVChannel] {
         let mergeQualityVariants = prefersBestSource
         if let cached = aggregatedCache, aggregatedCachePrefersBest == mergeQualityVariants {
             return cached
         }
-        var positions: [String: Int] = [:]
-        var list: [TVChannel] = []
-        for channel in channels {
-            let key = mergeQualityVariants
-                ? Self.aggregationKey(TVChannel.normalizedName(channel.name))
-                : Self.aggregationKey(channel.name)
-            if let position = positions[key] {
-                let current = list[position]
-                var updated = current
-                if mergeQualityVariants {
-                    let newRank = Self.qualityRank(channel)
-                    let oldRank = Self.qualityRank(current)
-                    let newPreferred = channel.playlistID == preferredPlaylistID
-                    let oldPreferred = current.playlistID == preferredPlaylistID
-                    // 画质高的优先；画质相同时优选源的代表条目优先。
-                    if newRank > oldRank || (newRank == oldRank && newPreferred && !oldPreferred) {
-                        updated = channel
-                    }
-                }
-                // 回看能力跟着频道走，而不是跟着某一条线路走：代表条目没声明回看时，
-                // 从同名频道的其它源补上，避免「默认最优源」合并画质后回看一起消失。
-                if (updated.catchUpSource ?? "").isEmpty {
-                    for donor in [channel, current] where !(donor.catchUpSource ?? "").isEmpty {
-                        updated.catchUpSource = donor.catchUpSource
-                        if updated.catchUpDays == nil { updated.catchUpDays = donor.catchUpDays }
-                        break
-                    }
-                }
-                if updated.tvgID == nil { updated.tvgID = channel.tvgID ?? current.tvgID }
-                list[position] = updated
-                continue
-            }
-            positions[key] = list.count
-            list.append(channel)
-        }
+        let list = TVChannelWall.merge([channels],
+                                       preferred: preferredPlaylistID,
+                                       bestQuality: mergeQualityVariants)
         aggregatedCache = list
         aggregatedCachePrefersBest = mergeQualityVariants
         return list

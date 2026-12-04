@@ -20,6 +20,8 @@ struct PhoneViewer: View {
     @State private var showShare = false
     @State private var showEdit = false
     @State private var showDelete = false
+    /// 点一下画面：工具栏与缩略轨一起收掉，剩下一整张图；再点恢复。
+    @State private var chromeHidden = false
     @State private var slideshowTask: Task<Void, Never>?
 
     init(assets: [HostAssetSummary],
@@ -48,11 +50,23 @@ struct PhoneViewer: View {
 
             VStack(spacing: 0) {
                 topBar
+                    .opacity(chromeHidden ? 0 : 1)
+                    .allowsHitTesting(!chromeHidden)
                 Spacer()
                 if showInfo { infoPanel }
+                if !chromeHidden { filmstrip }
                 bottomBar
+                    .opacity(chromeHidden ? 0 : 1)
+                    .allowsHitTesting(!chromeHidden)
             }
         }
+        // 单击隐 / 现工具栏；和分页、缩放的手势并行，不抢手势。
+        .simultaneousGesture(
+            TapGesture().onEnded {
+                withAnimation(.easeOut(duration: 0.2)) { chromeHidden.toggle() }
+            }
+        )
+        .statusBarHidden(chromeHidden)
         .onDisappear { slideshowTask?.cancel() }
         .sheet(isPresented: $showShare) {
             PhoneSheet(title: "分享", subtitle: asset.name) {
@@ -171,6 +185,47 @@ struct PhoneViewer: View {
     }
 
     // MARK: - 底部
+
+    /// 缩略轨：和系统相册一样，一眼看到前后几张，点一下就跳过去。
+    private var filmstrip: some View {
+        ScrollViewReader { proxy in
+            ScrollView(.horizontal, showsIndicators: false) {
+                LazyHStack(spacing: 3) {
+                    ForEach(assets.indices, id: \.self) { offset in
+                        Button {
+                            withAnimation(.easeOut(duration: 0.2)) { index = offset }
+                        } label: {
+                            ZStack {
+                                if let image = model.thumbnails[assets[offset].id] {
+                                    Image(uiImage: image).resizable().scaledToFill()
+                                } else {
+                                    Color.white.opacity(0.08)
+                                }
+                            }
+                            .frame(width: 42, height: 42)
+                            .clipShape(RoundedRectangle(cornerRadius: 5))
+                            .overlay {
+                                if offset == index {
+                                    RoundedRectangle(cornerRadius: 5)
+                                        .strokeBorder(.white, lineWidth: 1.6)
+                                }
+                            }
+                            .id(offset)
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+                .padding(.horizontal, 12)
+            }
+            .frame(height: 52)
+            .background(Color.black.opacity(0.24))
+            .onChange(of: index) { _, value in
+                withAnimation(.easeOut(duration: 0.2)) {
+                    proxy.scrollTo(value, anchor: .center)
+                }
+            }
+        }
+    }
 
     private var bottomBar: some View {
         HStack(spacing: 10) {

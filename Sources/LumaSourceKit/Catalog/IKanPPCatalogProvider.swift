@@ -98,7 +98,7 @@ package struct IKanPPCatalogProvider: CatalogProvider {
                                title: title,
                                coverURL: CatalogHTML.fixURL(text(raw["cover"]) ?? "",
                                                             base: source.baseURL),
-                               remark: text(raw["remarks"]) ?? "",
+                               remark: Self.remark(raw, note: text(raw["remarks"])),
                                // 列表里的 `types` 是题材（剧情 / 喜剧），不是影视类型；
                                // 专区 id（movie / tv / anime…）才是判断电影还是剧集的正规依据。
                                categoryID: type.isEmpty ? nil : type,
@@ -186,7 +186,7 @@ package struct IKanPPCatalogProvider: CatalogProvider {
             return CatalogItem(id: id,
                                title: title,
                                coverURL: CatalogHTML.fixURL(cover, base: source.baseURL),
-                               remark: text(raw["status"]) ?? "",
+                               remark: Self.remark(raw, note: text(raw["status"])),
                                categoryID: text(raw["type"]))
         }
         return CatalogPage(items: items, page: 1, hasMore: false)
@@ -248,7 +248,8 @@ package struct IKanPPCatalogProvider: CatalogProvider {
             : [CatalogContentBlock(kind: .paragraph, text: description)]
         let episodes = await Self.lines(source: source,
                                         itemID: itemID,
-                                        referer: titlePath)
+                                        referer: titlePath,
+                                        expectedCount: Self.declaredEpisodeCount(status))
 
         let item = CatalogItem(id: itemID,
                                title: title,
@@ -294,7 +295,7 @@ package struct IKanPPCatalogProvider: CatalogProvider {
             items.append(CatalogItem(id: id,
                                      title: title,
                                      coverURL: cover,
-                                     remark: remark,
+                                     remark: Self.remark(object, note: remark),
                                      categoryID: text(object["type"])))
             if items.count >= 240 { break }
         }
@@ -307,7 +308,8 @@ package struct IKanPPCatalogProvider: CatalogProvider {
     /// 避开需要再跳一次 `/api/play` 的线路。
     private static func lines(source: CatalogSource,
                               itemID: String,
-                              referer: String) async -> [CatalogEpisode] {
+                              referer: String,
+                              expectedCount: Int?) async -> [CatalogEpisode] {
         guard let root = try? WebCatalogSupport.root(source),
               let encoded = WebCatalogSupport.queryEncoded(itemID),
               let url = URL(string: root + "/api/lines?title=" + encoded)
@@ -325,12 +327,22 @@ package struct IKanPPCatalogProvider: CatalogProvider {
             return []
         }
 
+        // 站点自己写了「全 26 集」就按它来；没写再用「出现次数最多的集数」当基准。
+        // （「巨量」这类线路会多出番外 / 加更，26 集变 28 集，按最大集数选就会多两集。）
+        var expected = expectedCount ?? 0
+        let counts = lines.compactMap { ($0["episodes"] as? [[String: Any]])?.count }
+            .filter { $0 > 0 }
+        if expected == 0, !counts.isEmpty {
+            var frequency: [Int: Int] = [:]
+            for count in counts { frequency[count, default: 0] += 1 }
+            expected = frequency.max { lhs, rhs in
+                lhs.value == rhs.value ? lhs.key < rhs.key : lhs.value < rhs.value
+            }?.key ?? 0
+        }
+
         var best: [[String: Any]] = []
         var bestScore = -1
-        for line in lines {
-            guard let episodes = line["episodes"] as? [[String: Any]], !episodes.isEmpty else {
-                continue
-            }
+        func consider(_ episodes: [[String: Any]]) {
             let direct = episodes.filter {
                 let raw = text($0["url"]) ?? ""
                 return raw.lowercased().hasPrefix("http") && !raw.contains("/api/play")
@@ -339,6 +351,23 @@ package struct IKanPPCatalogProvider: CatalogProvider {
             if score > bestScore {
                 bestScore = score
                 best = episodes
+            }
+        }
+
+        for line in lines {
+            guard let episodes = line["episodes"] as? [[String: Any]], !episodes.isEmpty else {
+                continue
+            }
+            guard expected == 0 || episodes.count == expected else { continue }
+            consider(episodes)
+        }
+        // 所有线路集数都不相同时基准命不中，再退回原有的「直链最多 + 集数最多」。
+        if best.isEmpty {
+            for line in lines {
+                guard let episodes = line["episodes"] as? [[String: Any]], !episodes.isEmpty else {
+                    continue
+                }
+                consider(episodes)
             }
         }
 
@@ -427,6 +456,24 @@ package struct IKanPPCatalogProvider: CatalogProvider {
     }
 
     // MARK: - 小工具
+
+    /// 「全26集」「更新至第25集」里声明的集数：站点自己给的基准最准。
+    private static func declaredEpisodeCount(_ status: String) -> Int? {
+        guard let range = status.range(of: #"(?:全|更新至第|更新至|第)\s*\d{1,4}\s*集"#,
+                                       options: .regularExpression) else { return nil }
+        return Int(status[range].filter(\.isNumber))
+    }
+
+    /// 卡片角标：站点状态（正片 / 更新至第 N 集）在前，站内评分并到后面。
+    /// 列表接口一直带 `rate`，之前没映射出来，卡片上的口碑分就永远是空的。
+    private static func remark(_ raw: [String: Any], note: String?) -> String {
+        var parts: [String] = []
+        if let note, !note.isEmpty { parts.append(note) }
+        if let rate = text(raw["rate"]), let value = Double(rate), value > 0 {
+            parts.append(String(format: "%.1f 分", value))
+        }
+        return parts.joined(separator: " · ")
+    }
 
     private static func strings(_ value: Any?) -> [String] {
         (value as? [Any])?.compactMap { text($0) } ?? []

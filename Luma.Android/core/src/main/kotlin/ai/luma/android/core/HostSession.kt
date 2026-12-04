@@ -11,7 +11,7 @@ import kotlinx.coroutines.withContext
 class HostSession(context: Context, private val kind: DeviceKind, deviceName: String) {
 
     private val store = PairingStore(context)
-    private val deviceName = deviceName
+    private var deviceName = deviceName
 
     val deviceID: String = store.deviceID(kind.wire)
 
@@ -26,6 +26,23 @@ class HostSession(context: Context, private val kind: DeviceKind, deviceName: St
 
     val client: HostClient?
         get() = endpoint?.let { HostClient(it, token) }
+
+    /// 本机名称改了以后，下一次配对 / 请求连接就用新名字。
+    fun updateDeviceName(name: String) {
+        deviceName = name.ifBlank { deviceName }
+    }
+
+    fun kind(): DeviceKind = kind
+
+    fun deviceNameSnapshot(): String = deviceName
+
+    /// 免输入配对（主机上点「允许」）成功后，把令牌落到本机。
+    fun adopt(endpoint: HostEndpoint, token: String, hostID: String, hostName: String) {
+        store.save(endpoint, token, hostID, hostName)
+        this.endpoint = endpoint
+        this.token = token
+        this.hostName = hostName
+    }
 
     suspend fun pair(address: String, code: String): HostInfo = withContext(Dispatchers.IO) {
         val target = HostEndpoint.parse(address) ?: throw LumaApiException.Transport("地址格式不对，示例：192.168.1.20:8790")
@@ -75,6 +92,59 @@ class HostSession(context: Context, private val kind: DeviceKind, deviceName: St
         bitmap
     }
 
+    /// 按相簿 / 分类范围翻页：`/v1/query?scope=<scope>`，与 iPad 的 `HostScopedLibraryView` 同一口径。
+    suspend fun scopedPage(scope: String, offset: Int = 0, limit: Int = 60): QueryPage? =
+        withContext(Dispatchers.IO) {
+            val client = client ?: return@withContext null
+            runCatching {
+                val body = client.raw(
+                    "${HostRoutes.query}?scope=${java.net.URLEncoder.encode(scope, "UTF-8")}" +
+                        "&offset=$offset&limit=$limit"
+                )
+                HostApiJson.decode(ai.luma.contract.HostQueryResponse.serializer(), body)
+            }.getOrNull()
+        }
+
+    /// 主机的源清单：影院 / 资源 / 电视。主机没连上时返回 null，界面退回本机配置。
+    suspend fun sources(): HostSourcesPayload? = withContext(Dispatchers.IO) {
+        val client = client ?: return@withContext null
+        runCatching { HostSourcesCodec.decode(client.raw(HostRoutes.sources)) }.getOrNull()
+    }
+
+    suspend fun albums(): List<ai.luma.contract.HostAlbumNode> = withContext(Dispatchers.IO) {
+        val client = client ?: return@withContext emptyList()
+        runCatching {
+            val body = client.raw(HostRoutes.libraryAlbums)
+            val catalog = HostApiJson.decode(ai.luma.contract.HostAlbumCatalog.serializer(), body)
+            catalog.nodes
+        }.getOrDefault(emptyList())
+    }
+
+    suspend fun counts(): ai.luma.contract.HostLibraryCounts? = withContext(Dispatchers.IO) {
+        val client = client ?: return@withContext null
+        runCatching {
+            HostApiJson.decode(ai.luma.contract.HostLibraryCounts.serializer(),
+                client.raw(HostRoutes.libraryCounts))
+        }.getOrNull()
+    }
+
+    suspend fun detail(id: String): ai.luma.contract.HostAssetDetail? = withContext(Dispatchers.IO) {
+        val client = client ?: return@withContext null
+        runCatching { client.assetDetail(id) }.getOrNull()
+    }
+
+    suspend fun playbackTicket(id: String): ai.luma.contract.HostPlaybackTicket? =
+        withContext(Dispatchers.IO) {
+            val client = client ?: return@withContext null
+            runCatching { client.playbackTicket(id) }.getOrNull()
+        }
+
+    fun assetURL(id: String): String? = client?.assetURL(id)
+
+    fun thumbURL(id: String, pixel: Int = 320): String? = client?.thumbURL(id, pixel)
+
+    fun authHeaders(): Map<String, String> = client?.authorizedHeaders().orEmpty()
+
     fun unpair() {
         store.clear()
         endpoint = null
@@ -82,6 +152,17 @@ class HostSession(context: Context, private val kind: DeviceKind, deviceName: St
         hostName = null
         ThumbCache.clear()
     }
+}
+
+/// 上层只读解析：契约 DTO 的宽松解码口径与 `HostClient` 内部保持一致。
+object HostApiJson {
+    private val json = kotlinx.serialization.json.Json {
+        ignoreUnknownKeys = true
+        encodeDefaults = true
+    }
+
+    fun <T> decode(deserializer: kotlinx.serialization.DeserializationStrategy<T>, body: String): T =
+        json.decodeFromString(deserializer, body)
 }
 
 /// 缩略图内存缓存：网格滚动时避免重复请求。磁盘缓存属于「离线」阶段，暂不做。

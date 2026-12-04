@@ -246,6 +246,17 @@ func runIPTVChecks() {
                     "备用线路按评分排序，非 HTTP 协议丢弃，最多三条")
     }
 
+    let mislabeledLines = M3UPlaylist.bestChannels(from: M3UPlaylist.parse("""
+    #EXTM3U
+    #EXTINF:-1 tvg-id="CCTV1",CCTV-1 (1080p)
+    https://liveplay.example/hls/tv/134_180adf.m3u8
+    #EXTINF:-1 tvg-id="CCTV1",CCTV-1 (720p)
+    http://cdn.example/gslb/cctv1hd.m3u8?id=cctv1hd
+    """))
+    expectEqual(mislabeledLines.first?.entry.url,
+                "http://cdn.example/gslb/cctv1hd.m3u8?id=cctv1hd",
+                "地址带台号的线路优先于画质更高但错标的线路")
+
     let noIDEntries = M3UPlaylist.parse("""
     #EXTM3U
     #EXTINF:-1,CCTV-1 (720p)

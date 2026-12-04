@@ -27,7 +27,9 @@ package enum MobileCatalogClient {
         guard let provider = provider(for: source) else { throw SourceError.unavailable("这个站点类型还没有适配") }
         let key = MobileCatalogCache.categoryKey(source)
         do {
-            let live = try await provider.categories(source: enriched(source))
+            let live = try await withLoginRetry(source) {
+                try await provider.categories(source: enriched($0))
+            }
             if !live.isEmpty { MobileCatalogCache.storeCategories(live, key: key) }
             return live
         } catch {
@@ -47,7 +49,9 @@ package enum MobileCatalogClient {
         guard let provider = provider(for: source) else { throw SourceError.unavailable("这个站点类型还没有适配") }
         let key = MobileCatalogCache.pageKey(source, route: "home", page: page)
         do {
-            let result = newestFirst(try await provider.home(source: enriched(source), page: page))
+            let result = newestFirst(try await withLoginRetry(source) {
+                try await provider.home(source: enriched($0), page: page)
+            })
             MobileCatalogCache.storePage(result, key: key)
             return result
         } catch {
@@ -69,10 +73,12 @@ package enum MobileCatalogClient {
                                             route: "category|\(category.id)|\(sort.rawValue)",
                                             page: page)
         do {
-            let raw = try await provider.category(source: enriched(source),
-                                                    category: category,
-                                                    sort: sort,
-                                                    page: page)
+            let raw = try await withLoginRetry(source) {
+                try await provider.category(source: enriched($0),
+                                            category: category,
+                                            sort: sort,
+                                            page: page)
+            }
             // 「最新」由本端兜底排序；「最热」保留站点自己的推荐顺序。
             let result = sort == .latest ? newestFirst(raw) : raw
             MobileCatalogCache.storePage(result, key: key)
@@ -96,7 +102,9 @@ package enum MobileCatalogClient {
         guard let provider = provider(for: source) else { throw SourceError.unavailable("这个站点类型还没有适配") }
         let key = MobileCatalogCache.pageKey(source, route: "search|\(keyword)", page: page)
         do {
-            let result = try await provider.search(source: enriched(source), keyword: keyword, page: page)
+            let result = try await withLoginRetry(source) {
+                try await provider.search(source: enriched($0), keyword: keyword, page: page)
+            }
             MobileCatalogCache.storePage(result, key: key)
             return result
         } catch {
@@ -112,7 +120,9 @@ package enum MobileCatalogClient {
             return cached
         }
         do {
-            let live = try await provider.detail(source: enriched(source), itemID: item.id)
+            let live = try await withLoginRetry(source) {
+                try await provider.detail(source: enriched($0), itemID: item.id)
+            }
             await MobileCatalogCache.storeDetail(live, key: key)
             return live
         } catch {
@@ -126,12 +136,129 @@ package enum MobileCatalogClient {
 
     package static func stream(_ source: CatalogSource, episode: CatalogEpisode) async throws -> CatalogStream {
         guard let provider = provider(for: source) else { throw SourceError.unavailable("这个站点类型还没有适配") }
-        return try await provider.stream(source: enriched(source), episode: episode)
+        return try await withLoginRetry(source) {
+            try await provider.stream(source: enriched($0), episode: episode)
+        }
+    }
+
+    // MARK: - 登录态自动续期
+
+    /// 请求撞上登录墙时：带现有 Cookie 静默续期一次，成功就用新 Cookie 重试同一次请求。
+    ///
+    /// 只处理「本来就有 Cookie、但被站点判定失效」的情况：
+    /// - 没有 Cookie 的源不重试——没有登录态可续，直接让界面提示去登录；
+    /// - 每个源 5 分钟内只续一次，站点真的注销了不会把请求拖成循环；
+    /// - 续期拿不到鉴权 Cookie（会话确实过期）就不重试，等用户重新登录。
+    private static func withLoginRetry<T>(_ source: CatalogSource,
+                                          _ operation: (CatalogSource) async throws -> T) async throws -> T {
+        await MobileCookieRenewal.renewInBackgroundIfNeeded(source)
+        do {
+            return try await operation(source)
+        } catch {
+            guard isLoginWall(error),
+                  let renewed = await MobileCookieRenewal.renewed(source) else { throw error }
+            return try await operation(renewed)
+        }
+    }
+
+    /// 登录墙 / 403：与普通网络故障区分。
+    /// 有些站点（如 Discuz 论坛）不抛结构化错误，而是在文案里写「需要登录 / Cookie 已失效」，
+    /// 这类也按登录墙处理，给一次续期机会。
+    private static func isLoginWall(_ error: Error) -> Bool {
+        guard let catalogError = error as? CatalogError else { return false }
+        switch catalogError {
+        case .authRequired:
+            return true
+        case .http(let status):
+            return status == 401 || status == 403
+        case .unavailable(let detail):
+            let text = (detail ?? "").lowercased()
+            return text.contains("登录") || text.contains("登錄") || text.contains("cookie")
+        default:
+            return false
+        }
     }
 
     package static func coverData(_ source: CatalogSource, urlString: String) async throws -> Data? {
         guard let provider = provider(for: source), !urlString.isEmpty else { return nil }
         return try? await provider.coverData(source: enriched(source), urlString: urlString)
+    }
+
+    // MARK: - 筛选 / 频道 / 榜单
+    //
+    // 规则只有一份（`CatalogBrowseEngine`）：Mac 主机、iPhone、iPad 都走它；
+    // Android / Windows 调主机 `/v1/catalog/*`，拿到的也是同一口径的结果。
+
+    /// 一条跨源结果：带原始源与条目，界面点开时直接走详情，不用回头再查。
+    package struct MobileBrowseEntry: Identifiable {
+        package var id: String { resultID }
+        package var resultID: String
+        package var source: CatalogSource
+        package var item: CatalogItem
+        package var score: Int
+        package var coverage: Int
+    }
+
+    /// 一次筛选的产物：`entries` 已排序去重，`result` 里带命中解释与统计。
+    package struct BrowseOutcome {
+        package var entries: [MobileBrowseEntry]
+        package var result: CatalogBrowseResult
+    }
+
+    /// 条件词表：地区 / 类型 / 必看都在这里，界面不要各自再写一份。
+    package static var taxonomy: CatalogTaxonomy { .default }
+
+    /// 跨源筛选：分类命中优先，分类没结果再退回关键词搜索；最后按标题归一、去重、排序。
+    package static func browse(sources: [CatalogSource],
+                               query: CatalogFilterQuery,
+                               taxonomy: CatalogTaxonomy = .default) async -> BrowseOutcome {
+        let targets = sources.filter { $0.isEnabled && isSupported($0) }
+        let empty = CatalogBrowseResult(query: query,
+                                        items: [],
+                                        hits: [],
+                                        rawCount: 0,
+                                        sourceCount: 0,
+                                        generatedAtEpoch: Int(Date().timeIntervalSince1970))
+        guard !query.terms.isEmpty, !targets.isEmpty else {
+            return BrowseOutcome(entries: [], result: empty)
+        }
+
+        let results = await withTaskGroup(of: CatalogBrowseEngine.SourceResult.self) { group in
+            for source in targets {
+                group.addTask {
+                    guard let provider = CatalogProviders.provider(for: source.kind) else {
+                        return CatalogBrowseEngine.SourceResult(source: source,
+                                                               items: [],
+                                                               hits: [],
+                                                               rawCount: 0)
+                    }
+                    var categories = await MobileCatalogClient.cachedCategories(source) ?? []
+                    if categories.isEmpty {
+                        categories = (try? await MobileCatalogClient.categories(source)) ?? []
+                    }
+                    return await CatalogBrowseEngine.browse(source: source,
+                                                            provider: provider,
+                                                            query: query,
+                                                            taxonomy: taxonomy,
+                                                            categories: categories)
+                }
+            }
+            var all: [CatalogBrowseEngine.SourceResult] = []
+            for await result in group { all.append(result) }
+            return all
+        }
+
+        let merged = CatalogBrowseEngine.mergeDetailed(results, query: query)
+        var entries: [MobileBrowseEntry] = []
+        for item in merged.result.items {
+            guard let pair = merged.pairs[item.id] else { continue }
+            entries.append(MobileBrowseEntry(resultID: item.id,
+                                             source: pair.source,
+                                             item: pair.item,
+                                             score: item.score,
+                                             coverage: item.coverage))
+        }
+        return BrowseOutcome(entries: entries, result: merged.result)
     }
 
     /// 分类树展开成一维，供界面的二级 chips 使用（含分组节点自身）。
@@ -200,6 +327,8 @@ package struct CinemaRail: Identifiable {
 package final class MobileArtworkCache {
     package static let shared = MobileArtworkCache()
     private let cache = NSCache<NSString, UIImage>()
+    /// 每张封面的平均色：页面用它铺一层同色氛围，轮播和下面是同一个色场。
+    private let colorCache = NSCache<NSString, UIColor>()
     /// 同一张封面被多张卡片同时请求时只发一次网络：列表首屏能省掉一大半请求。
     private var inflight: [String: Task<UIImage?, Never>] = [:]
 
@@ -215,7 +344,7 @@ package final class MobileArtworkCache {
 
         let diskKey = "artwork|\(source.id.uuidString)|\(urlString)"
         if let data = await MobileCache.read(.artworks, key: diskKey),
-           let image = Self.downsample(data, maxPixel: 720) {
+           let image = await Self.decode(data, maxPixel: 720) {
             cache.setObject(image, forKey: memoryKey, cost: data.count)
             return image
         }
@@ -226,7 +355,7 @@ package final class MobileArtworkCache {
                 return nil
             }
             await MobileCache.write(.artworks, key: diskKey, data: data)
-            return Self.downsample(data, maxPixel: 720)
+            return await Self.decode(data, maxPixel: 720)
         }
         inflight[diskKey] = task
         let image = await task.value
@@ -240,6 +369,43 @@ package final class MobileArtworkCache {
     /// 频道 logo 这类普通外链没有源，直接走 `MobileHTTP`；同样落磁盘。
     package func image(forURL urlString: String) async -> UIImage? {
         await plainImage(urlString, keyPrefix: "plain", maxPixel: 480)
+    }
+
+    /// 封面的平均色：缩到 1×1 取一个像素，按地址缓存；拿不到图就返回 nil。
+    package func averageColor(for source: CatalogSource, urlString: String) async -> UIColor? {
+        let key = "\(source.id.uuidString)|\(urlString)" as NSString
+        if let hit = colorCache.object(forKey: key) { return hit }
+        guard let image = await image(for: source, urlString: urlString),
+              let color = Self.averageColor(of: image) else { return nil }
+        colorCache.setObject(color, forKey: key)
+        return color
+    }
+
+    package func averageColor(forURL urlString: String) async -> UIColor? {
+        let key = "plain|\(urlString)" as NSString
+        if let hit = colorCache.object(forKey: key) { return hit }
+        guard let image = await image(forURL: urlString),
+              let color = Self.averageColor(of: image) else { return nil }
+        colorCache.setObject(color, forKey: key)
+        return color
+    }
+
+    private static func averageColor(of image: UIImage) -> UIColor? {
+        guard let cgImage = image.cgImage else { return nil }
+        var pixel = [UInt8](repeating: 0, count: 4)
+        guard let context = CGContext(data: &pixel,
+                                      width: 1,
+                                      height: 1,
+                                      bitsPerComponent: 8,
+                                      bytesPerRow: 4,
+                                      space: CGColorSpaceCreateDeviceRGB(),
+                                      bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
+        context.interpolationQuality = .medium
+        context.draw(cgImage, in: CGRect(x: 0, y: 0, width: 1, height: 1))
+        return UIColor(red: CGFloat(pixel[0]) / 255,
+                       green: CGFloat(pixel[1]) / 255,
+                       blue: CGFloat(pixel[2]) / 255,
+                       alpha: 1)
     }
 
     /// 横向剧照（TMDB backdrop）：要铺满整张轮播卡，按更大的像素解码，
@@ -257,7 +423,7 @@ package final class MobileArtworkCache {
 
         let diskKey = "\(keyPrefix)|\(urlString)"
         if let data = await MobileCache.read(.artworks, key: diskKey),
-           let image = Self.downsample(data, maxPixel: maxPixel) {
+           let image = await Self.decode(data, maxPixel: maxPixel) {
             cache.setObject(image, forKey: memoryKey, cost: data.count)
             return image
         }
@@ -266,7 +432,7 @@ package final class MobileArtworkCache {
         let task = Task<UIImage?, Never> {
             guard let data = await Self.loadLogoData(urlString) else { return nil }
             await MobileCache.write(.artworks, key: diskKey, data: data)
-            return Self.downsample(data, maxPixel: maxPixel)
+            return await Self.decode(data, maxPixel: maxPixel)
         }
         inflight[diskKey] = task
         let image = await task.value
@@ -284,7 +450,11 @@ package final class MobileArtworkCache {
         let encoded = trimmed.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? trimmed
         guard let url = URL(string: trimmed) ?? URL(string: encoded) else { return nil }
         var headers = ["Accept": "image/*,image/webp,*/*"]
-        if let scheme = url.scheme, let host = url.host {
+        if let host = url.host, host.contains("douban") {
+            // 豆瓣图床只认 movie.douban.com 的 Referer，同源 Referer 会 403。
+            headers["Referer"] = "https://movie.douban.com/"
+            headers["User-Agent"] = MobileDouban.userAgent
+        } else if let scheme = url.scheme, let host = url.host {
             headers["Referer"] = "\(scheme)://\(host)/"
         }
         if let data = try? await MobileHTTP.data(url, headers: headers) { return data }
@@ -300,7 +470,7 @@ package final class MobileArtworkCache {
 
     /// 按显示尺寸降采样：海报卡最大也就 360pt，不再把整张原图解码进内存。
     /// 这是在 iPhone 上把首屏拉起来的关键一步。
-    private static func downsample(_ data: Data, maxPixel: CGFloat) -> UIImage? {
+    private nonisolated static func downsample(_ data: Data, maxPixel: CGFloat) -> UIImage? {
         guard let source = CGImageSourceCreateWithData(data as CFData, nil) else {
             return UIImage(data: data)
         }
@@ -314,6 +484,97 @@ package final class MobileArtworkCache {
             return UIImage(data: data)
         }
         return UIImage(cgImage: cgImage)
+    }
+
+    /// 解码放到后台线程：这个类整个是 `@MainActor`，直接解就是主线程啃图，
+    /// 切页时十几张封面同时回来会直接掉帧。主线程只留 NSCache 的存取。
+    @MainActor
+    private static func decode(_ data: Data, maxPixel: CGFloat) async -> UIImage? {
+        await DecodeGate.shared.acquire()
+        let image = await Task.detached(priority: .userInitiated) {
+            downsample(data, maxPixel: maxPixel)
+        }.value
+        await DecodeGate.shared.release()
+        return image
+    }
+}
+
+/// 同时最多解 4 张：解码让出主线程不等于可以无限并发，CPU 打满一样掉帧。
+private actor DecodeGate {
+    static let shared = DecodeGate(limit: 4)
+
+    private let limit: Int
+    private var active = 0
+    private var waiters: [CheckedContinuation<Void, Never>] = []
+
+    init(limit: Int) {
+        self.limit = limit
+    }
+
+    func acquire() async {
+        if active < limit {
+            active += 1
+            return
+        }
+        await withCheckedContinuation { waiters.append($0) }
+    }
+
+    func release() {
+        // 名额直接交给下一个等待者，不做「先减再加」，避免中间被插队超限。
+        if waiters.isEmpty {
+            active -= 1
+        } else {
+            waiters.removeFirst().resume()
+        }
+    }
+}
+
+// MARK: - Cookie 续期
+
+/// 需要登录的站点：Cookie 快过期或请求被登录墙拦下时，用隐藏 WebView 带着现有登录态静默续期。
+/// 与 mac 的 `CatalogBrowserModel.beginSilentCookieRefresh` 同一套口径：
+/// 5 分钟冷却、续不到鉴权 Cookie 就不覆盖。
+@MainActor
+package enum MobileCookieRenewal {
+    /// 每个源上次尝试续期的时间：站点真的注销后，不要每个请求都跑一次 WebView。
+    private static var attempts: [UUID: Date] = [:]
+    private static let cooldown: TimeInterval = 5 * 60
+
+    /// 续期并写回源清单；没有 Cookie、冷却中、续期后登录态丢了都返回 nil。
+    package static func renewed(_ source: CatalogSource) async -> CatalogSource? {
+        guard source.kind.mayRequireLogin,
+              let cookie = source.cookie?.trimmingCharacters(in: .whitespacesAndNewlines),
+              !cookie.isEmpty else { return nil }
+        // 刚续过、但视图手里还是旧副本：直接用源清单里的新 Cookie 重试，不再跑一次 WebView。
+        if let current = MobileSourceStore.shared.source(id: source.id),
+           let fresh = current.cookie?.trimmingCharacters(in: .whitespacesAndNewlines),
+           !fresh.isEmpty, fresh != cookie {
+            var updated = source
+            updated.cookie = fresh
+            updated.cookieExpiresAt = current.cookieExpiresAt
+            return updated
+        }
+        if let last = attempts[source.id], Date().timeIntervalSince(last) < cooldown { return nil }
+        attempts[source.id] = Date()
+        guard let result = await CatalogCookieRefreshGate.shared.refresh(source: source),
+              result.cookie != source.cookie else { return nil }
+        MobileSourceStore.shared.applyRefreshedCookie(sourceID: source.id,
+                                                      cookie: result.cookie,
+                                                      expiresAt: result.expiresAt)
+        var updated = source
+        updated.cookie = result.cookie
+        updated.cookieExpiresAt = result.expiresAt
+        return updated
+    }
+
+    /// 快过期 / 已过期：发请求前先在后台续一次，下一屏就不用先撞一次登录墙。
+    package static func renewInBackgroundIfNeeded(_ source: CatalogSource) {
+        switch source.cookieState {
+        case .expiringSoon, .expired:
+            Task { _ = await renewed(source) }
+        case .notRequired, .missing, .valid:
+            break
+        }
     }
 }
 #endif

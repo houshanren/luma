@@ -1,12 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
-<dict>
-    <!-- 只读主 App 写好的快照。分组名必须与主 App 的 LumaMobile.entitlements
-         以及 LumaDomain/WidgetFeed.swift 的 `appGroupID` 三处一致。 -->
-    <key>com.apple.security.application-groups</key>
-    <array>
-        <string>group.ai.luma.shared</string>
-    </array>
-</dict>
+<dict/>
 </plist>

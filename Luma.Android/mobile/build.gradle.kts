@@ -45,5 +45,15 @@ dependencies {
     implementation("androidx.compose.foundation:foundation")
     implementation("androidx.compose.material3:material3")
     implementation("androidx.compose.material:material-icons-extended")
+    // 列表与生命周期：图库 / 影院的长列表需要 viewModelScope 级别的状态容器。
+    implementation("androidx.lifecycle:lifecycle-runtime-compose:2.8.7")
+    implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.8.7")
+    // 封面与缩略图：内存 + 磁盘两级缓存，和 iOS 的 MobileArtworkCache 同一套口径。
+    implementation("io.coil-kt:coil-compose:2.7.0")
+    // 播放：ExoPlayer 直读 HLS / MP4，替代 iOS 的 AVPlayer。
+    implementation("androidx.media3:media3-exoplayer:1.5.1")
+    implementation("androidx.media3:media3-exoplayer-hls:1.5.1")
+    implementation("androidx.media3:media3-ui:1.5.1")
+    implementation("androidx.media3:media3-datasource:1.5.1")
     debugImplementation("androidx.compose.ui:ui-tooling")
 }

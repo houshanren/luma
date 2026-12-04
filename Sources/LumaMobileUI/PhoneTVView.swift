@@ -22,6 +22,9 @@ struct PhoneTVView: View {
     @AppStorage(SettingsKeys.mobileTVSegment) private var segmentRaw = TVSegment.live.rawValue
     @AppStorage(SettingsKeys.mobileTVSource) private var selectedIDRaw = ""
     @State private var channels: [MobileChannel] = []
+    /// 当前源整台都没有的央视常看台：从别的启用源补进来，记下每条来自哪个源。
+    @State private var foreignSourceNames: [String: String] = [:]
+    @State private var supplementing = false
     @State private var loadedKey: String?
     @State private var isLoading = false
     /// 后台还在并源：首屏用缓存先出来，这里只做一条轻提示。
@@ -36,8 +39,26 @@ struct PhoneTVView: View {
         get { groupRaw.isEmpty ? nil : groupRaw }
         nonmutating set { groupRaw = newValue ?? "" }
     }
+    /// 分组方式与 mac 一致：按类型 / 按省份 / 按国家。
+    @AppStorage(SettingsKeys.mobileTVGroupMode) private var groupModeRaw = TVGroupingMode.category.rawValue
+    private var groupMode: TVGroupingMode {
+        get { TVGroupingMode(rawValue: groupModeRaw) ?? .category }
+        nonmutating set { groupModeRaw = newValue.rawValue }
+    }
+    /// 当前分组方式下的可选分组：只在频道或分组方式变化时重算。
+    @State private var groupOptions: [String] = []
+    /// 拉取失败过的源：自动换源时跳过，避免在几个坏源之间来回跳。
+    @State private var failedPlaylists: Set<UUID> = []
     @State private var showImporter = false
     @State private var showGuide = false
+    /// 左侧筛选抽屉：来源 / 分组 / 聚合方式都收在这里。
+    @State private var showFilter = false
+    @State private var filterIn = false
+    /// 回看频道带分页：一次只铺这么多，点「更多」再往后接。
+    @State private var catchupRailLimit = 40
+    /// 分段横滑：拖动时整页跟着手指走，松手换页后再从另一侧滑回来。
+    @State private var pageDrag: CGFloat = 0
+    @State private var isSlidingSegment = false
 
     /// mac 的「最优源 / 本台线路」：默认最优源，同名频道并线后按画质挑线路。
     @AppStorage(SettingsKeys.mobileTVPreferBestSource) private var preferBestSource = true
@@ -61,27 +82,56 @@ struct PhoneTVView: View {
     @State private var visibleCount = 80
     /// 频道分组 / 可回看频道 / 今晚节目缓存：只在 channels、epg 变化时重算。
     /// 之前这些都是计算属性，切一次分段要把几千个频道重新分组、把节目单重新扫好几遍。
-    @State private var channelGroups: [MobileChannelGroup] = []
     @State private var catchupChannels: [MobileChannel] = []
     @State private var tonightCache: [TonightEntry] = []
+    /// 正在后台算今晚节目：首屏还没出来时给一屏会动的加载态，而不是空等。
+    @State private var isBuildingTonight = false
+    /// 夜航的补算任务：先算前几个台把界面铺出来，剩下的在后台逐段补。
+    @State private var tonightTask: Task<Void, Never>?
+    /// 回看当前频道所选日期的节目：缓存起来，body 里不再反复扫整份节目单。
+    @State private var catchupPrograms: [TVEPGProgram] = []
+    @State private var catchupTask: Task<Void, Never>?
+    /// 当前频道在节目单里到底有没有排期：区分「这天没有」与「这个台没对上」。
+    @State private var catchupChannelMatched = false
+    /// 正在算当前频道的节目：给一屏骨架，别先闪一下「这一天没有节目单」。
+    @State private var isLoadingCatchup = false
 
     private var segment: TVSegment {
         get { TVSegment(rawValue: segmentRaw) ?? .live }
         nonmutating set { segmentRaw = newValue.rawValue }
     }
 
-    private var segmentBinding: Binding<TVSegment> {
-        Binding(get: { segment }, set: { next in
-            guard next != segment else { return }
-            // 切到需要节目单的页时立刻进入加载态：别先闪一下「今晚还没有节目」再转圈。
-            // 切回直播时把还没开始的加载态收掉，避免小转圈一直挂着。
-            if next != .live, epg == nil {
-                isLoadingEPG = true
-            } else if next == .live, epg == nil {
-                isLoadingEPG = false
-            }
-            segment = next
-        })
+    /// 切分段：电视 / 夜航 / 回看共用一处，顺手处理节目单的加载态。
+    /// 重活（节目单匹配）一律放到这一帧画完之后再开始：
+    /// 先让页面滑到位，用户看到的是「正在加载」，不是卡住的旧画面。
+    private func selectSegment(_ next: TVSegment) {
+        guard next != segment else { return }
+        // 切到需要节目单的页时立刻进入加载态：别先闪一下「今晚还没有节目」再转圈。
+        // 切回直播时把还没开始的加载态收掉，避免小转圈一直挂着。
+        if next != .live, epg == nil {
+            isLoadingEPG = true
+        } else if next == .live, epg == nil {
+            isLoadingEPG = false
+        }
+        if next == .night, tonightCache.isEmpty { isBuildingTonight = true }
+        if next == .catchup, catchupPrograms.isEmpty { isLoadingCatchup = true }
+        // 切走就把后台计算停掉，别在别的页上白占 CPU。
+        if next != .night {
+            tonightTask?.cancel()
+            isBuildingTonight = false
+        }
+        if next != .catchup {
+            catchupTask?.cancel()
+            isLoadingCatchup = false
+        }
+        segment = next
+        Task { @MainActor in
+            await Task.yield()
+            guard segment == next else { return }
+            // 夜航只在切进来时算一次今晚节目；直播 / 回看不背这份开销。
+            if next == .night { rebuildTonight() }
+            if next == .catchup { refreshCatchupPrograms() }
+        }
     }
 
     private var selectedID: UUID? {
@@ -150,16 +200,50 @@ struct PhoneTVView: View {
 
     private var playlists: [TVPlaylist] { store.television }
 
-    /// 选中的源；nil 表示「全部」，多源同名频道并成一行（与 mac 的频道墙一致）。
-    private var activePlaylist: TVPlaylist? {
-        guard let selectedID else { return nil }
-        return playlists.first { $0.id == selectedID }
+    /// 默认源：启用中的第一个；都没启用时用第一个。
+    private var defaultPlaylist: TVPlaylist? {
+        let enabled = playlists.filter(\.isEnabled)
+        return (enabled.isEmpty ? playlists : enabled).first
     }
 
-    private var loadTargets: [TVPlaylist] {
-        if let activePlaylist { return [activePlaylist] }
+    /// 第一次进页面挑源：优先本地有缓存、能秒开的那个。
+    /// 主机下发的源可能只有 `inline://` 占位地址、缺播放列表文本，这种源进来只会报错，
+    /// 所以排在「地址 / 内嵌文本完整的源」之后。
+    private func pickInitialPlaylist() -> TVPlaylist? {
         let enabled = playlists.filter(\.isEnabled)
-        return enabled.isEmpty ? playlists : enabled
+        let pool = enabled.isEmpty ? playlists : enabled
+        let loaded = pool.first { !MobileIPTVClient.cachedChannels(for: $0).isEmpty }
+        if let loaded { return loaded }
+        func complete(_ playlist: TVPlaylist) -> Bool {
+            if let inline = playlist.inlinePlaylist, !inline.isEmpty { return true }
+            let url = playlist.urlString.lowercased()
+            return url.hasPrefix("http://") || url.hasPrefix("https://") || url.hasPrefix("file://")
+        }
+        return pool.first(where: complete) ?? pool.first
+    }
+
+    /// 当前源拉不到时换哪个：优先同地区、还没失败过的启用源。
+    private func fallbackPlaylist(after current: TVPlaylist?) -> TVPlaylist? {
+        let enabled = playlists.filter(\.isEnabled)
+        let pool = enabled.isEmpty ? playlists : enabled
+        let candidates = pool.filter { $0.id != current?.id && !failedPlaylists.contains($0.id) }
+        guard !candidates.isEmpty else { return nil }
+        if let region = current?.region,
+           let sameRegion = candidates.first(where: { $0.region == region }) {
+            return sameRegion
+        }
+        return candidates.first
+    }
+
+    /// 当前源：记住的那一个，没记住就落到默认源。
+    /// 不再有「全部源」聚合：多源并线要合并上千个频道，进页面明显变慢。
+    private var activePlaylist: TVPlaylist? {
+        playlists.first { $0.id == selectedID } ?? defaultPlaylist
+    }
+
+    /// 一次只解析一个源：频道墙、节目单、探测都只围绕它。
+    private var loadTargets: [TVPlaylist] {
+        activePlaylist.map { [$0] } ?? []
     }
 
     /// 优选源：和 mac 一样，同一时间只有一个；「本台线路」时不做跨源挑线。
@@ -179,12 +263,12 @@ struct PhoneTVView: View {
                 if playlists.isEmpty {
                     emptyState
                 } else {
-                    playlistTabs
+                    // 一行头：直播 / 夜航 / 回看 + 搜索 + 筛选；源与聚合方式收进筛选抽屉。
+                    tvHeader
                         .padding(.top, 6)
-                    PhoneSegmented(items: TVSegment.allCases, label: { $0.label }, selection: segmentBinding)
-                        .padding(.horizontal, PhoneSpacing.page)
-                        .padding(.bottom, 10)
-                    // 三个分段之间淡入淡出：切页不再硬切，加载慢时也不会显得卡住。
+                        .padding(.bottom, 8)
+                    // 三个分段走跟手横滑：内容跟着手指走，换页后从另一侧滑回原位。
+                    // 这里不再用淡入淡出——滑出去的那一下已经把「在换页」说清楚了。
                     ZStack {
                         Group {
                             switch segment {
@@ -194,13 +278,15 @@ struct PhoneTVView: View {
                             }
                         }
                         .id(segment)
-                        .transition(.opacity)
+                        .offset(x: pageDrag)
                     }
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .animation(.easeOut(duration: 0.2), value: segment)
                 }
             }
             .background(theme.bg)
+            .overlay {
+                if showFilter { filterCover }
+            }
             .navigationBarHidden(true)
             .navigationDestination(for: MobileSourceRoute.self) { route in
                 switch route {
@@ -226,13 +312,34 @@ struct PhoneTVView: View {
         }
         .task(id: loadSignature) { await loadChannels() }
         .task(id: epgTaskKey) { await loadEPGIfNeeded() }
-        .onChange(of: filterKey) { _, _ in visibleCount = 80 }
+        .onChange(of: filterKey) { _, _ in
+            visibleCount = 80
+            catchupRailLimit = 40
+            probeVisiblePage()
+        }
+        // 翻到下一批再测下一批：进页面只测首屏这一页。
+        .onChange(of: visibleCount) { _, _ in probeVisiblePage() }
+        // 回看：换频道 / 拖日期都重算当前这一屏，不阻塞主线程扫整份节目单。
+        .onChange(of: catchupDay) { _, _ in refreshCatchupPrograms() }
+        .onChange(of: catchupChannelID) { _, _ in refreshCatchupPrograms() }
+        .onChange(of: groupModeRaw) { _, _ in
+            group = nil
+            rebuildGroupOptions()
+            visibleCount = 80
+        }
         .onAppear {
+            // 没有记住的源就落到默认源：现在没有「全部源」这一档了。
+            // 挑第一个本地有缓存的源，进页面能直接铺墙，不会先撞上已失效的地址。
+            if selectedID == nil { selectedID = pickInitialPlaylist()?.id }
             #if DEBUG
             // 截图用：SIMCTL_CHILD_LUMA_DEV_TV_SEGMENT=night / catchup
             if let raw = ProcessInfo.processInfo.environment["LUMA_DEV_TV_SEGMENT"],
                let wanted = TVSegment(rawValue: raw) {
                 segment = wanted
+            }
+            // 截图用：SIMCTL_CHILD_LUMA_DEV_TV_FILTER=1 直接展开筛选抽屉
+            if ProcessInfo.processInfo.environment["LUMA_DEV_TV_FILTER"] == "1" {
+                openFilter()
             }
             // 截图用：SIMCTL_CHILD_LUMA_DEV_TV_REMINDERS=1 直接展开提醒中心
             if ProcessInfo.processInfo.environment["LUMA_DEV_TV_REMINDERS"] == "1" {
@@ -241,6 +348,14 @@ struct PhoneTVView: View {
             // 截图用：SIMCTL_CHILD_LUMA_DEV_TV_SEARCH=CCTV 预填关键词，看搜索范围胶囊
             if let word = ProcessInfo.processInfo.environment["LUMA_DEV_TV_SEARCH"], !word.isEmpty {
                 keyword = word
+            }
+            // 录像用：SIMCTL_CHILD_LUMA_DEV_TV_SWIPE=1 延迟一秒自动滑到下一段。
+            if ProcessInfo.processInfo.environment["LUMA_DEV_TV_SWIPE"] == "1",
+               let target = stepTarget(1) {
+                Task { @MainActor in
+                    try? await Task.sleep(for: .milliseconds(1200))
+                    slideToSegment(target)
+                }
             }
             #endif
         }
@@ -261,132 +376,332 @@ struct PhoneTVView: View {
         }
     }
 
-    // MARK: - 源切换
+    // MARK: - 一行头（分段 + 搜索 + 筛选）
 
-    private var playlistTabs: some View {
+    /// 顶部只占一行：直播 / 夜航 / 回看 + 搜索 + 筛选。
+    /// 源与聚合方式都收进左侧筛选抽屉，进页面不再先铺一长条源名。
+    private var tvHeader: some View {
         HStack(spacing: 8) {
-            ScrollViewReader { proxy in
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 2) {
+            ForEach(TVSegment.allCases, id: \.self) { item in
+                let active = segment == item
                 Button {
-                    withAnimation(.easeOut(duration: 0.18)) {
-                        selectedID = nil
-                        group = nil
-                        keyword = ""
-                        catchupChannelID = nil
-                    }
+                    guard !active else { return }
+                    slideToSegment(item)
                 } label: {
-                    railLabel(title: "全部", active: selectedID == nil)
+                    VStack(spacing: 3) {
+                        Text(item.label)
+                            .font(.system(size: 14.5, weight: active ? .bold : .medium))
+                            .foregroundStyle(active ? theme.text : theme.text3)
+                        Capsule()
+                            .fill(active ? theme.accent : .clear)
+                            .frame(width: active ? 16 : 0, height: 2.5)
+                    }
+                    // 选中放大：切换时有明确的「按下去」反馈，不用等页面内容出来。
+                    .scaleEffect(active ? 1.1 : 1)
+                    .padding(.horizontal, 3)
+                    .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .id("all")
+            }
 
-                ForEach(playlists) { playlist in
-                    let active = activePlaylist?.id == playlist.id
-                    Button {
-                        withAnimation(.easeOut(duration: 0.18)) {
-                            selectedID = playlist.id
-                            group = nil
-                            keyword = ""
-                            catchupChannelID = nil
-                        }
-                    } label: {
-                        railLabel(title: playlist.name, active: active)
+            // 这一屏还在算（节目单 / 今晚排期 / 回看节目）就先转起来：
+            // 切过去马上有反馈，不会看着像卡住了。
+            if sectionLoading {
+                SegmentSpinner()
+                    .transition(.opacity.combined(with: .scale(scale: 0.6)))
+            }
+
+            Spacer(minLength: 4)
+
+            HStack(spacing: 5) {
+                Image(systemName: "magnifyingglass")
+                    .font(.system(size: 11.5))
+                    .foregroundStyle(theme.text4)
+                TextField("搜频道", text: $keyword)
+                    .textFieldStyle(.plain)
+                    .font(.system(size: 12.5))
+                    .autocorrectionDisabled()
+                if !keyword.isEmpty {
+                    Button { keyword = "" } label: {
+                        Image(systemName: "xmark.circle.fill")
+                            .font(.system(size: 11.5))
+                            .foregroundStyle(theme.text4)
                     }
                     .buttonStyle(.plain)
-                    .id(playlist.id.uuidString)
                 }
-                Button { showImporter = true } label: {
-                    Image(systemName: "plus")
+            }
+            .padding(.horizontal, 10)
+            .frame(height: 32)
+            .frame(maxWidth: 168)
+            .background(theme.surface2, in: Capsule())
+
+            Button {
+                UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                openFilter()
+            } label: {
+                Image(systemName: "line.3.horizontal.decrease")
+                    .font(.system(size: 13, weight: .medium))
+                    .foregroundStyle(filterActive ? theme.accent : theme.text2)
+                    .frame(width: 32, height: 32)
+                    .background(filterActive ? theme.accentSoft : theme.surface2, in: Circle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("筛选")
+        }
+        .animation(.spring(response: 0.3, dampingFraction: 0.66), value: segment)
+        .animation(.easeOut(duration: 0.18), value: sectionLoading)
+        .padding(.horizontal, PhoneSpacing.page)
+    }
+
+    /// 当前分段还有没有在算：顶部小转圈与加载骨架都看它。
+    private var sectionLoading: Bool {
+        switch segment {
+        case .live:
+            return isLoading && channels.isEmpty
+        case .night:
+            return isLoadingEPG || (isBuildingTonight && tonightEntries.isEmpty)
+        case .catchup:
+            return isLoadingEPG || isLoadingCatchup || (isLoading && channels.isEmpty)
+        }
+    }
+
+    /// 筛选里改过任何一项（换源 / 挑分组 / 换聚合）就点亮按钮。
+    private var filterActive: Bool {
+        group != nil || !preferBestSource || store.preferredPlaylistID != nil
+    }
+
+    // MARK: - 左侧筛选抽屉
+
+    private func openFilter() {
+        filterIn = false
+        showFilter = true
+        withAnimation(.spring(response: 0.34, dampingFraction: 0.88)) { filterIn = true }
+    }
+
+    private func closeFilter() {
+        withAnimation(.easeOut(duration: 0.2)) { filterIn = false }
+        Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(220))
+            if !filterIn { showFilter = false }
+        }
+    }
+
+    private var filterCover: some View {
+        GeometryReader { geo in
+            HStack(spacing: 0) {
+                filterPanel
+                    .frame(width: min(330, geo.size.width - 40))
+                    // 面板里的内容按安全区排版：底部已经让开了胶囊栏，
+                    // 「完成」和「添加直播源」不会再被底栏压住。
+                    .background {
+                        theme.bg.ignoresSafeArea(edges: [.top, .bottom])
+                    }
+                    .offset(x: filterIn ? 0 : -400)
+                Spacer(minLength: 0)
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+            .background {
+                Color.black.opacity(0.001).ignoresSafeArea()
+            }
+            .onTapGesture { closeFilter() }
+            .simultaneousGesture(
+                DragGesture(minimumDistance: 18)
+                    .onEnded { value in
+                        let dx = value.translation.width
+                        guard dx < -60, abs(dx) > abs(value.translation.height) else { return }
+                        // 只有从左边缘或标题区起手的左滑才关，横滑分组不带走面板。
+                        guard value.startLocation.x < 26 || value.startLocation.y < 100 else { return }
+                        closeFilter()
+                    }
+            )
+        }
+    }
+
+    private var filterPanel: some View {
+        VStack(spacing: 0) {
+            HStack(alignment: .firstTextBaseline) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("筛选")
+                        .font(.system(size: 22, weight: .bold))
+                        .foregroundStyle(theme.text)
+                    Text("换源、挑分组、调聚合方式")
+                        .font(.system(size: 9.5))
+                        .foregroundStyle(theme.text4)
+                }
+                Spacer(minLength: 0)
+                Button { closeFilter() } label: {
+                    Image(systemName: "xmark")
                         .font(.system(size: 12, weight: .semibold))
-                        .foregroundStyle(theme.accent)
-                        .frame(width: 32, height: 32)
-                        .background(theme.accentSoft, in: Circle())
+                        .foregroundStyle(theme.text3)
+                        .frame(width: 28, height: 28)
+                        .background(Circle().fill(theme.surface2))
                 }
                 .buttonStyle(.plain)
-                }
-                .padding(.horizontal, PhoneSpacing.page - 9)
             }
-            // 源名可能很长：滑动频道墙换源后，把当前源滚到中间，别只剩「已选中」却看不到。
-            .onChange(of: selectedID) { _, fresh in
-                withAnimation(.easeOut(duration: 0.2)) {
-                    proxy.scrollTo(fresh?.uuidString ?? "all", anchor: .center)
-                }
-            }
-            .onAppear { proxy.scrollTo(selectedID?.uuidString ?? "all", anchor: .center) }
-            }
+            .padding(.horizontal, 18)
+            .padding(.top, 6)
+            .padding(.bottom, 12)
 
-            // 聚合方式固定在右侧：横向滑源时也一直能点到。
-            aggregateMenu
-
-            if isRefreshing {
-                HStack(spacing: 4) {
-                    ProgressView()
-                        .controlSize(.mini)
-                        .tint(theme.text4)
-                    Text("\(loadedSources)/\(totalSources)")
-                        .font(.system(size: 10.5, weight: .medium))
-                        .foregroundStyle(theme.text4)
-                        .monospacedDigit()
-                }
-            }
-        }
-        .padding(.horizontal, PhoneSpacing.page)
-        .padding(.bottom, 8)
-    }
-
-    /// 顶部一级轨统一成「大字号 + 短下划线」，和影院 / 资源的分组轨一致。
-    private func railLabel(title: String, active: Bool) -> some View {
-        VStack(spacing: 5) {
-            Text(title)
-                .font(.system(size: active ? 19 : 16, weight: active ? .bold : .medium))
-                .foregroundStyle(active ? theme.text : theme.text3)
-                .lineLimit(1)
-            Capsule()
-                .fill(active ? theme.accent : .clear)
-                .frame(width: 18, height: 2.5)
-        }
-        .padding(.horizontal, 7)
-        .padding(.vertical, 3)
-        .contentShape(Rectangle())
-    }
-
-    /// 聚合源切换（对齐 mac）：最优源 / 本台线路 + 单选优选源。
-    private var aggregateMenu: some View {
-        Menu {
-            Section("聚合方式") {
-                Toggle("默认最优源", isOn: $preferBestSource)
-            }
-            Section("优选源（同画质时优先）") {
-                Button {
-                    store.setPreferredPlaylist(nil)
-                } label: {
-                    if store.preferredPlaylistID == nil {
-                        Label("跟随画质", systemImage: "checkmark")
-                    } else {
-                        Text("跟随画质")
-                    }
-                }
-                ForEach(playlists) { playlist in
-                    Button {
-                        store.setPreferredPlaylist(playlist.id)
-                    } label: {
-                        if store.preferredPlaylistID == playlist.id {
-                            Label(playlist.name, systemImage: "checkmark")
-                        } else {
-                            Text(playlist.name)
+            ScrollView {
+                VStack(alignment: .leading, spacing: 18) {
+                    filterSection("01", "来源") {
+                        chipCloud(playlists.map(\.name),
+                                  selected: activePlaylist?.name ?? "") { name in
+                            guard let hit = playlists.first(where: { $0.name == name }),
+                                  hit.id != activePlaylist?.id else { return }
+                            UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                            failedPlaylists.remove(hit.id)
+                            withAnimation(.easeOut(duration: 0.18)) {
+                                selectedID = hit.id
+                                group = nil
+                                keyword = ""
+                                catchupChannelID = nil
+                                visibleCount = 80
+                                catchupRailLimit = 40
+                            }
                         }
                     }
+
+                    filterSection("02", "分组") {
+                        VStack(alignment: .leading, spacing: 8) {
+                            // 与 mac 一致：按类型 / 按省份 / 按国家。
+                            HStack(spacing: 4) {
+                                ForEach(TVGroupingMode.allCases) { mode in
+                                    let active = groupMode == mode
+                                    Button {
+                                        guard !active else { return }
+                                        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                                        withAnimation(.easeOut(duration: 0.18)) {
+                                            groupMode = mode
+                                            group = nil
+                                            visibleCount = 80
+                                        }
+                                    } label: {
+                                        Text(mode.title)
+                                            .font(.system(size: 11.5, weight: active ? .semibold : .regular))
+                                            .foregroundStyle(active ? theme.bg : theme.text2)
+                                            .padding(.horizontal, 10)
+                                            .frame(height: 26)
+                                            .background {
+                                                RoundedRectangle(cornerRadius: 7)
+                                                    .fill(active ? theme.text : theme.surface2)
+                                            }
+                                    }
+                                    .buttonStyle(.plain)
+                                }
+                                Spacer(minLength: 0)
+                            }
+                            chipCloud(["全部"] + groupOptions,
+                                      selected: group ?? "全部") { picked in
+                                withAnimation(.easeOut(duration: 0.18)) {
+                                    group = picked == "全部" ? nil : picked
+                                    visibleCount = 80
+                                }
+                            }
+                        }
+                    }
+
+                    filterSection("03", "聚合方式") {
+                        VStack(alignment: .leading, spacing: 10) {
+                            Toggle("默认最优源（同名台按画质并线）", isOn: $preferBestSource)
+                                .font(.system(size: 12.5))
+                                .tint(theme.accent)
+                            Text("优选源 · 同画质时优先")
+                                .font(.system(size: 10.5))
+                                .foregroundStyle(theme.text4)
+                            chipCloud(["跟随画质"] + playlists.map(\.name),
+                                      selected: selectedPreferredName) { name in
+                                if name == "跟随画质" {
+                                    store.setPreferredPlaylist(nil)
+                                } else if let hit = playlists.first(where: { $0.name == name }) {
+                                    store.setPreferredPlaylist(hit.id)
+                                }
+                            }
+                        }
+                    }
+
+                    Button { showImporter = true } label: {
+                        HStack(spacing: 6) {
+                            Image(systemName: "plus")
+                                .font(.system(size: 11, weight: .semibold))
+                            Text("添加直播源")
+                                .font(.system(size: 12.5, weight: .medium))
+                        }
+                        .foregroundStyle(theme.accent)
+                        .frame(maxWidth: .infinity)
+                        .frame(height: 40)
+                        .background(theme.accentSoft, in: RoundedRectangle(cornerRadius: 11))
+                    }
+                    .buttonStyle(.plain)
                 }
+                .padding(.horizontal, 18)
+                .padding(.bottom, 16)
             }
-        } label: {
-            Image(systemName: "slider.horizontal.3")
-                .font(.system(size: 11.5, weight: .semibold))
-                .foregroundStyle(store.preferredPlaylistID == nil && preferBestSource ? theme.text2 : theme.accent)
-                .frame(width: 32, height: 32)
-                .background(store.preferredPlaylistID == nil && preferBestSource
-                            ? theme.surface2 : theme.accentSoft,
-                            in: Circle())
+
+            Button { closeFilter() } label: {
+                Text("完成")
+                    .font(.system(size: 14, weight: .semibold))
+                    .foregroundStyle(.white)
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 46)
+                    .background(RoundedRectangle(cornerRadius: 13).fill(theme.accent))
+            }
+            .buttonStyle(.plain)
+            .padding(.horizontal, 18)
+            .padding(.bottom, 14)
+        }
+        .background(theme.bg)
+        .overlay(alignment: .trailing) {
+            Rectangle().fill(theme.line).frame(width: 0.5)
+        }
+    }
+
+    private var selectedPreferredName: String {
+        playlists.first { $0.id == store.preferredPlaylistID }?.name ?? "跟随画质"
+    }
+
+    private func filterSection<Content: View>(_ index: String, _ title: String,
+                                              @ViewBuilder content: () -> Content) -> some View {
+        VStack(alignment: .leading, spacing: 9) {
+            HStack(spacing: 6) {
+                Text(index)
+                    .font(.system(size: 9, weight: .bold).monospacedDigit())
+                    .foregroundStyle(theme.accent)
+                    .padding(.horizontal, 5)
+                    .frame(height: 15)
+                    .background(theme.accentSoft, in: Capsule())
+                Text(title)
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(theme.text)
+            }
+            content()
+        }
+    }
+
+    /// 和影院筛选同一套胶囊：固定高度、选中反色。
+    private func chipCloud(_ options: [String], selected: String,
+                           onPick: @escaping (String) -> Void) -> some View {
+        LazyVGrid(columns: [GridItem(.adaptive(minimum: 58), spacing: 6)],
+                  alignment: .leading, spacing: 6) {
+            ForEach(options, id: \.self) { option in
+                Button {
+                    UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                    onPick(option)
+                } label: {
+                    Text(option)
+                        .font(.system(size: 11.5, weight: selected == option ? .semibold : .regular))
+                        .foregroundStyle(selected == option ? theme.bg : theme.text2)
+                        .lineLimit(1)
+                        .padding(.horizontal, 8)
+                        .frame(height: 28)
+                        .frame(maxWidth: .infinity)
+                        .background {
+                            RoundedRectangle(cornerRadius: 7)
+                                .fill(selected == option ? theme.text : theme.surface2)
+                        }
+                }
+                .buttonStyle(.plain)
+            }
         }
     }
 
@@ -394,8 +709,6 @@ struct PhoneTVView: View {
 
     private var liveContent: some View {
         VStack(spacing: 0) {
-            searchBar
-            searchScopeRail
             groupRail
             channelContent
                 // 频道墙上左右滑：直播 → 夜航 → 回看。
@@ -403,88 +716,64 @@ struct PhoneTVView: View {
         }
     }
 
-    /// 搜索范围：与资源 / 影院的搜索范围胶囊同一样式。
-    /// 电视的「站点」就是直播源，点选后直接切顶部源页签，搜索结果跟着换范围。
-    @ViewBuilder
-    private var searchScopeRail: some View {
-        if playlists.count > 1, !keyword.trimmingCharacters(in: .whitespaces).isEmpty {
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 6) {
-                    SearchScopeCapsule(title: "全部", selected: selectedID == nil) {
-                        selectSearchScope(nil)
-                    }
-                    ForEach(playlists) { playlist in
-                        SearchScopeCapsule(title: playlist.name,
-                                           selected: activePlaylist?.id == playlist.id) {
-                            selectSearchScope(playlist.id)
-                        }
-                    }
-                }
-                .padding(.horizontal, PhoneSpacing.page)
-            }
-            .padding(.bottom, 8)
-        }
-    }
-
-    /// 换搜索范围：与点顶部源页签同一个动作，但保留正在输入的关键词。
-    private func selectSearchScope(_ id: UUID?) {
-        guard selectedID != id else { return }
-        UIImpactFeedbackGenerator(style: .light).impactOccurred()
-        withAnimation(.easeOut(duration: 0.18)) {
-            selectedID = id
-            catchupChannelID = nil
-            visibleCount = 80
-        }
-    }
-
     private var segmentSwipe: some Gesture {
-        DragGesture(minimumDistance: 28)
+        // 起手 12pt 就认定「这是横滑」，别让卡片的点击先被抬起。
+        DragGesture(minimumDistance: 12)
+            .onChanged { value in
+                guard !isSlidingSegment else { return }
+                let dx = value.translation.width
+                guard abs(dx) > abs(value.translation.height) * 1.2 else { return }
+                // 到头了还往里拖：给一点阻尼，明确告诉用户没有下一段了。
+                pageDrag = stepTarget(dx < 0 ? 1 : -1) == nil ? dx * 0.28 : dx
+            }
             .onEnded { value in
-                guard abs(value.translation.width) > 70,
-                      abs(value.translation.height) < 60 else { return }
-                stepSegment(value.translation.width < 0 ? 1 : -1)
+                guard !isSlidingSegment else { return }
+                let dx = value.translation.width
+                let dy = value.translation.height
+                guard abs(dx) > 64, abs(dx) > abs(dy) * 1.3,
+                      let target = stepTarget(dx < 0 ? 1 : -1) else { return snapBack() }
+                slideToSegment(target)
             }
     }
 
-    private func stepSegment(_ delta: Int) {
+    /// 往这个方向还有没有下一段：没有就不换页，只回弹。
+    private func stepTarget(_ delta: Int) -> TVSegment? {
         let all = TVSegment.allCases
-        guard let index = all.firstIndex(of: segment) else { return }
-        let next = min(max(index + delta, 0), all.count - 1)
-        guard next != index else { return }
+        guard let index = all.firstIndex(of: segment) else { return nil }
+        let next = index + delta
+        return all.indices.contains(next) ? all[next] : nil
+    }
+
+    private func snapBack() {
+        withAnimation(.spring(response: 0.28, dampingFraction: 0.88)) { pageDrag = 0 }
+    }
+
+    /// 换分段的三步：旧页滑出去 → 换内容（不带动画，直接放到另一侧）→ 滑回原位。
+    /// 重活都在 `selectSegment` 里延后一帧，滑入的这段时间不会被计算卡住。
+    private func slideToSegment(_ target: TVSegment) {
+        guard target != segment, !isSlidingSegment else { return }
+        let all = TVSegment.allCases
+        let from = all.firstIndex(of: segment) ?? 0
+        let to = all.firstIndex(of: target) ?? from
+        let direction: CGFloat = to > from ? 1 : -1
+        let width = UIScreen.main.bounds.width
+        isSlidingSegment = true
         UIImpactFeedbackGenerator(style: .light).impactOccurred()
-        withAnimation(.easeOut(duration: 0.2)) { segment = all[next] }
-    }
-
-    private var searchBar: some View {
-        HStack(spacing: 7) {
-            Image(systemName: "magnifyingglass")
-                .font(.system(size: 12))
-                .foregroundStyle(theme.text4)
-            TextField("搜频道，例如：CCTV5", text: $keyword)
-                .textFieldStyle(.plain)
-                .font(.system(size: 13))
-                .autocorrectionDisabled()
-            if !keyword.isEmpty {
-                Button {
-                    keyword = ""
-                } label: {
-                    Image(systemName: "xmark.circle.fill")
-                        .font(.system(size: 12))
-                        .foregroundStyle(theme.text4)
-                }
-                .buttonStyle(.plain)
+        withAnimation(.easeOut(duration: 0.16)) { pageDrag = -direction * width }
+        Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(170))
+            var transaction = Transaction()
+            transaction.disablesAnimations = true
+            withTransaction(transaction) {
+                pageDrag = direction * width
+                selectSegment(target)
             }
+            withAnimation(.spring(response: 0.30, dampingFraction: 0.9)) { pageDrag = 0 }
+            isSlidingSegment = false
         }
-        .padding(.horizontal, 12)
-        .frame(height: 36)
-        .background(theme.surface2, in: RoundedRectangle(cornerRadius: 11))
-        .padding(.horizontal, PhoneSpacing.page)
-        .padding(.bottom, 8)
     }
 
-    private var groupNames: [String] {
-        Array(channelGroups.map(\.name).prefix(14))
-    }
+    private var groupNames: [String] { groupOptions }
 
     @ViewBuilder
     private var groupRail: some View {
@@ -502,12 +791,49 @@ struct PhoneTVView: View {
         }
     }
 
+    /// 频道在当前分组方式下的归属：与 mac 的 `section(for:)` 同一套规则。
+    /// 省份模式只对大陆频道生效，境外频道退回按类型分组。
+    private func groupName(for channel: MobileChannel) -> String {
+        switch groupMode {
+        case .category:
+            return channel.group ?? "其他"
+        case .province:
+            guard channel.tv.region == .mainland else { return channel.group ?? "其他" }
+            return channel.tv.province ?? TVProvinces.section(for: channel.name)
+        case .country:
+            return TVCountries.country(for: channel.tv)
+        }
+    }
+
+    /// 省份分组的顺序：省市按行政区排；认不出省份的退回类型顺序排在后面。
+    private func groupRank(_ name: String) -> Int {
+        switch groupMode {
+        case .category:
+            return TVGrouping.rank(name)
+        case .province:
+            let index = TVProvinces.rank(name)
+            return index < TVProvinces.ordered.count ? index : TVProvinces.ordered.count + TVGrouping.rank(name)
+        case .country:
+            return TVCountries.rank(name)
+        }
+    }
+
+    /// 当前分组方式下的分组清单：只列出这个源里真实存在的分组。
+    private func rebuildGroupOptions() {
+        var names = Set<String>()
+        for channel in channels { names.insert(groupName(for: channel)) }
+        groupOptions = names.sorted { lhs, rhs in
+            let left = groupRank(lhs), right = groupRank(rhs)
+            return left == right ? lhs < rhs : left < right
+        }
+    }
+
     /// 分组 + 搜索后仍保持 mac 的顺序。
     /// 分组直接取缓存好的组内数组，不再逐条在 channels 里二次查找（几千条时是平方级）。
     private var filteredChannels: [MobileChannel] {
         var list = channels
-        if let group, let hit = channelGroups.first(where: { $0.name == group }) {
-            list = hit.channels
+        if let group {
+            list = list.filter { groupName(for: $0) == group }
         }
         let key = keyword.trimmingCharacters(in: .whitespaces)
         if !key.isEmpty {
@@ -621,6 +947,9 @@ struct PhoneTVView: View {
                             .foregroundStyle(theme.text4)
                             .lineLimit(1)
                         probeBadge(channel)
+                        if let donor = foreignSourceNames[channel.id] {
+                            foreignBadge(donor)
+                        }
                     }
                 }
                 Spacer(minLength: 6)
@@ -635,6 +964,23 @@ struct PhoneTVView: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+    }
+
+    /// 从别的源补进来的台：标出它来自哪个源。
+    private func foreignBadge(_ donor: String) -> some View {
+        HStack(spacing: 3) {
+            Image(systemName: "arrow.triangle.merge")
+                .font(.system(size: 8, weight: .bold))
+            Text("来自 \(donor)")
+                .font(.system(size: 9))
+                .lineLimit(1)
+                .truncationMode(.tail)
+        }
+        .foregroundStyle(theme.isDark ? MobileBrand.glow : MobileBrand.ember)
+        .padding(.horizontal, 5)
+        .padding(.vertical, 1.5)
+        .background(MobileBrand.amber.opacity(0.16), in: Capsule())
+        .frame(maxWidth: 118, alignment: .leading)
     }
 
     @ViewBuilder
@@ -673,31 +1019,78 @@ struct PhoneTVView: View {
     /// 夜航节目缓存：channels / epg 变化后重算一次，渲染、筛选、提醒都用它。
     private var tonightEntries: [TonightEntry] { tonightCache }
 
-    private func rebuildTonight() {
-        guard let epg else {
-            tonightCache = []
-            return
-        }
-        let calendar = Calendar.current
-        let now = Date()
-        let start = calendar.date(bySettingHour: 18, minute: 0, second: 0, of: now) ?? now
-        let end = calendar.date(byAdding: .hour, value: 8, to: start) ?? now
+    /// 一批频道在今晚窗口里的节目（18:00 起 8 小时）。
+    /// 台名匹配要扫整份节目单：放进后台算，主线程只负责把结果贴上去。
+    /// 这样切到夜航时界面不会被一次几百毫秒的匹配冻住。
+    private nonisolated static func tonightChunk(_ list: [MobileChannel],
+                                                 start: Date, end: Date,
+                                                 epg: TVEPGData) -> [TonightEntry] {
         var result: [TonightEntry] = []
-        for channel in channels.prefix(60) {
+        for channel in list {
             let programs = MobileEPG.programs(for: channel.tv, in: epg)
                 .filter { $0.end > start && $0.start < end && $0.start > start.addingTimeInterval(-1800) }
             for program in programs.prefix(6) {
                 result.append(TonightEntry(channel: channel, program: program))
             }
         }
-        tonightCache = result.sorted { $0.program.start < $1.program.start }
+        return result
+    }
+
+    private nonisolated static func tonightChunkAsync(_ list: [MobileChannel],
+                                                      start: Date, end: Date,
+                                                      epg: TVEPGData) async -> [TonightEntry] {
+        await Task.detached(priority: .userInitiated) {
+            tonightChunk(list, start: start, end: end, epg: epg)
+        }.value
+    }
+
+    /// 先在后台算前 6 个台把第一屏顶出来，其余每 12 个台补一段。
+    /// 全程不占主线程；加载期间界面是那个会动的「正在搜台」骨架。
+    private func rebuildTonight() {
+        tonightTask?.cancel()
+        guard segment == .night, let epg, !channels.isEmpty else {
+            tonightCache = []
+            isBuildingTonight = false
+            return
+        }
+        let calendar = Calendar.current
+        let now = Date()
+        let start = calendar.date(bySettingHour: 18, minute: 0, second: 0, of: now) ?? now
+        let end = calendar.date(byAdding: .hour, value: 8, to: start) ?? now
+        let all = Array(channels.prefix(60))
+        let head = Array(all.prefix(6))
+        isBuildingTonight = tonightCache.isEmpty
+        tonightTask = Task { @MainActor in
+            // 第一段：最快速度给出第一屏。
+            let first = await Self.tonightChunkAsync(head, start: start, end: end, epg: epg)
+            guard !Task.isCancelled else { return }
+            tonightCache = first.sorted { $0.program.start < $1.program.start }
+            isBuildingTonight = false
+            // 剩下的：一段一段补，每段之间让界面先画。
+            var result = tonightCache
+            var index = all.count > head.count ? head.count : all.count
+            while index < all.count {
+                if Task.isCancelled { return }
+                await Task.yield()
+                let next = min(index + 12, all.count)
+                let chunk = await Self.tonightChunkAsync(Array(all[index..<next]),
+                                                         start: start, end: end, epg: epg)
+                guard !Task.isCancelled else { return }
+                result.append(contentsOf: chunk)
+                tonightCache = result.sorted { $0.program.start < $1.program.start }
+                index = next
+            }
+        }
     }
 
     /// channels 变化后统一重建缓存：分组、可回看频道、今晚节目。
     private func rebuildChannelCaches() {
-        channelGroups = MobileIPTVClient.grouped(channels)
         catchupChannels = channels.filter { $0.tv.catchUpSource?.isEmpty == false }
-        rebuildTonight()
+        rebuildGroupOptions()
+        if let group, !groupOptions.contains(group) { self.group = nil }
+        refreshCatchupPrograms()
+        // 今晚节目要按 EPG 逐台匹配：只在夜航页重算，直播 / 回看不为它白扫一遍。
+        if segment == .night { rebuildTonight() }
     }
 
     private var nightContent: some View {
@@ -745,7 +1138,7 @@ struct PhoneTVView: View {
                 }
                 .padding(.horizontal, PhoneSpacing.page)
 
-                if isLoadingEPG {
+                if isLoadingEPG || (isBuildingTonight && tonightEntries.isEmpty) {
                     TVGuideLoading(kind: .night)
                 } else if epg == nil || tonightEntries.isEmpty {
                     PhoneEmptyState(icon: "antenna.radiowaves.left.and.right",
@@ -760,6 +1153,8 @@ struct PhoneTVView: View {
                     eventSection
                     nightFilterChips
                     nightProgramsOrEmpty
+                        // 节目列表上左右滑：夜航 ⇄ 直播 / 回看。
+                        .simultaneousGesture(segmentSwipe)
                 }
             }
             .padding(.top, 2)
@@ -1137,10 +1532,38 @@ struct PhoneTVView: View {
         }
     }
 
-    private var catchupDayPrograms: [TVEPGProgram] {
-        guard let channel = catchupChannel, let epg else { return [] }
-        return MobileEPG.programs(for: channel.tv, in: epg)
-            .filter { Calendar.current.isDate($0.start, inSameDayAs: catchupDay) }
+    private var catchupDayPrograms: [TVEPGProgram] { catchupPrograms }
+
+    /// 重算回看节目：先清空让骨架屏（或上一屏）立刻让位，下一帧再做台名匹配。
+    /// 换频道 / 拖时光尺时不会卡在「扫完整份节目单」上。
+    private func refreshCatchupPrograms() {
+        catchupTask?.cancel()
+        guard let channel = catchupChannel, let epg else {
+            catchupPrograms = []
+            catchupChannelMatched = false
+            isLoadingCatchup = false
+            return
+        }
+        catchupPrograms = []
+        isLoadingCatchup = true
+        catchupTask = Task { @MainActor in
+            await Task.yield()
+            let day = catchupDay
+            let matched = await Self.catchupMatch(channel.tv, epg: epg)
+            if Task.isCancelled { return }
+            isLoadingCatchup = false
+            catchupChannelMatched = !matched.isEmpty
+            catchupPrograms = matched
+                .filter { Calendar.current.isDate($0.start, inSameDayAs: day) }
+        }
+    }
+
+    /// 台名匹配同样扫整份节目单：放后台算，主线程只贴结果。
+    private nonisolated static func catchupMatch(_ channel: TVChannel,
+                                                 epg: TVEPGData) async -> [TVEPGProgram] {
+        await Task.detached(priority: .userInitiated) {
+            MobileEPG.programs(for: channel, in: epg)
+        }.value
     }
 
     /// 排提醒用的节目引用：回看页当前频道所选日期 + 夜航里的今晚节目。
@@ -1180,7 +1603,7 @@ struct PhoneTVView: View {
                         .kerning(1)
                 }
                 .foregroundStyle(theme.accent)
-                Text(catchupChannel?.name ?? "没有可回看的频道")
+                Text(catchupChannel?.name ?? (isLoading && channels.isEmpty ? "正在读取频道…" : "没有可回看的频道"))
                     .font(.system(size: 17, weight: .bold))
                     .foregroundStyle(theme.text)
                     .lineLimit(1)
@@ -1220,7 +1643,7 @@ struct PhoneTVView: View {
     private var channelRail: some View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 6) {
-                ForEach(catchupChannels) { channel in
+                ForEach(Array(catchupChannels.prefix(catchupRailLimit))) { channel in
                     let active = catchupChannel?.id == channel.id
                     Button {
                         withAnimation(.easeOut(duration: 0.16)) { catchupChannelID = channel.id }
@@ -1242,6 +1665,21 @@ struct PhoneTVView: View {
                         .background(active ? theme.surface : theme.surface2, in: Capsule())
                         .overlay(Capsule().stroke(active ? theme.accent.opacity(0.35) : theme.line,
                                                   lineWidth: 0.5))
+                    }
+                    .buttonStyle(.plain)
+                }
+
+                // 可回看频道只铺一批，剩下的点「更多」再接，横滑不会先铺几百个台。
+                if catchupChannels.count > catchupRailLimit {
+                    Button {
+                        catchupRailLimit += 40
+                    } label: {
+                        Text("更多 \(catchupChannels.count - catchupRailLimit)")
+                            .font(.system(size: 11, weight: .medium))
+                            .foregroundStyle(theme.accent)
+                            .padding(.horizontal, 10)
+                            .frame(height: 30)
+                            .background(theme.accentSoft, in: Capsule())
                     }
                     .buttonStyle(.plain)
                 }
@@ -1308,17 +1746,19 @@ struct PhoneTVView: View {
 
     @ViewBuilder
     private var catchupProgramList: some View {
-        if catchupChannels.isEmpty {
+        if isLoading && channels.isEmpty {
+            // 频道表还在拉：先给会动的加载态，别先报「这个源没有回看」。
+            TVGuideLoading(kind: .catchup)
+            Spacer(minLength: 20)
+        } else if catchupChannels.isEmpty {
             PhoneEmptyState(icon: "clock.arrow.circlepath", title: "这个源没有回看",
                             message: "回看由直播源声明（catchup-source）；接入后按频道显示节目单。")
                 .padding(.top, 24)
             Spacer(minLength: 20)
-        } else if isLoadingEPG {
+        } else if isLoadingEPG || isLoadingCatchup {
             TVGuideLoading(kind: .catchup)
         } else if catchupDayPrograms.isEmpty {
-            let channelMatched = catchupChannel.map { channel in
-                epg.map { !MobileEPG.programs(for: channel.tv, in: $0).isEmpty } ?? false
-            } ?? false
+            let channelMatched = catchupChannelMatched
             PhoneEmptyState(icon: channelMatched ? "calendar.badge.exclamationmark" : "text.magnifyingglass",
                             title: epgError == nil && channelMatched ? "这一天没有节目单" : "这个频道没对上节目单",
                             message: channelMatched
@@ -1341,6 +1781,8 @@ struct PhoneTVView: View {
                 .padding(.bottom, 84)
             }
             .refreshable { await loadEPG(force: true) }
+            // 节目列表上左右滑：回看 ⇄ 夜航 / 直播。
+            .simultaneousGesture(segmentSwipe)
         }
     }
 
@@ -1460,11 +1902,11 @@ struct PhoneTVView: View {
 
     private func play(_ channel: MobileChannel) {
         recordVisit(channel)
-        player.play(MobilePlaybackTarget(title: channel.name,
-                                         subtitle: channel.group,
-                                         url: channel.url,
-                                         headers: channel.headers,
-                                         guide: guide(for: channel)))
+        // 频道墙一起带进播放器：顶栏显示台号 / 台标 / 节目，并支持上一台 / 下一台。
+        player.play(.tvLive(channel: channel,
+                            wall: channels,
+                            playlists: loadTargets,
+                            epgURLString: guide(for: channel).epgURLString))
     }
 
     /// 直播没有时长，只留一条「在哪个源看过哪个台」的足迹，收进「我的 › 观看足迹」。
@@ -1491,20 +1933,19 @@ struct PhoneTVView: View {
             play(channel)
             return
         }
-        guard let template = channel.tv.catchUpSource, !template.isEmpty else {
-            toast.show("\(channel.name) 没有回看地址，只能看直播")
-            return
-        }
-        guard let url = TVCatchupTemplate.build(template: template, program: program, channel: channel.tv) else {
-            toast.show("回看地址展开失败")
+        guard let target = MobilePlaybackTarget.tvCatchUp(channel: channel,
+                                                          program: program,
+                                                          wall: channels,
+                                                          playlists: loadTargets,
+                                                          epgURLString: guide(for: channel).epgURLString,
+                                                          window: timeRange(program)) else {
+            toast.show(channel.tv.catchUpSource?.isEmpty == false
+                       ? "回看地址展开失败"
+                       : "\(channel.name) 没有回看地址，只能看直播")
             return
         }
         recordVisit(channel)
-        player.play(MobilePlaybackTarget(title: "\(channel.name) · \(program.title)",
-                                         subtitle: "\(timeRange(program)) 回看",
-                                         url: url.absoluteString,
-                                         headers: channel.headers,
-                                         guide: guide(for: channel)))
+        player.play(target)
     }
 
     private func timeRange(_ program: TVEPGProgram) -> String {
@@ -1517,6 +1958,10 @@ struct PhoneTVView: View {
         let key = loadSignature
         if !force, loadedKey == key, !channels.isEmpty { return }
         errorText = nil
+        // 换源 / 重拉：上一次补进来的台先清掉，避免带着旧来源的标记。
+        foreignSourceNames = [:]
+        // 手动重试 = 再给这个源一次机会。
+        if force, let id = activePlaylist?.id { failedPlaylists.remove(id) }
 
         // 1. 先把上次缓存的频道墙铺出来：M3U 文本缓存解析只要几毫秒，不用白屏等网络。
         // 顺手预热节目单：进电视页就把 EPG 刷到本地，12 小时内打开节目单都直接读盘。
@@ -1528,7 +1973,7 @@ struct PhoneTVView: View {
             if !cached.isEmpty {
                 channels = cached
                 rebuildChannelCaches()
-                startProbing()
+                probeVisiblePage()
             }
         }
 
@@ -1552,12 +1997,27 @@ struct PhoneTVView: View {
             channels = batch.channels
             rebuildChannelCaches()
             errorText = nil
-            startProbing()
+            probeVisiblePage()
         }
         guard !Task.isCancelled else { return }
         loadedKey = key
+        // 有些源（地方台补充 / 凤凰）整台都没有央视一套：后台从别的源补进来，不挡首屏。
+        Task { await supplementCentralChannels(for: key) }
 
         if channels.isEmpty {
+            // 这个源拉不到就自动换下一个能用的：单源模式下不因为一个坏源把整页锁在错误态。
+            let current = activePlaylist
+            if let id = current?.id { failedPlaylists.insert(id) }
+            if let fallback = fallbackPlaylist(after: current) {
+                withAnimation(.easeOut(duration: 0.2)) {
+                    selectedID = fallback.id
+                    group = nil
+                    keyword = ""
+                    visibleCount = 80
+                }
+                toast.show("「\(current?.name ?? "这个源")」拉不到，已切到「\(fallback.name)」")
+                return
+            }
             errorText = lastErrors.first ?? "没有解析出频道"
             return
         }
@@ -1575,12 +2035,75 @@ struct PhoneTVView: View {
            let first = channels.first(where: { $0.tv.catchUpSource?.isEmpty == false }) {
             catchupChannelID = first.id
         }
+        // 截图用：SIMCTL_CHILD_LUMA_DEV_TV_PLAY_FIRST=1 直接播一条多线路频道，看播放器换源菜单。
+        if ProcessInfo.processInfo.environment["LUMA_DEV_TV_PLAY_FIRST"] == "1",
+           player.target == nil,
+           let first = (channels.first { $0.tv.streamLines.count > 1 && $0.url.contains(".m3u8") }
+                   ?? channels.first { $0.url.contains(".m3u8") }) {
+            play(first)
+        }
         #endif
     }
 
-    /// 源测量：只测最前面的一批，避免一进来就把几百条直播地址同时打满。
-    private func startProbing() {
-        let jobs = channels.prefix(48)
+    /// 央视 1–17 的规范显示名：站点怎么写（CCTV-1 / CCTV1 综合 / 央视一套），
+    /// 解析层最后都会翻成这一套，补台按它做匹配。
+    private static let centralChannelNames: [String] = (1...17).map {
+        TVChannelNames.chinese(name: "CCTV\($0)", key: "cctv\($0)")
+    }
+
+    /// 当前源整台都没有央视常看台时的补台。
+    /// 只查其它启用源的缓存（最多两个源，没有缓存时只给排名第一的源一次网络机会），
+    /// 补进来的台按央视顺序并进频道墙，卡片上标「来自 XX」。
+    private func supplementCentralChannels(for signature: String) async {
+        guard !supplementing else { return }
+        let canonical = Self.centralChannelNames
+        let present = Set(channels.map(\.name))
+        let missing = canonical.filter { !present.contains($0) }
+        guard !missing.isEmpty, let currentID = activePlaylist?.id else { return }
+
+        supplementing = true
+        defer { supplementing = false }
+
+        let donors = playlists.filter { $0.isEnabled && $0.id != currentID }
+        var ranked = donors.map { playlist -> (TVPlaylist, [MobileChannel]) in
+            (playlist, MobileIPTVClient.cachedChannels(for: playlist))
+        }
+        // 先按缓存里「有多少个央视台」排队：地方台补充、凤凰这类源本身就缺，排在后面。
+        ranked.sort { lhs, rhs in
+            let left = lhs.1.filter { canonical.contains($0.name) }.count
+            let right = rhs.1.filter { canonical.contains($0.name) }.count
+            return left > right
+        }
+
+        var picked: [(channel: MobileChannel, donor: String)] = []
+        var found = Set<String>()
+        for (index, entry) in ranked.prefix(2).enumerated() {
+            if found.count == missing.count { break }
+            var list = entry.1
+            if list.isEmpty, index == 0 {
+                list = (try? await MobileIPTVClient.channels(for: entry.0)) ?? []
+            }
+            guard !list.isEmpty else { continue }
+            for name in missing where !found.contains(name) {
+                if let hit = list.first(where: { $0.name == name }) {
+                    picked.append((hit, entry.0.name))
+                    found.insert(name)
+                }
+            }
+        }
+        guard !Task.isCancelled, loadSignature == signature, !picked.isEmpty else { return }
+
+        let known = Set(channels.map(\.id))
+        let additions = picked.filter { !known.contains($0.channel.id) }
+        guard !additions.isEmpty else { return }
+        for item in additions { foreignSourceNames[item.channel.id] = item.donor }
+        channels = MobileIPTVClient.sorted(channels + additions.map(\.channel))
+        rebuildChannelCaches()
+    }
+
+    /// 探测当前页：并发压在 5 条，翻页时再顺着往下测。
+    private func startProbing(_ list: [MobileChannel]) {
+        let jobs = list
             .filter { probes[$0.id] == nil }
             .map { (id: $0.id, url: $0.url, headers: $0.headers) }
         guard !jobs.isEmpty else { return }
@@ -1610,6 +2133,12 @@ struct PhoneTVView: View {
         return .ok(milliseconds)
     }
 
+    /// 频道页里真正可见的那一段：探测、分页都跟着它走。
+    private func probeVisiblePage() {
+        guard segment == .live else { return }
+        startProbing(Array(filteredChannels.prefix(visibleCount)))
+    }
+
     private var epgTaskKey: String {
         let id = activePlaylist?.id.uuidString ?? "all"
         let wanted = segment == .live ? "live" : "guide"
@@ -1626,6 +2155,7 @@ struct PhoneTVView: View {
             }
             epg = Self.devEPG(channels: channels)
             rebuildTonight()
+            refreshCatchupPrograms()
             return
         }
         #endif
@@ -1673,11 +2203,15 @@ struct PhoneTVView: View {
                 if let data = await MobileEPG.cached(urlString: url) { cached.append(data) }
             }
             if !cached.isEmpty {
-                let merged = MobileEPG.merge(cached)
+                // 多份节目单合并要按 id 去重十几万条：放后台合并，切页不等它。
+                let merged = await Task.detached(priority: .userInitiated) {
+                    MobileEPG.merge(cached)
+                }.value
                 epg = merged
                 epgKey = key
                 epgError = nil
                 rebuildTonight()
+                refreshCatchupPrograms()
                 if Self.channelProgramCount(in: merged, channels: channels) == 0 {
                     epgError = "节目单里没有这些频道的排期"
                 }
@@ -1703,10 +2237,13 @@ struct PhoneTVView: View {
             if epg == nil { epgError = "节目单没拉到，检查网络或换一个源" }
             return
         }
-        let merged = MobileEPG.merge(fresh)
+        let merged = await Task.detached(priority: .userInitiated) {
+            MobileEPG.merge(fresh)
+        }.value
         epg = merged
         epgKey = key
         rebuildTonight()
+        refreshCatchupPrograms()
         let matched = Self.channelProgramCount(in: merged, channels: channels)
         epgError = matched == 0 ? "节目单里没有这些频道的排期" : nil
     }
@@ -1855,6 +2392,24 @@ private struct TVGuideLoading: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .scaleEffect(x: width, y: 1, anchor: .leading)
         }
+    }
+}
+
+/// 分段切换时顶部的小转圈：页面还在算就转着，让人知道「正在加载」而不是卡住了。
+private struct SegmentSpinner: View {
+    @Environment(\.phoneTheme) private var theme
+    @State private var spinning = false
+
+    var body: some View {
+        Circle()
+            .trim(from: 0.12, to: 0.74)
+            .stroke(theme.accent.opacity(0.9),
+                    style: StrokeStyle(lineWidth: 1.6, lineCap: .round))
+            .frame(width: 12, height: 12)
+            .rotationEffect(.degrees(spinning ? 360 : 0))
+            .animation(.linear(duration: 0.9).repeatForever(autoreverses: false), value: spinning)
+            .onAppear { spinning = true }
+            .accessibilityLabel("正在加载")
     }
 }
 

@@ -6,6 +6,175 @@ import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
 @Serializable
+enum class CatalogBrowseSort {
+    @SerialName("latest") LATEST,
+    @SerialName("relevance") RELEVANCE,
+    @SerialName("coverage") COVERAGE,
+}
+
+@Serializable
+data class CatalogFilterQuery(
+    @SerialName("region") val region: String,
+    @SerialName("genre") val genre: String,
+    @SerialName("year") val year: String,
+    @SerialName("badge") val badge: String,
+    @SerialName("sourceIDs") val sourceIDs: List<String>,
+    @SerialName("sort") val sort: CatalogBrowseSort,
+    @SerialName("limit") val limit: Int
+)
+
+@Serializable
+data class CatalogFilterHit(
+    @SerialName("term") val term: String,
+    @SerialName("sourceID") val sourceID: String,
+    @SerialName("sourceName") val sourceName: String,
+    @SerialName("categoryTitle") val categoryTitle: String,
+    @SerialName("kind") val kind: String,
+    @SerialName("score") val score: Int
+)
+
+@Serializable
+data class CatalogBrowseItem(
+    @SerialName("id") val id: String,
+    @SerialName("sourceID") val sourceID: String,
+    @SerialName("sourceName") val sourceName: String,
+    @SerialName("itemID") val itemID: String,
+    @SerialName("title") val title: String,
+    @SerialName("coverURL") val coverURL: String,
+    @SerialName("remark") val remark: String,
+    @SerialName("categoryID") val categoryID: String,
+    @SerialName("updatedAtEpoch") val updatedAtEpoch: Int,
+    @SerialName("coverage") val coverage: Int,
+    @SerialName("score") val score: Int
+)
+
+@Serializable
+data class CatalogBrowseResult(
+    @SerialName("query") val query: CatalogFilterQuery,
+    @SerialName("items") val items: List<CatalogBrowseItem>,
+    @SerialName("hits") val hits: List<CatalogFilterHit>,
+    @SerialName("rawCount") val rawCount: Int,
+    @SerialName("sourceCount") val sourceCount: Int,
+    @SerialName("generatedAtEpoch") val generatedAtEpoch: Int
+)
+
+@Serializable
+data class CatalogChannel(
+    @SerialName("id") val id: String,
+    @SerialName("title") val title: String,
+    @SerialName("kind") val kind: String,
+    @SerialName("pinned") val pinned: Boolean,
+    @SerialName("symbol") val symbol: String,
+    @SerialName("sourceCount") val sourceCount: Int,
+    @SerialName("keywords") val keywords: List<String>
+)
+
+@Serializable
+data class CatalogRankBoard(
+    @SerialName("id") val id: String,
+    @SerialName("title") val title: String,
+    @SerialName("subtitle") val subtitle: String,
+    @SerialName("channelID") val channelID: String,
+    @SerialName("items") val items: List<CatalogBrowseItem>,
+    @SerialName("generatedAtEpoch") val generatedAtEpoch: Int
+)
+
+@Serializable
+data class CatalogTaxonomyTerm(
+    @SerialName("id") val id: String,
+    @SerialName("title") val title: String,
+    @SerialName("keywords") val keywords: List<String>
+)
+
+@Serializable
+data class CatalogTaxonomyAlias(
+    @SerialName("from") val from: String,
+    @SerialName("to") val to: String
+)
+
+@Serializable
+data class CatalogTaxonomy(
+    @SerialName("regions") val regions: List<CatalogTaxonomyTerm>,
+    @SerialName("genres") val genres: List<CatalogTaxonomyTerm>,
+    @SerialName("badges") val badges: List<CatalogTaxonomyTerm>,
+    @SerialName("aliases") val aliases: List<CatalogTaxonomyAlias>,
+    @SerialName("generatedAtEpoch") val generatedAtEpoch: Int
+)
+
+@Serializable
+enum class FeedClipReason {
+    @SerialName("fullEpisode") FULL_EPISODE,
+    @SerialName("introSkip") INTRO_SKIP,
+    @SerialName("trailer") TRAILER,
+    @SerialName("highlight") HIGHLIGHT,
+}
+
+@Serializable
+data class FeedClip(
+    @SerialName("startSeconds") val startSeconds: Double,
+    @SerialName("durationSeconds") val durationSeconds: Double,
+    @SerialName("reason") val reason: FeedClipReason
+)
+
+@Serializable
+data class FeedItem(
+    @SerialName("id") val id: String,
+    @SerialName("sourceID") val sourceID: String,
+    @SerialName("sourceName") val sourceName: String,
+    @SerialName("itemID") val itemID: String,
+    @SerialName("title") val title: String,
+    @SerialName("coverURL") val coverURL: String,
+    @SerialName("episodeIndex") val episodeIndex: Int,
+    @SerialName("episodeTitle") val episodeTitle: String,
+    @SerialName("totalEpisodes") val totalEpisodes: Int,
+    @SerialName("remark") val remark: String,
+    @SerialName("clip") val clip: FeedClip,
+    @SerialName("isShort") val isShort: Boolean,
+    @SerialName("coverage") val coverage: Int,
+    @SerialName("score") val score: Int,
+    @SerialName("updatedAtEpoch") val updatedAtEpoch: Int
+)
+
+@Serializable
+enum class FeedSignalKind {
+    @SerialName("impression") IMPRESSION,
+    @SerialName("start") START,
+    @SerialName("finish") FINISH,
+    @SerialName("like") LIKE,
+    @SerialName("favorite") FAVORITE,
+    @SerialName("skip") SKIP,
+    @SerialName("notInterested") NOT_INTERESTED,
+    @SerialName("openDetail") OPEN_DETAIL,
+}
+
+@Serializable
+data class FeedSignal(
+    @SerialName("itemID") val itemID: String,
+    @SerialName("sourceID") val sourceID: String,
+    @SerialName("kind") val kind: FeedSignalKind,
+    @SerialName("watchedSeconds") val watchedSeconds: Double,
+    @SerialName("atEpoch") val atEpoch: Int
+)
+
+@Serializable
+data class FeedRequest(
+    @SerialName("cursor") val cursor: String,
+    @SerialName("limit") val limit: Int,
+    @SerialName("shortOnly") val shortOnly: Boolean,
+    @SerialName("mixLongDramas") val mixLongDramas: Boolean,
+    @SerialName("sourceIDs") val sourceIDs: List<String>
+)
+
+@Serializable
+data class FeedPage(
+    @SerialName("items") val items: List<FeedItem>,
+    @SerialName("cursor") val cursor: String,
+    @SerialName("hasMore") val hasMore: Boolean,
+    @SerialName("sourceCount") val sourceCount: Int,
+    @SerialName("generatedAtEpoch") val generatedAtEpoch: Int
+)
+
+@Serializable
 data class HostFeatureFlags(
     @SerialName("library") val library: Boolean,
     @SerialName("cinema") val cinema: Boolean,

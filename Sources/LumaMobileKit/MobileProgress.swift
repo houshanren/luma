@@ -72,6 +72,14 @@ package final class MobileProgressStore: @unchecked Sendable {
         flush()
     }
 
+    /// 清空全部续看与足迹：「观看足迹」里点清空走这里，
+    /// 首页的「继续观看」读的是同一份记录，会一起消失。
+    package func clearAll() {
+        guard !cache.isEmpty else { return }
+        cache.removeAll()
+        flush()
+    }
+
     /// 直播频道没有「看到第几秒」，只留一条足迹：哪个源的哪个频道、最后一次什么时候看。
     /// 影视条目起播时也先记一条（`episode` 是最后打开的那一集），
     /// 这样点开过就立刻出现在「观看足迹」里，不用等看到续播阈值。

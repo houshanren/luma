@@ -57,6 +57,9 @@ struct TVSportEvent: Identifiable {
     var simulcast: Int
     /// 全部同播频道（第 0 条是默认频道）：赛事详情据此给出「换台」列表。
     var channels: [TVChannel] = []
+    /// 同播频道自己的那档节目：各台的开播时间可能不同，回看必须用这一台的排期，
+    /// 不能统一拿 `channel` 那台的节目去套别台的 catchup 模板。
+    var programs: [String: TVEPGProgram] = [:]
     var id: String { key }
 }
 
@@ -521,20 +524,24 @@ enum TVTonightRules {
         guard var existing = best[event.key] else {
             var created = event
             created.channels = [channel]
+            created.programs = [channel.id: event.program]
             created.simulcast = 1
             best[event.key] = created
             return
         }
         if existing.channels.isEmpty {
             existing.channels = [existing.channel]
+            existing.programs[existing.channel.id] = existing.program
         }
         if !existing.channels.contains(where: { $0.id == channel.id }) {
             existing.channels.append(channel)
+            existing.programs[channel.id] = event.program
         }
         existing.simulcast = existing.channels.count
         if channelPriority(channel) > channelPriority(existing.channel) {
             existing.channel = channel
             existing.program = event.program
+            existing.programs[channel.id] = event.program
         }
         best[event.key] = existing
     }

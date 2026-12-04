@@ -7,6 +7,279 @@ using System.Text.Json.Serialization;
 
 namespace Luma.Contract;
 
+[JsonConverter(typeof(JsonStringEnumConverter<CatalogBrowseSort>))]
+public enum CatalogBrowseSort
+{
+    [JsonStringEnumMemberName("latest")]
+    Latest,
+    [JsonStringEnumMemberName("relevance")]
+    Relevance,
+    [JsonStringEnumMemberName("coverage")]
+    Coverage,
+}
+
+public sealed record CatalogFilterQuery
+{
+    [JsonPropertyName("region")]
+    public required string Region { get; init; }
+    [JsonPropertyName("genre")]
+    public required string Genre { get; init; }
+    [JsonPropertyName("year")]
+    public required string Year { get; init; }
+    [JsonPropertyName("badge")]
+    public required string Badge { get; init; }
+    [JsonPropertyName("sourceIDs")]
+    public required List<string> SourceIDs { get; init; }
+    [JsonPropertyName("sort")]
+    public CatalogBrowseSort Sort { get; init; }
+    [JsonPropertyName("limit")]
+    public int Limit { get; init; }
+}
+
+public sealed record CatalogFilterHit
+{
+    [JsonPropertyName("term")]
+    public required string Term { get; init; }
+    [JsonPropertyName("sourceID")]
+    public required string SourceID { get; init; }
+    [JsonPropertyName("sourceName")]
+    public required string SourceName { get; init; }
+    [JsonPropertyName("categoryTitle")]
+    public required string CategoryTitle { get; init; }
+    [JsonPropertyName("kind")]
+    public required string Kind { get; init; }
+    [JsonPropertyName("score")]
+    public int Score { get; init; }
+}
+
+public sealed record CatalogBrowseItem
+{
+    [JsonPropertyName("id")]
+    public required string Id { get; init; }
+    [JsonPropertyName("sourceID")]
+    public required string SourceID { get; init; }
+    [JsonPropertyName("sourceName")]
+    public required string SourceName { get; init; }
+    [JsonPropertyName("itemID")]
+    public required string ItemID { get; init; }
+    [JsonPropertyName("title")]
+    public required string Title { get; init; }
+    [JsonPropertyName("coverURL")]
+    public required string CoverURL { get; init; }
+    [JsonPropertyName("remark")]
+    public required string Remark { get; init; }
+    [JsonPropertyName("categoryID")]
+    public required string CategoryID { get; init; }
+    [JsonPropertyName("updatedAtEpoch")]
+    public int UpdatedAtEpoch { get; init; }
+    [JsonPropertyName("coverage")]
+    public int Coverage { get; init; }
+    [JsonPropertyName("score")]
+    public int Score { get; init; }
+}
+
+public sealed record CatalogBrowseResult
+{
+    [JsonPropertyName("query")]
+    public required CatalogFilterQuery Query { get; init; }
+    [JsonPropertyName("items")]
+    public required List<CatalogBrowseItem> Items { get; init; }
+    [JsonPropertyName("hits")]
+    public required List<CatalogFilterHit> Hits { get; init; }
+    [JsonPropertyName("rawCount")]
+    public int RawCount { get; init; }
+    [JsonPropertyName("sourceCount")]
+    public int SourceCount { get; init; }
+    [JsonPropertyName("generatedAtEpoch")]
+    public int GeneratedAtEpoch { get; init; }
+}
+
+public sealed record CatalogChannel
+{
+    [JsonPropertyName("id")]
+    public required string Id { get; init; }
+    [JsonPropertyName("title")]
+    public required string Title { get; init; }
+    [JsonPropertyName("kind")]
+    public required string Kind { get; init; }
+    [JsonPropertyName("pinned")]
+    public bool Pinned { get; init; }
+    [JsonPropertyName("symbol")]
+    public required string Symbol { get; init; }
+    [JsonPropertyName("sourceCount")]
+    public int SourceCount { get; init; }
+    [JsonPropertyName("keywords")]
+    public required List<string> Keywords { get; init; }
+}
+
+public sealed record CatalogRankBoard
+{
+    [JsonPropertyName("id")]
+    public required string Id { get; init; }
+    [JsonPropertyName("title")]
+    public required string Title { get; init; }
+    [JsonPropertyName("subtitle")]
+    public required string Subtitle { get; init; }
+    [JsonPropertyName("channelID")]
+    public required string ChannelID { get; init; }
+    [JsonPropertyName("items")]
+    public required List<CatalogBrowseItem> Items { get; init; }
+    [JsonPropertyName("generatedAtEpoch")]
+    public int GeneratedAtEpoch { get; init; }
+}
+
+public sealed record CatalogTaxonomyTerm
+{
+    [JsonPropertyName("id")]
+    public required string Id { get; init; }
+    [JsonPropertyName("title")]
+    public required string Title { get; init; }
+    [JsonPropertyName("keywords")]
+    public required List<string> Keywords { get; init; }
+}
+
+public sealed record CatalogTaxonomyAlias
+{
+    [JsonPropertyName("from")]
+    public required string From { get; init; }
+    [JsonPropertyName("to")]
+    public required string To { get; init; }
+}
+
+public sealed record CatalogTaxonomy
+{
+    [JsonPropertyName("regions")]
+    public required List<CatalogTaxonomyTerm> Regions { get; init; }
+    [JsonPropertyName("genres")]
+    public required List<CatalogTaxonomyTerm> Genres { get; init; }
+    [JsonPropertyName("badges")]
+    public required List<CatalogTaxonomyTerm> Badges { get; init; }
+    [JsonPropertyName("aliases")]
+    public required List<CatalogTaxonomyAlias> Aliases { get; init; }
+    [JsonPropertyName("generatedAtEpoch")]
+    public int GeneratedAtEpoch { get; init; }
+}
+
+[JsonConverter(typeof(JsonStringEnumConverter<FeedClipReason>))]
+public enum FeedClipReason
+{
+    [JsonStringEnumMemberName("fullEpisode")]
+    FullEpisode,
+    [JsonStringEnumMemberName("introSkip")]
+    IntroSkip,
+    [JsonStringEnumMemberName("trailer")]
+    Trailer,
+    [JsonStringEnumMemberName("highlight")]
+    Highlight,
+}
+
+public sealed record FeedClip
+{
+    [JsonPropertyName("startSeconds")]
+    public double StartSeconds { get; init; }
+    [JsonPropertyName("durationSeconds")]
+    public double DurationSeconds { get; init; }
+    [JsonPropertyName("reason")]
+    public FeedClipReason Reason { get; init; }
+}
+
+public sealed record FeedItem
+{
+    [JsonPropertyName("id")]
+    public required string Id { get; init; }
+    [JsonPropertyName("sourceID")]
+    public required string SourceID { get; init; }
+    [JsonPropertyName("sourceName")]
+    public required string SourceName { get; init; }
+    [JsonPropertyName("itemID")]
+    public required string ItemID { get; init; }
+    [JsonPropertyName("title")]
+    public required string Title { get; init; }
+    [JsonPropertyName("coverURL")]
+    public required string CoverURL { get; init; }
+    [JsonPropertyName("episodeIndex")]
+    public int EpisodeIndex { get; init; }
+    [JsonPropertyName("episodeTitle")]
+    public required string EpisodeTitle { get; init; }
+    [JsonPropertyName("totalEpisodes")]
+    public int TotalEpisodes { get; init; }
+    [JsonPropertyName("remark")]
+    public required string Remark { get; init; }
+    [JsonPropertyName("clip")]
+    public required FeedClip Clip { get; init; }
+    [JsonPropertyName("isShort")]
+    public bool IsShort { get; init; }
+    [JsonPropertyName("coverage")]
+    public int Coverage { get; init; }
+    [JsonPropertyName("score")]
+    public int Score { get; init; }
+    [JsonPropertyName("updatedAtEpoch")]
+    public int UpdatedAtEpoch { get; init; }
+}
+
+[JsonConverter(typeof(JsonStringEnumConverter<FeedSignalKind>))]
+public enum FeedSignalKind
+{
+    [JsonStringEnumMemberName("impression")]
+    Impression,
+    [JsonStringEnumMemberName("start")]
+    Start,
+    [JsonStringEnumMemberName("finish")]
+    Finish,
+    [JsonStringEnumMemberName("like")]
+    Like,
+    [JsonStringEnumMemberName("favorite")]
+    Favorite,
+    [JsonStringEnumMemberName("skip")]
+    Skip,
+    [JsonStringEnumMemberName("notInterested")]
+    NotInterested,
+    [JsonStringEnumMemberName("openDetail")]
+    OpenDetail,
+}
+
+public sealed record FeedSignal
+{
+    [JsonPropertyName("itemID")]
+    public required string ItemID { get; init; }
+    [JsonPropertyName("sourceID")]
+    public required string SourceID { get; init; }
+    [JsonPropertyName("kind")]
+    public FeedSignalKind Kind { get; init; }
+    [JsonPropertyName("watchedSeconds")]
+    public double WatchedSeconds { get; init; }
+    [JsonPropertyName("atEpoch")]
+    public int AtEpoch { get; init; }
+}
+
+public sealed record FeedRequest
+{
+    [JsonPropertyName("cursor")]
+    public required string Cursor { get; init; }
+    [JsonPropertyName("limit")]
+    public int Limit { get; init; }
+    [JsonPropertyName("shortOnly")]
+    public bool ShortOnly { get; init; }
+    [JsonPropertyName("mixLongDramas")]
+    public bool MixLongDramas { get; init; }
+    [JsonPropertyName("sourceIDs")]
+    public required List<string> SourceIDs { get; init; }
+}
+
+public sealed record FeedPage
+{
+    [JsonPropertyName("items")]
+    public required List<FeedItem> Items { get; init; }
+    [JsonPropertyName("cursor")]
+    public required string Cursor { get; init; }
+    [JsonPropertyName("hasMore")]
+    public bool HasMore { get; init; }
+    [JsonPropertyName("sourceCount")]
+    public int SourceCount { get; init; }
+    [JsonPropertyName("generatedAtEpoch")]
+    public int GeneratedAtEpoch { get; init; }
+}
+
 public sealed record HostFeatureFlags
 {
     [JsonPropertyName("library")]

@@ -112,10 +112,21 @@ private struct PhoneThemeKey: EnvironmentKey {
     static let defaultValue = PhoneTheme.light
 }
 
+/// 底部胶囊栏从安全区里额外占走的高度。
+/// 页面里的悬浮控件要按它往下补回来，否则会比设计位置高一截。
+private struct PhoneBottomReserveKey: EnvironmentKey {
+    static let defaultValue: CGFloat = 0
+}
+
 extension EnvironmentValues {
     var phoneTheme: PhoneTheme {
         get { self[PhoneThemeKey.self] }
         set { self[PhoneThemeKey.self] = newValue }
+    }
+
+    var phoneBottomReserve: CGFloat {
+        get { self[PhoneBottomReserveKey.self] }
+        set { self[PhoneBottomReserveKey.self] = newValue }
     }
 }
 

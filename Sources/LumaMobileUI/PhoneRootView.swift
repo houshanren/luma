@@ -36,7 +36,11 @@ public struct PhoneRootView: View {
     @State private var orbDrag: CGSize = .zero
     /// 底部 Tab 的选中胶囊：切页签时在选项之间滑动。
     @Namespace private var tabPill
+    /// 底部胶囊的实测高度：内容预留按它算，栏样式改了也不会漂。
+    @State private var tabBarHeight: CGFloat = 0
     @Environment(\.colorScheme) private var systemScheme
+    /// 顶部状态栏 / 底部胶囊的颜色诉求：影院压在视频、大图上时要白字与深色玻璃。
+    @State private var chrome = PhoneChromeModel()
     /// 回到前台时补拉一次主机源清单：Mac 上刚加的站点不用重启 App 才出现。
     @Environment(\.scenePhase) private var scenePhase
     /// 首次进入前台（冷启动）不算「从系统设置回来」，见下方 onChange。
@@ -83,31 +87,42 @@ public struct PhoneRootView: View {
 
             content
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
-                // 悬浮胶囊栏浮在页面上：给内容留出它的高度，滚到底不会被挡住。
-                .safeAreaInset(edge: .bottom, spacing: 0) {
-                    Color.clear.frame(height: 80)
-                }
+                // 底部留白不在这里加：NavigationStack 会把祖先的安全区吞掉，
+                // 这里留多少都进不到页面里的 List / ScrollView，见下方 `bottomReserve`。
                 // 播放器是铺在最上层的全屏层：进入播放时把底下的页面藏掉，
                 // 转横屏时那一帧重排（剧照、剧集列表往右挪）就不会漏到画面上。
                 .opacity(playback.target == nil ? 1 : 0)
 
             // 底部渐隐：内容滚到栏后自然淡出，玻璃胶囊不会压在半截海报上。
             // 拖动时内容一直在动，这里要压得住，图标和文字才始终看得清。
+            // 首页压着视频时这层换成黑色：白色底在暗画面上会糊出一条灰带。
             LinearGradient(stops: [
-                .init(color: theme.bg.opacity(0), location: 0),
-                .init(color: theme.bg.opacity(0.42), location: 0.55),
-                .init(color: theme.bg.opacity(0.78), location: 1)
+                .init(color: bottomScrimBase.opacity(0), location: 0),
+                .init(color: bottomScrimBase.opacity(0.42), location: 0.55),
+                .init(color: bottomScrimBase.opacity(0.78), location: 1)
             ], startPoint: .top, endPoint: .bottom)
                 .frame(height: 132)
                 .frame(maxWidth: .infinity)
                 .padding(.bottom, -30)
+                // 安全区被 `bottomReserve` 抬高了，这一层跟着往下挪回去，位置不动。
+                .offset(y: bottomReserve)
                 .allowsHitTesting(false)
                 .opacity(playback.target == nil ? 1 : 0)
 
             tabBar
                 .padding(.horizontal, 16)
+                .background {
+                    // 量胶囊自身的布局高度（放在负 padding 之前，量的才是整颗胶囊）。
+                    GeometryReader { proxy in
+                        Color.clear.preference(key: PhoneTabBarHeightKey.self,
+                                               value: proxy.size.height)
+                    }
+                }
                 // 贴着 home indicator 上沿，和地图底栏一样尽量往下靠。
-                .padding(.bottom, -6)
+                .padding(.bottom, -Self.tabBarOverhang)
+                // 安全区抬高的那一段在这里抵消：用 offset 而不是负 padding，
+                // 否则 padding 把高度压成负数会被夹到 0，栏会跟真位置差一截。
+                .offset(y: bottomReserve)
                 .opacity(playback.target == nil ? 1 : 0)
 
             // 临时探针：SIMCTL_CHILD_LUMA_DEV_GRID=1 时整屏换成 Mac 那套照片网格，
@@ -122,7 +137,7 @@ public struct PhoneRootView: View {
                     askAI(tab: tab, question: nil)
                 }
                 .scaleEffect(0.74)
-                .offset(x: orbDX + orbDrag.width, y: orbDY + orbDrag.height)
+                .offset(x: orbDX + orbDrag.width, y: orbDY + orbDrag.height + bottomReserve)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
                 .padding(.trailing, 16)
                 .padding(.bottom, 82)
@@ -142,6 +157,8 @@ public struct PhoneRootView: View {
                 PhoneAILayer(model: model, context: aiContext, seed: aiSeed) {
                     closeAI()
                 }
+                // 输入框按安全区底排的，安全区被 `bottomReserve` 抬高了就补回来。
+                .padding(.bottom, -bottomReserve)
                 .transition(.opacity)
             }
 
@@ -149,6 +166,7 @@ public struct PhoneRootView: View {
                 PhoneToastView(message: message)
                     .padding(.horizontal, 24)
                     .padding(.bottom, 92)
+                    .offset(y: bottomReserve)
                     .transition(.move(edge: .bottom).combined(with: .opacity))
             }
 
@@ -161,8 +179,18 @@ public struct PhoneRootView: View {
             }
         }
         .environment(\.phoneTheme, theme)
+        .environment(chrome)
+        .environment(\.phoneBottomReserve, bottomReserve)
         .environment(toast)
         .environment(playback)
+        // 页面内容的底部留白：NavigationStack 会吞掉祖先的 safeArea，
+        // 只能从 UIViewController 这一层往里加，页面里的 List / ScrollView 才吃得到。
+        .background { PhoneBottomReserve(value: bottomReserve) }
+        // 胶囊高度的实测值回流：只用来算底部预留，不参与底栏自身的布局。
+        .onPreferenceChange(PhoneTabBarHeightKey.self) { height in
+            guard height > 0, abs(height - tabBarHeight) > 0.5 else { return }
+            tabBarHeight = height
+        }
         // 播放器单独占一层窗口：无论当前是 push 页、sheet 还是全屏搜索，
         // 播放窗口都一定在最上面；关闭时窗口一起收掉，不会出现「只出声不出画面」。
         .onChange(of: playback.target?.id, initial: true) { _, _ in
@@ -170,7 +198,10 @@ public struct PhoneRootView: View {
                 PlayerWindowPresenter.shared.show(center: playback, client: model.client)
             }
         }
-        .preferredColorScheme(colorSchemeOverride)
+        // 深色大图页面把状态栏文字切成白色：`.preferredColorScheme` 只有从这一层
+        // 设才压得住下面的设定（子视图设会被这里的值盖掉）。
+        // 页签是叠着保活的，不在影院页时不能沿用影院页留下的偏好。
+        .preferredColorScheme(chrome.lightStatusBar && tab == .cinema ? .dark : colorSchemeOverride)
         .transaction { transaction in
             if !motionEnabled { transaction.disablesAnimations = true }
         }
@@ -335,10 +366,16 @@ public struct PhoneRootView: View {
                 }
             }
         }
+        // 页面本身也能左右滑换页签（影院 / 电视 / 资源自己有横向分段，归它们接管）。
+        .simultaneousGesture(pageSwipe)
         .onChange(of: tab) { old, fresh in
             // 离开电视 / 影院 / 资源时清掉它们记住的上部 tab：下次回来就是默认那一屏。
             MobileSubtabMemory.reset(for: old)
             visitedTabs.insert(fresh)
+            // 页面据此收掉 push 的详情页、回到默认那一屏：左右切页签不会再落在详情上。
+            NotificationCenter.default.post(name: .lumaPhoneTabChanged,
+                                            object: nil,
+                                            userInfo: ["from": old.rawValue, "to": fresh.rawValue])
         }
     }
 
@@ -388,37 +425,116 @@ public struct PhoneRootView: View {
         }
     }
 
+    /// 底栏点击 / 滑动的轻震：生成器只建一次并预热，点下去不用等 Taptic 引擎醒过来。
+    private static let tabHaptics: UIImpactFeedbackGenerator = {
+        let generator = UIImpactFeedbackGenerator(style: .light)
+        generator.prepare()
+        return generator
+    }()
+
+    /// 切页签：先换页、再震动，震感不会挡在切换前面。
+    private func select(_ item: PhoneTab) {
+        guard tab != item, visibleTabs.contains(item) else { return }
+        // 先把目标页挂上来（此时还不可见），再切页签，首访也能走完整的进场效果。
+        visitedTabs.insert(item)
+        withAnimation(.easeOut(duration: 0.2)) { tab = item }
+        Self.tabHaptics.impactOccurred()
+        Self.tabHaptics.prepare()
+    }
+
+    /// 左右滑底栏换页：和点按走同一条路径。
+    private var tabSwipe: some Gesture {
+        DragGesture(minimumDistance: 14)
+            .onEnded { value in
+                let dx = value.translation.width
+                guard abs(dx) > 40, abs(dx) > abs(value.translation.height) * 1.2,
+                      let index = visibleTabs.firstIndex(of: tab) else { return }
+                let next = index + (dx < 0 ? 1 : -1)
+                guard visibleTabs.indices.contains(next) else { return }
+                select(visibleTabs[next])
+            }
+    }
+
+    /// 页面级左右滑：只在没有横向导轨的页签上接管（我的）。
+    /// 影院横滑是频道、电视是分段、图库是图库 / 精选集 / 搜索，双份手势会同时动，所以让给它们。
+    private var pageSwipe: some Gesture {
+        DragGesture(minimumDistance: 18)
+            .onEnded { value in
+                guard tab == .me else { return }
+                let dx = value.translation.width
+                guard abs(dx) > 46, abs(dx) > abs(value.translation.height) * 1.4,
+                      let index = visibleTabs.firstIndex(of: tab) else { return }
+                let next = index + (dx < 0 ? 1 : -1)
+                guard visibleTabs.indices.contains(next) else { return }
+                select(visibleTabs[next])
+            }
+    }
+
+    /// 底栏图标：资源用用户挑的那枚手绘方框，其余是 SF Symbols 细线稿；选中加深一档。
+    @ViewBuilder
+    private func tabIcon(_ item: PhoneTab, active: Bool) -> some View {
+        if item == .resource {
+            ResourceGlyph()
+                .stroke(style: StrokeStyle(lineWidth: active ? 1.9 : 1.5,
+                                           lineCap: .round, lineJoin: .round))
+                .frame(width: 22, height: 22)
+        } else {
+            Image(systemName: active ? item.selectedIcon : item.icon)
+                .font(.system(size: 22, weight: active ? .regular : .light))
+                .symbolRenderingMode(.monochrome)
+                .contentTransition(.symbolEffect(.replace))
+        }
+    }
+
+    /// 内容最后一行与胶囊顶之间留的缝。
+    private static let tabBarGap: CGFloat = 12
+    /// 胶囊往下探出安全区底的那一段（负 padding）。
+    private static let tabBarOverhang: CGFloat = 14
+
+    /// 页面内容要额外让出的底部留白（相对系统安全区）。
+    /// 胶囊顶距屏幕底 = 安全区底 − 探出量 + 胶囊高；内容想停在它上方一条缝，
+    /// 需要让出的就是「胶囊高 − 探出量 + 缝」，与安全区本身多高无关。
+    /// 底栏 / 渐隐 / Toast / 光球会用同样的数值反向抵消，胶囊在屏幕上的位置不变。
+    private var bottomReserve: CGFloat {
+        // 上界只是一道保险：实测值一旦跑飞（比如量错了层），就别再往安全区里加。
+        guard tabBarHeight > 0, tabBarHeight < 220 else { return 0 }
+        return max(0, tabBarHeight - Self.tabBarOverhang + Self.tabBarGap)
+    }
+
+    /// 底部渐隐的底色：默认跟随主题，首页压着视频时换成黑色。
+    private var bottomScrimBase: Color {
+        chrome.darkTabBar && tab == .cinema ? .black : theme.bg
+    }
+
     /// 底部导航：对齐 iOS 原生「地图」的底部栏——整条悬浮玻璃胶囊、图标在上文字在下，
     /// 选中项是一枚随页签滑动的浅色胶囊；图标统一细线稿，选中换同款实心。
+    /// 首页整屏压着视频时整条转深色：浅色玻璃 + 灰字在暗画面上会糊成一片。
     private var tabBar: some View {
-        HStack(spacing: 0) {
+        let onDark = chrome.darkTabBar && tab == .cinema
+        let activeColor: Color = onDark ? .white : theme.accent
+        let idleColor: Color = onDark ? .white.opacity(0.72) : theme.text2
+        return HStack(spacing: 0) {
             ForEach(visibleTabs, id: \.self) { item in
                 let active = tab == item
                 Button {
-                    guard tab != item else { return }
-                    UIImpactFeedbackGenerator(style: .light).impactOccurred()
-                    // 先把目标页挂上来（此时还不可见），再切页签，首访也能走完整的进场效果。
-                    visitedTabs.insert(item)
-                    withAnimation(.easeOut(duration: 0.26)) { tab = item }
+                    select(item)
                 } label: {
                     VStack(spacing: 4) {
-                        Image(systemName: active ? item.selectedIcon : item.icon)
-                            // 未选中用细一档的线，选中换实心，和地图底栏同一套层级。
-                            .font(.system(size: 22, weight: active ? .regular : .light))
-                            .symbolRenderingMode(.monochrome)
-                            .contentTransition(.symbolEffect(.replace))
+                        tabIcon(item, active: active)
                             .frame(height: 26)
                         Text(item.title)
                             .font(.system(size: 10, weight: .regular))
                     }
-                    .foregroundStyle(active ? theme.accent : theme.text2)
+                    .foregroundStyle(active ? activeColor : idleColor)
                     .padding(.vertical, 7)
                     .padding(.horizontal, 18)
                     // 选中胶囊：只包住图标与文字，切页签时从旧位置滑到新位置。
                     .background {
                         if active {
                             Capsule(style: .continuous)
-                                .fill(theme.accent.opacity(theme.isDark ? 0.26 : 0.14))
+                                .fill(onDark
+                                      ? Color.white.opacity(0.22)
+                                      : theme.accent.opacity(theme.isDark ? 0.26 : 0.14))
                                 .matchedGeometryEffect(id: "tab.pill", in: tabPill)
                         }
                     }
@@ -430,6 +546,8 @@ public struct PhoneRootView: View {
                 .accessibilityAddTraits(active ? .isSelected : [])
             }
         }
+        // 底栏自身也能左右滑：轻扫一格就换到相邻页，点按照旧。
+        .simultaneousGesture(tabSwipe)
         .padding(.horizontal, 8)
         .padding(.vertical, 5)
         .background {
@@ -440,23 +558,27 @@ public struct PhoneRootView: View {
                         .fill(.clear)
                         .glassEffect(.regular, in: Capsule())
                     // 深色下照片会从玻璃里透出来，在玻璃之上再压一层暗底，图标才稳。
-                    if theme.isDark {
-                        Capsule().fill(Color.black.opacity(0.42))
+                    if theme.isDark || onDark {
+                        Capsule().fill(Color.black.opacity(onDark ? 0.38 : 0.42))
                     }
                 } else {
-                    Capsule().fill(.ultraThinMaterial)
+                    Capsule()
+                        .fill(onDark ? AnyShapeStyle(Color.black.opacity(0.38))
+                                     : AnyShapeStyle(.ultraThinMaterial))
                 }
             }
         }
         .overlay {
-            Capsule().strokeBorder(theme.isDark
+            Capsule().strokeBorder(theme.isDark || onDark
                                    ? Color.white.opacity(0.10)
                                    : Color.black.opacity(0.06),
                                    lineWidth: 0.5)
         }
-        .shadow(color: .black.opacity(theme.isDark ? 0.50 : 0.10), radius: 18, y: 6)
+        .shadow(color: .black.opacity(theme.isDark || onDark ? 0.45 : 0.10), radius: 18, y: 6)
         // 胶囊自己走弹簧，页面切换仍用上面的 easeOut，两者互不牵连。
         .animation(.spring(response: 0.32, dampingFraction: 0.78), value: tab)
+        // 进出首页时整条胶囊平滑转色，不硬切。
+        .animation(.easeOut(duration: 0.2), value: onDark)
     }
 
     // MARK: - AI
@@ -581,6 +703,12 @@ enum PhoneTab: String, CaseIterable {
 /// iPad 端仍在用：时间范围。
 enum LibraryScope: CaseIterable { case year, month, all }
 
+extension Notification.Name {
+    /// 底部页签切换：`from` / `to` 是 `PhoneTab.rawValue`。
+    /// 各页据此在离开自己时收掉 push 的详情页，在回到自己时落回默认那一屏。
+    static let lumaPhoneTabChanged = Notification.Name("luma.phone.tabChanged")
+}
+
 // MARK: - 上部 tab 的「不记忆」规则
 
 /// 电视 / 影院 / 资源的上部 tab 只是当前浏览位置，不该当成偏好长期记住：
@@ -595,7 +723,7 @@ enum MobileSubtabMemory {
 
     static func resetCinema() {
         let defaults = UserDefaults.standard
-        defaults.set(PhoneCinemaView.allTitle, forKey: SettingsKeys.mobileCinemaCategory)
+        defaults.set(PhoneCinemaView.feedKey, forKey: SettingsKeys.mobileCinemaCategory)
         defaults.set("", forKey: SettingsKeys.mobileCinemaSource)
     }
 
@@ -618,6 +746,64 @@ enum MobileSubtabMemory {
         case .resource: resetResource()
         case .library, .me: break
         }
+    }
+}
+
+/// 底部胶囊的实测高度：胶囊自身布局高度往上冒，内容预留据此计算。
+private struct PhoneTabBarHeightKey: PreferenceKey {
+    static var defaultValue: CGFloat = 0
+    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) {
+        value = max(value, nextValue())
+    }
+}
+
+/// 把底部留白塞进宿主控制器的安全区。
+/// 页面内容是 `NavigationStack`，祖先用 `safeAreaInset` 加的留白会被它整个吞掉；
+/// UIViewController 这一层的 `additionalSafeAreaInsets` 才能一路传到最里面的 List / ScrollView。
+private struct PhoneBottomReserve: UIViewControllerRepresentable {
+    let value: CGFloat
+
+    func makeUIViewController(context: Context) -> Controller { Controller() }
+
+    func updateUIViewController(_ controller: Controller, context: Context) {
+        controller.value = value
+    }
+
+    final class Controller: UIViewController {
+        var value: CGFloat = 0 {
+            didSet {
+                guard abs(parent?.additionalSafeAreaInsets.bottom ?? 0 - value) > 0.5 else { return }
+                apply()
+            }
+        }
+
+        override func didMove(toParent parent: UIViewController?) {
+            super.didMove(toParent: parent)
+            apply()
+        }
+
+        private func apply() {
+            parent?.additionalSafeAreaInsets.bottom = value
+        }
+    }
+}
+
+/// 「资源」页签的图标：圆角方框里一横一竖，像一格分好的柜子。
+/// 其余页签用 SF Symbols，这一枚按用户选定的图形手绘，线宽跟细线稿对齐。
+private struct ResourceGlyph: Shape {
+    func path(in rect: CGRect) -> Path {
+        var path = Path()
+        let box = rect.insetBy(dx: 1.6, dy: 1.6)
+        path.addRoundedRect(in: box,
+                            cornerSize: CGSize(width: box.width * 0.26, height: box.width * 0.26),
+                            style: .continuous)
+        let splitY = box.minY + box.height * 0.36
+        let splitX = box.minX + box.width * 0.42
+        path.move(to: CGPoint(x: box.minX, y: splitY))
+        path.addLine(to: CGPoint(x: box.maxX, y: splitY))
+        path.move(to: CGPoint(x: splitX, y: splitY))
+        path.addLine(to: CGPoint(x: splitX, y: box.maxY))
+        return path
     }
 }
 #endif

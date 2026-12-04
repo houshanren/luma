@@ -1,12 +1,21 @@
 #if os(iOS)
 import SwiftUI
+import UIKit
 import LumaMobileKit
 import LumaDomain
 import LumaRemoteClient
 
 enum LibrarySegment: String, CaseIterable { case photos, albums, search
     var label: String {
-        switch self { case .photos: return "照片"; case .albums: return "相簿"; case .search: return "搜索" }
+        switch self { case .photos: return "图库"; case .albums: return "精选集"; case .search: return "搜索" }
+    }
+    /// 折叠标题旁的小图标：切换视图时跟原生图库一样一眼能认出来。
+    var symbol: String {
+        switch self {
+        case .photos: return "photo.on.rectangle"
+        case .albums: return "rectangle.stack"
+        case .search: return "magnifyingglass"
+        }
     }
 }
 
@@ -17,6 +26,20 @@ enum TimeScope: String, CaseIterable { case year, month, day, all
         case .month: return "月"
         case .day: return "日"
         case .all: return "所有照片"
+        }
+    }
+}
+
+/// 图库的来源范围：本机相册、主机镜像，或者两边合并。
+/// 图库与精选集共用同一个值，切过去之后两边看到的是同一份来源。
+enum LibrarySourceScope: String, CaseIterable {
+    case all, local, host
+
+    var label: String {
+        switch self {
+        case .all: return "全部"
+        case .local: return "本机"
+        case .host: return "主机"
         }
     }
 }
@@ -55,6 +78,8 @@ struct PhoneLibraryView: View {
     @Environment(MobilePlaybackCenter.self) private var playback
 
     @State private var scope: TimeScope = .all
+    /// 来源范围：默认两边都看，可切成只看本机 / 只看主机。
+    @State private var sourceScope: LibrarySourceScope = .all
     @State private var layout: GridLayout = .grid
     @State private var selecting = false
     @State private var selection: Set<String> = []
@@ -74,6 +99,8 @@ struct PhoneLibraryView: View {
     /// 本机视觉索引：人物 / 场景 / 地点 / 关键词都在手机上算。
     @State private var vision = MobileVisionIndex.shared
     @State private var visionKind: MobileVisionKind?
+    /// 分类摘要的低频缓存：索引在后台跑时，界面不跟着每张照片重算。
+    @State private var visionSummaries: [MobileVisionKind: MobileVisionSummary] = [:]
     @AppStorage(SettingsKeys.mobileLibraryColumns) private var gridColumns = 3
     @AppStorage(SettingsKeys.mobileLibraryVideoBadge) private var videoBadge = true
     @AppStorage(SettingsKeys.mobileLibrarySyncedBadge) private var syncedBadge = true
@@ -84,6 +111,22 @@ struct PhoneLibraryView: View {
     /// 主机相簿目录：数量与封面由主机下发，和 iPad 同一份。
     @State private var catalog = HostLibraryCatalog.shared
     @State private var hostAlbumTarget: HostAlbumNode?
+    /// 精选集二级页的导航栈：分类 / 最近删除 / 体检都从这里进，能系统返回。
+    @State private var route: [LibraryRoute] = []
+    /// 顶栏折叠：滚过标题高度后收成一行小标题，照片从状态栏下面穿过去。
+    /// 只在跨过阈值时改一次布尔值：滚动过程中不再逐像素刷新整个页面。
+    /// 合并后的时间线与日期分组缓存：2000+ 张时不能在每次刷新里重排。
+    @State private var cachedEntries: [MobileLibraryEntry] = []
+    @State private var cachedGroups: [(title: String, items: [MobileLibraryEntry])] = []
+    /// 正在续页：最后一张反复出现时不再连环请求。
+    @State private var isLoadingMore = false
+    /// 状态栏高度：内容要顶到屏顶，标题要压在状态栏下面，两边都靠它对齐。
+    @State private var safeTop: CGFloat = 47
+    /// 首次进图库时只自动滚到最新一次，之后用户停在哪就是哪。
+    @State private var didJumpToLatest = false
+    /// 三个视图之间跟手横滑：拖动时内容跟着手指走，松手换页后再从另一侧滑回来。
+    @State private var pageDrag: CGFloat = 0
+    @State private var isSlidingSegment = false
 
     private let hotWords = ["云海", "城市夜景", "人像", "猫", "咖啡", "海边", "公路", "秋天"]
 
@@ -98,12 +141,66 @@ struct PhoneLibraryView: View {
         var id: String { rawValue }
     }
 
+    /// 从精选集 push 进去的二级页：统一走导航栈，不再各弹各的 sheet。
+    private enum LibraryRoute: Hashable {
+        case categories
+        case recent
+        case health
+        case vision(MobileVisionKind)
+    }
+
+    private var libraryRoot: some View {
+        GeometryReader { proxy in
+            ZStack(alignment: .top) {
+                theme.bg.ignoresSafeArea()
+
+                content
+                    .ignoresSafeArea(edges: .top)
+                    // 图库 / 精选集 / 搜索走跟手横滑：切页不再硬切。
+                    .offset(x: pageDrag)
+
+                topBar
+                    .padding(.top, safeTop + 6)
+                    .opacity(playback.target == nil ? 1 : 0)
+            }
+            .task {
+                // GeometryReader 在父级已经消费安全区时拿到的是 0，
+                // 直接读窗口的真实状态栏高度，标题才不会压到灵动岛上。
+                let window = UIApplication.shared.connectedScenes
+                    .compactMap { $0 as? UIWindowScene }
+                    .flatMap(\.windows)
+                    .first { $0.isKeyWindow }
+                let inset = window?.safeAreaInsets.top ?? proxy.safeAreaInsets.top
+                if inset > 0, abs(inset - safeTop) > 0.5 { safeTop = inset }
+                #if DEBUG
+                // 录像用：SIMCTL_CHILD_LUMA_DEV_LIBRARY_SWIPE=1 延迟一秒自动滑到下一段。
+                if ProcessInfo.processInfo.environment["LUMA_DEV_LIBRARY_SWIPE"] == "1",
+                   let index = LibrarySegment.allCases.firstIndex(of: segment),
+                   LibrarySegment.allCases.indices.contains(index + 1) {
+                    let target = LibrarySegment.allCases[index + 1]
+                    Task { @MainActor in
+                        try? await Task.sleep(for: .milliseconds(1200))
+                        slideToSegment(target)
+                    }
+                }
+                #endif
+            }
+            // 数据或分组粒度变化才重排：条数 / 回传状态 / 本机总数 / 年·月·日任一变化才重建缓存。
+            .task(id: "\(entriesSignature)|\(scope.rawValue)|\(sourceScope.rawValue)|\(upload.completed)") {
+                rebuildLibraryCache()
+            }
+        }
+    }
+
     var body: some View {
-        VStack(spacing: 0) {
-            topBar
-            content
-                // 照片 / 相簿 / 搜索之间淡入淡出，和分段控件的下划线同步。
-                .animation(.easeOut(duration: 0.2), value: segment)
+        // 图库 / 精选集 / 搜索是三个入口，不是分段控件；
+        // 分类、最近删除、体检这些从精选集 push 进去，系统返回手势可用。
+        NavigationStack(path: $route) {
+            libraryRoot
+                .toolbar(.hidden, for: .navigationBar)
+                .navigationDestination(for: LibraryRoute.self) { route in
+                    libraryDestination(route)
+                }
         }
         .background(theme.bg)
         .sheet(item: $activeSheet, onDismiss: presentPendingSheet) { sheet in
@@ -170,6 +267,8 @@ struct PhoneLibraryView: View {
             }
             #endif
             // 打开图库时扫一遍待回传，并按设置自动续传。
+            // 这一步会遍历全库元数据：放到首屏出来之后再做，不和第一帧抢主线程。
+            try? await Task.sleep(for: .seconds(2))
             upload.scan()
             await upload.autoStart(model: model)
         }
@@ -180,6 +279,8 @@ struct PhoneLibraryView: View {
                   local.total, String(describing: local.access))
             #endif
             guard local.access.canRead else { memories = []; return }
+            // 同样让首屏先稳定：几千张时同步读元数据会顶住主线程。
+            try? await Task.sleep(for: .seconds(1))
             memories = MobileMemoryBuilder.build(from: local.archiveSnapshots())
             #if DEBUG
             NSLog("[Luma] 回忆 %d 条 / 本机 %d 项 / 访问 %@",
@@ -198,7 +299,18 @@ struct PhoneLibraryView: View {
         // 本机识别：照片进来后排队跑一遍，结果落盘，下次只补新照片。
         .task(id: local.total) {
             guard local.access.canRead else { return }
+            // 视觉识别最重：等首屏渲染与首次滚动稳定后再开始，避免进图库就掉帧。
+            try? await Task.sleep(for: .seconds(2.5))
             await vision.indexIfNeeded(library: local)
+        }
+        // 分类摘要低频刷新：索引过程中每两秒收一次，界面不再跟着 analyzedCount 每张重算。
+        .task(id: local.total) {
+            guard local.access.canRead else { return }
+            while !Task.isCancelled {
+                refreshVisionSummaries()
+                if !vision.isIndexing { break }
+                try? await Task.sleep(for: .seconds(2))
+            }
         }
         // 主机从离线变在线（刚配对成功 / 网络回来了）时补一次自动续传。
         .onChange(of: model.isOnline) { _, online in
@@ -304,45 +416,178 @@ struct PhoneLibraryView: View {
         }
     }
 
+    // MARK: - 二级页
+
+    /// 精选集里的入口：push 进导航栈，左上角有返回，不再是弹窗。
+    @ViewBuilder
+    private func libraryDestination(_ route: LibraryRoute) -> some View {
+        Group {
+            switch route {
+            case .categories: PhoneCategoryView(model: model)
+            case .recent: PhoneRecentlyDeletedView()
+            case .health: PhoneHealthView()
+            case .vision(let kind): PhoneVisionView(kind: kind)
+            }
+        }
+        .navigationTitle(routeTitle(route))
+        .navigationBarTitleDisplayMode(.inline)
+    }
+
+    private func routeTitle(_ route: LibraryRoute) -> String {
+        switch route {
+        case .categories: return "全部分类"
+        case .recent: return "最近删除"
+        case .health: return "图库体检"
+        case .vision(let kind): return kind.title
+        }
+    }
+
     // MARK: - 头部
 
-    /// 顶部只留一行：分段 + 右侧动作。原来那块「图库 / 相簿 + 副标题」占两行高度，
-    /// 内容和底部栏之间也就多出一截空档，这里整块收掉。
+    /// 顶栏：只在右边留一组入口，左边完全让给照片；不铺整条背景。
+    /// 「选择」与三个视图入口收进同一枚胶囊，选中项实心，其余透明。
     private var topBar: some View {
-        HStack(spacing: 8) {
-            PhoneSegmented(items: LibrarySegment.allCases, label: { $0.label }, selection: $segment)
-
-            if segment == .photos {
-                if selecting {
-                    Button(allSelected ? "取消全选" : "全选") { toggleSelectAll() }
-                        .font(.system(size: 13))
-                        .foregroundStyle(theme.text2)
-                        .fixedSize()
-                    Button("完成") {
-                        withAnimation(.easeOut(duration: 0.18)) {
-                            selecting = false
-                            selection.removeAll()
+        HStack(spacing: 0) {
+            Spacer(minLength: 0)
+            HStack(spacing: 2) {
+                if segment == .photos {
+                    if selecting {
+                        Button(allSelected ? "取消全选" : "全选") { toggleSelectAll() }
+                            .font(.system(size: 12.5, weight: .medium))
+                            .foregroundStyle(theme.text2)
+                            .padding(.horizontal, 7)
+                            .frame(height: 30)
+                        Button("完成") {
+                            withAnimation(.easeOut(duration: 0.18)) {
+                                selecting = false
+                                selection.removeAll()
+                            }
                         }
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(theme.accent)
+                        .padding(.horizontal, 7)
+                        .frame(height: 30)
+                    } else {
+                        Button("选择") {
+                            withAnimation(.easeOut(duration: 0.18)) { selecting = true }
+                        }
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(theme.text2)
+                        .padding(.horizontal, 9)
+                        .frame(height: 30)
                     }
-                    .font(.system(size: 14, weight: .semibold))
-                    .foregroundStyle(theme.accent)
-                    .fixedSize()
-                } else {
-                    Button("选择") {
-                        withAnimation(.easeOut(duration: 0.18)) { selecting = true }
-                    }
-                    .font(.system(size: 14, weight: .semibold))
-                    .foregroundStyle(theme.accent)
-                    .fixedSize()
+                }
+                ForEach(LibrarySegment.allCases, id: \.self) { item in
+                    libraryEntryButton(item)
                 }
             }
-
-            // AI 收进「⋯」：顶部只留 选择 + 更多，和官方图库一样干净。
-            PhoneCircleButton(systemImage: "ellipsis") { activeSheet = .menu }
+            .padding(.horizontal, 5)
+            .padding(.vertical, 4)
+            .background {
+                if #available(iOS 26.0, *) {
+                    Capsule()
+                        .fill(.clear)
+                        .glassEffect(.regular, in: Capsule())
+                } else {
+                    Capsule().fill(.ultraThinMaterial)
+                }
+            }
+            .overlay {
+                Capsule().strokeBorder(theme.line2.opacity(0.45), lineWidth: 0.5)
+            }
         }
-        .padding(.horizontal, PhoneSpacing.page)
-        .padding(.top, 2)
-        .padding(.bottom, 6)
+        .padding(.horizontal, 14)
+        // 顶栏的选中实心圆跟着分段走：换页时和内容一起过渡。
+        .animation(.easeOut(duration: 0.2), value: segment)
+    }
+
+    /// 顶栏右侧的入口：三个图标常驻，当前页实心圆底，点一下切过去。
+    private func libraryEntryButton(_ item: LibrarySegment) -> some View {
+        let active = segment == item
+        return Button {
+            guard segment != item else { return }
+            slideToSegment(item)
+        } label: {
+            Image(systemName: item.symbol)
+                .font(.system(size: 13.5, weight: .semibold))
+                .foregroundStyle(active ? theme.bg : theme.text3)
+                .frame(width: 30, height: 30)
+                .background(Circle().fill(active ? theme.accent : Color.clear))
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(item.label)
+    }
+
+    // MARK: - 分段横滑
+
+    /// 跟手换视图：拖动时内容跟着手指走，松手过了阈值就滑出去、换内容、再从另一侧滑回来。
+    /// 只挂在纵向列表上（照片网格 / 相簿网格 / 搜索结果），横向导轨仍归它们自己。
+    private var segmentSwipe: some Gesture {
+        DragGesture(minimumDistance: 12)
+            .onChanged { value in
+                guard !isSlidingSegment else { return }
+                let dx = value.translation.width
+                guard abs(dx) > abs(value.translation.height) * 1.2 else { return }
+                // 到头了还往里拖：给一点阻尼，明确告诉用户没有下一页。
+                pageDrag = stepTarget(dx < 0 ? 1 : -1) == nil ? dx * 0.28 : dx
+            }
+            .onEnded { value in
+                guard !isSlidingSegment else { return }
+                let dx = value.translation.width
+                let dy = value.translation.height
+                guard abs(dx) > 64, abs(dx) > abs(dy) * 1.3,
+                      let target = stepTarget(dx < 0 ? 1 : -1) else { return snapBack() }
+                slideToSegment(target)
+            }
+    }
+
+    /// 往这个方向还有没有下一段：没有就不换页，只回弹。
+    private func stepTarget(_ delta: Int) -> LibrarySegment? {
+        let all = LibrarySegment.allCases
+        guard let index = all.firstIndex(of: segment) else { return nil }
+        let next = index + delta
+        return all.indices.contains(next) ? all[next] : nil
+    }
+
+    private func snapBack() {
+        withAnimation(.spring(response: 0.28, dampingFraction: 0.88)) { pageDrag = 0 }
+    }
+
+    /// 换视图的三步：旧页滑出去 → 换内容（不带动画，直接放到另一侧）→ 滑回原位。
+    /// 新内容在滑入的这段时间里铺开，滑到位时已经是可用的页面。
+    private func slideToSegment(_ target: LibrarySegment) {
+        guard target != segment, !isSlidingSegment else { return }
+        let all = LibrarySegment.allCases
+        let from = all.firstIndex(of: segment) ?? 0
+        let to = all.firstIndex(of: target) ?? from
+        let direction: CGFloat = to > from ? 1 : -1
+        let width = UIScreen.main.bounds.width
+        isSlidingSegment = true
+        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+        withAnimation(.easeOut(duration: 0.16)) { pageDrag = -direction * width }
+        Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(170))
+            var transaction = Transaction()
+            transaction.disablesAnimations = true
+            withTransaction(transaction) {
+                pageDrag = direction * width
+                segment = target
+            }
+            withAnimation(.spring(response: 0.30, dampingFraction: 0.9)) { pageDrag = 0 }
+            isSlidingSegment = false
+        }
+    }
+
+    private var librarySubtitle: String {
+        switch segment {
+        case .photos:
+            return "\(entries.count) 个项目"
+        case .albums:
+            return "本机 \(local.albums.count) · 主机 \(catalog.albums.filter { !$0.isFolder }.count) 个相簿"
+        case .search:
+            // 搜索页自己已经有搜索框，这里不再重复「照片、人物、地点」。
+            return "全库搜索"
+        }
     }
 
     // MARK: - 内容
@@ -357,28 +602,36 @@ struct PhoneLibraryView: View {
     }
 
     private var photosContent: some View {
-        ScrollView {
-            LazyVStack(spacing: 0, pinnedViews: [.sectionHeaders]) {
-                if local.access.canRead && (upload.pendingCount > 0 || upload.isRunning) {
-                    uploadStrip
-                        .padding(.top, 2)
-                }
-                if showsNotice {
-                    // 空态只留一张卡：年 / 月、布局、聚合位在没内容时都只是噪音。
-                    notice.padding(.top, 18)
-                } else {
-                    toolsRow
-                    if !entries.isEmpty { aggregationRail }
-                    if local.access == .limited { localAccessBanner }
-                    if entries.isEmpty {
-                        librarySkeleton
+        ScrollViewReader { proxy in
+            ScrollView {
+                LazyVStack(spacing: 0) {
+                    // 顶栏浮在内容上：留出它的高度，照片从这一层下面开始，滚起来再穿到状态栏下。
+                    Color.clear.frame(height: safeTop + 58)
+                    if local.access.canRead && (upload.pendingCount > 0 || upload.isRunning) {
+                        uploadStrip
+                            .padding(.top, 2)
+                    }
+                    if showsNotice {
+                        // 空态只留一张卡：年 / 月、布局、聚合位在没内容时都只是噪音。
+                        notice.padding(.top, 18)
                     } else {
-                        photoGroups
+                        toolsRow
+                        if !entries.isEmpty { aggregationRail }
+                        if local.access == .limited { localAccessBanner }
+                        if entries.isEmpty {
+                            librarySkeleton
+                        } else {
+                            photoGroups
+                        }
                     }
                 }
+                // 底部栏已在布局里占位，这里只留一点收尾空白。
+                .padding(.bottom, 24)
             }
-            // 底部栏已在布局里占位，这里只留一点收尾空白。
-            .padding(.bottom, 24)
+            // 顶栏换成右侧胶囊后不再需要滚动监听：滚起来不触发任何状态更新。
+            // 默认停在最新：第一次进图库直接滚到最后一天，拍得最近的在最下面。
+            .onAppear { jumpToLatest(proxy) }
+            .onChange(of: entries.count) { _, _ in jumpToLatest(proxy) }
         }
         // 双指缩放切列数：放大回 3 列，捏合到 5 列（官方图库也是靠捏合换密度）。
         .simultaneousGesture(
@@ -394,6 +647,39 @@ struct PhoneLibraryView: View {
         .refreshable {
             local.reload()
             await model.refresh()
+        }
+    }
+
+    /// 只自动跳一次：之后用户停在哪就留在哪，不会每次刷新都被拽回底部。
+    /// 用几次短重试代替 `defaultScrollAnchor`：锚点会在第一帧就要求布局到末尾，
+    /// 几千张时那一帧就是明显卡顿；这里等首帧过去再定位，落点更便宜。
+    private func jumpToLatest(_ proxy: ScrollViewProxy) {
+        guard !didJumpToLatest, !cachedGroups.isEmpty else { return }
+        didJumpToLatest = true
+        let last = cachedGroups.count - 1
+        for delay in [0.03, 0.14, 0.32] {
+            DispatchQueue.main.asyncAfter(deadline: .now() + delay) {
+                proxy.scrollTo(last, anchor: .bottom)
+            }
+        }
+    }
+
+    /// 重新收一次分类摘要：只在 task 里调用，body 不直接碰 vision 的计算。
+    private func refreshVisionSummaries() {
+        var next: [MobileVisionKind: MobileVisionSummary] = [:]
+        for kind in MobileVisionKind.allCases {
+            next[kind] = vision.summary(kind, library: local)
+        }
+        visionSummaries = next
+    }
+
+    /// 重新扫描：本机重读相册，主机重新索引；不弹窗，跑完只给一条提示。
+    private func rescanLibrary() {
+        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+        local.reload()
+        Task {
+            await model.refresh()
+            await MainActor.run { toast.show("已重新扫描 · 本机与主机") }
         }
     }
 
@@ -475,6 +761,8 @@ struct PhoneLibraryView: View {
 
             Spacer(minLength: 6)
 
+            sourceSwitch
+
             if layout == .grid {
                 Button {
                     cycleColumns()
@@ -505,6 +793,33 @@ struct PhoneLibraryView: View {
         .padding(.bottom, 8)
     }
 
+    /// 来源切换：全部 / 本机 / 主机。图库与精选集共用，切换后两边同时生效。
+    private var sourceSwitch: some View {
+        HStack(spacing: 0) {
+            ForEach(LibrarySourceScope.allCases, id: \.self) { item in
+                let active = sourceScope == item
+                Button {
+                    guard !active else { return }
+                    UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                    withAnimation(.easeOut(duration: 0.18)) { sourceScope = item }
+                } label: {
+                    Text(item.label)
+                        .font(.system(size: 11, weight: active ? .semibold : .regular))
+                        .foregroundStyle(active ? theme.bg : theme.text3)
+                        .frame(width: 34, height: 24)
+                        .background {
+                            if active { Capsule().fill(theme.accent) }
+                        }
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+            }
+        }
+        .padding(2)
+        .background(Capsule().fill(theme.surface2))
+        .accessibilityLabel("来源 · \(sourceScope.label)")
+    }
+
     /// 3 → 4 → 5 循环，和「图库设置 › 网格列数」共用同一个值。
     private func cycleColumns() {
         let next = gridColumns >= 5 ? 3 : gridColumns + 1
@@ -524,27 +839,15 @@ struct PhoneLibraryView: View {
                     .buttonStyle(.plain)
                 }
                 ForEach(MobileVisionKind.allCases) { kind in
-                    let summary = vision.summary(kind, library: local)
-                    Button {
-                        visionKind = kind
-                    } label: {
-                        railCard(kind: kind, summary: summary)
-                    }
-                    .buttonStyle(.plain)
-                }
-                Button { activeSheet = .menu } label: {
-                    VStack(spacing: 4) {
-                        Image(systemName: "ellipsis").font(.system(size: 15))
-                        Text("更多").font(.system(size: 10))
-                    }
-                    .foregroundStyle(theme.text3)
-                    .frame(width: 66, height: 66)
-                    .overlay {
-                        RoundedRectangle(cornerRadius: 12)
-                            .strokeBorder(theme.line2, style: StrokeStyle(lineWidth: 0.5, dash: [4, 3]))
+                    if let summary = visionSummaries[kind] {
+                        Button {
+                            visionKind = kind
+                        } label: {
+                            railCard(kind: kind, summary: summary)
+                        }
+                        .buttonStyle(.plain)
                     }
                 }
-                .buttonStyle(.plain)
             }
             .padding(.horizontal, PhoneSpacing.page)
         }
@@ -605,18 +908,40 @@ struct PhoneLibraryView: View {
         .clipShape(RoundedRectangle(cornerRadius: 12))
     }
 
-    /// 本机相册 + 主机镜像合并后的时间线：两边按拍摄时间混排。
-    /// 已经回传、且主机这一页能看到同一条的，以主机为准，避免同一张出现两次。
-    private var entries: [MobileLibraryEntry] {
-        let host = model.assets.map(MobileLibraryEntry.host)
-        let hostIDs = Set(model.assets.map(\.id))
-        let localItems = local.assets.compactMap { asset -> MobileLibraryEntry? in
-            if let hostID = upload.hostID(forLocalID: asset.id), hostIDs.contains(hostID) {
+    /// 合并后的时间线（升序）：只读缓存，数据不变就不重排。
+    /// 以前这里是计算属性，滚动时每次 body 刷新都会对 2000+ 张重新排序 + 分组，直接拖慢滑动。
+    private var entries: [MobileLibraryEntry] { cachedEntries }
+
+    /// 缓存刷新的触发键：条数 / 本机总数 / 回传状态任一变化才重建。
+    private var entriesSignature: String {
+        "\(model.assets.count)|\(local.assets.count)|\(local.total)|\(local.namesVersion)|\(upload.pendingCount)|\(upload.completed)"
+    }
+
+    /// 主线程重建一次缓存：按来源筛选、排序、按日期分组。
+    private func rebuildLibraryCache() {
+        let showHost = sourceScope != .local
+        let showLocal = sourceScope != .host
+        let host = showHost ? model.assets.map(MobileLibraryEntry.host) : []
+        let hostIDs = showHost ? Set(model.assets.map(\.id)) : []
+        let localItems = !showLocal ? [] : local.assets.compactMap { asset -> MobileLibraryEntry? in
+            // 只看本机时不剔除已回传的照片：本机视图要完整。
+            if showHost, let hostID = upload.hostID(forLocalID: asset.id), hostIDs.contains(hostID) {
                 return nil
             }
             return .local(asset)
         }
-        return (host + localItems).sorted { $0.capturedAt > $1.capturedAt }
+        let merged = (host + localItems).sorted { $0.capturedAt < $1.capturedAt }
+
+        var order: [String] = []
+        var buckets: [String: [MobileLibraryEntry]] = [:]
+        buckets.reserveCapacity(64)
+        for entry in merged {
+            let label = groupLabel(entry.capturedAt)
+            if buckets[label] == nil { order.append(label) }
+            buckets[label, default: []].append(entry)
+        }
+        cachedEntries = merged
+        cachedGroups = order.map { ($0, buckets[$0] ?? []) }
     }
 
     private var showsNotice: Bool {
@@ -684,16 +1009,24 @@ struct PhoneLibraryView: View {
         .padding(.top, 2)
     }
 
-    private var grouped: [(title: String, items: [MobileLibraryEntry])] {
-        var order: [String] = []
-        var buckets: [String: [MobileLibraryEntry]] = [:]
-        for entry in entries {
-            let label = groupLabel(entry.capturedAt)
-            if buckets[label] == nil { order.append(label) }
-            buckets[label, default: []].append(entry)
-        }
-        return order.map { ($0, buckets[$0] ?? []) }
-    }
+    /// 日期分组：只读缓存，不再每次刷新重算。
+    private var grouped: [(title: String, items: [MobileLibraryEntry])] { cachedGroups }
+
+    /// 日期格式器只建一次：`groupLabel` 以前每张照片都 new 一个 DateFormatter，
+    /// 2000 张就是 2000 次格式器初始化，分组阶段能占掉大半时间。
+    private static let monthFormatter: DateFormatter = {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "zh_CN")
+        formatter.dateFormat = "yyyy年 M 月"
+        return formatter
+    }()
+
+    private static let dayFormatter: DateFormatter = {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "zh_CN")
+        formatter.dateFormat = "M月d日 EEEE"
+        return formatter
+    }()
 
     private func groupLabel(_ date: Date) -> String {
         let calendar = Calendar.current
@@ -701,26 +1034,23 @@ struct PhoneLibraryView: View {
         case .year:
             return "\(calendar.component(.year, from: date))年"
         case .month:
-            let f = DateFormatter()
-            f.locale = Locale(identifier: "zh_CN")
-            f.dateFormat = "yyyy年 M 月"
-            return f.string(from: date)
+            return Self.monthFormatter.string(from: date)
         case .day, .all:
             if calendar.isDateInToday(date) { return "今天" }
             if calendar.isDateInYesterday(date) { return "昨天" }
-            let f = DateFormatter()
-            f.locale = Locale(identifier: "zh_CN")
-            f.dateFormat = "M月d日 EEEE"
-            return f.string(from: date)
+            return Self.dayFormatter.string(from: date)
         }
     }
 
     @ViewBuilder
     private var photoGroups: some View {
-        ForEach(Array(grouped.enumerated()), id: \.offset) { _, group in
+        ForEach(Array(grouped.enumerated()), id: \.offset) { index, group in
             Section {
                 grid(for: group.items)
                     .padding(.bottom, 16)
+                    // 定位锚点必须挂在真实布局的网格上：Section 本身不是可滚动子视图，
+                    // 挂在 Section 上的 id 找不到，滚到底会失效。
+                    .id(index)
             } header: {
                 dayHeader(group.title, count: group.items.count)
             }
@@ -744,7 +1074,8 @@ struct PhoneLibraryView: View {
         .padding(.horizontal, PhoneSpacing.page)
         .padding(.top, 12)
         .padding(.bottom, 6)
-        .background(theme.bg)
+        // 吸顶日期头用薄材质：照片从后面穿过去时还能透一点，不像一块实心遮罩。
+        .background(.ultraThinMaterial)
     }
 
     @ViewBuilder
@@ -759,6 +1090,8 @@ struct PhoneLibraryView: View {
                 }
             }
             .padding(.horizontal, gridSpacing)
+            // 照片主体上左右滑：图库 ⇄ 精选集 ⇄ 搜索。
+            .simultaneousGesture(segmentSwipe)
         case .list:
             LazyVStack(spacing: 0) {
                 ForEach(items) { entry in
@@ -767,14 +1100,20 @@ struct PhoneLibraryView: View {
                         .onAppear { loadMoreIfNeeded(entry) }
                 }
             }
+            .simultaneousGesture(segmentSwipe)
         }
     }
 
     private func loadMoreIfNeeded(_ entry: MobileLibraryEntry) {
-        guard entry.id == entries.last?.id else { return }
-        // 两边各自还有下一页：到底了一起续上。
-        Task { await model.loadMore() }
-        local.loadMore()
+        guard entry.id == entries.last?.id, !isLoadingMore else { return }
+        isLoadingMore = true
+        Task {
+            await model.loadMore()
+            local.loadMore()
+            // 给续页留一点时间：最后一张反复出现时不会连环请求。
+            try? await Task.sleep(for: .milliseconds(700))
+            isLoadingMore = false
+        }
     }
 
     /// 单格缩略图：外层用 Color.clear 撑成正方形，图片自己铺满再裁切。
@@ -839,13 +1178,21 @@ struct PhoneLibraryView: View {
             .animation(.easeOut(duration: 0.18), value: selected)
     }
 
+    /// 网格缩略图的目标像素：按列数与屏幕倍率算，3 列约 440，5 列约 264。
+    /// 之前按 2.2 倍算，3 列只取到 320 左右，Retina 上就会发糊。
+    private var thumbPixel: CGFloat {
+        let width = UIScreen.main.bounds.width
+        let count = CGFloat(max(2, min(gridColumns, 6)))
+        return min(640, max(240, width / count * UIScreen.main.scale))
+    }
+
     /// 缩略图本体：本机与主机各走各的取图通道。
     @ViewBuilder
     private func thumb(_ entry: MobileLibraryEntry) -> some View {
         if let host = entry.hostAsset, let image = model.thumbnails[host.id] {
             Image(uiImage: image).resizable().scaledToFill()
         } else if let localAsset = entry.localAsset {
-            MobileLocalThumb(asset: localAsset, pixel: 400)
+            MobileLocalThumb(asset: localAsset, pixel: thumbPixel)
         } else {
             theme.surface2
         }
@@ -963,76 +1310,473 @@ struct PhoneLibraryView: View {
 
     private var albumsContent: some View {
         ScrollView {
-            if model.stage == .ready && !catalog.albums.isEmpty {
-                VStack(alignment: .leading, spacing: 8) {
-                    HStack(spacing: 5) {
-                        Text("主机相簿")
-                            .font(.system(size: 12.5, weight: .semibold))
-                            .foregroundStyle(theme.text)
-                        Text("\(catalog.albums.filter { !$0.isFolder }.count)")
-                            .font(.system(size: 10.5, design: .monospaced))
-                            .foregroundStyle(theme.text4)
-                        Spacer()
-                    }
-                    LazyVGrid(columns: [GridItem(.flexible(), spacing: 12),
-                                        GridItem(.flexible(), spacing: 12)], spacing: 14) {
-                        ForEach(catalog.albums) { album in
-                            Button { hostAlbumTarget = album } label: {
-                                hostAlbumCard(album)
+            LazyVStack(alignment: .leading, spacing: 0) {
+                Color.clear.frame(height: safeTop + 58)
+
+                // 精选集顶部也放一枚来源切换：本机相簿、主机分类可以只看一边。
+                HStack(spacing: 8) {
+                    sourceSwitch
+                    Text(sourceHint)
+                        .font(.system(size: 10.5))
+                        .foregroundStyle(theme.text4)
+                    Spacer(minLength: 0)
+                }
+                .padding(.horizontal, PhoneSpacing.page)
+                .padding(.bottom, 4)
+
+                if sourceScope != .host, !memories.isEmpty {
+                    collectionSection("回忆", detail: "\(memories.count) 段") {
+                        ScrollView(.horizontal, showsIndicators: false) {
+                            HStack(spacing: 10) {
+                                ForEach(memories) { memory in
+                                    Button { memoryTarget = memory } label: {
+                                        memoryPosterCard(memory)
+                                    }
+                                    .buttonStyle(.plain)
+                                }
                             }
-                            .buttonStyle(.plain)
+                            .padding(.horizontal, PhoneSpacing.page)
                         }
                     }
                 }
-                .padding(.horizontal, PhoneSpacing.page)
-                .padding(.top, 8)
-                .padding(.bottom, 6)
-            }
-            if local.access == .denied {
-                PhoneEmptyState(icon: "rectangle.stack", title: "本机相册没打开",
-                                message: "允许访问本机照片后，这里会列出系统智能相簿和你自己建的相簿。",
-                                actionTitle: "去设置") {
-                    local.openSettings()
-                }
-                .padding(.top, 40)
-            } else if local.isLoadingAlbums && local.albums.isEmpty {
-                LazyVGrid(columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)],
-                          spacing: 16) {
-                    ForEach(0..<6, id: \.self) { _ in
-                        PhoneSkeleton(corner: 12)
-                            .aspectRatio(1, contentMode: .fit)
+
+                if !recentDays.isEmpty {
+                    collectionSection("最近的日子", detail: nil) {
+                        ScrollView(.horizontal, showsIndicators: false) {
+                            HStack(spacing: 10) {
+                                ForEach(recentDays, id: \.0) { day in
+                                    Button {
+                                        slideToSegment(.photos)
+                                    } label: {
+                                        recentDayCard(day.0, items: day.1)
+                                    }
+                                    .buttonStyle(.plain)
+                                }
+                            }
+                            .padding(.horizontal, PhoneSpacing.page)
+                        }
                     }
                 }
-                .padding(.horizontal, PhoneSpacing.page)
-                .padding(.top, 12)
-            } else if local.albums.isEmpty && catalog.albums.isEmpty {
-                PhoneEmptyState(icon: "rectangle.stack", title: "本机还没有相簿",
-                                message: "系统会自动整理「最近项目 / 视频 / 截屏」等相簿，你自己建的也会出现在这里。")
-                    .padding(.top, 40)
-            } else {
-                LazyVGrid(columns: [GridItem(.flexible(), spacing: 12),
-                                    GridItem(.flexible(), spacing: 12)],
-                          spacing: 16) {
-                    ForEach(local.albums) { album in
+
+                // 分类全部平铺：人物 / 场景 / 地点都是封面卡，不再藏在列表行里。
+                if sourceScope != .host {
+                    LazyVGrid(columns: [GridItem(.flexible(), spacing: 10),
+                                        GridItem(.flexible(), spacing: 10)],
+                              spacing: 16) {
+                        ForEach(MobileVisionKind.allCases) { kind in
+                            if let summary = visionSummaries[kind] {
+                                Button {
+                                    route.append(.vision(kind))
+                                } label: {
+                                    categoryTile(title: kind.title,
+                                                 count: summary.count,
+                                                 cover: summary.cover,
+                                                 symbol: kind.symbol)
+                                }
+                                .buttonStyle(.plain)
+                            }
+                        }
                         Button {
-                            albumTarget = album
+                            route.append(.recent)
                         } label: {
-                            albumCard(album)
+                            categoryTile(title: "最近删除", count: 0, cover: nil, symbol: "trash")
+                        }
+                        .buttonStyle(.plain)
+                        Button {
+                            route.append(.health)
+                        } label: {
+                            categoryTile(title: "图库体检", count: 0, cover: nil, symbol: "heart.text.square")
                         }
                         .buttonStyle(.plain)
                     }
+                    .padding(.horizontal, PhoneSpacing.page)
+                    .padding(.top, 14)
+                    // 分类磁贴上也认左右滑。
+                    .simultaneousGesture(segmentSwipe)
                 }
+
+                // 重新扫描是动作，不是分类：做成一条窄按钮。
+                Button {
+                    rescanLibrary()
+                } label: {
+                    HStack(spacing: 8) {
+                        Image(systemName: "arrow.triangle.2.circlepath")
+                            .font(.system(size: 11, weight: .semibold))
+                        Text("重新扫描图库")
+                            .font(.system(size: 12, weight: .medium))
+                    }
+                    .foregroundStyle(theme.accent)
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 38)
+                    .background(RoundedRectangle(cornerRadius: 11).fill(theme.accentSoft))
+                }
+                .buttonStyle(.plain)
                 .padding(.horizontal, PhoneSpacing.page)
-                .padding(.top, 8)
-                .padding(.bottom, 30)
+                .padding(.top, 12)
+
+                // 主机分类：主机下发什么就按组平铺什么（媒体类型 / 更多项目 / 场景…），
+                // 点进去直接用同一套主机分页网格，不再藏二级菜单。
+                if sourceScope != .local {
+                    ForEach(hostCategoryGroups) { group in
+                        hostCategorySection(group)
+                    }
+                    if !hostSceneRows.isEmpty {
+                        hostSceneSection
+                    }
+                }
+
+                // 本机与主机分开两组：哪边的相簿、有没有回传，一眼能看清。
+                if sourceScope != .host, !local.albums.isEmpty {
+                    collectionSection("本机相簿", detail: "\(local.albums.count) 本") {
+                        LazyVGrid(columns: [GridItem(.flexible(), spacing: 12),
+                                            GridItem(.flexible(), spacing: 12)],
+                                  spacing: 16) {
+                            ForEach(local.albums) { album in
+                                Button { albumTarget = album } label: {
+                                    albumCard(album)
+                                }
+                                .buttonStyle(.plain)
+                            }
+                        }
+                        .padding(.horizontal, PhoneSpacing.page)
+                        .simultaneousGesture(segmentSwipe)
+                    }
+                }
+
+                if sourceScope != .local, !catalog.albums.isEmpty {
+                    collectionSection("主机相簿", detail: "\(hostAlbumCount) 本 · \(model.host?.hostName ?? "Mac")") {
+                        LazyVGrid(columns: [GridItem(.flexible(), spacing: 12),
+                                            GridItem(.flexible(), spacing: 12)],
+                                  spacing: 16) {
+                            ForEach(catalog.albums) { album in
+                                Button { hostAlbumTarget = album } label: {
+                                    hostAlbumCard(album)
+                                }
+                                .buttonStyle(.plain)
+                            }
+                        }
+                        .padding(.horizontal, PhoneSpacing.page)
+                        .simultaneousGesture(segmentSwipe)
+                    }
+                }
+
+                if local.access == .denied {
+                    PhoneEmptyState(icon: "rectangle.stack", title: "本机相册没打开",
+                                    message: "允许访问本机照片后，这里会列出系统智能相簿和你自己建的相簿。",
+                                    actionTitle: "去设置") {
+                        local.openSettings()
+                    }
+                    .padding(.top, 24)
+                } else if local.albums.isEmpty && catalog.albums.isEmpty && memories.isEmpty {
+                    PhoneEmptyState(icon: "rectangle.stack", title: "精选集还是空的",
+                                    message: "照片进来后，回忆、最近的日子、本机与主机相簿会在这里分组出现。")
+                        .padding(.top, 24)
+                }
+
+                if upload.pendingCount > 0 || upload.isRunning {
+                    uploadStrip
+                        .padding(.horizontal, PhoneSpacing.page)
+                        .padding(.top, 20)
+                }
             }
+            .padding(.bottom, 32)
         }
         // 授权状态变化后重跑：第一次进来可能还在系统授权弹窗里，
         // 用户点了「允许」之后要能自动把相簿读出来，而不是停在空态。
         .task(id: local.access) {
             local.loadAlbumsIfNeeded()
+            await catalog.load(client: model.client)
             await catalog.loadAlbums(client: model.client)
         }
+    }
+
+    /// 顶部那行的小字：告诉用户现在看到的是哪一边、各有多少张。
+    private var sourceHint: String {
+        switch sourceScope {
+        case .all:
+            return "本机 \(local.assets.count) · 主机 \(model.total)"
+        case .local:
+            return "\(local.assets.count) 张 · 只在本机"
+        case .host:
+            return "\(model.total) 张 · 来自 \(model.host?.hostName ?? "主机")"
+        }
+    }
+
+    /// 主机分类分组：去掉上面已经有的入口，剩下的按主机给的顺序平铺。
+    private var hostCategoryGroups: [HostCategoryGroupRows] {
+        catalog.sidebarGroups().compactMap { group in
+            let rows = group.rows.filter { row in
+                switch row.section {
+                case .allPhotos, .albums, .collections, .memories, .recent, .health,
+                     .librarySettings, .people, .places, .keywords, .scenes:
+                    return false
+                default:
+                    return row.scope != nil
+                }
+            }
+            return rows.isEmpty
+                ? nil
+                : HostCategoryGroupRows(id: group.id, title: group.title, rows: rows)
+        }
+    }
+
+    private var hostSceneRows: [HostCategoryRow] { catalog.sceneRows() }
+
+    private func hostCategorySection(_ group: HostCategoryGroupRows) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(group.title)
+                .font(.system(size: 12, weight: .semibold))
+                .foregroundStyle(theme.text3)
+                .padding(.horizontal, PhoneSpacing.page)
+                .padding(.top, 20)
+            hostCategoryCard(group.rows)
+        }
+    }
+
+    private var hostSceneSection: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                Text("场景")
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(theme.text3)
+                Text("主机识别 · \(hostSceneRows.count) 类")
+                    .font(.system(size: 10.5))
+                    .foregroundStyle(theme.text4)
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal, PhoneSpacing.page)
+            .padding(.top, 20)
+            hostCategoryCard(hostSceneRows)
+        }
+    }
+
+    private func hostCategoryCard(_ rows: [HostCategoryRow]) -> some View {
+        VStack(spacing: 0) {
+            ForEach(rows) { row in
+                hostCategoryLink(row)
+                if row.id != rows.last?.id {
+                    Rectangle()
+                        .fill(theme.line)
+                        .frame(height: 0.5)
+                        .padding(.leading, 52)
+                }
+            }
+        }
+        .background(theme.surface, in: RoundedRectangle(cornerRadius: 14))
+        .overlay {
+            RoundedRectangle(cornerRadius: 14).stroke(theme.line, lineWidth: 0.5)
+        }
+        .padding(.horizontal, PhoneSpacing.page)
+        // 主机分类卡片上也能左右滑。
+        .simultaneousGesture(segmentSwipe)
+    }
+
+    @ViewBuilder
+    private func hostCategoryLink(_ row: HostCategoryRow) -> some View {
+        if let scope = row.scope {
+            NavigationLink {
+                HostScopedLibraryView(model: model,
+                                      scopeKey: scope,
+                                      title: row.title,
+                                      search: "",
+                                      onOpen: { _ in },
+                                      onOpenList: { assets, index in
+                                          viewerTarget = ViewerTarget(assets: assets, index: index)
+                                      })
+                .navigationTitle(row.title)
+                .navigationBarTitleDisplayMode(.inline)
+            } label: {
+                hostCategoryLabel(row)
+            }
+            .buttonStyle(.plain)
+        } else {
+            hostCategoryLabel(row)
+        }
+    }
+
+    private func hostCategoryLabel(_ row: HostCategoryRow) -> some View {
+        HStack(spacing: 11) {
+            Image(systemName: row.icon)
+                .font(.system(size: 13.5))
+                .foregroundStyle(theme.accent)
+                .frame(width: 24, height: 24)
+            Text(row.title)
+                .font(.system(size: 14))
+                .foregroundStyle(theme.text)
+            Spacer(minLength: 6)
+            if let count = row.count {
+                Text("\(count)")
+                    .font(.system(size: 12, design: .monospaced))
+                    .foregroundStyle(theme.text4)
+            }
+            Image(systemName: "chevron.right")
+                .font(.system(size: 10, weight: .semibold))
+                .foregroundStyle(theme.text4)
+        }
+        .padding(.horizontal, 14)
+        .frame(height: 46)
+        .contentShape(Rectangle())
+    }
+
+    /// 精选集里的分类卡：封面 + 名称 + 数量，直接平铺，不藏在行里。
+    private func categoryTile(title: String,
+                              count: Int,
+                              cover: MobileLocalAsset?,
+                              symbol: String) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Color.clear
+                .aspectRatio(1, contentMode: .fit)
+                .overlay {
+                    ZStack {
+                        theme.surface3
+                        if let cover {
+                            MobileLocalThumb(asset: cover, pixel: 400)
+                        } else {
+                            Image(systemName: symbol)
+                                .font(.system(size: 26, weight: .light))
+                                .foregroundStyle(theme.text4)
+                        }
+                    }
+                }
+                .clipShape(RoundedRectangle(cornerRadius: 12))
+                .overlay {
+                    RoundedRectangle(cornerRadius: 12).stroke(theme.line, lineWidth: 0.5)
+                }
+            HStack(alignment: .firstTextBaseline, spacing: 4) {
+                Text(title)
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(theme.text)
+                Spacer(minLength: 0)
+                if count > 0 {
+                    Text("\(count)")
+                        .font(.system(size: 10.5, design: .monospaced))
+                        .foregroundStyle(theme.text4)
+                }
+            }
+            .padding(.horizontal, 2)
+        }
+    }
+
+    /// 精选集里的一行入口：图标 + 标题 + 说明 + 右侧箭头，和系统相册一致。
+    private func collectionRow(icon: String,
+                               title: String,
+                               subtitle: String,
+                               action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: 12) {
+                Image(systemName: icon)
+                    .font(.system(size: 15, weight: .medium))
+                    .foregroundStyle(theme.text2)
+                    .frame(width: 24)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(title)
+                        .font(.system(size: 16, weight: .semibold))
+                        .foregroundStyle(theme.text)
+                    Text(subtitle)
+                        .font(.system(size: 10.5))
+                        .foregroundStyle(theme.text4)
+                }
+                Spacer(minLength: 0)
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 10, weight: .semibold))
+                    .foregroundStyle(theme.text4)
+                    .frame(width: 24, height: 24)
+                    .background(Circle().fill(theme.surface2))
+            }
+            .padding(.horizontal, PhoneSpacing.page)
+            .frame(height: 56)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .overlay(alignment: .bottom) {
+            Rectangle()
+                .fill(theme.line)
+                .frame(height: 0.5)
+                .padding(.leading, PhoneSpacing.page + 36)
+        }
+    }
+
+    private func collectionSection<Content: View>(_ title: String,
+                                                  detail: String?,
+                                                  @ViewBuilder content: () -> Content) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                Text(title)
+                    .font(.system(size: 19, weight: .bold))
+                    .foregroundStyle(theme.text)
+                if let detail {
+                    Text(detail)
+                        .font(.system(size: 10.5))
+                        .foregroundStyle(theme.text4)
+                }
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal, PhoneSpacing.page)
+            content()
+        }
+        .padding(.top, 18)
+    }
+
+    private var hostAlbumCount: Int {
+        catalog.albums.filter { !$0.isFolder }.count
+    }
+
+    /// 最近几天：从最新往回取六段，点一下回到图库。
+    private var recentDays: [(String, [MobileLibraryEntry])] {
+        Array(grouped.suffix(6).reversed())
+    }
+
+    private func memoryPosterCard(_ memory: MobileMemory) -> some View {
+        ZStack(alignment: .bottomLeading) {
+            if let cover = memory.cover {
+                MobileLocalThumb(asset: cover, pixel: 320)
+                    .frame(width: 132, height: 168)
+                    .clipped()
+            } else {
+                theme.surface3.frame(width: 132, height: 168)
+            }
+            LinearGradient(colors: [.clear, .black.opacity(0.66)],
+                           startPoint: .center, endPoint: .bottom)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(memory.title)
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(.white)
+                    .lineLimit(1)
+                Text(memory.subtitle)
+                    .font(.system(size: 9))
+                    .foregroundStyle(.white.opacity(0.76))
+                    .lineLimit(1)
+            }
+            .padding(9)
+        }
+        .frame(width: 132, height: 168)
+        .clipShape(RoundedRectangle(cornerRadius: 14))
+    }
+
+    private func recentDayCard(_ title: String, items: [MobileLibraryEntry]) -> some View {
+        ZStack(alignment: .bottomLeading) {
+            if let first = items.first {
+                thumb(first)
+                    .frame(width: 116, height: 148)
+                    .clipped()
+            } else {
+                theme.surface3.frame(width: 116, height: 148)
+            }
+            LinearGradient(colors: [.clear, .black.opacity(0.62)],
+                           startPoint: .center, endPoint: .bottom)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(title)
+                    .font(.system(size: 11.5, weight: .semibold))
+                    .foregroundStyle(.white)
+                    .lineLimit(1)
+                Text("\(items.count) 项")
+                    .font(.system(size: 9))
+                    .foregroundStyle(.white.opacity(0.74))
+            }
+            .padding(8)
+        }
+        .frame(width: 116, height: 148)
+        .clipShape(RoundedRectangle(cornerRadius: 13))
     }
 
     /// 主机相簿卡片：封面 + 名称 + 数量。
@@ -1087,6 +1831,8 @@ struct PhoneLibraryView: View {
 
     private var searchContent: some View {
         VStack(spacing: 0) {
+            // 搜索页不折叠标题，这里直接让出状态栏 + 顶栏的高度。
+            Color.clear.frame(height: safeTop + 58)
             HStack(spacing: 8) {
                 Image(systemName: "magnifyingglass")
                     .font(.system(size: 15)).foregroundStyle(theme.text3)
@@ -1132,6 +1878,8 @@ struct PhoneLibraryView: View {
                     searchResultGrid
                 }
             }
+            // 搜索结果区上左右滑：搜索 ⇄ 图库 / 精选集。
+            .simultaneousGesture(segmentSwipe)
         }
     }
 

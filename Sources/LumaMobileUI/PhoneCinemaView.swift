@@ -2,6 +2,7 @@
 import SwiftUI
 import LumaDomain
 import LumaMobileKit
+import LumaSourceKit
 
 /// 影院页：网盘与在线影院的合集。
 /// 顶部只保留「综合 / 电影 / 电视剧 …」一条分类轨，默认综合；
@@ -9,12 +10,13 @@ import LumaMobileKit
 struct PhoneCinemaView: View {
     @Environment(\.phoneTheme) private var theme
     @Environment(PhoneToast.self) private var toast
+    @Environment(PhoneChromeModel.self) private var chrome
     @State private var store = MobileSourceStore.shared
     @State private var cloud = MobileCloudStore.shared
 
     @State private var path: [MobileSourceRoute] = []
     /// 顶部分类与来源记忆在本机：下次进来就是你上次停的那一屏。
-    @AppStorage(SettingsKeys.mobileCinemaCategory) private var categoryRaw = PhoneCinemaView.allTitle
+    @AppStorage(SettingsKeys.mobileCinemaCategory) private var categoryRaw = PhoneCinemaView.feedKey
     @AppStorage(SettingsKeys.mobileCinemaSource) private var sourceFilterRaw = ""
     /// 站点自己报上来的分类：综合页永远是第一个，其余跟随已接入的源。
     @State private var categoryTitles: [String] = []
@@ -36,42 +38,76 @@ struct PhoneCinemaView: View {
     @State private var drawerGenre = "全部"
     @State private var drawerYear = "全部"
     @State private var drawerMust: String?
+    /// 已接入源真实存在的分类（含二级）：筛选里只留能命中这些分类的词，
+    /// 点了一定有结果，不会变成一次无意义的全文搜索。
+    @State private var filterCategories: [CatalogCategory] = []
+    /// 分类是否已经读过一遍：没读过时不能把「没选项」当成「站点不支持」。
+    @State private var filterCategoriesLoaded = false
+    /// 编排结果缓存：拖动时 body 每帧重跑，编排不能跟着每帧重算。
+    @State private var boards = CinemaBoardCache()
+    /// 每个频道最近一次真正联网拉首屏的时间：5 分钟内回来只展示，不再拉。
+    @State private var channelSyncedAt: [String: Date] = [:]
+    /// 每个频道最后一次停留的时间：远端预取按它排先后。
+    @State private var lastChannelVisit: [String: Date] = [:]
+    private static let channelFreshWindow: TimeInterval = 300
+    /// 抽屉 / 频道面板的滑入动画。
+    @State private var drawerIn = false
+    @State private var channelsIn = false
+    /// 横滑仲裁：手指横向拖动期间（含松手后的极短窗口）不认卡片点击。
+    /// 没有这一层，手指刚开始横滑就会先被卡片当成一次点击，详情页抢在前面打开。
+    @State private var swipeBlockUntil = Date.distantPast
+    /// 跟手换页：拖动时整屏跟着手指位移，松手后再滑出 / 回弹。
+    @State private var pageDrag: CGFloat = 0
+    /// 正在滑入的邻频道：键是频道名，数据是预取好的首屏导轨。
+    @State private var neighborKey: String?
+    @State private var neighborRails: [CinemaRail] = []
+    /// 每个频道首屏导轨的内存缓存：切过去第一帧就有内容，不再等网络。
+    @State private var channelCache: [String: [CinemaRail]] = [:]
+    /// 正在预取中的频道，避免同一条重复请求。
+    @State private var channelLoading: Set<String> = []
+    /// 调试录像：只自动滑一次。
+    @State private var devSwiped = false
+    /// 调试直达：首屏找不到目标片时，只按片名搜一次。
+    @State private var devSearched = false
+    /// 已应用的条件：只有点「完成」才从草稿拷过来，页面按它刷新。
+    @State private var appliedRegion = "全部"
+    @State private var appliedGenre = "全部"
+    @State private var appliedYear = "全部"
+    @State private var appliedMust: String?
+    @State private var filterResults: [ResourceFeedEntry] = []
+    /// 结果口径一行字：几个源、命中了几个分类、合并掉多少重复。
+    @State private var filterStat = ""
+    @State private var filterLoading = false
     /// 正在续页的源：同一条源同一时间只发一次，滑到底不会重复请求。
     @State private var pagingSources: Set<UUID> = []
     /// 分类墙的排序：默认「最新更新」，可切成按 TMDB 上映日期。
     @AppStorage(SettingsKeys.mobileCinemaSort) private var sortRaw = "latest"
     @State private var isEnriching = false
     @State private var releaseDates = MobileReleaseDates.shared
-    /// 推荐页二级筛选；切走不记忆，回到推荐页先看综合。
-    @State private var feed: CinemaFeed = .recommend
-    /// 续看：只在推荐页出现，取本机最近 6 条，导轨里找不到的会跳过。
+    /// 首页热播 / 豆瓣 / TMDB 的榜单缓存。
+    @State private var hotStore = MobileHotStore.shared
+    /// 本机搜索历史：热搜栏与猜你喜欢都要用。
+    @State private var searchHistory = MobileSearchHistory.shared
+    /// 续看：取本机最近 6 条，导轨里找不到的会跳过。
     @State private var resumeItems: [CatalogProgress] = []
+    /// 当前轮播到哪一张；手指按住时暂停自动轮播。
+    @State private var heroSelection: String?
+    @State private var heroTouching = false
+    /// 轮播是否已经滚出顶栏：滚出去以后顶栏交还给主题色（浅色 / 深色都跟系统）。
+    @State private var heroScrolled = false
+    /// 当前轮播封面的主色：页面用它铺一层同色氛围，轮播和下面是同一个色场。
+    @State private var heroAmbient: Color?
+    /// 首页排版：默认紧凑。
+    @AppStorage(SettingsKeys.mobileCinemaDensity) private var densityRaw = "compact"
+    /// 轮播卡异步抽到的视频帧；拿不到就继续用海报兜底。
+    @State private var previewFrames: [String: [UIImage]] = [:]
+    @State private var previewTick = 0
+    /// 「换一换」的轮转次数，按栏目分别记。
+    @State private var shuffleSeeds: [MobileCinemaRailKind: Int] = [:]
     /// 短剧题材；切走不记忆，回到短剧先看「全部」。
     @State private var shortTopic: ShortTopic = .all
-    /// 热播榜口径与另两档榜单缓存。
-    @State private var hotBoard: HotBoard = .network
-    @State private var doubanHot: [MobileHotItem] = []
-    @State private var tmdbHot: [MobileHotItem] = []
-
-    /// 推荐页的二级筛选：推荐 / 正在热播 / 新片上线 / 高分口碑。
-    /// 只影响内容排序，不记忆：切走再回来回到「推荐」。
-    private enum CinemaFeed: String, CaseIterable, Identifiable {
-        case recommend
-        case hot
-        case fresh
-        case top
-
-        var id: String { rawValue }
-
-        var title: String {
-            switch self {
-            case .recommend: return "推荐"
-            case .hot: return "正在热播"
-            case .fresh: return "新片上线"
-            case .top: return "高分口碑"
-            }
-        }
-    }
+    /// 频道页点中的「近 7 天」某一天：只留那天更新的片，点第二次清除。
+    @State private var heatDay: Date?
 
     /// 短剧题材：站点没有「短剧」分类时，用这些词做跨源搜索兜底。
     private enum ShortTopic: String, CaseIterable, Identifiable {
@@ -86,15 +122,6 @@ struct PhoneCinemaView: View {
         var id: String { rawValue }
         /// 搜索用的词：全部时直接搜「短剧」。
         var keyword: String { self == .all ? "短剧" : rawValue }
-    }
-
-    /// 热播榜的三档口径：全网（本地算分）/ 豆瓣 / TMDB。
-    private enum HotBoard: String, CaseIterable, Identifiable {
-        case network = "全网"
-        case douban = "豆瓣"
-        case tmdb = "TMDB"
-
-        var id: String { rawValue }
     }
 
     private enum CinemaSortMode: String, CaseIterable, Identifiable {
@@ -112,19 +139,25 @@ struct PhoneCinemaView: View {
 
     private var sortMode: CinemaSortMode { CinemaSortMode(rawValue: sortRaw) ?? .latest }
 
-    /// 综合页：跨源导轨，不分站点分类。
+    /// 推荐页（原来的综合首页）：跨源导轨，不分站点分类。
     static let allTitle = "综合"
-    /// 短剧固定排在综合后面：它是影院里最常翻的一档，不能因为源没报就消失。
+    /// 短剧分类的内部键：频道条上不再单列，源自带「短剧」分类时仍然用它分栏。
     static let shortPlayTitle = "短剧"
 
-    /// 默认频道：首页 + 我们固定聚合的几档。站点自带分类会接在后面。
-    static let defaultChannels = ["首页", "短剧", "电视剧", "电影", "综艺", "动漫", "纪录片"]
-    /// 频道面板里可以补充的频道。
-    static let extraChannels = ["少儿", "体育", "知识", "音乐", "资讯", "游戏", "AI短剧", "纪录片", "人文", "生活"]
+    /// 首页信息流在频道条里的内部键：不是站点分类，也不是「推荐」。
+    static let feedKey = "__feed"
+    static let feedTitle = "首页"
+    /// 统一顶栏的占位高度：按钮 36pt + 上下留白，内容从这里往下开始。
+    static let chromeHeight: CGFloat = 46
+
+    /// 固定频道：不能删，永远按这个顺序排在最前（首页由 feedKey 固定在最前）。
+    static let pinnedChannels = ["推荐", "电视剧", "电影", "短剧", "综艺"]
+    /// 频道面板里可以补充的频道。默认只展示上面这几档，其余等用户自己加。
+    static let extraChannels = ["动漫", "纪录片", "少儿", "体育", "知识", "音乐", "资讯", "游戏", "AI短剧", "人文", "生活"]
     /// 特色频道：点了直接用这个词搜全站。
     static let specialChannels: [(String, String)] = [
         ("4K 专区", "4K"), ("系列片", "系列"), ("演员合集", "合集"),
-        ("获奖片单", "获奖"), ("冷门佳片", "冷门"), ("AI 短剧", "AI")
+        ("获奖片单", "获奖"), ("冷门佳片", "冷门")
     ]
 
     private var cinemaSources: [CatalogSource] {
@@ -141,43 +174,117 @@ struct PhoneCinemaView: View {
     /// 短剧单独一档：3:4 竖卡两列，和横屏剧区分开。
     private var isShortCategory: Bool { category == Self.shortPlayTitle }
 
-    /// 一级分类轨：推荐（综合） → 短剧 → 固定的六个大类 → 站点自带的其他分类。
-    /// 固定项先排：站点没报分类时，顶栏也不会只剩「推荐」一项。
+    /// 一级分类轨：首页（全屏竖滑）→ 推荐（轮播 + 栏目）→ 我的频道。
+    /// 站点自带分类不再自动接在后面：想看的在「全部频道」里加进来。
     private var categoryOptions: [String] {
-        var list: [String] = []
+        var list: [String] = [Self.feedKey, Self.allTitle]
         for title in savedChannels {
             let raw = internalCategory(title)
-            if !list.contains(raw) { list.append(raw) }
-        }
-        if list.isEmpty { list = [Self.allTitle] }
-        for title in categoryTitles {
-            guard title != "推荐" else { continue }
-            let covered = list.contains { $0 == title || (title.count > 1 && title.contains($0)) }
-            if !covered { list.append(title) }
+            if raw != Self.feedKey, !list.contains(raw) { list.append(raw) }
         }
         return list
     }
 
-    /// 我的频道（展示名）：没存过就用默认那一组。
+    /// 我的频道（展示名）：固定项永远在最前，其余按存下来的顺序。
     private var savedChannels: [String] {
         let parts = channelListRaw
             .split(separator: "|")
             .map { String($0).trimmingCharacters(in: .whitespaces) }
             .filter { !$0.isEmpty }
-        return parts.isEmpty ? Self.defaultChannels : parts
+        let source = parts.isEmpty ? Self.pinnedChannels : parts
+        var list = Self.pinnedChannels
+        for name in source where !list.contains(name) {
+            list.append(name)
+        }
+        return list
     }
 
     private func internalCategory(_ title: String) -> String {
-        title == "首页" ? Self.allTitle : title
+        // 频道条上的「首页」是竖滑流；历史版本的「首页 / 综合」都算推荐页。
+        if title == Self.feedTitle || title == "竖滑" { return Self.feedKey }
+        return title == "推荐" || title == "综合" ? Self.allTitle : title
     }
 
     private func saveChannels(_ list: [String]) {
         channelListRaw = list.joined(separator: "|")
     }
 
-    /// 「综合」对外叫「推荐」：内部值不变，老的本地记忆照样能对上。
+    /// 频道条上的显示名：竖滑流叫「首页」，跨源导轨页叫「推荐」。
     private func railTitle(_ raw: String) -> String {
-        raw == Self.allTitle ? "首页" : raw
+        if raw == Self.feedKey { return Self.feedTitle }
+        return raw == Self.allTitle ? "推荐" : raw
+    }
+
+    /// 首页信息流：整页换成全屏竖滑，不再显示搜索栏与频道条。
+    private var isFeedCategory: Bool { category == Self.feedKey }
+
+    /// 首页、推荐、有轮播的频道页都把画面铺到状态栏后面：状态栏得用白字，否则浅色模式下黑压黑。
+    /// 详情页是 push 上来的独立一页，按页面自己的浅底走，不跟着白字。
+    private var wantsLightStatusBar: Bool {
+        guard path.isEmpty, !hasAppliedFilters else { return false }
+        if isFeedCategory { return true }
+        return heroAtTop
+    }
+
+    /// 顶部现在是不是压在图 / 图占位上：滚出轮播以后交还给主题色，浅色深色都不会顶一条黑。
+    private var heroAtTop: Bool {
+        guard !heroScrolled else { return false }
+        return isAllCategory ? homeShowsHero : channelShowsHero
+    }
+
+    /// 推荐页顶部有图（或正在加载的占位）。
+    private var homeShowsHero: Bool {
+        homeHeroExists || (isLoading && !enabledSources.isEmpty)
+    }
+
+    /// 分类页顶部有图（或正在加载的占位）。
+    private var channelShowsHero: Bool {
+        channelHeroExists || isLoading
+    }
+
+    /// 推荐页有没有轮播：没有时页面是浅底，状态栏不能转白。
+    private var homeHeroExists: Bool {
+        !boards.board(homeBoardKey) { homeBoard }.hero.isEmpty
+    }
+
+    /// 整屏压着视频的首页：底部胶囊也得转深色，不然浅色玻璃 + 灰字在暗画面上糊成一片。
+    private var wantsDarkTabBar: Bool {
+        path.isEmpty && isFeedCategory
+    }
+
+    /// 顶部状态栏与底部胶囊的颜色诉求一起交给根视图：只有它那一层改得动窗口样式。
+    private func syncChrome() {
+        chrome.lightStatusBar = wantsLightStatusBar
+        chrome.darkTabBar = wantsDarkTabBar
+    }
+
+    /// 当前分类页顶部有没有整屏轮播：有才铺到状态栏后面。
+    private var channelHeroExists: Bool {
+        let kind = channelKind ?? .generic
+        return !boards.board(channelBoardKey(kind)) { channelHome(kind) }.focus.isEmpty
+    }
+
+    /// 真实状态栏高度：内容要铺到屏幕顶端，空态又得让出这一截。
+    /// GeometryReader 在安全区已被消费时读到的是 0，只能直接问窗口。
+    static var topSafeInset: CGFloat {
+        UIApplication.shared.connectedScenes
+            .compactMap { $0 as? UIWindowScene }
+            .flatMap(\.windows)
+            .first { $0.isKeyWindow }?.safeAreaInsets.top ?? 47
+    }
+
+    /// 封面主色：有源走源封面缓存，豆瓣 / TMDB 这类外链走通用取图。
+    @MainActor
+    static func ambientColor(for card: MobileCinemaCard?) async -> Color? {
+        guard let card, !card.posterURL.isEmpty else { return nil }
+        if let source = card.source {
+            return await MobileArtworkCache.shared
+                .averageColor(for: source, urlString: card.posterURL)
+                .map(Color.init(uiColor:))
+        }
+        return await MobileArtworkCache.shared
+            .averageColor(forURL: card.posterURL)
+            .map(Color.init(uiColor:))
     }
 
     private var sourceFilter: UUID? {
@@ -220,28 +327,90 @@ struct PhoneCinemaView: View {
 
     var body: some View {
         NavigationStack(path: $path) {
-            VStack(spacing: 0) {
-                cinemaTopBar
-                    .padding(.top, 6)
-                // 频道条：首页 + 短剧 / 电视剧 / 电影…，末尾「⋯」打开频道面板。
-                categoryRail
-                    .padding(.top, 8)
-                // 推荐页：二级筛选（正在热播 / 新片上线 / 高分口碑）代替来源轨；
-                // 分类页：来源仍然有用（按源分组的海报墙）。
-                if isAllCategory {
-                    feedRail
-                } else if isShortCategory {
-                    shortTopicRail
-                } else {
-                    sourceRail
+            ZStack {
+                // 换频道时露出来的是隔壁频道本人：跟着手指一起走，不再有文字路标。
+                if let neighborKey {
+                    CinemaChannelPreview(category: neighborKey,
+                                         channels: categoryOptions.map { ($0, railTitle($0)) },
+                                         rails: neighborRails,
+                                         home: previewHome,
+                                         channelHome: previewChannelHome,
+                                         channelKind: previewChannelKind,
+                                         isAll: neighborKey == Self.allTitle,
+                                         isFeed: neighborKey == Self.feedKey)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        .offset(x: neighborOffset)
+                        .allowsHitTesting(false)
                 }
-                content
-                    // 综合 / 电影 / 短剧…切换时淡入淡出，不再是硬切。
-                    .animation(.easeOut(duration: 0.2), value: category)
-                    .animation(.easeOut(duration: 0.2), value: feed)
+
+                ZStack {
+                    if isFeedCategory {
+                    // 首页：全屏竖滑，顶部完全穿透；搜索走影院已有的搜索页。
+                    PhoneFeedView(channels: categoryOptions.map { ($0, railTitle($0)) },
+                                  onSelectChannel: { raw in
+                                      selectCategory(raw)
+                                  },
+                                  onOpenSearch: {
+                                       searchSeed = ""
+                                       showSearch = true
+                                   },
+                                   onOpenChannels: {
+                                       showChannelManager = true
+                                   })
+                } else if hasAppliedFilters {
+                    // 筛选态：顶栏浮在结果上，结果区独立滚。
+                    ZStack(alignment: .top) {
+                        VStack(spacing: 0) {
+                            Color.clear.frame(height: Self.chromeHeight)
+                            filteredContent
+                        }
+                        cinemaTopBar()
+                    }
+                } else if isAllCategory {
+                    // 推荐：顶栏浮在轮播图上，图从状态栏下沿一直铺到底。
+                    ZStack(alignment: .top) {
+                        cinemaHome
+                        cinemaTopBar(onImage: heroAtTop)
+                    }
+                } else {
+                    // 分类页：首屏大轮播铺到状态栏后面，顶栏压在图上；
+                    // 没有轮播的频道按真实状态栏高度让位，不会先露一条白底再跳上去。
+                    ZStack(alignment: .top) {
+                        content
+                        cinemaTopBar(onImage: heroAtTop)
+                    }
+                }
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                // 整屏压着视频 / 轮播图的页面：状态栏转白字；首页连底栏一起转深。
+                .onAppear { syncChrome() }
+                .onChange(of: wantsLightStatusBar) { _, _ in syncChrome() }
+                .onChange(of: wantsDarkTabBar) { _, _ in syncChrome() }
+                // 跟手换频道：整屏（含顶栏）跟着手指左右走，松手再滑出 / 回弹。
+                .offset(x: pageDrag)
+                .simultaneousGesture(channelSwipe)
             }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
             .background(theme.bg)
             .navigationBarHidden(true)
+            // 首页点「详情」：由这里接住，push 进同一个影院导航栈。
+            .onReceive(NotificationCenter.default.publisher(for: .lumaFeedOpenDetail)) { note in
+                guard let source = note.userInfo?["source"] as? CatalogSource,
+                      let item = note.userInfo?["item"] as? CatalogItem else { return }
+                path.append(.detail(source, item))
+            }
+            // 底部页签切换：离开影院时收掉 push 的详情页（免得切回来还停在详情），
+            // 回到影院时固定落在首页。
+            .onReceive(NotificationCenter.default.publisher(for: .lumaPhoneTabChanged)) { note in
+                let from = note.userInfo?["from"] as? String
+                let to = note.userInfo?["to"] as? String
+                if from == PhoneTab.cinema.rawValue, to != PhoneTab.cinema.rawValue {
+                    path.removeAll()
+                }
+                if to == PhoneTab.cinema.rawValue, category != Self.feedKey {
+                    category = Self.feedKey
+                }
+            }
             .navigationDestination(for: MobileSourceRoute.self) { route in
                 switch route {
                 case .catalog(let source):
@@ -264,18 +433,13 @@ struct PhoneCinemaView: View {
                 }
             }
         }
-        .overlay {
-            if showFilterDrawer {
-                filterDrawer
-                    .transition(.move(edge: .leading).combined(with: .opacity))
-                    .zIndex(2)
-            }
+        .fullScreenCover(isPresented: $showFilterDrawer) {
+            filterCover
+                .presentationBackground(.clear)
         }
-        .animation(.easeOut(duration: 0.22), value: showFilterDrawer)
-        .sheet(isPresented: $showChannelManager) {
-            channelManager
-                .environment(\.phoneTheme, theme)
-                .presentationDetents([.large])
+        .fullScreenCover(isPresented: $showChannelManager) {
+            channelCover
+                .presentationBackground(.clear)
         }
         .fullScreenCover(isPresented: $showSearch) {
             MobileGlobalSearchView(sources: enabledSources,
@@ -284,21 +448,33 @@ struct PhoneCinemaView: View {
                 .environment(\.phoneTheme, theme)
         }
         // 分类轨跟着源走：源增减时补拉一次站点分类，不必每次切分类都请求。
-        .task(id: sourcesKey) { await refreshCategoryTitles() }
-        .task(id: feed) {
-            guard feed == .hot else { return }
+        .task(id: sourcesKey) {
+            // 源有增减：手上的首屏不再算「刚拉过」，下次进频道重新拉。
+            channelSyncedAt.removeAll()
+            await refreshCategoryTitles()
+            if hasAppliedFilters { await loadFiltered() }
+        }
+        // 豆瓣 / TMDB 榜单：先出缓存，网络回来再换；TMDB 只等 2 秒。
+        .task {
             await MobileHotStore.shared.loadIfNeeded()
-            doubanHot = MobileHotStore.shared.douban
-            tmdbHot = MobileHotStore.shared.tmdb
         }
         .task(id: reloadKey) {
             await reload()
+            // 这一档的数据进了缓存，左右两档顺手预取：横滑时第一帧就是真实页面。
+            rememberCurrentChannel()
+            prefetchNeighbors()
             #if DEBUG
             // 截图用：SIMCTL_CHILD_LUMA_DEV_CINEMA_PROGRESS=1 造两条续看记录
             seedDevProgressIfNeeded()
             openDevCinemaItemIfNeeded()
             openDevPersonIfNeeded()
             openDevAggregateIfNeeded()
+            // 录像用：SIMCTL_CHILD_LUMA_DEV_CINEMA_SWIPE=1 延迟一秒自动左滑一档。
+            if ProcessInfo.processInfo.environment["LUMA_DEV_CINEMA_SWIPE"] == "1", !devSwiped {
+                devSwiped = true
+                try? await Task.sleep(for: .seconds(1.2))
+                slideToChannel(1)
+            }
             #endif
         }
         #if DEBUG
@@ -316,25 +492,36 @@ struct PhoneCinemaView: View {
                path.isEmpty {
                 path.append(.cinemaSources)
             }
-            // 截图用：SIMCTL_CHILD_LUMA_DEV_CINEMA_FEED=hot 直接落在热播榜。
-            if let raw = ProcessInfo.processInfo.environment["LUMA_DEV_CINEMA_FEED"],
-               let hit = CinemaFeed(rawValue: raw) {
-                feed = hit
-            }
             // 截图用：SIMCTL_CHILD_LUMA_DEV_CINEMA_CATEGORY=电影
             if let raw = ProcessInfo.processInfo.environment["LUMA_DEV_CINEMA_CATEGORY"], !raw.isEmpty {
                 category = raw
             }
-            // 截图用：SIMCTL_CHILD_LUMA_DEV_CINEMA_SOURCE=1 先选中第一个来源，再看搜索范围胶囊
-            if ProcessInfo.processInfo.environment["LUMA_DEV_CINEMA_SOURCE"] == "1",
-               let first = enabledSources.first {
-                sourceFilter = first.id
+            // 截图用：SIMCTL_CHILD_LUMA_DEV_CINEMA_SOURCE=1 先选中第一个来源；也可以直接写站点名。
+            if let raw = ProcessInfo.processInfo.environment["LUMA_DEV_CINEMA_SOURCE"], !raw.isEmpty {
+                if raw == "1" {
+                    sourceFilter = enabledSources.first?.id
+                } else if let hit = enabledSources.first(where: { $0.name.contains(raw) }) {
+                    sourceFilter = hit.id
+                }
             }
             // 截图用：SIMCTL_CHILD_LUMA_DEV_CINEMA_SEARCH=悬疑 直接开全库搜索
             if let query = ProcessInfo.processInfo.environment["LUMA_DEV_CINEMA_SEARCH"],
                !query.isEmpty {
                 searchSeed = query == "1" ? "" : query
                 showSearch = true
+            }
+            // 截图用：SIMCTL_CHILD_LUMA_DEV_CINEMA_APPLY=悬疑 或 悬疑,2024 直接应用条件
+            if let word = ProcessInfo.processInfo.environment["LUMA_DEV_CINEMA_APPLY"], !word.isEmpty {
+                for token in word.split(separator: ",").map(String.init) where !token.isEmpty {
+                    if token.range(of: #"^\d{4}$"#, options: .regularExpression) != nil {
+                        drawerYear = token
+                        appliedYear = token
+                    } else {
+                        drawerGenre = token
+                        appliedGenre = token
+                    }
+                }
+                Task { await loadFiltered() }
             }
             // 截图用：SIMCTL_CHILD_LUMA_DEV_CINEMA_DRAWER=1 打开左侧筛选
             if ProcessInfo.processInfo.environment["LUMA_DEV_CINEMA_DRAWER"] == "1" {
@@ -376,9 +563,33 @@ struct PhoneCinemaView: View {
         guard path.isEmpty,
               let wanted = ProcessInfo.processInfo.environment["LUMA_DEV_CINEMA_ITEM"] else { return }
         // 综合页看导轨，选了分类后内容在 sections 里：两处都找一遍。
-        for rail in rails + sections {
+        // 截图指定了站点名时只在这条源里找，别被别的源先命中。
+        let pinned = ProcessInfo.processInfo.environment["LUMA_DEV_CINEMA_SOURCE"] ?? ""
+        let pool: [CatalogSource]
+        if pinned.isEmpty || pinned == "1" {
+            pool = enabledSources
+        } else {
+            pool = enabledSources.filter { $0.name.contains(pinned) }
+        }
+        let poolIDs = Set(pool.map(\.id))
+        for rail in rails + sections where poolIDs.contains(rail.source.id) {
             if let item = rail.items.first(where: { $0.title.contains(wanted) }) {
                 path.append(.detail(rail.source, item))
+                return
+            }
+        }
+        // 首屏没有这部片（比如排在站点第 5 页）时按片名搜一次，截图与冒烟不必手动翻页。
+        guard !devSearched else { return }
+        devSearched = true
+        Task {
+            for source in pool {
+                guard let page = try? await MobileCatalogClient.search(source,
+                                                                       keyword: wanted,
+                                                                       page: 1),
+                      let hit = page.items.first(where: { $0.title.contains(wanted) })
+                else { continue }
+                guard path.isEmpty else { return }
+                path.append(.detail(source, hit))
                 return
             }
         }
@@ -403,312 +614,986 @@ struct PhoneCinemaView: View {
 
     // MARK: - 筛选
 
-    /// 顶栏：左抽屉 + 搜索 + 筛选 + 频道面板。参考主流长视频 App 的顶栏骨架。
-    private var cinemaTopBar: some View {
-        HStack(spacing: 9) {
-            Button {
-                UIImpactFeedbackGenerator(style: .light).impactOccurred()
-                withAnimation(.easeOut(duration: 0.22)) { showFilterDrawer = true }
-            } label: {
-                Image(systemName: "line.3.horizontal")
-                    .font(.system(size: 15, weight: .medium))
-                    .foregroundStyle(theme.text)
-                    .frame(width: 32, height: 32)
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel("打开筛选")
+    /// 统一顶栏：左 `≡`、中间频道、右「搜索 + 竖向三点」，压在当前页内容上。
+    /// 首页竖滑流用的是同一个组件，只是文字转白。
+    private func cinemaTopBar(onImage: Bool = false) -> some View {
+        PhoneCinemaTopBar(channels: categoryOptions.map { ($0, railTitle($0)) },
+                          activeKey: category,
+                          onImage: onImage,
+                          onMenu: {
+                              UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                              openFilter()
+                          },
+                          onSelectChannel: { raw in
+                              selectCategory(raw)
+                          },
+                          onSearch: { showSearch = true },
+                          onMore: {
+                              UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                              openChannels()
+                          })
+    }
 
+    // MARK: - 左侧筛选（无蒙版，整块盖在 tab 栏之上）
+
+    private var filterCover: some View {
+        GeometryReader { geo in
             HStack(spacing: 0) {
-                Button {
-                    showSearch = true
-                } label: {
-                    HStack(spacing: 6) {
-                        Image(systemName: "magnifyingglass")
-                            .font(.system(size: 12, weight: .medium))
-                        Text("搜片名 · 演员 · 分类")
-                            .font(.system(size: 12))
-                        Spacer(minLength: 0)
+                filterPanel
+                    .frame(width: min(352, geo.size.width - 34))
+                    .offset(x: drawerIn ? 0 : -420)
+                Spacer(minLength: 0)
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+            .background(Color.black.opacity(0.001))
+            .ignoresSafeArea()
+            .onTapGesture { closeFilter() }
+            .simultaneousGesture(
+                DragGesture(minimumDistance: 18)
+                    .onEnded { value in
+                        let dx = value.translation.width
+                        let dy = value.translation.height
+                        guard dx < -60, abs(dx) > abs(dy) else { return }
+                        // 只有从面板左边缘或顶部标题区起手的左滑才关闭：
+                        // 年份时间轴、来源卡片这些横向滚动不该顺手把面板带走。
+                        guard value.startLocation.x < 26 || value.startLocation.y < 100 else { return }
+                        closeFilter()
                     }
-                    .foregroundStyle(theme.text4)
-                    .padding(.horizontal, 11)
-                    .frame(height: 34)
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-
-                Rectangle()
-                    .fill(theme.line2)
-                    .frame(width: 0.5, height: 14)
-
-                Button {
-                    withAnimation(.easeOut(duration: 0.22)) { showFilterDrawer = true }
-                } label: {
-                    Text("筛选")
-                        .font(.system(size: 11.5, weight: .medium))
-                        .foregroundStyle(theme.text2)
-                        .padding(.horizontal, 11)
-                        .frame(height: 34)
-                }
-                .buttonStyle(.plain)
+            )
+            .onAppear {
+                drawerIn = false
+                withAnimation(.spring(response: 0.34, dampingFraction: 0.88)) { drawerIn = true }
             }
-            .background(Capsule().fill(theme.surface2))
-
-            Button {
-                UIImpactFeedbackGenerator(style: .light).impactOccurred()
-                showChannelManager = true
-            } label: {
-                Image(systemName: "ellipsis")
-                    .font(.system(size: 14, weight: .semibold))
-                    .foregroundStyle(theme.text2)
-                    .frame(width: 30, height: 30)
-                    .background(Circle().fill(theme.surface2))
+            .task {
+                // 刚启动就打开抽屉时分类可能还没回来：补拉一次，再对一遍旧条件。
+                if !filterCategoriesLoaded { await refreshCategoryTitles() }
+                sanitizeFilterSelection()
             }
-            .buttonStyle(.plain)
-            .accessibilityLabel("全部频道")
+            .onDisappear { drawerIn = false }
         }
-        .padding(.horizontal, PhoneSpacing.page)
-        .padding(.bottom, 2)
     }
 
-    /// 频道条：首页 + 短剧 / 电视剧 / 电影…，末尾「⋯」打开频道面板。
-    private var categoryRail: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 18) {
-                ForEach(categoryOptions, id: \.self) { raw in
-                    Button {
-                        guard category != raw else { return }
-                        UIImpactFeedbackGenerator(style: .light).impactOccurred()
-                        withAnimation(.easeOut(duration: 0.2)) { category = raw }
-                    } label: {
-                        VStack(spacing: 4) {
-                            Text(railTitle(raw))
-                                .font(.system(size: 16, weight: category == raw ? .bold : .regular))
-                                .foregroundStyle(category == raw ? theme.text : theme.text3)
-                            Capsule()
-                                .fill(category == raw ? theme.text : .clear)
-                                .frame(width: 16, height: 2)
-                        }
-                        .fixedSize()
-                    }
-                    .buttonStyle(.plain)
-                }
-
-                Button {
-                    showChannelManager = true
-                } label: {
-                    Image(systemName: "ellipsis")
-                        .font(.system(size: 14, weight: .semibold))
-                        .foregroundStyle(theme.text3)
-                        .frame(width: 26, height: 26)
-                        .padding(.bottom, 6)
-                }
-                .buttonStyle(.plain)
-            }
-            .padding(.horizontal, PhoneSpacing.page)
-        }
-        .padding(.bottom, 2)
-    }
-
-    // MARK: - 左侧筛选抽屉
-
-    private var filterDrawer: some View {
-        ZStack(alignment: .leading) {
-            Color.black.opacity(0.34)
-                .ignoresSafeArea()
-                .onTapGesture {
-                    withAnimation(.easeOut(duration: 0.22)) { showFilterDrawer = false }
-                }
-
-            VStack(spacing: 0) {
-                HStack {
+    private var filterPanel: some View {
+        VStack(spacing: 0) {
+            HStack(alignment: .firstTextBaseline) {
+                VStack(alignment: .leading, spacing: 2) {
                     Text("筛选")
-                        .font(.system(size: 17, weight: .bold))
+                        .font(.system(size: 22, weight: .bold))
                         .foregroundStyle(theme.text)
-                    Spacer(minLength: 0)
-                    Button {
-                        withAnimation(.easeOut(duration: 0.22)) { showFilterDrawer = false }
-                    } label: {
-                        Image(systemName: "xmark")
-                            .font(.system(size: 12, weight: .semibold))
-                            .foregroundStyle(theme.text3)
-                            .frame(width: 28, height: 28)
-                            .background(Circle().fill(theme.surface2))
-                    }
-                    .buttonStyle(.plain)
+                    Text("选好条件后点完成，页面按条件刷新")
+                        .font(.system(size: 9.5))
+                        .foregroundStyle(theme.text4)
                 }
-                .padding(.horizontal, 16)
-                .padding(.top, 58)
-                .padding(.bottom, 10)
+                Spacer(minLength: 0)
+                Button {
+                    closeFilter()
+                } label: {
+                    Image(systemName: "xmark")
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundStyle(theme.text3)
+                        .frame(width: 28, height: 28)
+                        .background(Circle().fill(theme.surface2))
+                }
+                .buttonStyle(.plain)
+            }
+            .padding(.horizontal, 18)
+            .padding(.top, 58)
+            .padding(.bottom, 12)
 
-                ScrollView {
-                    VStack(alignment: .leading, spacing: 16) {
-                        drawerRow("频道",
-                                  options: categoryOptions.map { railTitle($0) },
-                                  selected: railTitle(category)) { picked in
-                            category = internalCategory(picked)
-                        }
+            ScrollView {
+                VStack(alignment: .leading, spacing: 18) {
+                    comboCard
 
-                        drawerHint("地区 / 类型 / 年份：点一下就用这个词搜全站")
-
-                        drawerRow("地区",
-                                  options: ["内地", "中国香港", "中国台湾", "韩国", "美国", "日本", "泰国", "英国"],
-                                  selected: drawerRegion) { picked in
-                            drawerRegion = picked
-                            searchFor(picked)
-                        }
-
-                        drawerRow("类型",
-                                  options: ["青春", "古装", "爱情", "都市", "喜剧", "战争", "悬疑", "犯罪", "科幻", "家庭", "动作", "历史"],
-                                  selected: drawerGenre) { picked in
-                            drawerGenre = picked
-                            searchFor(picked)
-                        }
-
-                        drawerRow("年份",
-                                  options: ["即将上线", "2026", "2025", "2024", "2023", "2022"],
-                                  selected: drawerYear) { picked in
-                            drawerYear = picked
-                            searchFor(picked)
-                        }
-
-                        drawerRow("必看",
-                                  options: ["豆瓣高分", "热度破万", "新片上线", "独播", "自制"],
-                                  selected: drawerMust ?? "") { picked in
-                            drawerMust = picked
-                            searchFor(picked)
-                        }
-
-                        drawerRow("排序",
-                                  options: ["最新更新", "按上映"],
-                                  selected: sortMode.title) { picked in
-                            sortRaw = picked == "按上映" ? CinemaSortMode.release.rawValue : CinemaSortMode.latest.rawValue
-                        }
-
-                        drawerRow("来源",
-                                  options: ["全部来源"] + enabledSources.map(\.name),
-                                  selected: sourceName) { picked in
-                            if picked == "全部来源" {
-                                sourceFilter = nil
-                            } else if let hit = enabledSources.first(where: { $0.name == picked }) {
-                                sourceFilter = hit.id
+                    // 只列站点真有分类的组：没词可选的整组不出现，序号跟着重排。
+                    if regionOptions.count > 1 {
+                        filterSection(sectionIndex("地区"), "地区") {
+                            // 选项来自共享词表，且已跟已接入源的分类对过一遍。
+                            chipCloud(regionOptions, selected: drawerRegion) { picked in
+                                drawerRegion = picked
                             }
                         }
                     }
-                    .padding(.horizontal, 16)
-                    .padding(.bottom, 26)
-                }
 
-                HStack(spacing: 10) {
-                    Button {
-                        drawerRegion = "全部"
-                        drawerGenre = "全部"
-                        drawerYear = "全部"
-                        drawerMust = nil
-                        sortRaw = CinemaSortMode.latest.rawValue
-                        sourceFilter = nil
-                    } label: {
-                        Text("重置")
-                            .font(.system(size: 13, weight: .medium))
-                            .foregroundStyle(theme.text2)
-                            .frame(maxWidth: .infinity)
-                            .frame(height: 42)
-                            .background(RoundedRectangle(cornerRadius: 10).fill(theme.surface2))
+                    if genreOptions.count > 1 {
+                        filterSection(sectionIndex("类型"), "类型") {
+                            chipCloud(genreOptions, selected: drawerGenre) { picked in
+                                drawerGenre = picked
+                            }
+                        }
                     }
-                    .buttonStyle(.plain)
 
-                    Button {
-                        withAnimation(.easeOut(duration: 0.22)) { showFilterDrawer = false }
-                    } label: {
-                        Text("完成")
-                            .font(.system(size: 13, weight: .semibold))
-                            .foregroundStyle(theme.bg)
-                            .frame(maxWidth: .infinity)
-                            .frame(height: 42)
-                            .background(RoundedRectangle(cornerRadius: 10).fill(theme.text))
+                    if yearOptions.count > 1 {
+                        filterSection(sectionIndex("年份"), "年份") {
+                            yearTimeline
+                        }
                     }
-                    .buttonStyle(.plain)
+
+                    if badgeOptions.count > 1 {
+                        filterSection(sectionIndex("必看 / 资费"), "必看 / 资费") {
+                            chipCloud(badgeOptions, selected: drawerMust ?? "全部") { picked in
+                                drawerMust = picked == "全部" ? nil : picked
+                            }
+                        }
+                    }
+
+                    filterSection(sectionIndex("来源"), "来源") {
+                        sourceSection
+                    }
+
+                    filterSection(sectionIndex("排序"), "排序") {
+                        chipCloud(["最新更新", "按上映"], selected: sortMode.title) { picked in
+                            sortRaw = picked == "按上映" ? CinemaSortMode.release.rawValue : CinemaSortMode.latest.rawValue
+                        }
+                    }
+
+                    if !filterCategoriesLoaded {
+                        Text("正在读取各源的分类…")
+                            .font(.system(size: 10.5))
+                            .foregroundStyle(theme.text4)
+                    } else if regionOptions.count <= 1, genreOptions.count <= 1,
+                              yearOptions.count <= 1, badgeOptions.count <= 1 {
+                        Text("已接入的源没有提供地区 / 类型 / 年份对应的分类，这里只按来源和排序筛。")
+                            .font(.system(size: 10.5))
+                            .foregroundStyle(theme.text4)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
                 }
-                .padding(.horizontal, 16)
-                .padding(.top, 8)
-                // 底部要让开悬浮 tab 栏，按钮才不被压住。
-                .padding(.bottom, 104)
+                .padding(.horizontal, 18)
+                .padding(.bottom, 16)
             }
-            .frame(width: 322)
-            .frame(maxHeight: .infinity)
-            .background(theme.bg)
-            .clipShape(UnevenRoundedRectangle(topLeadingRadius: 0,
-                                              bottomLeadingRadius: 0,
-                                              bottomTrailingRadius: 20,
-                                              topTrailingRadius: 20))
-            .ignoresSafeArea(edges: .vertical)
+
+            HStack(spacing: 10) {
+                Button {
+                    resetFilters()
+                } label: {
+                    Text("重置")
+                        .font(.system(size: 13, weight: .medium))
+                        .foregroundStyle(theme.text2)
+                        .frame(maxWidth: .infinity)
+                        .frame(height: 44)
+                        .background(RoundedRectangle(cornerRadius: 12).fill(theme.surface2))
+                }
+                .buttonStyle(.plain)
+
+                Button {
+                    applyFilters()
+                } label: {
+                    HStack(spacing: 6) {
+                        Text("完成")
+                        Text("· \(activeFilterCount)")
+                            .foregroundStyle(theme.bg.opacity(0.55))
+                    }
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(theme.bg)
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 44)
+                    .background(RoundedRectangle(cornerRadius: 12).fill(theme.text))
+                }
+                .buttonStyle(.plain)
+            }
+            .padding(.horizontal, 18)
+            .padding(.top, 6)
+            .padding(.bottom, 30)
+        }
+        .frame(maxHeight: .infinity)
+        .background(
+            UnevenRoundedRectangle(topLeadingRadius: 0, bottomLeadingRadius: 0,
+                                   bottomTrailingRadius: 24, topTrailingRadius: 24)
+                .fill(theme.bg)
+                .shadow(color: .black.opacity(0.16), radius: 24, x: 10, y: 0)
+        )
+        .ignoresSafeArea(edges: .vertical)
+    }
+
+    /// 顶部「当前组合」：把这次筛选的路径摊开，看得见它由哪几个词组成。
+    private var comboCard: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 5) {
+                Circle().fill(MobileTokens.Color.goldDeep).frame(width: 5, height: 5)
+                Text("当前组合")
+                    .font(.system(size: 10, weight: .semibold))
+                    .foregroundStyle(theme.text3)
+                Spacer(minLength: 0)
+                Text("\(activeFilterCount) 项")
+                    .font(.system(size: 9))
+                    .foregroundStyle(theme.text4)
+            }
+            if activeFilterCount == 0 && sourceFilter == nil {
+                Text("还没选条件。选一项再点完成，页面会按条件刷新。")
+                    .font(.system(size: 9.5))
+                    .foregroundStyle(theme.text4)
+            } else {
+                HStack(spacing: 5) {
+                    if drawerRegion != "全部" { comboTag(drawerRegion) }
+                    if drawerGenre != "全部" { comboChevron; comboTag(drawerGenre) }
+                    if drawerYear != "全部" { comboChevron; comboTag(drawerYear) }
+                    if let drawerMust { comboChevron; comboTag(drawerMust) }
+                    if sourceFilter != nil { comboChevron; comboTag(sourceName) }
+                }
+            }
+        }
+        .padding(11)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(
+            RoundedRectangle(cornerRadius: 12)
+                .fill(LinearGradient(colors: [MobileTokens.Color.gold.opacity(0.13),
+                                              MobileTokens.Color.gold.opacity(0.03)],
+                                     startPoint: .topLeading, endPoint: .bottomTrailing))
+        )
+    }
+
+    private var comboChevron: some View {
+        Image(systemName: "chevron.right")
+            .font(.system(size: 7, weight: .bold))
+            .foregroundStyle(theme.text4)
+    }
+
+    private func comboTag(_ text: String) -> some View {
+        Text(text)
+            .font(.system(size: 10.5, weight: .medium))
+            .foregroundStyle(theme.text)
+            .padding(.horizontal, 7)
+            .frame(height: 22)
+            .background(Capsule().fill(theme.bg.opacity(0.9)))
+    }
+
+    private func filterSection<Content: View>(_ index: String,
+                                              _ title: String,
+                                              @ViewBuilder content: () -> Content) -> some View {
+        HStack(alignment: .top, spacing: 11) {
+            VStack(spacing: 0) {
+                Text(index)
+                    .font(.system(size: 8, weight: .bold))
+                    .foregroundStyle(theme.bg)
+                    .frame(width: 19, height: 19)
+                    .background(Circle().fill(theme.text))
+                Rectangle()
+                    .fill(theme.line)
+                    .frame(width: 1)
+                    .frame(maxHeight: .infinity)
+                    .padding(.top, 3)
+            }
+            VStack(alignment: .leading, spacing: 8) {
+                Text(title)
+                    .font(.system(size: 12.5, weight: .semibold))
+                    .foregroundStyle(theme.text)
+                content()
+            }
+            .padding(.bottom, 2)
+        }
+        .fixedSize(horizontal: false, vertical: true)
+    }
+
+    private func chipCloud(_ options: [String],
+                           selected: String,
+                           onPick: @escaping (String) -> Void) -> some View {
+        // 固定列数：每一行的胶囊等宽、上下对齐，不再按文字长短自己排。
+        let count = max(1, min(4, options.count))
+        let columns = Array(repeating: GridItem(.flexible(), spacing: 6), count: count)
+        return LazyVGrid(columns: columns, alignment: .leading, spacing: 6) {
+            ForEach(options, id: \.self) { option in
+                Button {
+                    UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                    onPick(option)
+                } label: {
+                    Text(option)
+                        .font(.system(size: 11.5, weight: selected == option ? .semibold : .regular))
+                        .foregroundStyle(selected == option ? theme.bg : theme.text2)
+                        .lineLimit(1)
+                        .padding(.horizontal, 6)
+                        .frame(height: 28)
+                        .frame(maxWidth: .infinity)
+                        .background {
+                            RoundedRectangle(cornerRadius: 7)
+                                .fill(selected == option ? theme.text : theme.surface2)
+                        }
+                }
+                .buttonStyle(.plain)
+            }
         }
     }
 
+    /// 年份时间轴：一条线从「即将上线」走到更早的年份，走过的一段点亮。
+    /// 它是横向滚动的，所以面板关闭手势只认边缘与标题区，滑年份不会把面板带走。
+    private var yearTimeline: some View {
+        let options = yearOptions
+        let selectedIndex = options.firstIndex(of: drawerYear) ?? 0
+        return VStack(alignment: .leading, spacing: 9) {
+            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                Text(drawerYear == "全部" ? "全部年份" : drawerYear)
+                    .font(.system(size: 15, weight: .bold, design: .rounded))
+                    .foregroundStyle(drawerYear == "全部" ? theme.text2 : theme.text)
+                Text(yearNote(drawerYear))
+                    .font(.system(size: 9.5, weight: .medium))
+                    .foregroundStyle(drawerYear == "全部" ? theme.text4 : MobileTokens.Color.goldDeep)
+                Spacer(minLength: 0)
+                HStack(spacing: 2) {
+                    Text("滑动")
+                    Image(systemName: "chevron.right.2")
+                }
+                .font(.system(size: 8.5, weight: .semibold))
+                .foregroundStyle(theme.text4)
+            }
+
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 0) {
+                    ForEach(options.indices, id: \.self) { index in
+                        let year = options[index]
+                        let on = drawerYear == year
+                        Button {
+                            UISelectionFeedbackGenerator().selectionChanged()
+                            withAnimation(.easeOut(duration: 0.18)) { drawerYear = year }
+                        } label: {
+                            VStack(spacing: 5) {
+                                ZStack {
+                                    // 左半段属于「和上一个点之间」，右半段属于「和下一个点之间」；
+                                    // 选中的年份把来路点亮，一眼看出时间走到了哪。
+                                    HStack(spacing: 0) {
+                                        Rectangle()
+                                            .fill(index <= selectedIndex ? MobileTokens.Color.gold : theme.line2)
+                                            .frame(height: 1.5)
+                                        Rectangle()
+                                            .fill(index < selectedIndex ? MobileTokens.Color.gold : theme.line2)
+                                            .frame(height: 1.5)
+                                    }
+
+                                    if year == "即将上线" {
+                                        Circle()
+                                            .strokeBorder(on ? MobileTokens.Color.goldDeep : theme.line2,
+                                                          style: StrokeStyle(lineWidth: 1.5, dash: [2, 2]))
+                                            .frame(width: 9, height: 9)
+                                    } else {
+                                        Circle()
+                                            .fill(on ? MobileTokens.Color.goldDeep : theme.bg)
+                                            .frame(width: on ? 9 : 6, height: on ? 9 : 6)
+                                            .overlay {
+                                                if !on {
+                                                    Circle().strokeBorder(theme.line2, lineWidth: 1)
+                                                }
+                                            }
+                                    }
+                                }
+                                .frame(height: 18)
+                                .overlay {
+                                    if on {
+                                        Circle()
+                                            .fill(MobileTokens.Color.gold.opacity(0.18))
+                                            .frame(width: 21, height: 21)
+                                            .allowsHitTesting(false)
+                                    }
+                                }
+
+                                Text(year)
+                                    .font(.system(size: 9.5, weight: on ? .semibold : .regular))
+                                    .foregroundStyle(on ? theme.text : theme.text4)
+                                    .fixedSize()
+                            }
+                            .frame(width: 58)
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+            }
+            .overlay(alignment: .leading) {
+                LinearGradient(colors: [theme.bg, theme.bg.opacity(0)],
+                               startPoint: .leading, endPoint: .trailing)
+                    .frame(width: 10)
+                    .allowsHitTesting(false)
+            }
+            .overlay(alignment: .trailing) {
+                LinearGradient(colors: [theme.bg.opacity(0), theme.bg],
+                               startPoint: .leading, endPoint: .trailing)
+                    .frame(width: 18)
+                    .allowsHitTesting(false)
+            }
+        }
+    }
+
+    /// 年份轴：今年往前排九年。站点几乎不把年份做成分类，
+    /// 所以这里不靠站点，按条目的上映年做客户端过滤。
+    private var yearOptions: [String] {
+        let current = Calendar.current.component(.year, from: Date())
+        return ["全部"] + (0..<9).map { String(current - $0) }
+    }
+
+    // MARK: 真实可筛的条件
+
+    /// 条件词是否真的能命中某个已接入源的分类（走引擎同一套别名展开与打分）。
+    /// 命中不了就不出现在筛选里：那种词点下去只会变成一次无意义的全文搜索。
+    private func isFilterable(_ term: String) -> Bool {
+        guard !filterCategories.isEmpty else { return false }
+        let expanded = CatalogBrowseEngine.expandedTerms(term, taxonomy: MobileCatalogClient.taxonomy)
+        return filterCategories.contains {
+            CatalogBrowseEngine.score(category: $0, terms: expanded, isChild: false) > 0
+        }
+    }
+
+    private var regionOptions: [String] {
+        ["全部"] + MobileCatalogClient.taxonomy.regions.map(\.title).filter { isFilterable($0) }
+    }
+
+    private var genreOptions: [String] {
+        ["全部"] + MobileCatalogClient.taxonomy.genres.map(\.title)
+            .filter { isFilterable($0) }
+            .prefix(16)
+    }
+
+    private var badgeOptions: [String] {
+        ["全部"] + MobileCatalogClient.taxonomy.badges.map(\.title).filter { isFilterable($0) }
+    }
+
+    /// 筛选项跟着源走：换了源之后，原来选中的词可能已经不存在了，直接落回「全部」。
+    /// 分类还没拉回来时不动手，否则会把用户选好的条件误清掉。
+    private func sanitizeFilterSelection() {
+        guard !filterCategories.isEmpty else { return }
+        if drawerRegion != "全部", !regionOptions.contains(drawerRegion) { drawerRegion = "全部" }
+        if drawerGenre != "全部", !genreOptions.contains(drawerGenre) { drawerGenre = "全部" }
+        if drawerYear != "全部", !yearOptions.contains(drawerYear) { drawerYear = "全部" }
+        if let must = drawerMust, !badgeOptions.contains(must) { drawerMust = nil }
+        if appliedRegion != "全部", !regionOptions.contains(appliedRegion) { appliedRegion = "全部" }
+        if appliedGenre != "全部", !genreOptions.contains(appliedGenre) { appliedGenre = "全部" }
+        if appliedYear != "全部", !yearOptions.contains(appliedYear) { appliedYear = "全部" }
+        if let must = appliedMust, !badgeOptions.contains(must) { appliedMust = nil }
+    }
+
+    /// 当前情况下真正能点的几组条件（没词可选的整组不渲染，序号也不跳号）。
+    private var filterSectionOrder: [String] {
+        var list: [String] = []
+        if regionOptions.count > 1 { list.append("地区") }
+        if genreOptions.count > 1 { list.append("类型") }
+        if yearOptions.count > 1 { list.append("年份") }
+        if badgeOptions.count > 1 { list.append("必看 / 资费") }
+        list.append("来源")
+        list.append("排序")
+        return list
+    }
+
+    private func sectionIndex(_ title: String) -> String {
+        guard let index = filterSectionOrder.firstIndex(of: title) else { return "01" }
+        return String(format: "%02d", index + 1)
+    }
+
+    /// 选中年份旁边的一句注解，让时间轴有年份感而不只是数字。
+    private func yearNote(_ year: String) -> String {
+        switch year {
+        case "全部": return "不限时间"
+        case "即将上线": return "还没上映"
+        default:
+            guard let value = Int(year) else { return "" }
+            let gap = Calendar.current.component(.year, from: Date()) - value
+            if gap <= 0 { return "今年" }
+            if gap == 1 { return "去年" }
+            return "\(gap) 年前"
+        }
+    }
+
+    /// 来源做成小卡片：首字母 + 名字 + 选中勾，比一排字更容易扫。
+    private var sourceCards: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 6) {
+                sourceCard(name: "全部来源", symbol: "全", selected: sourceFilter == nil) {
+                    sourceFilter = nil
+                }
+                ForEach(enabledSources) { site in
+                    sourceCard(name: site.name,
+                               symbol: String(site.name.prefix(1)),
+                               selected: sourceFilter == site.id) {
+                        sourceFilter = site.id
+                    }
+                }
+            }
+        }
+    }
+
+    private func sourceCard(name: String,
+                            symbol: String,
+                            selected: Bool,
+                            action: @escaping () -> Void) -> some View {
+        Button {
+            UIImpactFeedbackGenerator(style: .light).impactOccurred()
+            action()
+        } label: {
+            VStack(alignment: .leading, spacing: 5) {
+                HStack {
+                    Text(symbol)
+                        .font(.system(size: 10, weight: .bold))
+                        .foregroundStyle(selected ? theme.bg : theme.text2)
+                        .frame(width: 20, height: 20)
+                        .background(Circle().fill(selected ? theme.bg.opacity(0.18) : theme.surface2))
+                    Spacer(minLength: 0)
+                    if selected {
+                        Image(systemName: "checkmark")
+                            .font(.system(size: 8, weight: .bold))
+                            .foregroundStyle(theme.bg.opacity(0.8))
+                    }
+                }
+                Text(name)
+                    .font(.system(size: 10.5, weight: .medium))
+                    .foregroundStyle(selected ? theme.bg : theme.text)
+                    .lineLimit(1)
+            }
+            .padding(8)
+            .frame(width: 92, alignment: .leading)
+            .background {
+                RoundedRectangle(cornerRadius: 9)
+                    .fill(selected ? theme.text : theme.surface2)
+            }
+        }
+        .buttonStyle(.plain)
+    }
+
+    private func openCloud(_ account: MobileCloudAccount) {
+        closeFilter()
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) {
+            path.append(.cloudAccount(account))
+        }
+    }
+
+    /// 来源：在线影院和网盘分两组竖着排，卡片两列，抽屉再长也放得下。
+    private var sourceSection: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Button {
+                UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                sourceFilter = nil
+            } label: {
+                HStack(spacing: 7) {
+                    Text("全")
+                        .font(.system(size: 9, weight: .bold))
+                        .foregroundStyle(sourceFilter == nil ? theme.bg : theme.text3)
+                        .frame(width: 20, height: 20)
+                        .background(Circle().fill(sourceFilter == nil ? theme.bg.opacity(0.2) : theme.bg))
+                    Text("全部来源")
+                        .font(.system(size: 11.5, weight: .medium))
+                    Spacer(minLength: 0)
+                    if sourceFilter == nil {
+                        Image(systemName: "checkmark")
+                            .font(.system(size: 9, weight: .bold))
+                    }
+                }
+                .foregroundStyle(sourceFilter == nil ? theme.bg : theme.text)
+                .padding(.horizontal, 9)
+                .frame(height: 38)
+                .background(RoundedRectangle(cornerRadius: 9).fill(sourceFilter == nil ? theme.text : theme.surface2))
+            }
+            .buttonStyle(.plain)
+
+            sourceGroup(title: "在线影院", count: enabledSources.count) {
+                LazyVGrid(columns: [GridItem(.flexible(), spacing: 6),
+                                    GridItem(.flexible(), spacing: 6)], spacing: 6) {
+                    ForEach(enabledSources) { site in
+                        siteSourceCard(site)
+                    }
+                }
+            }
+
+            sourceGroup(title: "网盘", count: cloud.accounts.count) {
+                if cloud.accounts.isEmpty {
+                    Text("还没接网盘。到「我的 → 网盘」里加一个，再回来筛。")
+                        .font(.system(size: 9.5))
+                        .foregroundStyle(theme.text4)
+                        .fixedSize(horizontal: false, vertical: true)
+                } else {
+                    LazyVGrid(columns: [GridItem(.flexible(), spacing: 6),
+                                        GridItem(.flexible(), spacing: 6)], spacing: 6) {
+                        ForEach(cloud.accounts) { account in
+                            Button {
+                                openCloud(account)
+                            } label: {
+                                HStack(spacing: 6) {
+                                    Text("盘")
+                                        .font(.system(size: 8, weight: .bold))
+                                        .foregroundStyle(theme.text2)
+                                        .frame(width: 20, height: 20)
+                                        .background(Circle().fill(theme.bg))
+                                    VStack(alignment: .leading, spacing: 1) {
+                                        Text(account.name)
+                                            .font(.system(size: 10.5, weight: .medium))
+                                            .foregroundStyle(theme.text)
+                                            .lineLimit(1)
+                                        Text(account.kindTitle)
+                                            .font(.system(size: 8))
+                                            .foregroundStyle(theme.text4)
+                                    }
+                                    Spacer(minLength: 0)
+                                    Image(systemName: "chevron.right")
+                                        .font(.system(size: 8, weight: .semibold))
+                                        .foregroundStyle(theme.text4)
+                                }
+                                .padding(.horizontal, 8)
+                                .frame(height: 42)
+                                .background(RoundedRectangle(cornerRadius: 9).fill(theme.surface2))
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private func sourceGroup<Content: View>(title: String,
+                                            count: Int,
+                                            @ViewBuilder content: () -> Content) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 5) {
+                Text(title)
+                    .font(.system(size: 9.5, weight: .semibold))
+                    .foregroundStyle(theme.text4)
+                Text("\(count)")
+                    .font(.system(size: 8))
+                    .foregroundStyle(theme.text4.opacity(0.8))
+                Spacer(minLength: 0)
+            }
+            content()
+        }
+    }
+
+    private func siteSourceCard(_ site: CatalogSource) -> some View {
+        let on = sourceFilter == site.id
+        return Button {
+            UIImpactFeedbackGenerator(style: .light).impactOccurred()
+            sourceFilter = site.id
+        } label: {
+            HStack(spacing: 6) {
+                Text(String(site.name.prefix(1)))
+                    .font(.system(size: 9, weight: .bold))
+                    .foregroundStyle(on ? theme.bg : theme.text2)
+                    .frame(width: 20, height: 20)
+                    .background(Circle().fill(on ? theme.bg.opacity(0.2) : theme.bg))
+                Text(site.name)
+                    .font(.system(size: 10.5, weight: .medium))
+                    .foregroundStyle(on ? theme.bg : theme.text)
+                    .lineLimit(1)
+                Spacer(minLength: 0)
+                if on {
+                    Image(systemName: "checkmark")
+                        .font(.system(size: 8, weight: .bold))
+                }
+            }
+            .padding(.horizontal, 8)
+            .frame(height: 38)
+            .background(RoundedRectangle(cornerRadius: 9).fill(on ? theme.text : theme.surface2))
+        }
+        .buttonStyle(.plain)
+    }
+
+    private var hasAppliedFilters: Bool {
+        appliedRegion != "全部" || appliedGenre != "全部" || appliedYear != "全部" || appliedMust != nil
+    }
+
+    private var appliedTerms: [String] {
+        var list: [String] = []
+        if appliedGenre != "全部" { list.append(appliedGenre) }
+        if appliedRegion != "全部" { list.append(appliedRegion) }
+        if appliedYear != "全部" { list.append(appliedYear) }
+        if let appliedMust { list.append(appliedMust) }
+        return list
+    }
+
+    private var filteredContent: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 10) {
+                HStack(alignment: .firstTextBaseline, spacing: 6) {
+                    Text("筛选结果")
+                        .font(.system(size: 15, weight: .bold))
+                        .foregroundStyle(theme.text)
+                    Text(filterLoading ? "正在刷新…" : "\(filterResults.count) 条")
+                        .font(.system(size: 10))
+                        .foregroundStyle(theme.text4)
+                    Spacer(minLength: 0)
+                    Button {
+                        clearApplied()
+                    } label: {
+                        Text("清除")
+                            .font(.system(size: 11, weight: .medium))
+                            .foregroundStyle(MobileTokens.Color.goldDeep)
+                    }
+                    .buttonStyle(.plain)
+                }
+
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 5) {
+                        ForEach(appliedTerms, id: \.self) { term in
+                            Text(term)
+                                .font(.system(size: 9.5, weight: .medium))
+                                .foregroundStyle(MobileTokens.Color.goldDeep)
+                                .padding(.horizontal, 7)
+                                .frame(height: 22)
+                                .background(Capsule().fill(MobileTokens.Color.gold.opacity(0.12)))
+                        }
+                    }
+                }
+
+                if !filterStat.isEmpty {
+                    Text(filterStat)
+                        .font(.system(size: 9))
+                        .foregroundStyle(theme.text4)
+                        .padding(.top, -3)
+                }
+
+                if filterLoading && filterResults.isEmpty {
+                    PhoneLoadingHint(title: "正在按条件刷新…",
+                                     subtitle: appliedTerms.joined(separator: " · "))
+                        .padding(.top, 8)
+                } else if filterResults.isEmpty {
+                    PhoneEmptyState(icon: "line.3.horizontal.decrease.circle",
+                                    title: "这组条件没有结果",
+                                    message: appliedYear == "全部"
+                                        ? "站点分类里没有对得上的词，换个条件或减少几项。"
+                                        : "没查到上映年是 \(appliedYear) 的条目，换个年份或减少几项。",
+                                    actionTitle: "清除条件") {
+                        clearApplied()
+                    }
+                    .padding(.top, 8)
+                } else {
+                    LazyVGrid(columns: [GridItem(.flexible(), spacing: 10),
+                                        GridItem(.flexible(), spacing: 10)], spacing: 12) {
+                        ForEach(filterResults.prefix(40)) { entry in
+                            Button {
+                                openDetail(entry.source, entry.item)
+                            } label: {
+                                ResourcePosterCell(entry: entry)
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                }
+            }
+            .padding(.horizontal, PhoneSpacing.page)
+            .padding(.top, 4)
+            .padding(.bottom, 26)
+        }
+    }
+
+    private func applyFilters() {
+        appliedRegion = drawerRegion
+        appliedGenre = drawerGenre
+        appliedYear = drawerYear
+        appliedMust = drawerMust
+        closeFilter()
+        Task { await loadFiltered() }
+    }
+
+    private func clearApplied() {
+        appliedRegion = "全部"
+        appliedGenre = "全部"
+        appliedYear = "全部"
+        appliedMust = nil
+        drawerRegion = "全部"
+        drawerGenre = "全部"
+        drawerYear = "全部"
+        drawerMust = nil
+        filterResults = []
+    }
+
+    private func loadFiltered() async {
+        guard hasAppliedFilters else { filterResults = []; filterStat = ""; return }
+        filterLoading = true
+        defer { filterLoading = false }
+
+        // 年份不进引擎：站点几乎没有「年份分类」，塞给引擎只会变成搜 "2024"。
+        // 它由下面按条目的上映年做客户端过滤。
+        let year = appliedYear == "全部" ? nil : Int(appliedYear)
+        let engineTerms = [appliedGenre, appliedRegion, appliedMust ?? ""]
+            .filter { !$0.isEmpty && $0 != "全部" }
+
+        guard !engineTerms.isEmpty || year != nil else {
+            filterResults = []; filterStat = ""; return
+        }
+
+        var entries: [ResourceFeedEntry] = []
+        var stat = ""
+
+        if engineTerms.isEmpty {
+            // 只筛年份：直接用当前频道已加载的条目，不再发一遍网络。
+            var seen = Set<String>()
+            entries = visibleSections.flatMap { rail in
+                rail.items.compactMap { item -> ResourceFeedEntry? in
+                    let key = MobileHotKey.normalize(item.title)
+                    guard !key.isEmpty, seen.insert(key).inserted else { return nil }
+                    return ResourceFeedEntry(source: rail.source, item: item)
+                }
+            }
+            stat = "\(visibleSections.count) 个源 · 当前频道 \(entries.count) 部"
+        } else {
+            // 条件统一交给共享引擎：分类命中优先 → 关键词兜底 → 标题归一 → 跨源去重排序。
+            // Mac 主机与 Android / Windows 用的是同一套口径，端上不再各写一份匹配规则。
+            let query = CatalogFilterQuery(
+                region: appliedRegion == "全部" ? "" : appliedRegion,
+                genre: appliedGenre == "全部" ? "" : appliedGenre,
+                year: "",
+                badge: appliedMust ?? "",
+                sourceIDs: sourceFilter.map { [$0.uuidString] } ?? [],
+                sort: sortMode == .release ? .latest : .relevance,
+                limit: 60
+            )
+            let sources = sourceFilter.flatMap { id in
+                enabledSources.filter { $0.id == id }
+            } ?? enabledSources
+            let outcome = await MobileCatalogClient.browse(sources: sources, query: query)
+            guard !Task.isCancelled else { return }
+
+            entries = outcome.entries.map { ResourceFeedEntry(source: $0.source, item: $0.item) }
+            let categoryKeys = Set(outcome.result.hits
+                .filter { $0.kind == "category" }
+                .map { "\($0.sourceID)|\($0.categoryTitle)" })
+            stat = "\(outcome.result.sourceCount) 个源 · \(categoryKeys.count) 个分类（多条件取并集）· 合并前 \(outcome.result.rawCount) 条"
+                + (outcome.result.items.count < outcome.result.rawCount
+                   ? " → 展示 \(outcome.result.items.count) 部" : "")
+        }
+
+        if let year {
+            // 没查过年份的先问 TMDB（一批 24 条，最多补三轮），查不到的再退回片名 / 备注里的年份。
+            let pool = entries.map(\.item)
+            for _ in 0..<3 { await MobileReleaseDates.shared.enrich(pool) }
+            guard !Task.isCancelled else { return }
+            let unknown = entries.filter { releaseYear($0.item) == nil }.count
+            entries = entries.filter { releaseYear($0.item) == year }
+            stat += " · 上映年 \(year) 保留 \(entries.count) 部"
+            if unknown > 0 { stat += "（\(unknown) 部没查到上映年，已略过）" }
+        }
+
+        filterResults = entries
+        filterStat = stat
+    }
+
+    /// 条目的上映年：优先 TMDB 补的日期，其次片名 / 备注里那个四位年份。
+    private func releaseYear(_ item: CatalogItem) -> Int? {
+        if let date = releaseDates.date(for: item.title) {
+            return Calendar.current.component(.year, from: date)
+        }
+        return Self.year(in: item.title) ?? Self.year(in: item.remark)
+    }
+
+    private static func year(in text: String) -> Int? {
+        guard let range = text.range(of: #"(?<!\d)(19|20)\d{2}(?!\d)"#,
+                                     options: .regularExpression) else { return nil }
+        return Int(text[range])
+    }
+
+    /// 抽屉「来源」当前值：没选就是全部来源。
     private var sourceName: String {
         guard let id = sourceFilter,
               let hit = enabledSources.first(where: { $0.id == id }) else { return "全部来源" }
         return hit.name
     }
 
-    private func searchFor(_ word: String) {
-        searchSeed = word
-        withAnimation(.easeOut(duration: 0.22)) { showFilterDrawer = false }
-        showSearch = true
+    private var activeFilterCount: Int {
+        var count = 0
+        if drawerRegion != "全部" { count += 1 }
+        if drawerGenre != "全部" { count += 1 }
+        if drawerYear != "全部" { count += 1 }
+        if drawerMust != nil { count += 1 }
+        if sourceFilter != nil { count += 1 }
+        return count
     }
 
-    private func drawerRow(_ title: String,
-                           options: [String],
-                           selected: String,
-                           onPick: @escaping (String) -> Void) -> some View {
-        HStack(alignment: .top, spacing: 10) {
-            Text(title)
-                .font(.system(size: 11, weight: .medium))
-                .foregroundStyle(theme.text4)
-                .frame(width: 30, alignment: .leading)
-                .padding(.top, 6)
+    private func resetFilters() {
+        drawerRegion = "全部"
+        drawerGenre = "全部"
+        drawerYear = "全部"
+        drawerMust = nil
+        sortRaw = CinemaSortMode.latest.rawValue
+        sourceFilter = nil
+        category = Self.allTitle
+    }
 
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 6) {
-                    ForEach(options, id: \.self) { option in
-                        Button {
-                            UIImpactFeedbackGenerator(style: .light).impactOccurred()
-                            onPick(option)
-                        } label: {
-                            Text(option)
-                                .font(.system(size: 12, weight: selected == option ? .semibold : .regular))
-                                .foregroundStyle(selected == option ? theme.bg : theme.text2)
-                                .padding(.horizontal, 10)
-                                .frame(height: 28)
-                                .background {
-                                    Capsule().fill(selected == option ? theme.text : theme.surface2)
-                                }
-                        }
-                        .buttonStyle(.plain)
-                    }
-                }
-            }
+    private func openFilter() {
+        drawerIn = false
+        showFilterDrawer = true
+    }
+
+    private func closeFilter() {
+        withAnimation(.spring(response: 0.28, dampingFraction: 0.92)) { drawerIn = false }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.18) {
+            showFilterDrawer = false
         }
     }
 
-    private func drawerHint(_ text: String) -> some View {
-        Text(text)
-            .font(.system(size: 9.5))
-            .foregroundStyle(theme.text4)
+    private func openChannels() {
+        channelsIn = false
+        showChannelManager = true
     }
 
-    // MARK: - 右侧频道面板
+    private func closeChannels() {
+        withAnimation(.spring(response: 0.28, dampingFraction: 0.92)) { channelsIn = false }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.18) {
+            showChannelManager = false
+        }
+    }
 
-    private var channelManager: some View {
-        NavigationStack {
+    // MARK: - 右侧频道（从右边滑入，和左侧呼应）
+
+    private var channelCover: some View {
+        GeometryReader { geo in
+            HStack(spacing: 0) {
+                Spacer(minLength: 0)
+                channelPanel
+                    .frame(width: min(384, geo.size.width - 26))
+                    .offset(x: channelsIn ? 0 : 420)
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .trailing)
+            .onTapGesture { closeChannels() }
+            .simultaneousGesture(
+                DragGesture(minimumDistance: 18)
+                    .onEnded { value in
+                        let dx = value.translation.width
+                        let dy = value.translation.height
+                        guard dx > 60, abs(dx) > abs(dy) else { return }
+                        // 和左侧同理：只认右边缘与标题区起手的右滑。
+                        guard value.startLocation.x > geo.size.width - 26
+                                || value.startLocation.y < 100 else { return }
+                        closeChannels()
+                    }
+            )
+            .onAppear {
+                channelsIn = false
+                withAnimation(.spring(response: 0.34, dampingFraction: 0.88)) { channelsIn = true }
+            }
+            .onDisappear { channelsIn = false }
+        }
+    }
+
+    private var channelPanel: some View {
+        VStack(spacing: 0) {
+            HStack(alignment: .firstTextBaseline) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("全部频道")
+                        .font(.system(size: 22, weight: .bold))
+                        .foregroundStyle(theme.text)
+                    Text("点名字切换，✕ 移除，＋ 加入")
+                        .font(.system(size: 9.5))
+                        .foregroundStyle(theme.text4)
+                }
+                Spacer(minLength: 0)
+                Button {
+                    closeChannels()
+                } label: {
+                    Image(systemName: "xmark")
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundStyle(theme.text3)
+                        .frame(width: 28, height: 28)
+                        .background(Circle().fill(theme.surface2))
+                }
+                .buttonStyle(.plain)
+            }
+            .padding(.horizontal, 18)
+            .padding(.top, 58)
+            .padding(.bottom, 12)
+
             ScrollView {
-                VStack(alignment: .leading, spacing: 18) {
+                VStack(alignment: .leading, spacing: 16) {
                     HStack {
                         Text("我的频道")
-                            .font(.system(size: 15, weight: .bold))
+                            .font(.system(size: 13, weight: .bold))
                             .foregroundStyle(theme.text)
+                        Text("\(savedChannels.count)")
+                            .font(.system(size: 9))
+                            .foregroundStyle(theme.text4)
                         Spacer(minLength: 0)
-                        Text("点 ✕ 移除")
-                            .font(.system(size: 9.5))
+                        Text("顺序即展示顺序")
+                            .font(.system(size: 9))
                             .foregroundStyle(theme.text4)
                     }
 
@@ -716,15 +1601,16 @@ struct PhoneCinemaView: View {
                         ForEach(savedChannels, id: \.self) { name in
                             Button {
                                 category = internalCategory(name)
-                                showChannelManager = false
+                                closeChannels()
                             } label: {
-                                channelTile(name)
+                                channelTile(name, selected: category == internalCategory(name))
                                     .overlay(alignment: .topTrailing) {
-                                        if savedChannels.count > 2 {
+                                        if !Self.pinnedChannels.contains(name) {
                                             Button {
                                                 var list = savedChannels
                                                 list.removeAll { $0 == name }
                                                 saveChannels(list)
+                                                UIImpactFeedbackGenerator(style: .light).impactOccurred()
                                             } label: {
                                                 Image(systemName: "xmark")
                                                     .font(.system(size: 7, weight: .bold))
@@ -733,31 +1619,20 @@ struct PhoneCinemaView: View {
                                                     .background(Circle().fill(theme.bg))
                                             }
                                             .buttonStyle(.plain)
-                                            .offset(x: 3, y: -3)
+                                            .padding(3)
                                         }
                                     }
                             }
                             .buttonStyle(.plain)
                         }
-
-                        RoundedRectangle(cornerRadius: 9)
-                            .stroke(theme.line2, style: StrokeStyle(lineWidth: 1, dash: [3, 3]))
-                            .frame(height: 44)
-                            .overlay {
-                                Text("从下方添加")
-                                    .font(.system(size: 9))
-                                    .foregroundStyle(theme.text4)
-                            }
                     }
 
-                    Text("精选频道")
-                        .font(.system(size: 15, weight: .bold))
-                        .foregroundStyle(theme.text)
-
+                    sectionLabel("精选频道", detail: "加进上面的频道条")
                     LazyVGrid(columns: channelColumns, spacing: 8) {
                         ForEach(addableChannels, id: \.self) { name in
                             Button {
                                 saveChannels(savedChannels + [name])
+                                UIImpactFeedbackGenerator(style: .light).impactOccurred()
                             } label: {
                                 channelTile(name, dashed: true)
                                     .overlay(alignment: .bottomTrailing) {
@@ -771,16 +1646,14 @@ struct PhoneCinemaView: View {
                         }
                     }
 
-                    Text("特色频道")
-                        .font(.system(size: 15, weight: .bold))
-                        .foregroundStyle(theme.text)
-
+                    sectionLabel("特色频道", detail: "点了加入上面的频道条")
                     LazyVGrid(columns: channelColumns, spacing: 8) {
-                        ForEach(Self.specialChannels, id: \.0) { name, keyword in
+                        ForEach(Self.specialChannels, id: \.0) { name, _ in
                             Button {
-                                showChannelManager = false
-                                searchSeed = keyword
-                                showSearch = true
+                                if !savedChannels.contains(name) {
+                                    saveChannels(savedChannels + [name])
+                                }
+                                UIImpactFeedbackGenerator(style: .light).impactOccurred()
                             } label: {
                                 channelTile(name, dashed: true)
                                     .overlay(alignment: .bottomTrailing) {
@@ -793,23 +1666,67 @@ struct PhoneCinemaView: View {
                             .buttonStyle(.plain)
                         }
                     }
-
-                    Text("特色频道点了直接用这个词搜全站；精选频道会加进上面的频道条。")
-                        .font(.system(size: 9.5))
-                        .foregroundStyle(theme.text4)
+                sectionLabel("首页排版", detail: "默认紧凑")
+                    HStack(spacing: 8) {
+                        densityTile("紧凑", detail: "卡片几乎挨着", value: "compact")
+                        densityTile("留白", detail: "多留一点缝", value: "roomy")
+                    }
                 }
-                .padding(16)
-            }
-            .background(theme.bg)
-            .navigationTitle("全部频道")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button("完成") { showChannelManager = false }
-                        .foregroundStyle(MobileTokens.Color.goldDeep)
-                }
+                .padding(.horizontal, 18)
+                .padding(.bottom, 20)
             }
         }
+        .frame(maxHeight: .infinity)
+        .background(
+            UnevenRoundedRectangle(topLeadingRadius: 24, bottomLeadingRadius: 24,
+                                   bottomTrailingRadius: 0, topTrailingRadius: 0)
+                .fill(theme.bg)
+                .shadow(color: .black.opacity(0.16), radius: 24, x: -10, y: 0)
+        )
+        .ignoresSafeArea(edges: .vertical)
+    }
+
+    private func sectionLabel(_ title: String, detail: String) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 6) {
+            Text(title)
+                .font(.system(size: 13, weight: .bold))
+                .foregroundStyle(theme.text)
+            Text(detail)
+                .font(.system(size: 9))
+                .foregroundStyle(theme.text4)
+            Spacer(minLength: 0)
+        }
+    }
+
+    /// 首页排版二选一：紧凑 / 留白。
+    private func densityTile(_ title: String, detail: String, value: String) -> some View {
+        let selected = densityRaw == value
+        return Button {
+            UIImpactFeedbackGenerator(style: .light).impactOccurred()
+            withAnimation(.easeOut(duration: 0.18)) { densityRaw = value }
+        } label: {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title)
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(selected ? MobileTokens.Color.goldDeep : theme.text2)
+                Text(detail)
+                    .font(.system(size: 9))
+                    .foregroundStyle(theme.text4)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, 10)
+            .frame(height: 44)
+            .background {
+                RoundedRectangle(cornerRadius: 9, style: .continuous)
+                    .fill(selected ? MobileTokens.Color.gold.opacity(0.14) : theme.surface2)
+            }
+            .overlay {
+                RoundedRectangle(cornerRadius: 9, style: .continuous)
+                    .strokeBorder(selected ? MobileTokens.Color.goldDeep.opacity(0.6) : theme.line2,
+                                  lineWidth: selected ? 1 : 0.5)
+            }
+        }
+        .buttonStyle(.plain)
     }
 
     private var channelColumns: [GridItem] {
@@ -817,105 +1734,138 @@ struct PhoneCinemaView: View {
     }
 
     private var addableChannels: [String] {
-        var list = Self.defaultChannels + Self.extraChannels + categoryTitles
+        let list = Self.pinnedChannels + Self.extraChannels + categoryTitles
         var seen = Set<String>()
         return list.filter { name in
             guard !savedChannels.contains(name) else { return false }
+            // 站点分类已经被别的频道认领（电影片 → 电影、记录片 → 纪录片），不再重复列一项。
+            if let canonical = Self.canonicalChannel(for: name),
+               savedChannels.contains(canonical) { return false }
             return seen.insert(name).inserted
         }
     }
 
-    private func channelTile(_ name: String, dashed: Bool = false) -> some View {
+    private func channelTile(_ name: String, dashed: Bool = false, selected: Bool = false) -> some View {
         Text(name)
-            .font(.system(size: 12, weight: .medium))
-            .foregroundStyle(theme.text)
+            .font(.system(size: 12, weight: selected ? .bold : .medium))
+            .foregroundStyle(dashed ? theme.text3 : theme.text)
             .lineLimit(1)
             .frame(maxWidth: .infinity)
             .frame(height: 44)
             .background {
                 RoundedRectangle(cornerRadius: 9)
-                    .fill(dashed ? .clear : theme.surface2)
+                    .fill(dashed ? theme.bg
+                          : (selected ? MobileTokens.Color.gold.opacity(0.18) : theme.surface2))
             }
             .overlay {
                 if dashed {
                     RoundedRectangle(cornerRadius: 9)
                         .stroke(theme.line2, lineWidth: 0.5)
+                } else if selected {
+                    RoundedRectangle(cornerRadius: 9)
+                        .stroke(MobileTokens.Color.goldDeep.opacity(0.65), lineWidth: 1.2)
                 }
             }
-    }
-
-    /// 推荐页二级筛选：细胶囊，和分类轨区分层级。
-    private var feedRail: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 6) {
-                ForEach(CinemaFeed.allCases) { item in
-                    PhoneChip(text: item.title, selected: feed == item) {
-                        guard feed != item else { return }
-                        withAnimation(.easeOut(duration: 0.2)) { feed = item }
-                    }
-                }
-            }
-            .padding(.horizontal, PhoneSpacing.page)
-        }
-        .padding(.bottom, 6)
-    }
-
-    /// 第二级：来源。比分类小一号，网盘也并进这一行，不再单独占一块大卡片。
-    @ViewBuilder
-    private var sourceRail: some View {
-        if enabledSources.count > 1 || sourceFilter != nil || !cloud.accounts.isEmpty {
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 6) {
-                    PhoneChip(text: "全部来源", selected: sourceFilter == nil) {
-                        withAnimation(.easeOut(duration: 0.18)) { sourceFilter = nil }
-                    }
-                    ForEach(enabledSources) { source in
-                        PhoneChip(text: source.name,
-                                  selected: sourceFilter == source.id,
-                                  dot: MobileSourcePalette.color(for: source),
-                                  tag: store.isHostSource(source.id) ? "主机" : nil) {
-                            withAnimation(.easeOut(duration: 0.18)) { sourceFilter = source.id }
-                        }
-                    }
-                    // 网盘跟来源同一行：同一件事（内容从哪来），不再单独成块。
-                    ForEach(cloud.accounts) { account in
-                        Button {
-                            path.append(.cloudAccount(account))
-                        } label: {
-                            HStack(spacing: 5) {
-                                Image(systemName: "externaldrive.fill")
-                                    .font(.system(size: 10))
-                                    .foregroundStyle(theme.text3)
-                                Text(account.name)
-                                    .font(.system(size: 12))
-                                    .foregroundStyle(theme.text2)
-                                    .lineLimit(1)
-                            }
-                            .padding(.horizontal, 11)
-                            .frame(height: 32)
-                            .background(theme.surface2, in: Capsule())
-                            .overlay(Capsule().stroke(theme.line, lineWidth: 0.5))
-                        }
-                        .buttonStyle(.plain)
-                    }
-                }
-                .padding(.horizontal, PhoneSpacing.page)
-            }
-            .padding(.bottom, 6)
-        }
+            .shadow(color: selected ? MobileTokens.Color.gold.opacity(0.18) : .clear,
+                    radius: 6, y: 1)
     }
 
     // MARK: - 内容
 
     @ViewBuilder
     private var content: some View {
-        if isShortCategory {
-            shortDramaContent
-        } else if isAllCategory {
-            railsContent
-        } else {
-            categoryContent
+        channelPage(channelKind ?? .generic)
+    }
+
+    /// 有专属配方的档位；站点新加的分类走通用骨架，不会落回一片空白。
+    private var channelKind: MobileChannelKind? {
+        MobileChannelKind.match(category)
+    }
+
+    /// 频道首页：整屏大轮播 → 题材轨（短剧）→ 一句话现状 → 近 7 天 → 配方块 → 全部（按源）。
+    private func channelPage(_ kind: MobileChannelKind) -> some View {
+        // 编排是 O(n) 的归一 + 排序，而拖动时 body 每帧都会重跑：
+        // 按「数据版本」缓存住，横滑期间一次都不再算。
+        let home = boards.board(channelBoardKey(kind)) { channelHome(kind) }
+        let tint = MobileChannelTint.color(for: kind)
+        let hasHero = !home.focus.isEmpty
+        let showsHeat = kind == .drama || kind == .shortPlay || kind == .variety
+            || kind == .anime || kind == .sports
+        return ScrollView {
+            LazyVStack(alignment: .leading, spacing: isCompact ? 14 : 20) {
+                if hasHero {
+                    // 和推荐页同一套整屏轮播：图铺到状态栏后面，标题 / 播放 / 详情压在图上。
+                    heroCarousel(home.focus, previews: kind == .shortPlay)
+                } else if isLoading {
+                    // 首屏还在加载：先垫一块同高的深色，底部同样溶解，不露白条。
+                    CinemaHeroPlaceholder(height: heroHeight)
+                }
+                if kind == .shortPlay { shortTopicRail }
+                if !home.summary.isEmpty || heatDay != nil {
+                    ChannelSummaryLine(text: home.summary,
+                                       tint: tint,
+                                       activeDay: heatDay) {
+                        withAnimation(.easeOut(duration: 0.2)) { heatDay = nil }
+                    }
+                }
+                if showsHeat, home.heat.contains(where: { $0.count > 0 }) {
+                    ChannelHeatStrip(days: home.heat, tint: tint, selected: heatDay) { day in
+                        withAnimation(.easeOut(duration: 0.2)) { heatDay = day }
+                    }
+                }
+                ForEach(home.blocks) { block in
+                    ChannelBlockSection(block: block,
+                                        tint: tint,
+                                        previewFrames: kind == .shortPlay ? previewFrames : [:],
+                                        previewTick: previewTick,
+                                        onOpen: open)
+                }
+                if home.blocks.isEmpty {
+                    if isLoading {
+                        PhonePosterSkeletonGrid(rows: 3)
+                            .padding(.horizontal, PhoneSpacing.page)
+                    } else {
+                        emptyCategoryState
+                    }
+                }
+                allSourcesSection
+            }
+            // 有轮播（或加载占位）时图从屏幕顶端开始；空频道按真实状态栏高度让位。
+            .padding(.top, hasHero || isLoading ? 0 : Self.topSafeInset + Self.chromeHeight)
+            .background(alignment: .top) {
+                CinemaAmbientWash(tint: heroAmbient, height: heroHeight + 420)
+            }
+            .padding(.bottom, 24)
         }
+        .ignoresSafeArea(edges: .top)
+        .task(id: home.focus.first?.posterURL) {
+            heroAmbient = await Self.ambientColor(for: home.focus.first)
+        }
+        .onScrollGeometryChange(for: CGFloat.self) { $0.contentOffset.y } action: { _, y in
+            let scrolled = hasHero && y > heroHeight - (Self.topSafeInset + Self.chromeHeight)
+            if scrolled != heroScrolled { heroScrolled = scrolled }
+        }
+        .defaultScrollAnchor(channelScrollAnchor)
+        .refreshable { await reload(force: true) }
+    }
+
+    /// 当前频道的编排结果：全是本机计算，不发请求。
+    private func channelHome(_ kind: MobileChannelKind) -> MobileChannelHome {
+        MobileChannelHomeBuilder.build(kind: kind,
+                                       cards: MobileCinemaHomeBuilder.aggregateCards(visibleSections),
+                                       doubanTop: hotStore.doubanTop,
+                                       performance: FeedPerformanceStore.shared.all
+                                           .mapValues(\.coefficient),
+                                       heatDay: heatDay,
+                                       now: Date())
+    }
+
+    /// 截图用：`SIMCTL_CHILD_LUMA_DEV_CHANNEL_BOTTOM=1` 直接落到频道页最底部。
+    private var channelScrollAnchor: UnitPoint? {
+        #if DEBUG
+        if ProcessInfo.processInfo.environment["LUMA_DEV_CHANNEL_BOTTOM"] == "1" { return .bottom }
+        #endif
+        return nil
     }
 
     private var visibleRails: [CinemaRail] {
@@ -923,215 +1873,597 @@ struct PhoneCinemaView: View {
         return rails.filter { $0.source.id == sourceFilter }
     }
 
-    /// 轮播候选：默认直接取全网热播的最前面几条，热度最高的先出。
-    /// 首页还没回来时退回各源导轨的前几条，保证首屏不会空着。
-    private var heroEntries: [PhoneHeroCarousel.Entry] {
-        var list: [PhoneHeroCarousel.Entry] = []
-        var seen = Set<String>()
-        for hot in hotNetworkItems where !hot.posterURL.isEmpty {
-            guard let source = hot.source, let item = hot.item,
-                  seen.insert(MobileHotKey.normalize(item.title)).inserted else { continue }
-            list.append(PhoneHeroCarousel.Entry(source: source, item: item))
-            if list.count >= 6 { break }
-        }
-        if !list.isEmpty { return list }
-
-        for rail in visibleRails {
-            for item in rail.items where !item.coverURL.isEmpty {
-                guard seen.insert(MobileHotKey.normalize(item.title)).inserted else { continue }
-                list.append(PhoneHeroCarousel.Entry(source: rail.source, item: item))
-                if list.count >= 6 { return list }
-            }
-        }
-        return list
-    }
-
     private var visibleSections: [CinemaRail] {
         guard let sourceFilter else { return sections }
         return sections.filter { $0.source.id == sourceFilter }
     }
 
-    /// 全网热播：各源首页回来后在本地算分，不额外发一次请求。
-    private var hotNetworkItems: [MobileHotItem] {
-        MobileHotItem.network(rails: visibleRails, limit: 18)
+    /// 首屏编排：轮播池 + 六个栏目，全部在本机算完，不发请求。
+    private var homeBoard: MobileCinemaHome {
+        MobileCinemaHomeBuilder.build(rails: visibleRails,
+                                      douban: hotStore.douban,
+                                      tmdb: hotStore.tmdb,
+                                      doubanTop: hotStore.doubanTop,
+                                      tmdbTop: hotStore.tmdbTop,
+                                      watched: resumeItems,
+                                      searchWords: searchHistory.words)
     }
 
-    /// 热播轨要把轮播里已经露过脸的片名去掉，同一屏不重复；
-    /// 去掉后名次重新从 1 排，不然会出现「第一条是第 7 名」。
-    private var hotRailItems: [MobileHotItem] {
-        let heroKeys = Set(heroEntries.map { MobileHotKey.normalize($0.item.title) })
-        var list = hotNetworkItems.filter { !heroKeys.contains(MobileHotKey.normalize($0.title)) }
-        for index in list.indices {
-            list[index].rank = index + 1
-            list[index].badge = "\(index + 1)"
+    // MARK: 编排缓存的 key
+    //
+    // 只要「这批数据」没变，body 重跑多少次都该拿同一个结果。
+    // key 只用条数与首尾 id，不碰标题、不做归一，算一遍是几个字符串拼接。
+
+    private func railToken(_ rails: [CinemaRail]) -> String {
+        rails.map { rail in
+            "\(rail.source.id.uuidString)#\(rail.items.count)#\(rail.items.first?.id ?? "")#\(rail.items.last?.id ?? "")"
+        }.joined(separator: "|")
+    }
+
+    private func channelBoardKey(_ kind: MobileChannelKind) -> String {
+        "channel|\(kind.rawValue)|\(heatDay?.timeIntervalSince1970 ?? 0)"
+            + "|\(railToken(visibleSections))"
+            + "|\(hotStore.doubanTop.count)|\(FeedPerformanceStore.shared.all.count)"
+    }
+
+    private var homeBoardKey: String {
+        "home|\(railToken(visibleRails))"
+            + "|\(resumeItems.count)|\(searchHistory.words.count)"
+            + "|\(hotStore.douban.count)|\(hotStore.tmdb.count)"
+            + "|\(hotStore.doubanTop.count)|\(hotStore.tmdbTop.count)"
+    }
+
+    private var neighborBoardKey: String {
+        "\(railToken(neighborRails))|\(resumeItems.count)|\(searchHistory.words.count)"
+            + "|\(hotStore.douban.count)|\(hotStore.tmdb.count)"
+            + "|\(hotStore.doubanTop.count)|\(hotStore.tmdbTop.count)"
+    }
+
+    private var heroHeight: CGFloat {
+        #if DEBUG
+        // 截图用：SIMCTL_CHILD_LUMA_DEV_CINEMA_HERO=80 把轮播压扁，一屏看全所有栏目。
+        if let raw = ProcessInfo.processInfo.environment["LUMA_DEV_CINEMA_HERO"],
+           let value = Double(raw), value > 0 {
+            return value
         }
-        return list
+        #endif
+        return 320
     }
 
-    /// 页面级去重：轮播 / 热播已经出现过的片名，下面的源导轨不再重复。
-    /// 各源之间不做互相去重 —— 每条导轨代表的是这个源自己现在有什么。
-    private var dedupedRails: [CinemaRail] {
-        var shown = Set(heroEntries.map { MobileHotKey.normalize($0.item.title) })
-        shown.formUnion(hotRailItems.map { MobileHotKey.normalize($0.title) })
-        return visibleRails.map { rail in
-            var copy = rail
-            copy.items = rail.items.filter { !shown.contains(MobileHotKey.normalize($0.title)) }
-            return copy
-        }
-        .filter { !$0.items.isEmpty || $0.error != nil }
-    }
+    // MARK: 首页
 
-    private var railsContent: some View {
-        ScrollView {
-            LazyVStack(alignment: .leading, spacing: 18) {
-                if feed == .recommend {
-                    recommendContent
+    /// 紧凑（默认）：卡片几乎挨着，只留一点点缝；留白档给喜欢呼吸感的人。
+    private var isCompact: Bool { densityRaw != "roomy" }
+    private var gridColumns: [GridItem] {
+        Array(repeating: GridItem(.flexible(), spacing: isCompact ? 3 : 10), count: 3)
+    }
+    /// 每个栏目 3 行 × 3 列 = 9 个。
+    private var railRowSpacing: CGFloat { isCompact ? 4 : 12 }
+
+    private var cinemaHome: some View {
+        let home = boards.board(homeBoardKey) { homeBoard }
+        let hasHero = !home.hero.isEmpty
+        return ScrollView {
+            LazyVStack(alignment: .leading, spacing: isCompact ? 10 : 22) {
+                if !hasHero {
+                    if homeShowsHero {
+                        // 首屏还在编排：先垫一块和轮播同高的深色，图回来直接换上，不露白条。
+                        CinemaHeroPlaceholder(height: heroHeight)
+                    } else {
+                        // 没有轮播：按真实状态栏高度 + 顶栏高度让位，不从安全区里再排一次。
+                        Color.clear.frame(height: Self.topSafeInset + 54)
+                    }
+                    if isLoading {
+                        PhonePosterSkeletonGrid(rows: 3)
+                            .padding(.horizontal, PhoneSpacing.page)
+                    } else if enabledSources.isEmpty {
+                        emptyState
+                    } else {
+                        emptyRailsState
+                    }
                 } else {
-                    feedContent
+                    // 轮播图从屏幕顶端一直铺到底，顶栏直接压在图上。
+                    heroCarousel(home.hero)
+                    ForEach(home.sections) { section in
+                        sectionRail(section)
+                    }
                 }
             }
-            .padding(.top, 2)
-            .padding(.bottom, 24)
+            // 轮播主色从顶部慢慢化回页面底色：图、栏目、底色是同一个色场，没有横切线。
+            .background(alignment: .top) {
+                CinemaAmbientWash(tint: heroAmbient, height: heroHeight + 420)
+            }
+            .padding(.bottom, 28)
         }
-        .refreshable { await reload() }
+        // 整页从屏幕顶端开始：有轮播时是图，没有时是让位后的留白，不会先露白条再跳。
+        .ignoresSafeArea(edges: .top)
+        .task(id: home.hero.first?.posterURL) {
+            heroAmbient = await Self.ambientColor(for: home.hero.first)
+        }
+        .onScrollGeometryChange(for: CGFloat.self) { $0.contentOffset.y } action: { _, y in
+            // 轮播滚出顶栏以后，顶栏和状态栏回到主题色；浅色深色都跟系统走。
+            let scrolled = hasHero && y > heroHeight - (Self.topSafeInset + Self.chromeHeight)
+            if scrolled != heroScrolled { heroScrolled = scrolled }
+        }
+        .refreshable { await reload(force: true) }
     }
 
-    // MARK: 推荐首页
+    /// 跟手换频道：拖动时整屏跟着手指走；松手过阈值就顺着方向滑出去、再从另一侧滑进来。
+    /// 首屏轮播本身要横滑翻页，只有它真的有多张时，轮播区那一段让给它。
+    private var channelSwipe: some Gesture {
+        // 起手只有 12pt：得赶在卡片的点击被抬起之前认出「这是横滑」。
+        DragGesture(minimumDistance: 12)
+            .onChanged { value in
+                noteSwipe(value)
+                guard abs(value.translation.width) > abs(value.translation.height),
+                      !heroOwnsDrag(value), !channelRailOwnsDrag(value) else { return }
+                pageDrag = value.translation.width
+                revealNeighbor(pageDrag < 0 ? 1 : -1)
+            }
+            .onEnded { value in
+                swipeBlockUntil = Date().addingTimeInterval(0.12)
+                let dx = value.translation.width
+                let dy = value.translation.height
+                guard abs(dx) > 64, abs(dx) > abs(dy) * 1.4, !heroOwnsDrag(value),
+                      !channelRailOwnsDrag(value) else {
+                    snapBack()
+                    return
+                }
+                slideToChannel(dx < 0 ? 1 : -1)
+            }
+    }
 
-    @ViewBuilder
-    private var recommendContent: some View {
-        if let hero = heroEntries.first {
-            feedHeroCard(hero)
-                .padding(.horizontal, PhoneSpacing.page)
-                .padding(.top, 2)
-            heroCaption(hero)
-                .padding(.horizontal, PhoneSpacing.page)
+    /// 换页动画时长：平时 0.34 秒，调试录像时可以放慢看清过程。
+    private var swipeDuration: Double {
+        #if DEBUG
+        if ProcessInfo.processInfo.environment["LUMA_DEV_CINEMA_SWIPE_SLOW"] == "1" { return 6.0 }
+        #endif
+        return 0.34
+    }
+
+    /// 邻页的横向落点：贴在当前页的右边或左边，跟同一个 `pageDrag` 一起走。
+    private var neighborOffset: CGFloat {
+        guard let neighborKey,
+              let from = categoryOptions.firstIndex(of: category),
+              let to = categoryOptions.firstIndex(of: neighborKey) else { return 0 }
+        let side: CGFloat = to > from ? 1 : -1
+        return side * UIScreen.main.bounds.width + pageDrag
+    }
+
+    /// 轮播有多张时，横滑先归轮播翻页。
+    private func heroOwnsDrag(_ value: DragGesture.Value) -> Bool {
+        isAllCategory && homeBoard.hero.count > 1 && value.startLocation.y < heroHeight
+    }
+
+    /// 频道页顶部的分类轨与横滑焦点带自己就要横滑：起手在那一带时不换频道。
+    private func channelRailOwnsDrag(_ value: DragGesture.Value) -> Bool {
+        channelKind != nil && value.startLocation.y < Self.chromeHeight + 274
+    }
+
+    /// 手指一动就把邻页立起来：缓存里有数据就直接铺真实内容，没有就先铺骨架再补。
+    private func revealNeighbor(_ delta: Int) {
+        let all = categoryOptions
+        guard let index = all.firstIndex(of: category) else { return }
+        let next = index + delta
+        guard all.indices.contains(next) else {
+            neighborKey = nil
+            return
         }
+        let key = all[next]
+        if neighborKey != key {
+            neighborKey = key
+            neighborRails = channelCache[key] ?? []
+        }
+        guard channelCache[key] == nil, !channelLoading.contains(key) else { return }
+        Task { await prefetchChannel(key) }
+    }
 
-        quickEntries
-            .padding(.top, 2)
+    private func snapBack() {
+        withAnimation(.spring(response: 0.3, dampingFraction: 0.86)) { pageDrag = 0 }
+        Task {
+            try? await Task.sleep(for: .seconds(0.32))
+            neighborKey = nil
+            neighborRails = []
+        }
+    }
 
-        if !resumeRows.isEmpty {
-            VStack(alignment: .leading, spacing: 8) {
-                sectionHeader(title: "继续观看",
-                              detail: "跨设备同步",
-                              actionTitle: nil,
-                              action: {})
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 10) {
-                        ForEach(Array(resumeRows.prefix(6).enumerated()), id: \.offset) { row in
-                            resumeCard(row.element.0, source: row.element.1, item: row.element.2)
+    // MARK: 邻频道预取
+
+    /// 当前这一档的数据已经在手上了：存一份，回来时第一帧就是它。
+    private func rememberCurrentChannel() {
+        guard !isFeedCategory else { return }
+        channelCache[category] = isAllCategory ? rails : sections
+        lastChannelVisit[category] = Date()
+    }
+
+    /// 邻页的综合页编排：榜单 / 观看 / 搜索用和当前页同一份数据，滑进来看到的就是切过去的样子。
+    private var previewHome: MobileCinemaHome {
+        boards.board("preview|" + neighborBoardKey) {
+            MobileCinemaHomeBuilder.build(rails: neighborRails,
+                                          douban: hotStore.douban,
+                                          tmdb: hotStore.tmdb,
+                                          doubanTop: hotStore.doubanTop,
+                                          tmdbTop: hotStore.tmdbTop,
+                                          watched: resumeItems,
+                                          searchWords: searchHistory.words)
+        }
+    }
+
+    /// 邻页的分类页编排：和真实频道页同一套配方（焦点带 / 一句话现状 / 配方块）。
+    private var previewChannelKind: MobileChannelKind {
+        guard let neighborKey else { return .generic }
+        return MobileChannelKind.match(neighborKey) ?? .generic
+    }
+
+    private var previewChannelHome: MobileChannelHome {
+        let kind = previewChannelKind
+        return boards.board("preview-channel|\(neighborKey ?? "")|" + neighborBoardKey) {
+            MobileChannelHomeBuilder.build(kind: kind,
+                                           cards: MobileCinemaHomeBuilder.aggregateCards(neighborRails),
+                                           doubanTop: hotStore.doubanTop,
+                                           performance: FeedPerformanceStore.shared.all
+                                               .mapValues(\.coefficient),
+                                           heatDay: nil,
+                                           now: Date())
+        }
+    }
+
+    /// 预取：先左右各一档（滑过去第一帧就是真页面），再按「上次看过 → 离得近」补远处的。
+    /// 远处的不抢带宽：错开 0.6s 起步，一次只补一档。
+    private func prefetchNeighbors() {
+        let all = categoryOptions
+        guard let index = all.firstIndex(of: category) else { return }
+        var order: [(key: String, distance: Int)] = []
+        for (offset, key) in all.enumerated()
+        where key != category && key != Self.feedKey {
+            order.append((key, abs(offset - index)))
+        }
+        order.sort { lhs, rhs in
+            if (lhs.distance <= 1) != (rhs.distance <= 1) { return lhs.distance <= 1 }
+            let left = lastChannelVisit[lhs.key] ?? .distantPast
+            let right = lastChannelVisit[rhs.key] ?? .distantPast
+            if left != right { return left > right }
+            return lhs.distance < rhs.distance
+        }
+        for (rank, entry) in order.prefix(6).enumerated() {
+            guard channelCache[entry.key] == nil, !channelLoading.contains(entry.key) else { continue }
+            Task {
+                if rank >= 2 { try? await Task.sleep(for: .milliseconds(rank * 600)) }
+                await prefetchChannel(entry.key)
+            }
+        }
+    }
+
+    /// 取一档频道的首屏导轨：和 `loadRails` / `loadCategory` 同一套接口，只为预览，不逐条刷新。
+    private func prefetchChannel(_ raw: String) async {
+        guard !channelLoading.contains(raw), channelCache[raw] == nil else { return }
+        channelLoading.insert(raw)
+        defer { channelLoading.remove(raw) }
+        let sources = Array(enabledSources.prefix(6))
+        guard !sources.isEmpty else { return }
+        let rails = await Self.channelRails(for: raw, sources: sources)
+        guard !Task.isCancelled, !rails.isEmpty else { return }
+        channelCache[raw] = rails
+        // 预取到的这份就是刚拉的：切过去五分钟内不用再拉。
+        channelSyncedAt[raw] = Date()
+        #if DEBUG
+        NSLog("[LumaCinema] 预取 %@ %d 条", raw, rails.reduce(0) { $0 + $1.items.count })
+        #endif
+        if neighborKey == raw { neighborRails = rails }
+        await prewarmArtwork(rails)
+    }
+
+    /// 预取前两张导轨的封面：滑进来时图已经在了，不会先看到一排黑框。
+    private func prewarmArtwork(_ rails: [CinemaRail]) async {
+        for rail in rails.prefix(2) {
+            for item in rail.items.prefix(9) where !item.coverURL.isEmpty {
+                _ = await MobileArtworkCache.shared.image(for: rail.source, urlString: item.coverURL)
+                if Task.isCancelled { return }
+            }
+        }
+    }
+
+    /// 一档频道的首屏导轨（综合走首页接口、特色频道走搜索、其余按站点分类）。
+    private static func channelRails(for raw: String, sources: [CatalogSource]) async -> [CinemaRail] {
+        if raw == allTitle {
+            return await withTaskGroup(of: CinemaRail.self) { group in
+                for source in sources {
+                    group.addTask {
+                        guard let page = try? await MobileCatalogClient.home(source, page: 1) else {
+                            return CinemaRail(source: source, items: [])
                         }
+                        return CinemaRail(source: source, items: page.items, error: nil,
+                                          page: page.page, hasMore: page.hasMore)
                     }
-                    .padding(.horizontal, PhoneSpacing.page)
+                }
+                var list: [CinemaRail] = []
+                for await rail in group { list.append(rail) }
+                return list
+            }
+        }
+        if let special = specialChannels.first(where: { $0.0 == raw }) {
+            let outcome = await MobileCatalogClient.browse(sources: sources,
+                                                           query: CatalogFilterQuery(genre: special.1, limit: 60))
+            let entries = outcome.entries.filter { literalHit($0.item, keyword: special.1) }
+            let grouped = Dictionary(grouping: entries, by: { $0.source.id })
+            return sources.compactMap { source in
+                guard let list = grouped[source.id], !list.isEmpty else { return nil }
+                return CinemaRail(source: source, items: list.prefix(30).map(\.item),
+                                  error: nil, page: 1, hasMore: false)
+            }
+        }
+        let shortKeyword = raw == shortPlayTitle ? ShortTopic.all.keyword : nil
+        let keyword = shortKeyword ?? raw
+        return await withTaskGroup(of: CinemaRail.self) { group in
+            for source in sources {
+                group.addTask {
+                    let categories = (try? await MobileCatalogClient.categories(source)) ?? []
+                    if let match = findCategory(categories, title: raw) {
+                        let outcome = await categoryItems(source: source, match: match)
+                        return CinemaRail(source: source, items: outcome.items, error: nil,
+                                          page: outcome.page, hasMore: outcome.hasMore, category: match)
+                    }
+                    // 站点没有这一档（游戏 / 音乐 / 知识 …）：退回关键词搜索。
+                    if let page = try? await MobileCatalogClient.search(source, keyword: keyword, page: 1) {
+                        return CinemaRail(source: source,
+                                          items: page.items.filter { literalHit($0, keyword: keyword) },
+                                          error: nil, page: page.page, hasMore: false, category: nil)
+                    }
+                    return CinemaRail(source: source, items: [])
                 }
             }
+            var list: [CinemaRail] = []
+            for await rail in group { list.append(rail) }
+            return list
         }
+    }
 
-        if !hotRailItems.isEmpty {
-            editorialCard(Array(hotRailItems.prefix(3)))
-                .padding(.horizontal, PhoneSpacing.page)
-        }
-
-        if !hotRailItems.isEmpty {
-            VStack(alignment: .leading, spacing: 10) {
-                sectionHeader(title: "正在热播",
-                              detail: "按全网热度",
-                              actionTitle: "完整榜单",
-                              action: { feed = .hot })
-                hotGrid
-            }
-        }
-
-        if !enabledSources.isEmpty {
-            if visibleRails.isEmpty {
-                if isLoading { CinemaRailSkeleton() } else { emptyRailsState }
-            } else {
-                ForEach(dedupedRails) { rail in
-                    CinemaRailSection(rail: rail,
-                                      isLoading: isLoading,
-                                      onOpenSource: { path.append(.catalog(rail.source)) },
-                                      onOpenItem: { item in
-                                          path.append(.detail(rail.source, item))
-                                      },
-                                      onLoadMore: { loadMore(rail) })
-                }
-            }
-        } else if isLoading {
-            CinemaRailSkeleton()
+    /// 切过去的瞬间先把预取结果铺上：新页第一帧和滑进来的预览完全一致。
+    private func seedChannel(_ raw: String, cached: [CinemaRail]) {
+        if raw == Self.allTitle {
+            rails = cached
         } else {
-            emptyState
+            sections = cached
         }
     }
 
-    /// 首屏大卡：一张图讲完「是什么、几个源能播、值不值得点」。
-    private func feedHeroCard(_ entry: PhoneHeroCarousel.Entry) -> some View {
-        let count = heroSourceCount(entry)
-        let rating = MobilePosterBadge.rating(entry.item.remark)
-        return Button {
-            path.append(.detail(entry.source, entry.item))
-        } label: {
-            // 先定高再叠字：`scaledToFill` 的图会把 ZStack 撑到原始比例，
-            // 底部对齐的标题就会被裁到可视区外。
-            CatalogWideBackdrop(source: entry.source, urlString: entry.item.coverURL, blur: 0)
-                .frame(maxWidth: .infinity)
-                .frame(height: 232)
-                .overlay {
-                    LinearGradient(stops: [
-                        .init(color: .black.opacity(0.10), location: 0),
-                        .init(color: .black.opacity(0.18), location: 0.40),
-                        .init(color: .black.opacity(0.78), location: 1)
-                    ], startPoint: .top, endPoint: .bottom)
-                }
-                .overlay(alignment: .bottomLeading) {
-                    VStack(alignment: .leading, spacing: 7) {
-                        HStack(spacing: 5) {
-                            heroTag("\(count) 源可播")
-                            heroTag("跨源合并")
-                            Spacer()
-                            if let rating {
-                                Text("豆瓣 \(rating)")
-                                    .font(.system(size: 10.5, weight: .semibold))
-                                    .foregroundStyle(.white.opacity(0.9))
+    private func heroCarousel(_ cards: [MobileCinemaCard], previews: Bool = true) -> some View {
+        let activeID = heroSelection ?? cards.first?.id
+        return GeometryReader { proxy in
+            let width = max(1, proxy.size.width)
+            ScrollView(.horizontal) {
+                LazyHStack(spacing: 0) {
+                    ForEach(Array(cards.enumerated()), id: \.element.id) { index, card in
+                        heroPage(card,
+                                 width: width,
+                                 index: index,
+                                 total: cards.count,
+                                 active: card.id == activeID,
+                                 frames: card.id == activeID ? previewFrames[card.id] : nil)
+                            .frame(width: width, height: heroHeight)
+                            .id(card.id)
+                            // 横滑时轻微让位：翻页不再像硬切，手跟到哪一张就亮到哪一张。
+                            .scrollTransition(.interactive, axis: .horizontal) { content, phase in
+                                content.opacity(phase.isIdentity ? 1 : 0.86)
                             }
-                        }
-                        Spacer(minLength: 30)
-                        Text(entry.item.title)
-                            .font(.system(size: 24, weight: .bold))
-                            .foregroundStyle(.white)
-                            .lineLimit(2)
-                        Text(entry.item.episodeBadge ?? entry.source.name)
-                            .font(.system(size: 10.5))
-                            .foregroundStyle(.white.opacity(0.78))
-                            .lineLimit(1)
-                        HStack(spacing: 8) {
-                            HStack(spacing: 5) {
-                                Image(systemName: "play.fill").font(.system(size: 10, weight: .bold))
-                                Text("播放")
-                                    .font(.system(size: 13, weight: .semibold))
-                            }
-                            .foregroundStyle(.black.opacity(0.86))
-                            .padding(.horizontal, 14)
-                            .frame(height: 34)
-                            .background(.white, in: Capsule())
-
-                            Text("详情")
-                                .font(.system(size: 12.5, weight: .semibold))
-                                .foregroundStyle(.white)
-                                .padding(.horizontal, 12)
-                                .frame(height: 34)
-                                .background(.white.opacity(0.18), in: Capsule())
-                        }
-                        .padding(.top, 2)
                     }
-                    .padding(16)
                 }
-                .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+                .scrollTargetLayout()
+            }
+            .scrollIndicators(.hidden)
+            .scrollTargetBehavior(.paging)
+            .scrollPosition(id: $heroSelection)
+            .onScrollPhaseChange { _, phase in
+                heroTouching = phase == .interacting
+            }
+        }
+        .frame(height: heroHeight)
+        // 先把这一组海报都读进缓存：轮到哪张都不会先闪一下黑底 / 占位图。
+        .task(id: cards.map(\.posterURL).joined(separator: "|")) {
+            for card in cards {
+                guard !card.posterURL.isEmpty, !Task.isCancelled else { continue }
+                if let source = card.source {
+                    _ = await MobileArtworkCache.shared.image(for: source,
+                                                              urlString: card.posterURL)
+                } else {
+                    _ = await MobileArtworkCache.shared.image(forURL: card.posterURL)
+                }
+            }
+        }
+        .task(id: activeID) {
+            guard previews else { return }
+            await loadPreview(cards, activeID)
+            // 顺手把下一张的预览帧也准备好：自动轮播滑过去时直接是画面，不会再闪一下海报。
+            guard let activeID,
+                  let index = cards.firstIndex(where: { $0.id == activeID }),
+                  cards.count > 1 else { return }
+            await loadPreview(cards, cards[(index + 1) % cards.count].id)
+        }
+        .task(id: activeID.map { $0 + "\(previewFrames[$0]?.count ?? 0)" }) {
+            // 只有拿到帧的卡片才走逐帧切换；拿不到就永远停在海报上。
+            guard previews, previewFrames[activeID ?? ""] != nil else { return }
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(0.8))
+                guard !Task.isCancelled else { return }
+                previewTick &+= 1
+            }
+        }
+        .task(id: cards.map(\.id).joined(separator: "|")) {
+            guard cards.count > 1 else { return }
+            // 6 秒换一张；手一碰就交还控制权，不再抢回来。
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(6))
+                guard !Task.isCancelled, !heroTouching else { return }
+                let current = cards.firstIndex { $0.id == (heroSelection ?? cards[0].id) } ?? 0
+                withAnimation(.easeInOut(duration: 0.62)) {
+                    heroSelection = cards[(current + 1) % cards.count].id
+                }
+            }
+        }
+    }
+
+    /// 只给当前这一张抽帧：一次详情 + 一次取流 + 六帧截图，失败就安静地留在海报上。
+    private func loadPreview(_ cards: [MobileCinemaCard], _ activeID: String?) async {
+        guard let id = activeID,
+              let card = cards.first(where: { $0.id == id }),
+              card.isPlayable,
+              let source = card.source,
+              let item = card.item,
+              previewFrames[id] == nil else { return }
+        let frames = await CinemaFramePreview.shared.frames(source: source, item: item)
+        guard !frames.isEmpty, !Task.isCancelled else { return }
+        previewFrames[id] = frames
+    }
+
+    private func heroPage(_ card: MobileCinemaCard,
+                          width: CGFloat,
+                          index: Int,
+                          total: Int,
+                          active: Bool,
+                          frames: [UIImage]?) -> some View {
+        Button {
+            open(card)
+        } label: {
+            CinemaHeroCard(card: card,
+                           width: width,
+                           height: heroHeight,
+                           index: index,
+                           total: total,
+                           active: active,
+                           frames: frames,
+                           tick: previewTick)
         }
         .buttonStyle(PhonePressStyle())
     }
 
-    private func heroTag(_ text: String) -> some View {
+/// 整屏轮播的一张：推荐页、频道页、邻频道预览共用同一份，
+/// 滑进来看到什么，切过去就是什么。
+struct CinemaHeroCard: View {
+    let card: MobileCinemaCard
+    let width: CGFloat
+    let height: CGFloat
+    let index: Int
+    let total: Int
+    let active: Bool
+    let frames: [UIImage]?
+    let tick: Int
+
+    @Environment(\.phoneTheme) private var theme
+
+    var body: some View {
+        ZStack(alignment: .bottomLeading) {
+            // 图连同压暗一起做底部溶解：最后一段直接化进页面底色。
+            // 只裁「图」这一层，标题 / 按钮 / 页码保持清晰。
+            Group {
+                CinemaArtwork(card: card)
+                    .frame(width: width, height: height)
+                if let frames, !frames.isEmpty {
+                    Image(uiImage: frames[tick % frames.count])
+                        .resizable()
+                        .scaledToFill()
+                        .frame(width: width, height: height)
+                        .clipped()
+                        .transition(.opacity)
+                        .animation(.easeInOut(duration: 0.4), value: tick)
+                }
+                LinearGradient(stops: [
+                    .init(color: .black.opacity(0.12), location: 0),
+                    .init(color: .black.opacity(0.10), location: 0.34),
+                    .init(color: .black.opacity(0.62), location: 0.70),
+                    .init(color: .black.opacity(0.94), location: 1)
+                ], startPoint: .top, endPoint: .bottom)
+            }
+            .mask(alignment: .bottom) {
+                LinearGradient(stops: [
+                    .init(color: .white, location: 0),
+                    .init(color: .white, location: 0.72),
+                    .init(color: .white.opacity(0.82), location: 0.90),
+                    .init(color: .clear, location: 1)
+                ], startPoint: .top, endPoint: .bottom)
+            }
+
+            VStack(alignment: .leading, spacing: 0) {
+                Spacer(minLength: 34)
+                HStack(spacing: 5) {
+                    if card.isPlayable {
+                        tag("\(max(1, card.sourceCount)) 源可播")
+                        tag("跨源合并")
+                    } else {
+                        tag("待找源")
+                    }
+                    if let badge = card.badge { tag(badge) }
+                    Spacer(minLength: 0)
+                }
+                .padding(.bottom, 10)
+
+                Text(card.title)
+                    .font(.system(size: 34, weight: .bold, design: .serif))
+                    .tracking(1.2)
+                    .foregroundStyle(.white)
+                    .lineLimit(2)
+                    .minimumScaleFactor(0.72)
+                    .shadow(color: .black.opacity(0.45), radius: 10, y: 3)
+                    .padding(.bottom, 8)
+
+                // 一条极细的分隔线 + 全大写的元信息，把标题和按钮隔开。
+                Rectangle()
+                    .fill(Color.white.opacity(0.32))
+                    .frame(width: 30, height: 1)
+                    .padding(.bottom, 7)
+
+                Text(meta)
+                    .font(.system(size: 10.5, weight: .medium))
+                    .tracking(0.9)
+                    .foregroundStyle(.white.opacity(0.82))
+                    .lineLimit(1)
+                    .shadow(color: .black.opacity(0.3), radius: 4, y: 1)
+                    .padding(.bottom, 14)
+
+                HStack(spacing: 8) {
+                    HStack(spacing: 5) {
+                        Image(systemName: card.isPlayable ? "play.fill" : "magnifyingglass")
+                            .font(.system(size: 10, weight: .bold))
+                        Text(card.isPlayable ? "播放" : "找源")
+                            .font(.system(size: 13, weight: .semibold))
+                    }
+                    .foregroundStyle(.black.opacity(0.86))
+                    .padding(.horizontal, 14)
+                    .frame(height: 34)
+                    .background(.white, in: Capsule())
+
+                    Text("详情")
+                        .font(.system(size: 12.5, weight: .semibold))
+                        .foregroundStyle(.white)
+                        .padding(.horizontal, 12)
+                        .frame(height: 34)
+                        .background(.white.opacity(0.18), in: Capsule())
+                }
+            }
+            .padding(.horizontal, PhoneSpacing.page)
+            // 文字整体再压低一档；底部溶解改成更晚开始，保证白字仍然压得住背景。
+            .padding(.bottom, 34)
+            .frame(width: width, alignment: .leading)
+
+            if total > 1 {
+                HStack(spacing: 4) {
+                    ForEach(0..<total, id: \.self) { dot in
+                        Capsule()
+                            .fill(dot == index ? Color.white : Color.white.opacity(0.35))
+                            .frame(width: dot == index ? 12 : 5, height: 5)
+                    }
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
+                .padding(.trailing, PhoneSpacing.page)
+                .padding(.bottom, 44)
+                .allowsHitTesting(false)
+                .animation(.easeOut(duration: 0.2), value: active)
+            }
+        }
+        .frame(width: width, height: height)
+        .clipped()
+    }
+
+    private func tag(_ text: String) -> some View {
         Text(text)
             .font(.system(size: 9, weight: .semibold))
             .foregroundStyle(.white)
@@ -1140,494 +2472,99 @@ struct PhoneCinemaView: View {
             .background(.black.opacity(0.4), in: Capsule())
     }
 
-    /// 大卡下面那行聚合说明：只有真实统计，不写「热度 9821」这种算不出来的数。
-    private func heroCaption(_ entry: PhoneHeroCarousel.Entry) -> some View {
-        let key = MobileHotKey.normalize(entry.item.title)
-        let sources = visibleRails.filter { rail in
-            rail.items.contains { MobileHotKey.normalize($0.title) == key }
-        }
-        let fresh = sources.filter { rail in
-            rail.items.contains {
-                MobileHotKey.normalize($0.title) == key
-                    && ($0.publishedAt.map { Calendar.current.isDateInToday($0) } ?? false)
-            }
-        }.count
-        var parts = ["全网 \(max(1, sources.count)) 个源合并"]
-        if let rating = MobilePosterBadge.rating(entry.item.remark) {
-            parts.append("豆瓣 \(rating)")
-        }
-        if fresh > 0 {
-            parts.append("今天有 \(fresh) 个源更新了这部")
-        }
-        return Text(parts.joined(separator: " · "))
-            .font(.system(size: 10.5))
-            .foregroundStyle(theme.text4)
-            .lineLimit(2)
+    /// 轮播标题下面那行：来源 / 更新进度，用「/」隔开，图片里每个字都能对得上。
+    private var meta: String {
+        var parts: [String] = []
+        if let name = card.source?.name, !name.isEmpty { parts.append(name) }
+        if !card.note.isEmpty, card.note != card.source?.name { parts.append(card.note) }
+        if !card.isPlayable { parts.append("聚合找源") }
+        return parts.joined(separator: " / ")
     }
+}
 
-    private func heroSourceCount(_ entry: PhoneHeroCarousel.Entry) -> Int {
-        let key = MobileHotKey.normalize(entry.item.title)
-        let count = visibleRails.filter { rail in
-            rail.items.contains { MobileHotKey.normalize($0.title) == key }
-        }.count
-        return max(1, count)
-    }
-
-    /// 四个快捷入口：都落在已有筛选上，不做空壳。
-    private var quickEntries: some View {
-        HStack(spacing: 0) {
-            quickEntry("排行榜", icon: "chart.bar.fill", tint: Color(red: 0.78, green: 0.55, blue: 0.24)) {
-                feed = .hot
-            }
-            quickEntry("全部电影", icon: "film.fill", tint: Color(red: 0.29, green: 0.47, blue: 0.78)) {
-                category = "电影"
-            }
-            quickEntry("今日上新", icon: "sparkles", tint: Color(red: 0.75, green: 0.35, blue: 0.35)) {
-                feed = .fresh
-            }
-            quickEntry("高分口碑", icon: "star.fill", tint: Color(red: 0.33, green: 0.55, blue: 0.42)) {
-                feed = .top
-            }
-        }
-        .padding(.horizontal, PhoneSpacing.page)
-    }
-
-    private func quickEntry(_ title: String, icon: String, tint: Color,
-                            action: @escaping () -> Void) -> some View {
-        Button {
-            withAnimation(.easeOut(duration: 0.2)) { action() }
-        } label: {
-            VStack(spacing: 5) {
-                Image(systemName: icon)
-                    .font(.system(size: 15, weight: .semibold))
-                    .foregroundStyle(tint)
-                    .frame(width: 44, height: 44)
-                    .background(tint.opacity(0.12), in: RoundedRectangle(cornerRadius: 13, style: .continuous))
-                Text(title)
+    /// 三列三行：每栏 9 个，紧凑档卡片之间只留一线。
+    private func sectionRail(_ section: MobileCinemaSection) -> some View {
+        let cards = displayedCards(section)
+        let canShuffle = section.kind == .exclusive || section.kind == .forYou
+        return VStack(alignment: .leading, spacing: isCompact ? 6 : 10) {
+            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                Text(section.kind.title)
+                    .font(.system(size: 17, weight: .bold))
+                    .foregroundStyle(theme.text)
+                Text(section.subtitle)
                     .font(.system(size: 10))
-                    .foregroundStyle(theme.text3)
-            }
-            .frame(maxWidth: .infinity)
-        }
-        .buttonStyle(PhonePressStyle())
-    }
-
-    /// 五列小海报：热播榜在首屏就能看到前十，不用横向滑。
-    private var hotGrid: some View {
-        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 5),
-                  spacing: 12) {
-            ForEach(Array(hotRailItems.prefix(10))) { entry in
-                if let source = entry.source, let item = entry.item {
+                    .foregroundStyle(theme.text4)
+                Spacer(minLength: 0)
+                if canShuffle {
                     Button {
-                        path.append(.detail(source, item))
-                    } label: {
-                        VStack(alignment: .leading, spacing: 4) {
-                            ZStack(alignment: .topLeading) {
-                                CatalogArtwork(source: source, urlString: item.coverURL)
-                                if let badge = entry.badge {
-                                    Text(badge)
-                                        .font(.system(size: 8, weight: .heavy))
-                                        .foregroundStyle(.white)
-                                        .padding(.horizontal, 3)
-                                        .padding(.vertical, 1.5)
-                                        .background(.black.opacity(0.55),
-                                                    in: RoundedRectangle(cornerRadius: 3))
-                                        .padding(4)
-                                }
-                            }
-                            Text(item.title)
-                                .font(.system(size: 9.5))
-                                .foregroundStyle(theme.text)
-                                .lineLimit(1)
+                        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                        withAnimation(.easeOut(duration: 0.22)) {
+                            shuffleSeeds[section.kind, default: 0] += 1
                         }
+                    } label: {
+                        HStack(spacing: 3) {
+                            Image(systemName: "arrow.triangle.2.circlepath")
+                                .font(.system(size: 9, weight: .semibold))
+                            Text("换一换")
+                                .font(.system(size: 10.5, weight: .medium))
+                        }
+                        .foregroundStyle(theme.accent)
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            .padding(.horizontal, PhoneSpacing.page)
+
+            LazyVGrid(columns: gridColumns, spacing: railRowSpacing) {
+                ForEach(cards) { card in
+                    Button {
+                        open(card)
+                    } label: {
+                        CinemaPosterCard(card: card)
                     }
                     .buttonStyle(PhonePressStyle())
                 }
             }
-        }
-        .padding(.horizontal, PhoneSpacing.page)
-    }
-
-    /// 编辑手记：用跨源合并结果自动成稿，写清挑片口径，不冒充分人工撰写。
-    private func editorialCard(_ picks: [MobileHotItem]) -> some View {
-        let total = visibleRails.reduce(0) { $0 + $1.items.count }
-        return VStack(alignment: .leading, spacing: 9) {
-            Text("CURATED · 本周")
-                .font(.system(size: 8.5, weight: .semibold))
-                .kerning(1.4)
-                .foregroundStyle(theme.accent)
-            Text("本周 \(max(1, visibleRails.count)) 个源更新了 \(total) 部，先看这 3 部")
-                .font(.system(size: 15, weight: .bold))
-                .foregroundStyle(theme.text)
-                .lineLimit(2)
-            Text("按「几个源同时推荐 + 站点评分」挑，不做人工打分。")
-                .font(.system(size: 10.5))
-                .foregroundStyle(theme.text3)
-            HStack(spacing: 8) {
-                ForEach(picks) { entry in
-                    if let source = entry.source, let item = entry.item {
-                        VStack(alignment: .leading, spacing: 3) {
-                            CatalogArtwork(source: source, urlString: item.coverURL)
-                                .frame(width: 66)
-                            Text(item.title)
-                                .font(.system(size: 9))
-                                .foregroundStyle(theme.text2)
-                                .lineLimit(1)
-                                .frame(width: 66, alignment: .leading)
-                        }
-                    }
-                }
-            }
-            .padding(.top, 2)
-        }
-        .padding(13)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(
-            LinearGradient(colors: [theme.accentSoft, theme.surface],
-                           startPoint: .topLeading, endPoint: .bottomTrailing),
-            in: RoundedRectangle(cornerRadius: 14, style: .continuous)
-        )
-        .overlay {
-            RoundedRectangle(cornerRadius: 14, style: .continuous)
-                .stroke(theme.accent.opacity(0.22), lineWidth: 0.5)
-        }
-    }
-
-    // MARK: - 推荐页二级筛选
-
-    /// 继续观看：只认导轨里还能找到的条目，找不到的（源被删/换页）不硬造卡片。
-    private var resumeRows: [(CatalogProgress, CatalogSource, CatalogItem)] {
-        resumeItems.compactMap { progress in
-            guard let rail = rails.first(where: { $0.source.id == progress.sourceID }),
-                  let item = rail.items.first(where: { $0.id == progress.itemID }) else {
-                return nil
-            }
-            return (progress, rail.source, item)
-        }
-    }
-
-    private func resumeCard(_ progress: CatalogProgress,
-                            source: CatalogSource,
-                            item: CatalogItem) -> some View {
-        Button {
-            path.append(.detail(source, item))
-        } label: {
-            CatalogWideBackdrop(source: source, urlString: item.coverURL)
-                .frame(width: 208, height: 84)
-                .overlay {
-                    LinearGradient(colors: [.black.opacity(0.06), .black.opacity(0.76)],
-                                   startPoint: .top, endPoint: .bottom)
-                }
-                .overlay(alignment: .bottomLeading) {
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text(item.title)
-                            .font(.system(size: 12.5, weight: .semibold))
-                            .foregroundStyle(.white)
-                            .lineLimit(1)
-                        Text("第 \(progress.episode) 集 · \(MobilePlayerModel.clock(progress.seconds))")
-                            .font(.system(size: 9.5))
-                            .foregroundStyle(.white.opacity(0.72))
-                            .lineLimit(1)
-                        GeometryReader { geo in
-                            ZStack(alignment: .leading) {
-                                Capsule().fill(.white.opacity(0.24))
-                                Capsule().fill(.white.opacity(0.92))
-                                    .frame(width: max(3, geo.size.width * resumeRatio(progress)))
-                            }
-                        }
-                        .frame(height: 2.5)
-                    }
-                    .padding(10)
-                }
-                .clipShape(RoundedRectangle(cornerRadius: 11, style: .continuous))
-        }
-        .buttonStyle(PhonePressStyle())
-    }
-
-    private func resumeRatio(_ progress: CatalogProgress) -> CGFloat {
-        guard progress.duration > 0 else { return 0 }
-        return CGFloat(min(1, max(0, progress.seconds / progress.duration)))
-    }
-
-    /// 正在热播 / 新片上线 / 高分口碑：都用首屏已经拉回来的导轨数据重排，
-    /// 不额外发请求；热门排序只认跨源合并后的结果。
-    private var feedEntries: [(CatalogSource, CatalogItem)] {
-        let merged: [(CatalogSource, CatalogItem)] = rails.flatMap { rail in
-            rail.items.map { (rail.source, $0) }
-        }
-        switch feed {
-        case .recommend:
-            return []
-        case .hot:
-            return MobileHotItem.network(rails: rails).compactMap { entry in
-                guard let source = entry.source, let item = entry.item else { return nil }
-                return (source, item)
-            }
-        case .fresh:
-            var seen = Set<String>()
-            return merged
-                .sorted { ($0.1.publishedAt ?? .distantPast) > ($1.1.publishedAt ?? .distantPast) }
-                .filter { seen.insert(MobileHotKey.normalize($0.1.title)).inserted }
-        case .top:
-            func score(_ item: CatalogItem) -> Double {
-                Double(MobilePosterBadge.rating(item.remark) ?? "") ?? 0
-            }
-            var seen = Set<String>()
-            return merged
-                .filter { score($0.1) >= 8 }
-                .sorted { score($0.1) > score($1.1) }
-                .filter { seen.insert(MobileHotKey.normalize($0.1.title)).inserted }
-        }
-    }
-
-    @ViewBuilder
-    private var feedContent: some View {
-        if feed == .hot {
-            hotBoardContent
-        } else {
-            let entries = feedEntries
-            HStack(alignment: .firstTextBaseline, spacing: 6) {
-                Text(feed.title)
-                    .font(.system(size: 15, weight: .semibold))
-                    .foregroundStyle(theme.text)
-                Text("\(entries.count) 部")
-                    .font(.system(size: 10.5))
-                    .foregroundStyle(theme.text4)
-                Spacer()
-            }
             .padding(.horizontal, PhoneSpacing.page)
-            .padding(.top, 4)
-
-            if entries.isEmpty {
-                VStack(spacing: 8) {
-                    Image(systemName: "sparkles")
-                        .font(.system(size: 26))
-                        .foregroundStyle(theme.text4)
-                    Text(isLoading ? "正在整理…" : "暂时没有符合的片子")
-                        .font(.system(size: 13, weight: .semibold))
-                        .foregroundStyle(theme.text2)
-                    Text("换个筛选看看，或下拉刷新。")
-                        .font(.system(size: 11.5))
-                        .foregroundStyle(theme.text3)
-                }
-                .frame(maxWidth: .infinity)
-                .padding(.top, 56)
-            } else {
-                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: 3),
-                          spacing: 14) {
-                    ForEach(Array(entries.enumerated()), id: \.offset) { row in
-                        Button {
-                            path.append(.detail(row.element.0, row.element.1))
-                        } label: {
-                            MobilePosterCard(source: row.element.0, item: row.element.1)
-                        }
-                        .buttonStyle(PhonePressStyle())
-                    }
-                }
-                .padding(.horizontal, PhoneSpacing.page)
-            }
         }
     }
 
-    // MARK: 热播榜
-
-    private var hotBoardItems: [MobileHotItem] {
-        switch hotBoard {
-        case .network: return hotNetworkItems
-        case .douban: return doubanHot
-        case .tmdb: return tmdbHot
+    /// 「换一换」只做顺序轮转：不动内容，不重新请求，点一下就能看到新的一批。
+    private func displayedCards(_ section: MobileCinemaSection) -> [MobileCinemaCard] {
+        let seed = shuffleSeeds[section.kind] ?? 0
+        guard seed > 0, section.cards.count > 1,
+              section.kind == .exclusive || section.kind == .forYou else {
+            return section.cards
         }
+        let offset = (seed * 3) % section.cards.count
+        return Array(section.cards[offset...]) + Array(section.cards[..<offset])
     }
 
-    @ViewBuilder
-    private var hotBoardContent: some View {
-        HStack(spacing: 6) {
-            ForEach(HotBoard.allCases) { board in
-                PhoneChip(text: board.rawValue, selected: hotBoard == board) {
-                    guard hotBoard != board else { return }
-                    withAnimation(.easeOut(duration: 0.2)) { hotBoard = board }
-                }
-            }
-            Spacer()
-        }
-        .padding(.horizontal, PhoneSpacing.page)
-        .padding(.top, 4)
-
-        let items = hotBoardItems
-        if items.isEmpty {
-            VStack(spacing: 8) {
-                Image(systemName: "chart.bar")
-                    .font(.system(size: 26))
-                    .foregroundStyle(theme.text4)
-                Text(hotBoard == .network ? "正在统计全网热度…" : "这一档还没有接上")
-                    .font(.system(size: 13, weight: .semibold))
-                    .foregroundStyle(theme.text2)
-                Text(hotBoard == .network
-                     ? "等源首页回来，会自动算分。"
-                     : "在「我的 › 刮削与资料」里配置后再看。")
-                    .font(.system(size: 11))
-                    .foregroundStyle(theme.text3)
-            }
-            .frame(maxWidth: .infinity)
-            .padding(.top, 50)
-        } else {
-            if let first = items.first {
-                hotRankHero(first, rank: 1)
-                    .padding(.horizontal, PhoneSpacing.page)
-            }
-            if items.count > 1 {
-                HStack(spacing: 10) {
-                    ForEach(Array(items.dropFirst().prefix(2).enumerated()), id: \.offset) { row in
-                        hotRankCard(row.element, rank: row.offset + 2)
-                    }
-                }
-                .padding(.horizontal, PhoneSpacing.page)
-            }
-            VStack(spacing: 0) {
-                ForEach(Array(items.dropFirst(3).prefix(7).enumerated()), id: \.offset) { row in
-                    hotRankRow(row.element, rank: row.offset + 4)
-                }
-            }
-            Text("热度 = 多源覆盖 × 30 + 源内名次 + 上新新鲜度 + 评分加权，归一到 10000。没有播放量，就不写播放量。")
-                .font(.system(size: 9.5))
-                .foregroundStyle(theme.text4)
-                .lineSpacing(2)
-                .padding(10)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .background(theme.surface2, in: RoundedRectangle(cornerRadius: 9))
-                .padding(.horizontal, PhoneSpacing.page)
-        }
-    }
-
-    private func hotRankHero(_ entry: MobileHotItem, rank: Int) -> some View {
-        Button {
-            openHot(entry)
-        } label: {
-            hotArtwork(entry)
-                .frame(maxWidth: .infinity)
-                .frame(height: 196)
-                .overlay {
-                    LinearGradient(stops: [
-                        .init(color: .black.opacity(0.05), location: 0),
-                        .init(color: .black.opacity(0.55), location: 0.60),
-                        .init(color: .black.opacity(0.85), location: 1)
-                    ], startPoint: .top, endPoint: .bottom)
-                }
-                .overlay(alignment: .bottomLeading) {
-                    VStack(alignment: .leading, spacing: 3) {
-                        Text(String(format: "%02d", rank))
-                            .font(.system(size: 34, weight: .heavy, design: .serif))
-                            .foregroundStyle(.white.opacity(0.92))
-                        Text(entry.title)
-                            .font(.system(size: 20, weight: .bold))
-                            .foregroundStyle(.white)
-                            .lineLimit(2)
-                        Text(entry.subtitle)
-                            .font(.system(size: 10))
-                            .foregroundStyle(.white.opacity(0.76))
-                            .lineLimit(1)
-                    }
-                    .padding(14)
-                }
-                .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-        }
-        .buttonStyle(PhonePressStyle())
-    }
-
-    private func hotRankCard(_ entry: MobileHotItem, rank: Int) -> some View {
-        Button {
-            openHot(entry)
-        } label: {
-            ZStack(alignment: .bottomLeading) {
-                hotPoster(entry)
-                    .frame(maxWidth: .infinity)
-                LinearGradient(colors: [.black.opacity(0.02), .black.opacity(0.84)],
-                               startPoint: .center, endPoint: .bottom)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(String(format: "%02d", rank))
-                        .font(.system(size: 20, weight: .heavy, design: .serif))
-                        .foregroundStyle(.white.opacity(0.92))
-                    Text(entry.title)
-                        .font(.system(size: 12.5, weight: .semibold))
-                        .foregroundStyle(.white)
-                        .lineLimit(1)
-                    Text(entry.subtitle)
-                        .font(.system(size: 9))
-                        .foregroundStyle(.white.opacity(0.75))
-                        .lineLimit(1)
-                }
-                .padding(10)
-            }
-            .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-        }
-        .buttonStyle(PhonePressStyle())
-    }
-
-    private func hotRankRow(_ entry: MobileHotItem, rank: Int) -> some View {
-        Button {
-            openHot(entry)
-        } label: {
-            HStack(spacing: 10) {
-                Text(String(format: "%02d", rank))
-                    .font(.system(size: 14, weight: .bold, design: .serif))
-                    .foregroundStyle(theme.text4)
-                    .frame(width: 22, alignment: .leading)
-                hotPoster(entry)
-                    .frame(width: 32)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(entry.title)
-                        .font(.system(size: 12.5, weight: .medium))
-                        .foregroundStyle(theme.text)
-                        .lineLimit(1)
-                    Text(entry.subtitle)
-                        .font(.system(size: 9.5))
-                        .foregroundStyle(theme.text4)
-                        .lineLimit(1)
-                }
-                Spacer(minLength: 0)
-                // 全网档没有播放量，右侧不重复写名次；豆瓣 / TMDB 档才显示分数。
-                if hotBoard != .network, let badge = entry.badge {
-                    Text(badge)
-                        .font(.system(size: 11, weight: .bold, design: .serif))
-                        .foregroundStyle(theme.accent)
-                }
-            }
-            .padding(.horizontal, PhoneSpacing.page)
-            .padding(.vertical, 7)
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-    }
-
-    @ViewBuilder
-    private func hotArtwork(_ entry: MobileHotItem) -> some View {
-        if let source = entry.source, let item = entry.item {
-            CatalogWideBackdrop(source: source, urlString: item.coverURL, blur: 0)
-        } else {
-            RemoteArtwork(urlString: entry.posterURL, aspect: 16.0 / 9.0)
-        }
-    }
-
-    @ViewBuilder
-    private func hotPoster(_ entry: MobileHotItem) -> some View {
-        if let source = entry.source, let item = entry.item {
-            CatalogArtwork(source: source, urlString: item.coverURL)
-        } else {
-            RemoteArtwork(urlString: entry.posterURL, aspect: 2.0 / 3.0)
-        }
-    }
-
-    private func openHot(_ entry: MobileHotItem) {
-        if let source = entry.source, let item = entry.item {
+    /// 能播的直接进详情；只有片名与海报的进跨源聚合页找源。
+    private func open(_ card: MobileCinemaCard) {
+        guard Date() >= swipeBlockUntil else { return }
+        if let source = card.source, let item = card.item {
             path.append(.detail(source, item))
         } else {
-            path.append(.aggregate(entry.title))
+            path.append(.aggregate(card.title))
         }
     }
 
-    // MARK: - 续看
+    /// 横滑中：把这一段位移记成「正在滑动」，卡片点击统一在这里被吞掉。
+    private func noteSwipe(_ value: DragGesture.Value) {
+        let dx = abs(value.translation.width)
+        let dy = abs(value.translation.height)
+        guard dx > 8, dx > dy else { return }
+        swipeBlockUntil = Date().addingTimeInterval(0.45)
+    }
 
-    // 续看已收进「我的 › 观看足迹」：首页不再铺一条重复的大卡。
+    /// 卡片点击的唯一出口：横滑中的那一下不生效。
+    private func openDetail(_ source: CatalogSource, _ item: CatalogItem) {
+        guard Date() >= swipeBlockUntil else { return }
+        path.append(.detail(source, item))
+    }
+
+    // MARK: - 短剧题材
 
     /// 短剧题材轨：站点没分类时，这些词就是搜索关键词。
     private var shortTopicRail: some View {
@@ -1686,7 +2623,7 @@ struct PhoneCinemaView: View {
                               spacing: 14) {
                         ForEach(Array(items.dropFirst().enumerated()), id: \.offset) { row in
                             Button {
-                                path.append(.detail(row.element.0, row.element.1))
+                                openDetail(row.element.0, row.element.1)
                             } label: {
                                 shortDramaCard(row.element.0, item: row.element.1)
                             }
@@ -1699,12 +2636,12 @@ struct PhoneCinemaView: View {
             .padding(.top, 4)
             .padding(.bottom, 24)
         }
-        .refreshable { await reload() }
+        .refreshable { await reload(force: true) }
     }
 
     private func shortDramaHero(_ source: CatalogSource, item: CatalogItem) -> some View {
         Button {
-            path.append(.detail(source, item))
+            openDetail(source, item)
         } label: {
             CatalogWideBackdrop(source: source, urlString: item.coverURL, blur: 0)
                 .frame(maxWidth: .infinity)
@@ -1818,55 +2755,7 @@ struct PhoneCinemaView: View {
                         .padding(.bottom, 2)
                     ForEach(visibleSections) { section in
                         if !section.items.isEmpty {
-                            VStack(alignment: .leading, spacing: 8) {
-                                HStack(spacing: 6) {
-                                    Text(section.source.name)
-                                        .font(.system(size: 13, weight: .semibold))
-                                        .foregroundStyle(theme.text)
-                                        .lineLimit(1)
-                                    Text("\(displayItems(section).count) 部")
-                                        .font(.system(size: 10.5))
-                                        .foregroundStyle(theme.text4)
-                                    Spacer()
-                                    Button {
-                                        path.append(.catalog(section.source))
-                                    } label: {
-                                        Text("全部")
-                                            .font(.system(size: 11.5))
-                                            .foregroundStyle(theme.accent)
-                                    }
-                                    .buttonStyle(.plain)
-                                }
-                                .padding(.horizontal, PhoneSpacing.page)
-
-                                LazyVGrid(columns: isShortCategory
-                                              ? [GridItem(.flexible(), spacing: 10),
-                                                 GridItem(.flexible(), spacing: 10)]
-                                              : Array(repeating: GridItem(.flexible(), spacing: 10), count: 3),
-                                          spacing: 14) {
-                                    ForEach(displayItems(section)) { item in
-                                        Button {
-                                            path.append(.detail(section.source, item))
-                                        } label: {
-                                            if isShortCategory {
-                                                shortDramaCard(section.source, item: item)
-                                            } else {
-                                                MobilePosterCard(source: section.source, item: item)
-                                            }
-                                        }
-                                        .buttonStyle(PhonePressStyle())
-                                    }
-                                }
-                                .padding(.horizontal, PhoneSpacing.page)
-
-                                if section.hasMore {
-                                    MobilePagingFooter(isLoading: pagingSources.contains(section.source.id),
-                                                       hasMore: true,
-                                                       doneText: "") {
-                                        loadMore(section)
-                                    }
-                                }
-                            }
+                            sourceSectionBlock(section)
                         }
                     }
                     if enabledSources.count > 6 {
@@ -1881,10 +2770,97 @@ struct PhoneCinemaView: View {
             .padding(.top, 4)
             .padding(.bottom, 24)
         }
-        // 分类墙里左右滑直接换分类（综合页有横向导轨，不抢手势）。
-        .simultaneousGesture(categorySwipe)
-        .refreshable { await reload() }
+        // 左右滑换频道由页面顶层的 channelSwipe 统一接管。
+        .refreshable { await reload(force: true) }
         .task(id: enrichKey) { await enrichReleaseDates() }
+    }
+
+    /// 一个源一段：源名 + 部数 + 「全部」，下面是海报墙与续页。
+    /// 频道页把它收在最后当「全部」，分类墙也直接用它。
+    @ViewBuilder
+    private func sourceSectionBlock(_ section: CinemaRail) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 6) {
+                Text(section.source.name)
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(theme.text)
+                    .lineLimit(1)
+                Text("\(displayItems(section).count) 部")
+                    .font(.system(size: 10.5))
+                    .foregroundStyle(theme.text4)
+                Spacer()
+                Button {
+                    path.append(.catalog(section.source))
+                } label: {
+                    Text("全部")
+                        .font(.system(size: 11.5))
+                        .foregroundStyle(theme.accent)
+                }
+                .buttonStyle(.plain)
+            }
+            .padding(.horizontal, PhoneSpacing.page)
+
+            LazyVGrid(columns: isShortCategory
+                          ? [GridItem(.flexible(), spacing: 10),
+                             GridItem(.flexible(), spacing: 10)]
+                          : Array(repeating: GridItem(.flexible(), spacing: 10), count: 3),
+                      spacing: 14) {
+                ForEach(displayItems(section)) { item in
+                    Button {
+                        openDetail(section.source, item)
+                    } label: {
+                        if isShortCategory {
+                            shortDramaCard(section.source, item: item)
+                        } else {
+                            MobilePosterCard(source: section.source, item: item)
+                        }
+                    }
+                    .buttonStyle(PhonePressStyle())
+                }
+            }
+            .padding(.horizontal, PhoneSpacing.page)
+
+            if section.hasMore {
+                MobilePagingFooter(isLoading: pagingSources.contains(section.source.id),
+                                   hasMore: true,
+                                   doneText: "") {
+                    loadMore(section)
+                }
+            }
+        }
+    }
+
+    /// 频道页最底部的「全部」：编排在上、全集在下，按源分组一格都不少。
+    private var allSourcesSection: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                Text("全部")
+                    .font(.system(size: 16, weight: .bold))
+                    .foregroundStyle(theme.text)
+                Text("按源分组 · \(visibleSections.reduce(0) { $0 + $1.items.count }) 部")
+                    .font(.system(size: 10))
+                    .foregroundStyle(theme.text4)
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal, PhoneSpacing.page)
+
+            sortBar
+
+            ForEach(visibleSections) { section in
+                if !section.items.isEmpty {
+                    sourceSectionBlock(section)
+                }
+            }
+
+            if enabledSources.count > 6 {
+                Text("仅展示前 6 个源 · 其余在「影院源」里切换")
+                    .font(.system(size: 10.5))
+                    .foregroundStyle(theme.text4)
+                    .frame(maxWidth: .infinity)
+                    .padding(.top, 4)
+            }
+        }
+        .padding(.top, 8)
     }
 
     /// 排序条：一句话说明当前顺序，右边两枚切换。
@@ -1949,22 +2925,58 @@ struct PhoneCinemaView: View {
         isEnriching = false
     }
 
-    private var categorySwipe: some Gesture {
-        DragGesture(minimumDistance: 28)
-            .onEnded { value in
-                guard abs(value.translation.width) > 70,
-                      abs(value.translation.height) < 60 else { return }
-                stepCategory(value.translation.width < 0 ? 1 : -1)
-            }
+    /// 换频道：点 tab 与左右滑都走这里。
+    private func selectCategory(_ raw: String) {
+        guard raw != category else { return }
+        let all = categoryOptions
+        let from = all.firstIndex(of: category) ?? 0
+        let to = all.firstIndex(of: raw) ?? from
+        // 点隔了好几档的 tab 也一次滑到位，不能只挪一档。
+        slideToChannel(to - from)
     }
 
-    private func stepCategory(_ delta: Int) {
+    /// 整屏换页：先把当前这一屏顺着方向推出去，换内容，再从另一侧滑回原位。
+    private func slideToChannel(_ delta: Int) {
         let all = categoryOptions
-        guard let index = all.firstIndex(of: category) else { return }
+        guard let index = all.firstIndex(of: category) else { snapBack(); return }
         let next = min(max(index + delta, 0), all.count - 1)
-        guard next != index else { return }
+        guard next != index else { snapBack(); return }
+        let target = all[next]
+        let width = UIScreen.main.bounds.width
         UIImpactFeedbackGenerator(style: .light).impactOccurred()
-        withAnimation(.easeOut(duration: 0.2)) { category = all[next] }
+        #if DEBUG
+        NSLog("[LumaCinema] 换频道 %@ → %@ (%.2fs)", category, target, swipeDuration)
+        #endif
+        // 点 tab 时没有手指位移：先把邻页立起来，再和手指滑动走同一段动画。
+        let cached = channelCache[target]
+        if neighborKey != target {
+            neighborKey = target
+            neighborRails = cached ?? []
+        }
+        if cached == nil, !channelLoading.contains(target) {
+            Task { await prefetchChannel(target) }
+        }
+        withAnimation(.spring(response: swipeDuration, dampingFraction: 0.92)) {
+            pageDrag = delta > 0 ? -width : width
+        }
+        Task {
+            try? await Task.sleep(for: .seconds(swipeDuration))
+            // 邻页已经停在正中：这一刻把数据换成新频道，画面不跳。
+            var transaction = Transaction()
+            transaction.disablesAnimations = true
+            withTransaction(transaction) {
+                if hasAppliedFilters { clearApplied() }
+                heroSelection = nil
+                heroScrolled = false
+                heroAmbient = nil
+                if let cached { seedChannel(target, cached: cached) }
+                category = target
+                pageDrag = 0
+                neighborKey = nil
+                neighborRails = []
+            }
+            prefetchNeighbors()
+        }
     }
 
     // MARK: - 空态与页脚
@@ -1985,7 +2997,7 @@ struct PhoneCinemaView: View {
                         title: sourceFilter != nil ? "这条源暂时没有回应" : "源里暂时没有可展示的内容",
                         message: "稍后可以重新整理一次，或去「影院源」里检查连接。",
                         actionTitle: "重新整理") {
-            Task { await reload() }
+            Task { await reload(force: true) }
         }
         .padding(.top, 14)
     }
@@ -2004,37 +3016,24 @@ struct PhoneCinemaView: View {
         return "已接入的源没有对应分类，或该类目暂时为空。"
     }
 
-    private func sectionHeader(title: String, detail: String?, actionTitle: String?,
-                               action: @escaping () -> Void) -> some View {
-        HStack(spacing: 6) {
-            Text(title)
-                .font(.system(size: 14, weight: .semibold))
-                .foregroundStyle(theme.text)
-            if let detail {
-                Text(detail)
-                    .font(.system(size: 10.5))
-                    .foregroundStyle(theme.text4)
-            }
-            Spacer()
-            if let actionTitle {
-                Button(action: action) {
-                    Text(actionTitle)
-                        .font(.system(size: 11.5))
-                        .foregroundStyle(theme.accent)
-                }
-                .buttonStyle(.plain)
-            }
-        }
-        .padding(.horizontal, PhoneSpacing.page)
-    }
-
     // MARK: - 加载
 
-    private func reload() async {
+    private func reload(force: Bool = false) async {
+        // 首页信息流自己取数据，不再为它拉频道导轨。
+        guard !isFeedCategory else { return }
         let token = UUID()
         loadToken = token
         isLoading = rails.isEmpty && sections.isEmpty
         defer { if loadToken == token { isLoading = false } }
+
+        // 刚拉过又刚切回来：直接用手上的这份，别为了「可能变了」再拉一遍。
+        // 想强制换新就下拉刷新。
+        let hasData = isAllCategory ? !rails.isEmpty : !sections.isEmpty
+        if !force, hasData, let synced = channelSyncedAt[category],
+           Date().timeIntervalSince(synced) < Self.channelFreshWindow {
+            resumeItems = MobileProgressStore.shared.recent(limit: 6)
+            return
+        }
 
         // 1. 先用上次的目录缓存把导轨铺出来：切页回来立刻有内容，再等网络换新。
         await prefillFromCache(token: token)
@@ -2045,6 +3044,8 @@ struct PhoneCinemaView: View {
         } else {
             await loadCategory(token: token)
         }
+        guard loadToken == token, !Task.isCancelled else { return }
+        channelSyncedAt[category] = Date()
         resumeItems = MobileProgressStore.shared.recent(limit: 6)
     }
 
@@ -2053,6 +3054,7 @@ struct PhoneCinemaView: View {
     private func refreshCategoryTitles() async {
         var seen = Set<String>()
         var list: [String] = []
+        var all: [CatalogCategory] = []
         for source in Array(enabledSources.prefix(6)) {
             var categories: [CatalogCategory] = []
             if let live = try? await MobileCatalogClient.categories(source) {
@@ -2064,11 +3066,18 @@ struct PhoneCinemaView: View {
             for top in categories where seen.insert(top.title).inserted {
                 list.append(top.title)
             }
+            all.append(contentsOf: Self.flattened(categories))
         }
         guard !Task.isCancelled else { return }
         if list != categoryTitles { categoryTitles = list }
-        // 源被删 / 分类被站点改名后，当前分类可能已经不存在（综合与短剧永远保留）。
-        if !isAllCategory, !categoryOptions.contains(category) { category = Self.allTitle }
+        if all != filterCategories { filterCategories = all }
+        filterCategoriesLoaded = true
+        // 源被删 / 分类被站点改名后，当前分类可能已经不存在。
+        if !categoryOptions.contains(category) { category = Self.feedKey }
+    }
+
+    private static func flattened(_ categories: [CatalogCategory]) -> [CatalogCategory] {
+        categories.flatMap { [$0] + flattened($0.children ?? []) }
     }
 
     private func prefillFromCache(token: UUID) async {
@@ -2167,37 +3176,54 @@ struct PhoneCinemaView: View {
             return
         }
         let wanted = category
+        // 特色频道（4K / 系列 / 合集 …）不是站点分类：交给共享引擎按关键词命中分类 + 搜索兜底，
+        // 再按源拆回导轨。这样频道面板里补进来的每一项都有真实内容，而不是空页。
+        if let special = Self.specialChannels.first(where: { $0.0 == wanted }) {
+            let outcome = await MobileCatalogClient.browse(sources: targets,
+                                                           query: CatalogFilterQuery(genre: special.1,
+                                                                                     limit: 60))
+            guard loadToken == token else { return }
+            // 站点搜索是模糊的：搜「4K」会把「四天王 2」也算进来，这里只留字面命中的。
+            let entries = outcome.entries.filter { Self.literalHit($0.item, keyword: special.1) }
+            let grouped = Dictionary(grouping: entries, by: { $0.source.id })
+            sections = targets.compactMap { source in
+                guard let list = grouped[source.id], !list.isEmpty else { return nil }
+                return CinemaRail(source: source,
+                                  items: list.prefix(30).map(\.item),
+                                  error: nil,
+                                  page: 1,
+                                  hasMore: false,
+                                  category: nil)
+            }
+            return
+        }
         // 短剧的兜底关键词提前取出来：闭包不捕获整个 View。
         let shortKeyword = isShortCategory ? shortTopic.keyword : nil
+        let keyword = shortKeyword ?? wanted
         await withTaskGroup(of: CinemaRail.self) { group in
             for source in targets {
                 group.addTask {
                     do {
                         let categories = try await MobileCatalogClient.categories(source)
                         if let match = Self.findCategory(categories, title: wanted) {
-                            let page = try await MobileCatalogClient.category(source,
-                                                                             category: match,
-                                                                             page: 1)
+                            let outcome = await Self.categoryItems(source: source, match: match)
                             return CinemaRail(source: source,
-                                              items: page.items,
+                                              items: outcome.items,
                                               error: nil,
-                                              page: page.page,
-                                              hasMore: page.hasMore,
+                                              page: outcome.page,
+                                              hasMore: outcome.hasMore,
                                               category: match)
                         }
-                        // 站点没有「短剧」分类：用题材关键词跨源搜一次，单页返回。
-                        if let shortKeyword {
-                            let page = try await MobileCatalogClient.search(source,
-                                                                            keyword: shortKeyword,
-                                                                            page: 1)
-                            return CinemaRail(source: source,
-                                              items: page.items,
-                                              error: nil,
-                                              page: page.page,
-                                              hasMore: false,
-                                              category: nil)
-                        }
-                        return CinemaRail(source: source, items: [])
+                        // 站点没有这一档：用关键词跨源搜一次，只留标题真的含这个词的。
+                        let page = try await MobileCatalogClient.search(source,
+                                                                        keyword: keyword,
+                                                                        page: 1)
+                        return CinemaRail(source: source,
+                                          items: page.items.filter { Self.literalHit($0, keyword: keyword) },
+                                          error: nil,
+                                          page: page.page,
+                                          hasMore: false,
+                                          category: nil)
                     } catch {
                         return CinemaRail(source: source, items: [], error: error.localizedDescription)
                     }
@@ -2257,14 +3283,92 @@ struct PhoneCinemaView: View {
         if isCategory { sections = list } else { rails = list }
     }
 
+    /// 频道标准词 → 站点常见写法。
+    /// 只收「换了词」的：电影→电影片、电视剧→连续剧、纪录片→记录片这类靠前缀 / 包含命不中的。
+    private nonisolated static let channelAliases: [String: [String]] = [
+        "电影": ["电影片"],
+        "电视剧": ["连续剧", "国产剧", "剧集"],
+        "纪录片": ["记录片", "纪实"],
+        "动漫": ["动漫片", "动画片", "动画"],
+        "综艺": ["综艺片"],
+        "少儿": ["儿童", "亲子"],
+        "体育": ["运动"]
+    ]
+
+    /// 频道词 → 站点分类。优先级：精确 > 别名 > 前缀 > 包含；
+    /// 同分取更短的站点名，避免「电影解说」把「电影」抢走。
     private nonisolated static func findCategory(_ categories: [CatalogCategory],
-                                     title: String) -> CatalogCategory? {
+                                                 title: String) -> CatalogCategory? {
         let flat = MobileCatalogClient.flatten(categories)
-        if let exact = flat.first(where: { $0.title == title }) { return exact }
-        // 站点分类名常带后缀（「电影片」「电视剧」「连续剧」），退一步做包含匹配。
-        return flat.first { candidate in
-            candidate.title.contains(title) || title.contains(candidate.title)
+        let aliases = channelAliases[title] ?? []
+        var best: (category: CatalogCategory, score: Int)?
+        for candidate in flat {
+            let score = matchScore(candidate.title, channel: title, aliases: aliases)
+            guard score > 0 else { continue }
+            if let current = best,
+               score < current.score || (score == current.score && candidate.title.count >= current.category.title.count) {
+                continue
+            }
+            best = (candidate, score)
         }
+        return best?.category
+    }
+
+    private nonisolated static func matchScore(_ candidate: String,
+                                               channel: String,
+                                               aliases: [String]) -> Int {
+        if candidate == channel { return 400 }
+        if aliases.contains(candidate) { return 360 }
+        for alias in aliases {
+            if candidate.hasPrefix(alias) { return 300 - min(20, candidate.count - alias.count) }
+            if alias.hasPrefix(candidate) { return 280 - min(20, alias.count - candidate.count) }
+            if candidate.contains(alias) { return 220 }
+        }
+        return 0
+    }
+
+    /// 站点分类已经归到哪个频道：频道面板里不再重复列出（电影片→电影、记录片→纪录片）。
+    private nonisolated static func canonicalChannel(for category: String) -> String? {
+        for (channel, aliases) in channelAliases where aliases.contains(category) {
+            return channel
+        }
+        return nil
+    }
+
+    /// 一级分类在多数苹果 CMS 站里只是壳：条目都挂在子分类下
+    /// （实测电影片 t=1 只有 1 条，动作片 4,999 条）。命中一级分类且有子分类时，
+    /// 把「父 + 前 4 个子分类」的第一页并起来，按更新时间取前 60 条。
+    private nonisolated static func categoryItems(source: CatalogSource,
+                                                  match: CatalogCategory) async -> (items: [CatalogItem],
+                                                                                    page: Int,
+                                                                                    hasMore: Bool) {
+        let first = try? await MobileCatalogClient.category(source, category: match, page: 1)
+        var items = first?.items ?? []
+        let children = Array((match.children ?? []).prefix(4))
+        guard !children.isEmpty else {
+            return (items, first?.page ?? 1, first?.hasMore ?? false)
+        }
+        let extra = await withTaskGroup(of: [CatalogItem].self) { group in
+            for child in children {
+                group.addTask {
+                    (try? await MobileCatalogClient.category(source, category: child, page: 1))?.items ?? []
+                }
+            }
+            var all: [CatalogItem] = []
+            for await part in group { all.append(contentsOf: part) }
+            return all
+        }
+        items.append(contentsOf: extra)
+        var seen = Set<String>()
+        let merged = items
+            .filter { seen.insert($0.id).inserted }
+            .sorted { ($0.publishedAt ?? .distantPast) > ($1.publishedAt ?? .distantPast) }
+        return (Array(merged.prefix(60)), 1, false)
+    }
+
+    /// 站点搜索是模糊的（搜「4K」会给「四天王 2」），只留标题 / 备注里真的出现这个词的。
+    private nonisolated static func literalHit(_ item: CatalogItem, keyword: String) -> Bool {
+        (item.title + " " + item.remark).localizedCaseInsensitiveContains(keyword)
     }
 }
 
@@ -2418,6 +3522,154 @@ enum MobileSourcePalette {
             value = ((value << 5) &+ value) &+ Int(scalar.value)
         }
         return colors[abs(value) % colors.count]
+    }
+}
+
+/// 编排结果的单次缓存：body 会随手指每帧重跑，而编排是 O(n) 的归一 + 排序，
+/// 不缓存就会把横滑拖成幻灯片。只按 key 命中，不参与 SwiftUI 刷新。
+final class CinemaBoardCache {
+    private var store: [String: Any] = [:]
+
+    func board<T>(_ key: String, build: () -> T) -> T {
+        if let hit = store[key] as? T { return hit }
+        let value = build()
+        if store.count > 8 { store.removeAll(keepingCapacity: true) }
+        store[key] = value
+        return value
+    }
+}
+
+/// 首页卡片封面：可播条目走源封面缓存；豆瓣 / TMDB 外链走带 Referer 的通用取图。
+struct CinemaArtwork: View {
+    let card: MobileCinemaCard
+    @State private var image: UIImage?
+
+    var body: some View {
+        Color.black
+            .overlay {
+                if let image {
+                    Image(uiImage: image).resizable().scaledToFill()
+                } else {
+                    Image(systemName: "photo")
+                        .font(.system(size: 16))
+                        .foregroundStyle(.white.opacity(0.3))
+                }
+            }
+            .clipped()
+            .task(id: card.posterURL) {
+                guard !card.posterURL.isEmpty else { return }
+                if let source = card.source {
+                    image = await MobileArtworkCache.shared.image(for: source,
+                                                                 urlString: card.posterURL)
+                } else {
+                    image = await MobileArtworkCache.shared.image(forURL: card.posterURL)
+                }
+            }
+    }
+}
+
+/// 三列海报卡：左上名次 / N 源，右上评分，底部「上新 / 完结 / 更新至第 N 集」。
+/// 外圈用一层极细的渐变描边 + 同色柔光，和 mac 海报卡同一套观感。
+struct CinemaPosterCard: View {
+    let card: MobileCinemaCard
+    @Environment(\.phoneTheme) private var theme
+
+    private var accent: Color {
+        card.status == "上新" ? MobileTokens.Color.gold : MobileTokens.Color.goldDeep
+    }
+
+    /// 本地有播放记录时，右下角补一句「看至第 N 集」，和截图里的待看提示同构。
+    private var progressText: String? {
+        guard let source = card.source, let item = card.item,
+              let progress = MobileProgressStore.shared.progress(sourceID: source.id,
+                                                                 itemID: item.id) else { return nil }
+        return progress.episode > 1 ? "看至第 \(progress.episode) 集" : "已看"
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            CinemaArtwork(card: card)
+                .aspectRatio(2.0 / 3.0, contentMode: .fit)
+                .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                .overlay {
+                    RoundedRectangle(cornerRadius: 10, style: .continuous)
+                        .strokeBorder(
+                            LinearGradient(colors: [accent.opacity(0.55),
+                                                    Color.white.opacity(0.06),
+                                                    accent.opacity(0.22)],
+                                           startPoint: .topLeading,
+                                           endPoint: .bottomTrailing),
+                            lineWidth: 0.8
+                        )
+                }
+                .overlay(alignment: .top) {
+                    HStack(spacing: 4) {
+                        if let badge = card.badge {
+                            Text(badge)
+                                .font(.system(size: 8, weight: .heavy))
+                                .foregroundStyle(.white)
+                                .padding(.horizontal, 4)
+                                .padding(.vertical, 1.5)
+                                .background(.black.opacity(0.55),
+                                            in: RoundedRectangle(cornerRadius: 3, style: .continuous))
+                        }
+                        Spacer(minLength: 0)
+                        if let rating = card.rating {
+                            HStack(spacing: 2) {
+                                Image(systemName: "star.fill")
+                                    .font(.system(size: 6.5, weight: .bold))
+                                Text(rating)
+                                    .font(.system(size: 8.5, weight: .bold).monospacedDigit())
+                            }
+                            .foregroundStyle(Color(red: 1.0, green: 0.82, blue: 0.35))
+                            .padding(.horizontal, 4)
+                            .padding(.vertical, 1.5)
+                            .background(.black.opacity(0.5), in: Capsule())
+                        }
+                    }
+                    .padding(5)
+                }
+                .overlay(alignment: .bottom) {
+                    HStack(alignment: .bottom, spacing: 4) {
+                        if let status = card.status {
+                            Text(status)
+                                .font(.system(size: 8, weight: .semibold))
+                                .foregroundStyle(status == "上新" ? .black.opacity(0.85) : .white)
+                                .lineLimit(1)
+                                .padding(.horizontal, 5)
+                                .padding(.vertical, 2)
+                                .background {
+                                    if status == "上新" {
+                                        Capsule().fill(LinearGradient(colors: [MobileTokens.Color.gold,
+                                                                              MobileTokens.Color.goldDeep],
+                                                                     startPoint: .leading,
+                                                                     endPoint: .trailing))
+                                    } else {
+                                        Capsule().fill(.black.opacity(0.55))
+                                    }
+                                }
+                        }
+                        Spacer(minLength: 0)
+                        if let progressText {
+                            Text(progressText)
+                                .font(.system(size: 8, weight: .semibold))
+                                .foregroundStyle(.white.opacity(0.92))
+                                .lineLimit(1)
+                                .padding(.horizontal, 5)
+                                .padding(.vertical, 2)
+                                .background(.black.opacity(0.5), in: Capsule())
+                        }
+                    }
+                    .padding(5)
+                }
+                .shadow(color: accent.opacity(0.16), radius: 6, y: 3)
+
+            Text(card.title)
+                .font(.system(size: 10.5))
+                .foregroundStyle(theme.text)
+                .lineLimit(1)
+                .frame(maxWidth: .infinity, alignment: .leading)
+        }
     }
 }
 
@@ -2863,6 +4115,52 @@ struct PrimaryButton: View {
         .buttonStyle(.plain)
         .padding(.top, 12)
         .padding(.bottom, 8)
+    }
+}
+
+// MARK: - 轮播主色氛围
+
+/// 首屏数据还没到时先顶住轮播那一块：底部同样溶解进页面，不留一条硬边。
+struct CinemaHeroPlaceholder: View {
+    let height: CGFloat
+
+    var body: some View {
+        LinearGradient(stops: [
+            .init(color: .black, location: 0),
+            .init(color: .black.opacity(0.94), location: 0.60),
+            .init(color: .black.opacity(0.55), location: 0.82),
+            .init(color: .black.opacity(0.12), location: 0.94),
+            .init(color: .clear, location: 1)
+        ], startPoint: .top, endPoint: .bottom)
+        .frame(maxWidth: .infinity)
+        .frame(height: height)
+    }
+}
+
+/// 轮播封面主色铺下来的一层氛围：顶部最浓，往下慢慢化回页面底色。
+/// 轮播图底部溶解到它上面，栏目再从它上面长出来，整屏是一个色场。
+struct CinemaAmbientWash: View {
+    let tint: Color?
+    let height: CGFloat
+
+    @Environment(\.phoneTheme) private var theme
+
+    var body: some View {
+        Group {
+            if let tint {
+                LinearGradient(stops: [
+                    .init(color: tint.opacity(theme.isDark ? 0.42 : 0.34), location: 0),
+                    .init(color: tint.opacity(theme.isDark ? 0.24 : 0.18), location: 0.34),
+                    .init(color: tint.opacity(0.08), location: 0.62),
+                    .init(color: .clear, location: 1)
+                ], startPoint: .top, endPoint: .bottom)
+            } else {
+                Color.clear
+            }
+        }
+        .frame(maxWidth: .infinity)
+        .frame(height: height)
+        .allowsHitTesting(false)
     }
 }
 #endif

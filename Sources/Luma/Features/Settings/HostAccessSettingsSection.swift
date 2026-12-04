@@ -173,9 +173,9 @@ struct HostAccessSettingsSection: View {
         .settingsRowHover()
     }
 
-    /// 扫码链接：地址取自当前局域网 IPv4，与「连接地址」保持一致。
+    /// 扫码链接：与「连接地址」同源，二维码里带的地址不会再走另一套解析。
     private func pairURL(code: String) -> String {
-        let address = "\(HostServerController.lanIPv4Address() ?? "127.0.0.1"):\(host.port)"
+        let address = host.connectionAddress.replacingOccurrences(of: "http://", with: "")
         return "luma://pair?addr=\(address)&code=\(code)"
     }
 
@@ -221,7 +221,8 @@ struct HostAccessSettingsSection: View {
                     .padding(.vertical, 3)
                     .background(Color.primary.opacity(0.055),
                                 in: RoundedRectangle(cornerRadius: 6, style: .continuous))
-                Text("端口 \(Int(host.port)) · 局域网地址 \(HostServerController.lanIPv4Address() ?? "未联网（仅本机可用）")")
+                // 端口必须先转成 String：直接插 Int 走的是本地化格式，会显示成「53,652」。
+                Text("端口 \(String(host.port)) · 局域网地址 \(host.localAddress == "127.0.0.1" ? "未联网（仅本机可用）" : host.localAddress)")
                     .font(.system(size: 10.5, design: .monospaced))
                     .foregroundStyle(.tertiary)
             }

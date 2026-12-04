@@ -66,6 +66,8 @@ final class HostServerController {
     private var libraryService: HostLibraryService?
     private var importService: HostImportService?
     private var sourceService: HostSourceService?
+    /// `/v1/catalog/*`：筛选 / 榜单口径只在主机算一次，Android 与 Windows 直接取结果。
+    private var catalogService: HostCatalogService?
     private var danmakuService: HostDanmakuService?
     /// BT：主机内嵌的 rqbit 进程与 /v1/torrents 路由。二进制缺失时保持为 nil。
     private var torrentEngine: HostTorrentEngine?
@@ -74,6 +76,9 @@ final class HostServerController {
     /// 配对设备表在服务没开时也要可读：设置页要用它显示「谁连过」。
     private let deviceStore: HostDeviceStore
     private(set) var port: UInt16 = 0
+    /// 当前对外公布的局域网地址。换网后 en0 可能同时挂着旧网段的残留地址，
+    /// 因此这里是「解析结果 + 随网络变化刷新」的观察值，视图与二维码都读它。
+    private(set) var localAddress: String = HostServerController.lanIPv4Address() ?? "127.0.0.1"
     /// 当前屏幕上那枚配对码；过期或服务停止后清空。
     var pairingCode: HostPairingCode?
     /// 已配对设备的只读快照，供设置页直接渲染。
@@ -172,7 +177,15 @@ final class HostServerController {
 
     /// 客户端应填的地址：局域网 IPv4 + 当前端口。没联网时退回回环，至少本机可用。
     var connectionAddress: String {
-        "http://\(Self.lanIPv4Address() ?? "127.0.0.1"):\(port)"
+        "http://\(localAddress):\(port)"
+    }
+
+    /// 重新解析本机地址。换网、唤醒、或界面定时刷新时调用；
+    /// 值没变就不写回，避免无意义的重绘。
+    func refreshLocalAddress() {
+        let next = Self.lanIPv4Address() ?? "127.0.0.1"
+        guard next != localAddress else { return }
+        localAddress = next
     }
 
     /// 由 App 启动时调用；未开启开关时什么也不做。
@@ -294,6 +307,15 @@ final class HostServerController {
         }
         sources.register(on: server)
         sourceService = sources
+
+        // 内容浏览：筛选 / 频道 / 榜单都在这里算一次。
+        // Swift 端也可以本地跑同一份 `CatalogBrowseEngine`，这条路由是给
+        // Android / Windows 与弱网设备用的，不是必经路径。
+        let catalog = HostCatalogService { [weak store] in
+            Self.onMain { store?.catalogModel.sources ?? [] }
+        }
+        catalog.register(on: server)
+        catalogService = catalog
 
         // 助手问答：手机上的光球把问题发上来，主机用自己的模型回答。
         // 模型与 Key 都在主机侧，手机只拿回答文本。
@@ -429,8 +451,9 @@ final class HostServerController {
     // MARK: - 局域网广播
 
     private func startAdvertising() {
+        refreshLocalAddress()
         let text = advertiseTXT()
-        lastAdvertisedIP = Self.lanIPv4Address()
+        lastAdvertisedIP = localAddress
         let advertiser = HostBonjourAdvertiser(name: Self.hostDisplayName, port: port, txt: text)
         advertiser.start()
         self.advertiser = advertiser
@@ -441,9 +464,9 @@ final class HostServerController {
             while !Task.isCancelled {
                 try? await Task.sleep(for: .seconds(15))
                 guard let self, let advertiser = self.advertiser else { return }
-                let ip = Self.lanIPv4Address()
+                self.refreshLocalAddress()
                 advertiser.update(txt: self.advertiseTXT())
-                self.lastAdvertisedIP = ip
+                self.lastAdvertisedIP = self.localAddress
             }
         }
     }
@@ -457,7 +480,7 @@ final class HostServerController {
             "pair": "required",
             "port": "\(port)",
         ]
-        if let ip = Self.lanIPv4Address() { txt["ip"] = ip }
+        if localAddress != "127.0.0.1" { txt["ip"] = localAddress }
         return txt
     }
 
@@ -511,7 +534,8 @@ final class HostServerController {
     /// 睡眠唤醒 / 换网后 IP 可能变了：只在地址变化或强制时重发广播，避免启动瞬间多播一次。
     private func refreshAdvertising(force: Bool = false) {
         guard isRunning else { return }
-        let current = Self.lanIPv4Address()
+        refreshLocalAddress()
+        let current = localAddress
         guard force || current != lastAdvertisedIP else { return }
         advertiser?.stop()
         startAdvertising()
@@ -696,6 +720,9 @@ final class HostServerController {
     /// 重新读设备表；设置页出现与配对完成后都会调用。
     func refreshDevices() {
         pairedDevices = deviceStore.devices().map(\.info)
+        // 两个界面（菜单栏 2 秒、设置页 5 秒）都靠这个方法做定时刷新：
+        // 一并复核地址，换网后不需要用户重启 App 才能看到新地址。
+        refreshLocalAddress()
     }
 
     /// 配对码落盘目录：Application Support/Luma/Host/Devices.json。
@@ -1511,31 +1538,72 @@ final class HostServerController {
     // MARK: - 局域网地址
 
     /// 取一个能用的局域网 IPv4：优先 Wi-Fi / 以太网，过滤回环与链路本地。
-    /// 宿主机的地址会随网络切换变化，所以每次读而不是缓存。
+    ///
+    /// 换网后 en0 上可能同时挂着旧网段的残留地址（DHCP 续租、手动配置的副地址），
+    /// `getifaddrs` 的返回顺序不保证是新的那条——直接取第一条就会把客户端指到已经不通的网段。
+    /// 因此先问路由表「当前出口地址」，它与默认网关同源；取不到再按接口名兜底。
     static func lanIPv4Address() -> String? {
+        var candidates: [(name: String, ip: String)] = []
         var head: UnsafeMutablePointer<ifaddrs>?
-        guard getifaddrs(&head) == 0, let first = head else { return nil }
-        defer { freeifaddrs(head) }
+        if getifaddrs(&head) == 0, let first = head {
+            defer { freeifaddrs(head) }
+            for pointer in sequence(first: first, next: { $0.pointee.ifa_next }) {
+                let interface = pointer.pointee
+                guard let address = interface.ifa_addr,
+                      address.pointee.sa_family == UInt8(AF_INET) else { continue }
 
-        // en0 通常是 Wi-Fi / 以太网；其余接口（bridge / utun / awdl）不适合客户端填。
-        var fallback: String?
-        for pointer in sequence(first: first, next: { $0.pointee.ifa_next }) {
-            let interface = pointer.pointee
-            guard let address = interface.ifa_addr,
-                  address.pointee.sa_family == UInt8(AF_INET) else { continue }
-
-            var host = [CChar](repeating: 0, count: Int(NI_MAXHOST))
-            guard getnameinfo(address,
-                              socklen_t(address.pointee.sa_len),
-                              &host, socklen_t(host.count),
-                              nil, 0, NI_NUMERICHOST) == 0 else { continue }
-            let text = String(cString: host)
-            guard !text.isEmpty, !text.hasPrefix("127."), !text.hasPrefix("169.254.") else { continue }
-
-            let name = String(cString: interface.ifa_name)
-            if name == "en0" { return text }
-            if fallback == nil { fallback = text }
+                var host = [CChar](repeating: 0, count: Int(NI_MAXHOST))
+                guard getnameinfo(address,
+                                  socklen_t(address.pointee.sa_len),
+                                  &host, socklen_t(host.count),
+                                  nil, 0, NI_NUMERICHOST) == 0 else { continue }
+                let text = String(cString: host)
+                guard !text.isEmpty, text != "0.0.0.0",
+                      !text.hasPrefix("127."), !text.hasPrefix("169.254.") else { continue }
+                candidates.append((String(cString: interface.ifa_name), text))
+            }
         }
-        return fallback
+
+        if let primary = primaryIPv4Address(),
+           let match = candidates.first(where: { $0.ip == primary }),
+           match.name.hasPrefix("en") {
+            return match.ip
+        }
+        if let en0 = candidates.first(where: { $0.name == "en0" }) { return en0.ip }
+        if let en = candidates.first(where: { $0.name.hasPrefix("en") }) { return en.ip }
+        return candidates.first?.ip
+    }
+
+    /// 路由表认为的当前出口地址：对一个 TEST-NET 地址 connect 一个 UDP socket。
+    /// 不发包、不联网，只是让系统按当前路由表选出源地址；VPN 抢了默认路由时会落到 utun，
+    /// 调用方命中不到 en* 就自动退回按接口名挑。
+    private static func primaryIPv4Address() -> String? {
+        let fd = socket(AF_INET, SOCK_DGRAM, 0)
+        guard fd >= 0 else { return nil }
+        defer { close(fd) }
+
+        var target = sockaddr_in()
+        target.sin_family = sa_family_t(AF_INET)
+        target.sin_port = in_port_t(443).bigEndian
+        guard inet_pton(AF_INET, "192.0.2.1", &target.sin_addr) == 1 else { return nil }
+        let connected = withUnsafePointer(to: &target) { pointer in
+            pointer.withMemoryRebound(to: sockaddr.self, capacity: 1) {
+                connect(fd, $0, socklen_t(MemoryLayout<sockaddr_in>.size))
+            }
+        }
+        guard connected == 0 else { return nil }
+
+        var local = sockaddr_in()
+        var length = socklen_t(MemoryLayout<sockaddr_in>.size)
+        let resolved = withUnsafeMutablePointer(to: &local) { pointer in
+            pointer.withMemoryRebound(to: sockaddr.self, capacity: 1) {
+                getsockname(fd, $0, &length)
+            }
+        }
+        guard resolved == 0 else { return nil }
+
+        var buffer = [CChar](repeating: 0, count: 16)
+        guard inet_ntop(AF_INET, &local.sin_addr, &buffer, socklen_t(buffer.count)) != nil else { return nil }
+        return String(cString: buffer)
     }
 }

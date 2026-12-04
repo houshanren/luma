@@ -1,3 +1,4 @@
+import CryptoKit
 import Foundation
 import LumaDomain
 import LumaHostCore
@@ -60,6 +61,12 @@ if !arguments.contains("--no-auth") {
     auth.attach(to: server)
 }
 auth.register(on: server)
+// 联调主机没有 Mac 界面点「允许」：请求一到就直接批准，
+// 手机端的免输入配对（验证码 + 轮询）才能整条链路跑通。
+auth.onPairRequest = { approval in
+    print("[pair] \(approval.deviceName) · 验证码 \(approval.verifyCode) · 自动允许")
+    _ = auth.approvePairRequest(id: approval.id)
+}
 
 let service = HostSkillService(store: store, allowIssue: true, installerThread: .inline) { config in
     // 联调主机不写库：打印出来就当作"已安装"，让 added* 计数真实反映客户端提交了什么。
@@ -91,6 +98,30 @@ let libraryService = HostLibraryService(page: { offset, limit in
 }, thread: .inline)
 libraryService.register(on: server)
 print("联调图库：\(library.directory.path) · \(library.count) 项（\(library.videoCount) 段视频）")
+
+// 相册回传：`/v1/imports` 把上传的原片收进临时收件箱，按内容哈希去重。
+// 联调主机不建索引：入库只让客户端的「已回传」计数真实前进。
+let inboxURL = FileManager.default.temporaryDirectory
+    .appendingPathComponent("luma-hostdev-inbox", isDirectory: true)
+try? FileManager.default.createDirectory(at: inboxURL, withIntermediateDirectories: true)
+let importService = HostImportService { fileURL, name, _ in
+    let data = (try? Data(contentsOf: fileURL)) ?? Data()
+    let digest = SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
+    let title = name ?? fileURL.lastPathComponent
+    let suffix = (title as NSString).pathExtension
+    let target = inboxURL.appendingPathComponent(digest + (suffix.isEmpty ? "" : "." + suffix))
+    let duplicate = FileManager.default.fileExists(atPath: target.path)
+    if !duplicate {
+        try? FileManager.default.copyItem(at: fileURL, to: target)
+    }
+    let total = (try? FileManager.default.contentsOfDirectory(atPath: inboxURL.path).count) ?? 0
+    print("[import] \(title) · \(duplicate ? "已存在" : "新增") · 共 \(total) 项")
+    return HostImportResult(assetID: "import-\(digest.prefix(12))",
+                            duplicate: duplicate,
+                            title: title,
+                            total: total)
+}
+importService.register(on: server)
 
 // BT：传入 rqbit 可执行文件即启用 /v1/torrents 与 /v1/torrent/stream。
 // 不传则完全不碰进程与端口，普通联调不受影响。

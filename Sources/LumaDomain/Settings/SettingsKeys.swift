@@ -295,12 +295,16 @@ public enum SettingsKeys {
     public static let mobileTVSegment = "luma.tv.segment"
     public static let mobileTVSource = "luma.tv.source"
     public static let mobileTVGroup = "luma.tv.group"
+    /// 分组方式：按类型 / 按省份 / 按国家，与 mac 的频道墙一致。
+    public static let mobileTVGroupMode = "luma.tv.groupMode"
     public static let mobileTVPreferBestSource = "luma.tv.preferBestSource"
 
     /// 影院：当前分类 / 当前来源 / 排序。
     public static let mobileCinemaCategory = "luma.cinema.category"
     public static let mobileCinemaSource = "luma.cinema.source"
     public static let mobileCinemaSort = "luma.cinema.sort"
+    /// 影院首页排版：compact（默认，卡片几乎挨着）/ roomy（留白）。
+    public static let mobileCinemaDensity = "luma.cinema.density"
 
     /// 网络资源：当前站点 / 当前分组 / 排序 / 每行张数。
     public static let mobileResourceSource = "luma.resource.source"

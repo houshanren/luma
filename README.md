@@ -94,6 +94,7 @@
 | [播放组合实测](docs/playback/video-media-matrix-2026-11.md) | 容器 × 编码 × HDR × 音频组合的实测矩阵与失败案例 |
 | [多模式内容框架](docs/architecture/multi-mode-architecture-2026-11.md) | 图库 / 云盘 / 资源 / 影院 / 电视的统一扩展与公共抽象 |
 | [模块化与公共抽象](docs/architecture/modularization-abstraction-2026-11.md) | 按「图库也是一种源」重划模块边界，承接单库方案 |
+| [首页流推荐口径](docs/architecture/feed-ranking-2026-12.md) | 小池试水 + 本机表现排序：召回分层抽样与曝光去重、完播率与 3 秒留存、强弱信号权重、流量池系数、探索配额与分桶实验、暖启动与多端复用 |
 | [iOS 版可行性](docs/product/luma-ios-feasibility.md) | Mac 作主机、iOS 原生客户端的架构与能力分档 |
 | [多端适配方案](docs/product/luma-multi-platform-plan-2026-11.md) | Mac / Windows / iPhone / iPad / 安卓电视 / 安卓手机的优先级、可行性矩阵、模块拆解、复刻度结论与取舍策略 |
 | [六端跨端规则](docs/product/luma-cross-platform-rules-2026-11.md) | 功能拾起、技能码、双主机、设备状态、七分类、主题、Logo、iPad 侧栏的统一规则 |

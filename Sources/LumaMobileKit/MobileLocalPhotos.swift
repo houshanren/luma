@@ -7,7 +7,8 @@ import UIKit
 /// 本机「照片」App 里的一条：只保留网格要用的字段，原图 / 视频等界面要时再向 PhotoKit 取。
 package struct MobileLocalAsset: Identifiable, Hashable {
     package let id: String
-    package let name: String
+    /// 原始文件名：读 PhotoKit 资源列表很贵，先生成占位名，后台解析完再补上。
+    package var name: String
     package let capturedAt: Date
     package let pixelWidth: Int
     package let pixelHeight: Int
@@ -148,8 +149,13 @@ package final class MobileLocalLibrary {
     private var photos: [String: PHAsset] = [:]
     private var loadedCount = 0
     private let pageSize = 240
-    private var images: [String: UIImage] = [:]
+    /// 缩略图内存缓存：必须带成本上限，否则几千张 440pt 的图能把内存吃穿。
+    private let thumbs = NSCache<NSString, UIImage>()
+    /// 查看器大图单独放：一张 2400px 就是二十多兆，不能挤掉整屏缩略图。
+    private let fullImages = NSCache<NSString, UIImage>()
     private var inflight: [String: Task<UIImage?, Never>] = [:]
+    /// 文件名补齐后 +1：图库据此重建一次时间线，列表里才会显示真实文件名。
+    package private(set) var namesVersion = 0
     private var requested = false
     private var albumsLoaded = false
     private var collections: [String: PHAssetCollection] = [:]
@@ -174,6 +180,11 @@ package final class MobileLocalLibrary {
     }
 
     private init() {
+        // 缩略图按成本算：约 600KB 一张，上限 180MB 足够一整屏来回滑。
+        thumbs.countLimit = 600
+        thumbs.totalCostLimit = 180 * 1024 * 1024
+        fullImages.countLimit = 3
+        fullImages.totalCostLimit = 96 * 1024 * 1024
         try? FileManager.default.createDirectory(at: trashDirectory, withIntermediateDirectories: true)
         loadTrash()
     }
@@ -265,6 +276,34 @@ package final class MobileLocalLibrary {
         }
         loadedCount = end
         assets.append(contentsOf: batch)
+        resolveNames(for: batch.map(\.id))
+    }
+
+    /// 后台补齐真实文件名：`PHAssetResource` 只在后台线程查，主线程只负责把名字贴回去。
+    private func resolveNames(for ids: [String]) {
+        guard !ids.isEmpty else { return }
+        Task {
+            let names: [String: String] = await Task.detached(priority: .utility) {
+                let fetched = PHAsset.fetchAssets(withLocalIdentifiers: ids, options: nil)
+                var map: [String: String] = [:]
+                map.reserveCapacity(fetched.count)
+                fetched.enumerateObjects { asset, _, _ in
+                    if let name = PHAssetResource.assetResources(for: asset).first?.originalFilename {
+                        map[asset.localIdentifier] = name
+                    }
+                }
+                return map
+            }.value
+            guard !names.isEmpty else { return }
+            var patched = false
+            for index in assets.indices {
+                if let name = names[assets[index].id] {
+                    assets[index].name = name
+                    patched = true
+                }
+            }
+            if patched { namesVersion += 1 }
+        }
     }
 
     /// 滚到列表底部再读下一页元数据：几万张的相册也不会一次全塞进内存。
@@ -346,25 +385,31 @@ package final class MobileLocalLibrary {
     }
 
     private static func snapshot(_ asset: PHAsset) -> MobileLocalAsset {
-        let filename = PHAssetResource.assetResources(for: asset).first?.originalFilename
-        return MobileLocalAsset(id: asset.localIdentifier,
-                                name: filename ?? (asset.mediaType == .video ? "本机视频" : "本机照片"),
-                                capturedAt: asset.creationDate ?? Date(timeIntervalSince1970: 0),
-                                pixelWidth: asset.pixelWidth,
-                                pixelHeight: asset.pixelHeight,
-                                isVideo: asset.mediaType == .video,
-                                durationMs: Int(asset.duration * 1000),
-                                isFavorite: asset.isFavorite,
-                                isScreenshot: asset.mediaSubtypes.contains(.photoScreenshot),
-                                hasLocation: asset.location != nil,
-                                latitude: asset.location?.coordinate.latitude,
-                                longitude: asset.location?.coordinate.longitude)
+        // 不在这里读 originalFilename：`PHAssetResource.assetResources` 每张都要查一次资源表，
+        // 240 张一页在主线程上就是几百毫秒的卡顿。先用占位名，交给 `resolveNames` 后台补齐。
+        MobileLocalAsset(id: asset.localIdentifier,
+                         name: asset.mediaType == .video ? "本机视频" : "本机照片",
+                         capturedAt: asset.creationDate ?? Date(timeIntervalSince1970: 0),
+                         pixelWidth: asset.pixelWidth,
+                         pixelHeight: asset.pixelHeight,
+                         isVideo: asset.mediaType == .video,
+                         durationMs: Int(asset.duration * 1000),
+                         isFavorite: asset.isFavorite,
+                         isScreenshot: asset.mediaSubtypes.contains(.photoScreenshot),
+                         hasLocation: asset.location != nil,
+                         latitude: asset.location?.coordinate.latitude,
+                         longitude: asset.location?.coordinate.longitude)
+    }
+
+    /// 同步读一次内存缓存：格子被回收重建时先直接出图，不再闪一下底色。
+    package func cachedThumbnail(for asset: MobileLocalAsset, pixel: CGFloat) -> UIImage? {
+        thumbs.object(forKey: "\(asset.id)|\(Int(pixel))" as NSString)
     }
 
     package func thumbnail(for asset: MobileLocalAsset, pixel: CGFloat) async -> UIImage? {
         guard let photo = photos[asset.id] else { return nil }
         let key = "\(asset.id)|\(Int(pixel))"
-        if let hit = images[key] { return hit }
+        if let hit = thumbs.object(forKey: key as NSString) { return hit }
         if let running = inflight[key] { return await running.value }
         let task = Task<UIImage?, Never> {
             await Self.requestImage(for: photo, pixel: pixel, manager: manager, mode: .aspectFill)
@@ -372,16 +417,24 @@ package final class MobileLocalLibrary {
         inflight[key] = task
         let image = await task.value
         inflight[key] = nil
-        if let image { images[key] = image }
+        if let image { store(image, for: key) }
         return image
+    }
+
+    private func store(_ image: UIImage, for key: String) {
+        let pixels = image.size.width * image.scale * image.size.height * image.scale
+        thumbs.setObject(image, forKey: key as NSString, cost: Int(pixels * 4))
     }
 
     package func fullImage(for asset: MobileLocalAsset) async -> UIImage? {
         guard let photo = photos[asset.id] else { return nil }
         let key = "\(asset.id)|full"
-        if let hit = images[key] { return hit }
+        if let hit = fullImages.object(forKey: key as NSString) { return hit }
         let image = await Self.requestImage(for: photo, pixel: 2400, manager: manager, mode: .aspectFit)
-        if let image { images[key] = image }
+        if let image {
+            let pixels = image.size.width * image.scale * image.size.height * image.scale
+            fullImages.setObject(image, forKey: key as NSString, cost: Int(pixels * 4))
+        }
         return image
     }
 
@@ -406,6 +459,8 @@ package final class MobileLocalLibrary {
                                      mode: PHImageContentMode) async -> UIImage? {
         await withCheckedContinuation { continuation in
             let options = PHImageRequestOptions()
+            // 只收最终质量：`.opportunistic` / `.fastFormat` 会先回一张降级图，
+            // 那张图一旦被缓存，格子就会一直糊着（这正是之前缩略图发虚的原因）。
             options.deliveryMode = .highQualityFormat
             options.resizeMode = .fast
             options.isNetworkAccessAllowed = true
@@ -414,9 +469,8 @@ package final class MobileLocalLibrary {
                                  targetSize: CGSize(width: pixel, height: pixel),
                                  contentMode: mode,
                                  options: options) { image, info in
-                // 先来的降级图不要，等高清那一张。
-                if (info?[PHImageResultIsDegradedKey] as? Bool) == true { return }
-                guard gate.claim() else { return }
+                let degraded = (info?[PHImageResultIsDegradedKey] as? Bool) == true
+                guard !degraded, gate.claim() else { return }
                 continuation.resume(returning: image)
             }
         }

@@ -476,8 +476,11 @@ public final class MobileHostModel {
         return true
     }
 
+    /// 主机缩略图边长：3 列网格在 3x 屏上一格约 390px，取 480 才不发虚。
+    private nonisolated static let thumbPixel = 480
+
     private func loadThumbnailFromDisk(_ asset: HostAssetSummary) async {
-        let key = "\(host?.hostID ?? "unknown")|\(asset.id)|320"
+        let key = "\(host?.hostID ?? "unknown")|\(asset.id)|\(Self.thumbPixel)"
         guard let data = await MobileCache.read(.thumbnails, key: key),
               let image = UIImage(data: data) else { return }
         thumbnails[asset.id] = image
@@ -519,11 +522,11 @@ public final class MobileHostModel {
     private nonisolated static func thumbnailImage(_ asset: HostAssetSummary,
                                                    hostID: String,
                                                    client: HostClient) async -> UIImage? {
-        let key = "\(hostID)|\(asset.id)|320"
+        let key = "\(hostID)|\(asset.id)|\(thumbPixel)"
         if let data = await MobileCache.read(.thumbnails, key: key) {
             return UIImage(data: data)
         }
-        guard let data = try? await client.thumbnail(id: asset.id, pixel: 320) else { return nil }
+        guard let data = try? await client.thumbnail(id: asset.id, pixel: thumbPixel) else { return nil }
         await MobileCache.write(.thumbnails, key: key, data: data)
         return UIImage(data: data)
     }

@@ -1,11 +1,21 @@
 package ai.luma.android.core
 
+import ai.luma.contract.HostAssetDetail
 import ai.luma.contract.HostAssetSummary
 import ai.luma.contract.HostDeviceKind
+import ai.luma.contract.HostImportResult
 import ai.luma.contract.HostInfoResponse
+import ai.luma.contract.HostPairPending
 import ai.luma.contract.HostPairRequest
+import ai.luma.contract.HostPairRequestStart
 import ai.luma.contract.HostPairResponse
+import ai.luma.contract.HostPairStatusResponse
+import ai.luma.contract.HostPlaybackTicket
 import ai.luma.contract.HostQueryResponse
+import ai.luma.contract.SkillCodeApplyRequest
+import ai.luma.contract.SkillCodeApplyResponse
+import ai.luma.contract.SkillCodeResolveRequest
+import ai.luma.contract.SkillCodeResolveResponse
 import kotlinx.serialization.json.Json
 import java.net.HttpURLConnection
 import java.net.URL
@@ -34,12 +44,23 @@ data class HostEndpoint(val host: String, val port: Int) {
 object HostRoutes {
     const val info = "/v1/info"
     const val pair = "/v1/pair"
+    const val pairRequest = "/v1/pair/request"
+    const val pairStatus = "/v1/pair/request/status"
     const val revoke = "/v1/pair/revoke"
     const val devices = "/v1/devices"
     const val query = "/v1/query"
     const val thumb = "/v1/thumb"
     const val detail = "/v1/asset/detail"
     const val playback = "/v1/playback"
+    const val asset = "/v1/asset"
+    const val imports = "/v1/imports"
+    const val sources = "/v1/sources"
+    const val libraryCounts = "/v1/library/counts"
+    const val libraryAlbums = "/v1/library/albums"
+    const val libraryCategories = "/v1/library/categories"
+    const val assistant = "/v1/assistant"
+    const val skillResolve = "/v1/skills/resolve"
+    const val skillApply = "/v1/skills/apply"
 }
 
 enum class DeviceKind(val wire: String, val contract: HostDeviceKind) {
@@ -66,6 +87,29 @@ sealed class LumaApiException(message: String) : Exception(message) {
 class HostClient(private val endpoint: HostEndpoint, private val token: String?) {
 
     fun info(): HostInfo = decode(HostInfoResponse.serializer(), getJson(HostRoutes.info))
+
+    /// 契约里没有单独生成 DTO 的接口（源清单、相簿、分类）：拿原始 JSON 交给上层解析。
+    fun raw(path: String): String = getJson(path)
+
+    val baseURL: String get() = endpoint.base
+
+    fun authorizedHeaders(): Map<String, String> =
+        if (token.isNullOrEmpty()) emptyMap() else mapOf("Authorization" to "Bearer $token")
+
+    fun assetURL(id: String): String = "${endpoint.base}${HostRoutes.asset}?id=${escape(id)}"
+
+    fun thumbURL(id: String, pixel: Int = 320): String =
+        "${endpoint.base}${HostRoutes.thumb}?id=${escape(id)}&size=$pixel"
+
+    fun playbackTicket(id: String): HostPlaybackTicket {
+        val body = getJson("${HostRoutes.playback}?id=${escape(id)}")
+        return parseBody("播放票据") { json.decodeFromString(HostPlaybackTicket.serializer(), body) }
+    }
+
+    fun assetDetail(id: String): HostAssetDetail {
+        val body = getJson("${HostRoutes.detail}?id=${escape(id)}")
+        return parseBody("详情") { json.decodeFromString(HostAssetDetail.serializer(), body) }
+    }
 
     fun query(offset: Int, limit: Int = 60): QueryPage {
         val body = getJson("${HostRoutes.query}?offset=$offset&limit=$limit")
@@ -160,21 +204,156 @@ class HostClient(private val endpoint: HostEndpoint, private val token: String?)
                     deviceKind = kind.contract,
                 )
             )
-            val connection = (URL(endpoint.base + HostRoutes.pair).openConnection() as HttpURLConnection).apply {
+            return decode(
+                HostPairResponse.serializer(),
+                postJson(endpoint.base + HostRoutes.pair, payload, token = null),
+            )
+        }
+
+        /// 免输入配对第一步：主机登记请求并弹确认框，手机拿到两端同显的验证码。
+        fun requestPair(
+            endpoint: HostEndpoint,
+            deviceID: String,
+            deviceName: String,
+            kind: DeviceKind,
+            clientToken: String,
+        ): HostPairPending {
+            val payload = json.encodeToString(
+                HostPairRequestStart.serializer(),
+                HostPairRequestStart(
+                    deviceID = deviceID,
+                    deviceName = deviceName,
+                    deviceKind = kind.contract,
+                    clientToken = clientToken,
+                ),
+            )
+            return decode(
+                HostPairPending.serializer(),
+                postJson(endpoint.base + HostRoutes.pairRequest, payload, token = null),
+            )
+        }
+
+        /// 免输入配对第二步：轮询结果，`approved` 时带回令牌。
+        fun pairStatus(
+            endpoint: HostEndpoint,
+            requestID: String,
+            clientToken: String,
+        ): HostPairStatusResponse = decode(
+            HostPairStatusResponse.serializer(),
+            getJson(
+                endpoint.base + HostRoutes.pairStatus +
+                    "?id=${escapeQuery(requestID)}&token=${escapeQuery(clientToken)}",
+                token = null,
+            ),
+        )
+
+        /// 配对前的体检：能读到主机名与版本，说明地址与端口是真通的。
+        fun probe(endpoint: HostEndpoint): HostInfoResponse =
+            decode(HostInfoResponse.serializer(), getJson(endpoint.base + HostRoutes.info, token = null))
+
+        /// 相册回传：原图 / 原片按 octet-stream 直传，主机按内容哈希幂等入库。
+        fun importFile(
+            endpoint: HostEndpoint,
+            token: String?,
+            name: String,
+            takenAtEpoch: Int,
+            bytes: ByteArray,
+            contentType: String,
+        ): HostImportResult {
+            val url = "${endpoint.base}${HostRoutes.imports}" +
+                "?name=${escapeQuery(name)}&takenAt=$takenAtEpoch"
+            val body = postBytes(url, bytes, contentType, token)
+            return decode(HostImportResult.serializer(), body)
+        }
+
+        fun resolveSkill(
+            endpoint: HostEndpoint,
+            token: String?,
+            request: SkillCodeResolveRequest,
+        ): SkillCodeResolveResponse = decode(
+            SkillCodeResolveResponse.serializer(),
+            postJson(
+                endpoint.base + HostRoutes.skillResolve,
+                json.encodeToString(SkillCodeResolveRequest.serializer(), request),
+                token,
+            ),
+        )
+
+        fun applySkill(
+            endpoint: HostEndpoint,
+            token: String?,
+            request: SkillCodeApplyRequest,
+        ): SkillCodeApplyResponse = decode(
+            SkillCodeApplyResponse.serializer(),
+            postJson(
+                endpoint.base + HostRoutes.skillApply,
+                json.encodeToString(SkillCodeApplyRequest.serializer(), request),
+                token,
+            ),
+        )
+
+        private fun escapeQuery(value: String): String =
+            java.net.URLEncoder.encode(value, "UTF-8")
+
+        private fun getJson(url: String, token: String?): String {
+            val connection = (URL(url).openConnection() as HttpURLConnection).apply {
                 connectTimeout = 8_000
-                readTimeout = 15_000
+                readTimeout = 20_000
+                requestMethod = "GET"
+                setRequestProperty("Accept", "application/json")
+                if (!token.isNullOrEmpty()) setRequestProperty("Authorization", "Bearer $token")
+            }
+            try {
+                val code = connection.responseCode
+                val body = (if (code in 200..299) connection.inputStream else connection.errorStream)
+                    ?.use { it.readBytes().toString(Charsets.UTF_8) }.orEmpty()
+                if (code !in 200..299) throw LumaApiException.Http(code, body)
+                return body
+            } finally {
+                connection.disconnect()
+            }
+        }
+
+        private fun postJson(url: String, payload: String, token: String?): String {
+            val connection = (URL(url).openConnection() as HttpURLConnection).apply {
+                connectTimeout = 8_000
+                readTimeout = 20_000
                 requestMethod = "POST"
                 doOutput = true
                 setRequestProperty("Content-Type", "application/json")
                 setRequestProperty("Accept", "application/json")
+                if (!token.isNullOrEmpty()) setRequestProperty("Authorization", "Bearer $token")
             }
             try {
                 connection.outputStream.use { it.write(payload.toByteArray()) }
-                val code_ = connection.responseCode
-                val body = (if (code_ in 200..299) connection.inputStream else connection.errorStream)
+                val code = connection.responseCode
+                val body = (if (code in 200..299) connection.inputStream else connection.errorStream)
                     ?.use { it.readBytes().toString(Charsets.UTF_8) }.orEmpty()
-                if (code_ !in 200..299) throw LumaApiException.Http(code_, body)
-                return decode(HostPairResponse.serializer(), body)
+                if (code !in 200..299) throw LumaApiException.Http(code, body)
+                return body
+            } finally {
+                connection.disconnect()
+            }
+        }
+
+        private fun postBytes(url: String, bytes: ByteArray, contentType: String, token: String?): String {
+            val connection = (URL(url).openConnection() as HttpURLConnection).apply {
+                connectTimeout = 10_000
+                readTimeout = 120_000
+                requestMethod = "POST"
+                doOutput = true
+                setFixedLengthStreamingMode(bytes.size)
+                setRequestProperty("Content-Type", contentType)
+                setRequestProperty("Accept", "application/json")
+                if (!token.isNullOrEmpty()) setRequestProperty("Authorization", "Bearer $token")
+            }
+            try {
+                connection.outputStream.use { it.write(bytes) }
+                val code = connection.responseCode
+                val body = (if (code in 200..299) connection.inputStream else connection.errorStream)
+                    ?.use { it.readBytes().toString(Charsets.UTF_8) }.orEmpty()
+                if (code !in 200..299) throw LumaApiException.Http(code, body)
+                return body
             } finally {
                 connection.disconnect()
             }

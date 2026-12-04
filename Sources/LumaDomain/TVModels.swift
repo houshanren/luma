@@ -213,9 +213,17 @@ package struct TVChannel: Identifiable, Hashable {
         return ([streamURL] + alternateStreamURLs).filter { seen.insert($0).inserted }
     }
 
-    /// 同名频道匹配用的归一化名称：去掉空白与画质后缀，便于跨源找备用线路。
+    /// 同名频道匹配用的归一化名称：去掉空白、标点与画质后缀，便于跨源找备用线路。
+    /// 标点要去掉（`CCTV-1` 与 `CCTV1` 是同一台），但 `+` 保留：
+    /// `CCTV5+` 是独立频道，不能并进 `CCTV5`。
     package static func normalizedName(_ name: String) -> String {
-        var value = name.lowercased().replacingOccurrences(of: " ", with: "")
+        // 括号里的说明（「（高清）」「(港澳)」）先整段去掉，避免留在台名里挡住后缀判断。
+        var value = name.lowercased().replacingOccurrences(
+            of: #"[（(][^）)]*[）)]"#,
+            with: "",
+            options: .regularExpression
+        )
+        value = value.replacingOccurrences(of: " ", with: "")
         // 画质后缀按「长标记优先」排列：1080p 先于 720p，uhd 先于 hd。
         let suffixes = ["超高清", "高清", "超清", "蓝光", "2160p", "1080p", "720p", "576p",
                         "4k", "uhd", "fhd", "ipv6", "hd", "sd"]
@@ -227,7 +235,7 @@ package struct TVChannel: Identifiable, Hashable {
                 changed = true
             }
         }
-        return value
+        return value.filter { $0.isLetter || $0.isNumber || $0 == "+" }
     }
     package init(
         id: String,

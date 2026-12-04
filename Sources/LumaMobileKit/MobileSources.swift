@@ -31,6 +31,9 @@ package final class MobileSourceStore {
     package private(set) var hostSnapshot: HostSourcesResponse?
     /// 最近一次导入 / 删除的一行结果，界面直接做 toast。
     package private(set) var lastMessage: String?
+    /// 自动续期回来的 Cookie：主机下发的源改不到主机那份，先在本机内存里覆盖，
+    /// 下次请求就带上新的登录态（本机源则直接写回并落盘）。
+    private var refreshedCookies: [UUID: (cookie: String, expiresAt: Date?)] = [:]
 
     /// 展示用的源清单：主机在前，本机同名源让位给主机。
     package var catalogSources: [CatalogSource] { merge(local: localCatalogSources,
@@ -39,8 +42,22 @@ package final class MobileSourceStore {
                                                host: hostSnapshot?.cinema ?? []) }
     package var television: [TVPlaylist] {
         let host = hostSnapshot?.television ?? []
+        // 主机下发的源只带地址：分享包那种「文本内嵌在本机」的源，主机上往往只有
+        // `inline://…` 这样的占位地址。直接让主机那份盖住本机那份，手机会拿到一个
+        // 没有播放列表文本的源，拉取时报 unsupported URL。同址时把本机的内嵌文本补回来。
+        var merged: [TVPlaylist] = []
+        for var item in host {
+            if item.inlinePlaylist?.isEmpty ?? true,
+               let local = localTelevision.first(where: {
+                   !$0.urlString.isEmpty && $0.urlString == item.urlString
+               }),
+               let inline = local.inlinePlaylist, !inline.isEmpty {
+                item.inlinePlaylist = inline
+            }
+            merged.append(item)
+        }
         let hostURLs = Set(host.map(\.urlString).filter { !$0.isEmpty })
-        return host + localTelevision.filter { $0.urlString.isEmpty || !hostURLs.contains($0.urlString) }
+        return merged + localTelevision.filter { $0.urlString.isEmpty || !hostURLs.contains($0.urlString) }
     }
 
     package var hasHostSources: Bool { hostSnapshot?.isEmpty == false }
@@ -59,7 +76,15 @@ package final class MobileSourceStore {
 
     private func merge(local: [CatalogSource], host: [CatalogSource]) -> [CatalogSource] {
         let hostKeys = Set(host.map { "\($0.host)|\($0.name)" })
-        return host + local.filter { !hostKeys.contains("\($0.host)|\($0.name)") }
+        let merged = host + local.filter { !hostKeys.contains("\($0.host)|\($0.name)") }
+        guard !refreshedCookies.isEmpty else { return merged }
+        return merged.map { source in
+            guard let fresh = refreshedCookies[source.id] else { return source }
+            var copy = source
+            copy.cookie = fresh.cookie
+            copy.cookieExpiresAt = fresh.expiresAt
+            return copy
+        }
     }
 
     private var loaded = false
@@ -261,6 +286,30 @@ package final class MobileSourceStore {
     }
 
     // MARK: - 修改
+
+    /// 按 id 找一条源（含主机下发的）：自动续期后视图手里可能还拿着旧副本，用它换新的。
+    package func source(id: UUID) -> CatalogSource? {
+        catalogSources.first { $0.id == id } ?? cinemaSources.first { $0.id == id }
+    }
+
+    /// 自动续期拿到的 Cookie：本机源写回并落盘；主机下发的源只在本机覆盖。
+    package func applyRefreshedCookie(sourceID: UUID, cookie: String, expiresAt: Date?) {
+        func update(_ list: inout [CatalogSource]) -> Bool {
+            guard let index = list.firstIndex(where: { $0.id == sourceID }) else { return false }
+            list[index].cookie = cookie
+            list[index].cookieExpiresAt = expiresAt
+            return true
+        }
+        var written = false
+        if update(&localCatalogSources) { written = true }
+        if update(&localCinemaSources) { written = true }
+        if written {
+            refreshedCookies[sourceID] = nil
+            persist()
+        } else {
+            refreshedCookies[sourceID] = (cookie, expiresAt)
+        }
+    }
 
     package func sources(for scope: SourceTransferScope) -> [CatalogSource] {
         switch scope {

@@ -2221,11 +2221,11 @@ struct PadTelevisionView: View {
                                                itemID: channel.id,
                                                title: channel.name,
                                                coverURL: channel.logo ?? "")
-        player.play(MobilePlaybackTarget(title: channel.name,
-                                         subtitle: channel.group,
-                                         url: channel.url,
-                                         headers: channel.headers,
-                                         guide: guide(for: channel)))
+        // 与 iPhone / Mac 一致：频道墙一起带进播放器，顶栏显示台号 / 台标 / 节目并把换台打开。
+        player.play(.tvLive(channel: channel,
+                            wall: feed.channels,
+                            playlists: playlists,
+                            epgURLString: guide(for: channel).epgURLString))
     }
 
     private func playProgram(_ program: TVEPGProgram, channel: MobileChannel) {
@@ -2233,23 +2233,23 @@ struct PadTelevisionView: View {
             play(channel)
             return
         }
-        guard let template = channel.tv.catchUpSource, !template.isEmpty else {
-            toast.show("\(channel.name) 没有回看地址，只能看直播")
-            return
-        }
-        guard let url = TVCatchupTemplate.build(template: template, program: program, channel: channel.tv) else {
-            toast.show("回看地址展开失败")
+        let window = "\(PadTVClock.string(from: program.start))–\(PadTVClock.string(from: program.end))"
+        guard let target = MobilePlaybackTarget.tvCatchUp(channel: channel,
+                                                          program: program,
+                                                          wall: feed.channels,
+                                                          playlists: playlists,
+                                                          epgURLString: guide(for: channel).epgURLString,
+                                                          window: window) else {
+            toast.show(channel.tv.catchUpSource?.isEmpty == false
+                       ? "回看地址展开失败"
+                       : "\(channel.name) 没有回看地址，只能看直播")
             return
         }
         MobileProgressStore.shared.recordVisit(sourceID: channel.tv.playlistID,
                                                itemID: "\(channel.id)-\(program.id)",
                                                title: "\(channel.name) · \(program.title)",
                                                coverURL: channel.logo ?? "")
-        player.play(MobilePlaybackTarget(title: "\(channel.name) · \(program.title)",
-                                         subtitle: channel.group,
-                                         url: url.absoluteString,
-                                         headers: channel.headers,
-                                         guide: guide(for: channel)))
+        player.play(target)
     }
 
     private func guide(for channel: MobileChannel) -> MobilePlaybackGuide {
@@ -2277,6 +2277,18 @@ struct PadTelevisionView: View {
 
 // MARK: - 电视数据源
 
+/// 电视页的时钟：节目单与播放器顶栏共用。
+private enum PadTVClock {
+    private static let formatter: DateFormatter = {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "zh_CN")
+        formatter.dateFormat = "HH:mm"
+        return formatter
+    }()
+
+    static func string(from date: Date) -> String { formatter.string(from: date) }
+}
+
 /// 电视页的共享数据：频道墙与节目单只拉一次，切页 / 回退都直接复用。
 ///
 /// 速度策略（进入电视页不再卡主线程）：
@@ -2302,6 +2314,12 @@ final class PadTVFeed {
     private let channelMaxAge: TimeInterval = 10 * 60
     private let epgMaxAge: TimeInterval = 30 * 60
 
+    /// 与 iPhone / Mac 同一套合并设置：优选源 + 默认最优源。
+    private var preferredSourceID: UUID? { MobileSourceStore.shared.preferredPlaylistID }
+    private var preferBestSource: Bool {
+        UserDefaults.standard.object(forKey: SettingsKeys.mobileTVPreferBestSource) as? Bool ?? true
+    }
+
     func prepare(playlists: [TVPlaylist], force: Bool = false) {
         guard !playlists.isEmpty else {
             if !signature.isEmpty {
@@ -2319,6 +2337,8 @@ final class PadTVFeed {
         }
 
         let freshSignature = playlists.map { "\($0.id.uuidString)|\($0.urlString)" }.joined(separator: ",")
+            // 优选源 / 默认最优源切换后也要重新并墙，否则 iPad 会停在旧的合并结果上。
+            + "|best:\(preferBestSource)|pref:\(preferredSourceID?.uuidString ?? "-")"
         if freshSignature != signature {
             signature = freshSignature
             channels = []
@@ -2362,7 +2382,9 @@ final class PadTVFeed {
                     guard !Task.isCancelled, identity == signature else { return }
                     guard !list.isEmpty else { continue }
                     parsed.append(list)
-                    channels = MobileIPTVClient.merge(parsed)
+                    channels = MobileIPTVClient.merge(parsed,
+                                                      preferred: preferredSourceID,
+                                                      bestQuality: preferBestSource)
                 }
             }
             guard !Task.isCancelled, identity == signature else { return }
@@ -2391,7 +2413,9 @@ final class PadTVFeed {
             || channelsRefreshedAt.map { Date().timeIntervalSince($0) >= channelMaxAge } ?? true
         if needChannels {
             var collected: [String] = []
-            for await result in MobileIPTVClient.stream(playlists: playlists) {
+            for await result in MobileIPTVClient.stream(playlists: playlists,
+                                                        preferred: preferredSourceID,
+                                                        bestQuality: preferBestSource) {
                 guard !Task.isCancelled, identity == signature else { return }
                 channels = result.channels
                 collected = result.errors

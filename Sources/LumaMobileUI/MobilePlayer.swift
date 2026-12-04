@@ -31,10 +31,113 @@ struct MobilePlaybackTarget: Identifiable, Hashable {
     var progressCoverURL: String = ""
     /// 直播频道：播放中点「节目单」按这个频道拉 EPG，过去时段的节目还能直接回看。
     var guide: MobilePlaybackGuide?
+    /// 直播换源：同名频道在各源里的线路，多于一条时控制条上出现「线路」菜单。
+    var lines: [MobileTVLine] = []
+    /// 直播上下文：有值时播放器顶栏显示「台号 + 台标 + 台名 + 直播/回看 + 节目」，
+    /// 并提供上一台 / 下一台与频道带换台。
+    var tv: MobileTVPlaybackContext?
     /// 刮削详情：有值时播放器多一个「本集详情」按钮，不打断画面就能看简介 / 演员 / 标签。
     var episodeInfo: MobileEpisodeInfo?
 
     var id: String { url + "|" + title }
+}
+
+/// 直播播放上下文：频道舱展示与换台都从这里取。
+struct MobileTVPlaybackContext: Hashable {
+    /// 当前台（回看时也是这一台）。
+    var channel: MobileChannel
+    /// 台号：频道墙里的稳定序号（从 1 起）。
+    var number: Int
+    var isCatchUp: Bool
+    /// 回看真正在播的那一档；直播为空，由节目单实时算。
+    var catchUpTitle: String?
+    var catchUpWindow: String?
+    /// 换台列表：当前频道墙（已按台号排序）。
+    var wall: [MobileChannel]
+    var playlists: [TVPlaylist]
+    var epgURLString: String?
+}
+
+extension MobilePlaybackTarget {
+    /// 直播：频道墙 + 各源线路一起带进播放器。
+    static func tvLive(channel: MobileChannel,
+                       wall: [MobileChannel],
+                       playlists: [TVPlaylist],
+                       epgURLString: String?) -> MobilePlaybackTarget {
+        let number = (wall.firstIndex { $0.id == channel.id } ?? 0) + 1
+        var target = MobilePlaybackTarget(title: channel.name,
+                                          subtitle: channel.group,
+                                          url: channel.url,
+                                          headers: channel.headers,
+                                          guide: MobilePlaybackGuide(channelName: channel.name,
+                                                                     tv: channel.tv,
+                                                                     epgURLString: epgURLString))
+        target.lines = MobileIPTVClient.playbackLines(for: channel, playlists: playlists)
+        // 手动换过线路就固定下来：有些清单的默认线路是错的，用户切对一次不该每回都重切。
+        if let remembered = MobileTVLineMemory.url(for: channel),
+           let index = target.lines.firstIndex(where: { $0.url == remembered }) {
+            let line = target.lines.remove(at: index)
+            target.lines.insert(line, at: 0)
+            target.url = line.url
+            target.headers = line.headers
+        }
+        target.tv = MobileTVPlaybackContext(channel: channel,
+                                            number: number,
+                                            isCatchUp: false,
+                                            catchUpTitle: nil,
+                                            catchUpWindow: nil,
+                                            wall: wall,
+                                            playlists: playlists,
+                                            epgURLString: epgURLString)
+        return target
+    }
+
+    /// 回看：节目名与时间随 target 一起带进播放器，顶栏不会再显示当前直播节目。
+    static func tvCatchUp(channel: MobileChannel,
+                          program: TVEPGProgram,
+                          wall: [MobileChannel],
+                          playlists: [TVPlaylist],
+                          epgURLString: String?,
+                          window: String) -> MobilePlaybackTarget? {
+        guard let template = channel.tv.catchUpSource, !template.isEmpty,
+              let url = TVCatchupTemplate.build(template: template,
+                                                program: program,
+                                                channel: channel.tv) else { return nil }
+        let number = (wall.firstIndex { $0.id == channel.id } ?? 0) + 1
+        var target = MobilePlaybackTarget(title: channel.name,
+                                          subtitle: "\(window) 回看",
+                                          url: url.absoluteString,
+                                          headers: channel.headers,
+                                          guide: MobilePlaybackGuide(channelName: channel.name,
+                                                                     tv: channel.tv,
+                                                                     epgURLString: epgURLString))
+        target.tv = MobileTVPlaybackContext(channel: channel,
+                                            number: number,
+                                            isCatchUp: true,
+                                            catchUpTitle: program.title,
+                                            catchUpWindow: window,
+                                            wall: wall,
+                                            playlists: playlists,
+                                            epgURLString: epgURLString)
+        return target
+    }
+
+    /// 上一台 / 下一台：首尾相接，方便从最后一台回到第一台。
+    func tvTarget(offset: Int) -> MobilePlaybackTarget? {
+        guard let tv, !tv.wall.isEmpty,
+              let index = tv.wall.firstIndex(where: { $0.id == tv.channel.id }) else { return nil }
+        let next = tv.wall[(index + offset + tv.wall.count) % tv.wall.count]
+        return tvTarget(channel: next)
+    }
+
+    /// 换到指定台（频道带点选）。
+    func tvTarget(channel: MobileChannel) -> MobilePlaybackTarget? {
+        guard let tv else { return nil }
+        return .tvLive(channel: channel,
+                       wall: tv.wall,
+                       playlists: tv.playlists,
+                       epgURLString: tv.epgURLString)
+    }
 }
 
 /// 本集详情：从详情页带进播放器的只读快照，播放中不再发请求。
@@ -117,7 +220,11 @@ final class MobilePlayerModel {
     private var rateObservation: NSKeyValueObservation?
     private var endObserver: NSObjectProtocol?
     private var currentURL: String?
+    /// 当前真正在播的地址：自动换线路后 target.url 还是用户点的那条，界面读数要跟这里走。
+    private(set) var activeURL: String?
     private var currentTarget: MobilePlaybackTarget?
+    /// 这个频道已经试过、播不出来的线路：自动顺延时不再重复。
+    private var failedLineURLs: Set<String> = []
     /// 直链带请求头播放时，资源读取器必须活到会话结束。
     private var assetLoader: CloudAssetResourceLoader?
     /// 远端 HLS 的本机中转：绕开系统代理、补齐 UA / Referer。
@@ -172,9 +279,19 @@ final class MobilePlayerModel {
     }
 
     func load(_ target: MobilePlaybackTarget) {
-        guard currentURL != target.url else { return }
+        load(target, isAutoRetry: false)
+    }
+
+    /// - isAutoRetry：自动换线路 / 去掉请求头重试：保留已失败线路记录，避免死循环。
+    private func load(_ target: MobilePlaybackTarget, isAutoRetry: Bool) {
+        let sameURL = currentURL == target.url
         currentURL = target.url
+        activeURL = target.url
         currentTarget = target
+        if !isAutoRetry { failedLineURLs.removeAll() }
+        // 同一个地址只换上下文（例如换台后线路没变 / 直播切到同一档）：
+        // 顶栏信息要跟着更新，但不必重新装片。
+        guard !sameURL else { return }
         // 起播就留一条足迹：历史里「点开过」不取决于看了多久，
         // 后面的进度再按秒数补上，看完则自动清掉。
         if let sourceID = target.progressSourceID, let itemID = target.progressItemID {
@@ -235,7 +352,12 @@ final class MobilePlayerModel {
                           useRelay: Bool,
                           allowLocalProxy: Bool) -> AVPlayerItem {
         let isHLS = target.url.lowercased().contains(".m3u8")
-        if useRelay, isHLS, url.scheme?.lowercased() == "https" {
+        // 带 UA / Referer 的 HLS 一律走本机中转：iOS 26 上
+        // `AVURLAssetHTTPHeaderFieldsKey` 会被整条拒绝，直连又带不上请求头。
+        // 以前只中转 https，http 的 IPTV 线路会先报一次「unsupported URL」再退回裸地址。
+        let needsHeaderRelay = !target.headers.isEmpty
+        let shouldRelay = url.scheme?.lowercased() == "https" || needsHeaderRelay
+        if useRelay, isHLS, shouldRelay {
             let relay = HLSRelay(headers: target.headers)
             if let local = try? relay.localURL(for: url) {
                 hlsRelay = relay
@@ -328,7 +450,12 @@ final class MobilePlayerModel {
                     }
                     self.player.play()
                 case .failed:
+                    // 自动换线路后旧 item 的失败回调可能晚到：只认当前装片。
+                    guard self.player.currentItem === item else { return }
                     if self.retryWithoutHeadersIfNeeded() { return }
+                    // 与 Mac 一致：一条线路不通就顺延到下一条同名线路，
+                    // 不让用户点进央视台先看到一张失败卡片。
+                    if self.advanceToNextLine() { return }
                     self.isBuffering = false
                     self.errorText = item.error?.localizedDescription ?? "播放失败"
                     self.isPlaying = false
@@ -360,9 +487,32 @@ final class MobilePlayerModel {
               !target.headers.isEmpty else { return false }
         var plain = target
         plain.headers = [:]
+        // 同一个地址也要重新装片：把 currentURL 清掉，否则 load 会当成「只换上下文」直接返回。
         currentURL = nil
-        load(plain)
+        load(plain, isAutoRetry: true)
         didFallbackToPlainURL = true
+        return true
+    }
+
+    /// 一条线路播不了：自动顺延到同名频道的下一条线路。
+    /// Mac 早就有这套三轮顺延；移动端以前只弹卡片让人手动点，央视这类
+    /// 公共源里混着失效镜像时就会「一点进来就播不了」。
+    private func advanceToNextLine() -> Bool {
+        guard let target = currentTarget, target.lines.count > 1 else { return false }
+        failedLineURLs.insert(target.url)
+        let failedSources = Set(target.lines
+            .filter { failedLineURLs.contains($0.url) }
+            .map(\.sourceName))
+        let untried = target.lines.filter { !failedLineURLs.contains($0.url) }
+        // 先换到「还没失败的源」：同一源的镜像往往一起失效，逐个试只是多等几秒。
+        guard let next = untried.first(where: { !failedSources.contains($0.sourceName) })
+                ?? untried.first else { return false }
+        var retry = target
+        retry.url = next.url
+        retry.headers = next.headers
+        didFallbackToPlainURL = false
+        load(retry, isAutoRetry: true)
+        resumeHint = "线路不通，已切到 \(next.sourceName)"
         return true
     }
 
@@ -780,6 +930,8 @@ struct MobilePlayerView: View {
     @State private var pickingRoute = false
     @State private var showEpisodes = false
     @State private var showGuide = false
+    /// 换台面板：频道带（上一台 / 下一台 + 横向频道列表）。
+    @State private var showChannels = false
     /// 本集详情：有刮削数据时才出现入口。
     @State private var showInfo = false
     @State private var infoExpanded = false
@@ -911,7 +1063,7 @@ struct MobilePlayerView: View {
                 errorCard(error)
             }
 
-            if showVolumeSlider && showChrome && !locked && !showEpisodes && !showGuide && !showInfo && !showDanmaku {
+            if showVolumeSlider && showChrome && !locked && !showEpisodes && !showGuide && !showInfo && !showDanmaku && !showChannels {
                 volumePopover
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
                     .padding(.trailing, 20)
@@ -923,11 +1075,11 @@ struct MobilePlayerView: View {
             if locked, showLockBadge {
                 lockedBadge
                     .transition(.opacity)
-            } else if !locked && showChrome && !showEpisodes && !showGuide && !showInfo && !showDanmaku {
+            } else if !locked && showChrome && !showEpisodes && !showGuide && !showInfo && !showDanmaku && !showChannels {
                 chrome.transition(.opacity)
             }
 
-            if showEpisodes || showGuide || showInfo || showDanmaku {
+            if showEpisodes || showGuide || showInfo || showDanmaku || showChannels {
                 // 面板打开时压暗画面：点空白处收起面板，同时把控制条放回来。
                 Color.black.opacity(0.42)
                     .ignoresSafeArea()
@@ -959,12 +1111,23 @@ struct MobilePlayerView: View {
                     .transition(.move(edge: .bottom).combined(with: .opacity))
                     .zIndex(3)
             }
+
+            if showChannels {
+                channelDial
+                    .transition(.move(edge: .bottom).combined(with: .opacity))
+                    .zIndex(3)
+            }
         }
         .statusBarHidden(true)
         .persistentSystemOverlays(.hidden)
         .onAppear {
             model.load(target)
+            #if DEBUG
+            // 截图用：SIMCTL_CHILD_LUMA_DEV_KEEP_CHROME=1 时不自动收控制条。
+            if ProcessInfo.processInfo.environment["LUMA_DEV_KEEP_CHROME"] != "1" { scheduleHide() }
+            #else
             scheduleHide()
+            #endif
             scheduleResumeHintDismiss()
             #if DEBUG
             // 截图用：SIMCTL_CHILD_LUMA_DEV_PLAY_DANMAKU=1 直接铺一屏弹幕（不进网络）
@@ -994,15 +1157,16 @@ struct MobilePlayerView: View {
                 applyAutoOrientation(assumeLandscapeIfUnknown: true)
             }
             #if DEBUG
-            // 截图用：SIMCTL_CHILD_LUMA_DEV_PLAY_PANEL=episodes / guide 直接展开对应面板
+            // 截图用：SIMCTL_CHILD_LUMA_DEV_PLAY_PANEL=episodes / guide / info / channels 直接展开对应面板
             if let panel = ProcessInfo.processInfo.environment["LUMA_DEV_PLAY_PANEL"],
-               ["episodes", "guide", "info"].contains(panel) {
+               ["episodes", "guide", "info", "channels"].contains(panel) {
                 Task { @MainActor in
                     try? await Task.sleep(nanoseconds: 600_000_000)
                     showChrome = false
                     switch panel {
                     case "episodes": showEpisodes = true
                     case "guide": showGuide = true
+                    case "channels": showChannels = true
                     default: showInfo = true
                     }
                 }
@@ -1046,8 +1210,8 @@ struct MobilePlayerView: View {
             model.teardown()
             PlayerOrientation.apply(.portrait)
         }
-        .onChange(of: target) { _, newValue in
-            // 上一集 / 下一集：同一个播放器里直接换片，不再重建界面。
+        .onChange(of: target) { oldValue, newValue in
+            // 上一集 / 下一集 / 换台：同一个播放器里直接换片，不再重建界面。
             pressBoostTask?.cancel()
             if boosting {
                 model.setSpeed(boostRestore)
@@ -1056,6 +1220,7 @@ struct MobilePlayerView: View {
             model.load(newValue)
             showChrome = true
             showGuide = false
+            showChannels = false
             showInfo = false
             infoExpanded = false
             showDanmaku = false
@@ -1063,7 +1228,8 @@ struct MobilePlayerView: View {
             showLockBadge = false
             lockBadgeTask?.cancel()
             showVolumeSlider = false
-            guideData = nil
+            // 只有真的换了地址才丢节目单：同一地址只更新频道舱信息时保留已加载的 EPG。
+            if oldValue.url != newValue.url { guideData = nil }
             // 换片后重新按新画面判断方向。
             orientationLocked = false
             scheduleHide()
@@ -1072,6 +1238,10 @@ struct MobilePlayerView: View {
         .onChange(of: model.orientationKnown) { _, known in
             guard known else { return }
             applyAutoOrientation()
+        }
+        .onChange(of: model.resumeHint) { _, hint in
+            // 自动换线路 / 续播的提示：出现后几秒自动收掉。
+            if hint != nil { scheduleResumeHintDismiss() }
         }
         // 播不了就把画面转回竖屏：错误卡片按竖屏阅读，别横着杵在那儿。
         .onChange(of: model.errorText) { _, text in
@@ -1083,9 +1253,11 @@ struct MobilePlayerView: View {
             guard on else { return }
             loadDanmaku()
         }
-        .task(id: showGuide) {
-            guard showGuide, let guide = target.guide else { return }
-            if guideData == nil { await loadGuide(guide) }
+        .task(id: target.url) {
+            // 顶栏要显示「正在播什么」，进播放器就把节目单铺到内存；
+            // 12 小时内命中本地快照，不会为了一行字去下载整份 XMLTV。
+            guard let guide = target.guide else { return }
+            await loadGuide(guide)
         }
         .animation(.easeOut(duration: 0.2), value: showChrome)
         .animation(.easeOut(duration: 0.22), value: showEpisodes)
@@ -1277,19 +1449,23 @@ struct MobilePlayerView: View {
             }
             .buttonStyle(.plain)
 
-            VStack(alignment: .leading, spacing: 1) {
-                Text(target.title)
-                    .font(.system(size: 14, weight: .semibold))
-                    .foregroundStyle(.white)
-                    .lineLimit(1)
-                if let subtitle = target.subtitle, !subtitle.isEmpty {
-                    Text(subtitle)
-                        .font(.system(size: 11))
-                        .foregroundStyle(.white.opacity(0.6))
+            if let tv = target.tv {
+                tvDeck(tv)
+            } else {
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(target.title)
+                        .font(.system(size: 14, weight: .semibold))
+                        .foregroundStyle(.white)
                         .lineLimit(1)
+                    if let subtitle = target.subtitle, !subtitle.isEmpty {
+                        Text(subtitle)
+                            .font(.system(size: 11))
+                            .foregroundStyle(.white.opacity(0.6))
+                            .lineLimit(1)
+                    }
                 }
             }
-            Spacer()
+            Spacer(minLength: 6)
             // 右上角：投屏 / 旋转 / 画中画 / 锁定。
             // 只排图标、不加底板，画面透出来；按钮之间留足间距，不会点错。
             HStack(spacing: 6) {
@@ -1329,6 +1505,95 @@ struct MobilePlayerView: View {
         }
     }
 
+    /// 顶栏的「频道舱」：与 Mac 的 TVToolbarDeck 对齐——
+    /// 台号 + 台标 + 台名 + 直播/回看 + 节目名与时间，点一下打开频道带换台。
+    private func tvDeck(_ tv: MobileTVPlaybackContext) -> some View {
+        HStack(spacing: 7) {
+            Text(String(format: "%02d", tv.number))
+                .font(.system(size: 19, weight: .black, design: .rounded))
+                .monospacedDigit()
+                .foregroundStyle(MobileBrand.gold)
+                .fixedSize()
+
+            TVPlaybackLogo(channel: tv.channel, size: 34)
+
+            VStack(alignment: .leading, spacing: 1.5) {
+                HStack(spacing: 5) {
+                    Text(tv.channel.name)
+                        .font(.system(size: 13.5, weight: .semibold))
+                        .foregroundStyle(.white)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.8)
+                        .layoutPriority(2)
+                    if tv.isCatchUp {
+                        Text("回看")
+                            .font(.system(size: 8.5, weight: .bold))
+                            .foregroundStyle(MobileBrand.gold)
+                            .padding(.horizontal, 5)
+                            .padding(.vertical, 1.5)
+                            .background(MobileBrand.gold.opacity(0.18),
+                                        in: Capsule(style: .continuous))
+                    } else {
+                        // 与 Mac 的频道舱一致：直播只留一颗信号点，把宽度让给台名。
+                        Circle()
+                            .fill(Color(red: 0.95, green: 0.29, blue: 0.25))
+                            .frame(width: 5.5, height: 5.5)
+                            .overlay {
+                                Circle().strokeBorder(.white.opacity(0.5), lineWidth: 0.5)
+                            }
+                    }
+                }
+                HStack(spacing: 5) {
+                    if tv.isCatchUp {
+                        if let title = tv.catchUpTitle {
+                            Text(title)
+                                .font(.system(size: 10.5))
+                                .foregroundStyle(.white.opacity(0.82))
+                                .lineLimit(1)
+                        }
+                        if let window = tv.catchUpWindow {
+                            Text(window)
+                                .font(.system(size: 9, design: .monospaced))
+                                .foregroundStyle(.white.opacity(0.5))
+                                .fixedSize()
+                        }
+                    } else if let program = nowProgram {
+                        Text(program.title)
+                            .font(.system(size: 10.5))
+                            .foregroundStyle(.white.opacity(0.82))
+                            .lineLimit(1)
+                        Text(Self.tvClock.string(from: program.start) + "–"
+                             + Self.tvClock.string(from: program.end))
+                            .font(.system(size: 9, design: .monospaced))
+                            .foregroundStyle(.white.opacity(0.5))
+                            .fixedSize()
+                    } else {
+                        Text("直播中")
+                            .font(.system(size: 10.5))
+                            .foregroundStyle(.white.opacity(0.55))
+                    }
+                }
+            }
+
+            if tv.wall.count > 1 {
+                Image(systemName: "chevron.up.chevron.down")
+                    .font(.system(size: 9, weight: .bold))
+                    .foregroundStyle(.white.opacity(0.5))
+                    .padding(.leading, 1)
+            }
+        }
+        .layoutPriority(1)
+        .contentShape(Rectangle())
+        .onTapGesture { openChannelDial() }
+    }
+
+    private static let tvClock: DateFormatter = {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "zh_CN")
+        formatter.dateFormat = "HH:mm"
+        return formatter
+    }()
+
     /// 顶栏的一颗图标：不加底板，靠投影保证在亮画面上也看得清。
     private func chromeIcon(_ symbol: String, active: Bool = false,
                             action: @escaping () -> Void) -> some View {
@@ -1343,9 +1608,12 @@ struct MobilePlayerView: View {
     }
 
     private var centerControls: some View {
-        HStack(spacing: 18) {
-            // 上一集 / 下一集放在中央两侧：追剧时手不用在顶栏找。
-            if let queue, queue.canPrevious || queue.canNext {
+        let canSwitchChannel = (target.tv?.wall.count ?? 0) > 1
+        return HStack(spacing: 18) {
+            // 上一集 / 上一台放在中央两侧：追剧与换台时手不用在顶栏找。
+            if canSwitchChannel {
+                centerSkip("backward.end.fill", enabled: true) { switchTV(-1) }
+            } else if let queue, queue.canPrevious || queue.canNext {
                 centerSkip("backward.end.fill", enabled: queue.canPrevious) {
                     onPrevious?()
                     bumpChrome()
@@ -1363,13 +1631,29 @@ struct MobilePlayerView: View {
             }
             .buttonStyle(.plain)
 
-            if let queue, queue.canPrevious || queue.canNext {
+            if canSwitchChannel {
+                centerSkip("forward.end.fill", enabled: true) { switchTV(1) }
+            } else if let queue, queue.canPrevious || queue.canNext {
                 centerSkip("forward.end.fill", enabled: queue.canNext) {
                     onNext?()
                     bumpChrome()
                 }
             }
         }
+    }
+
+    /// 上一台 / 下一台：首尾相接。
+    private func switchTV(_ offset: Int) {
+        guard let next = target.tvTarget(offset: offset) else { return }
+        onPlayTarget?(next)
+        bumpChrome()
+    }
+
+    /// 频道带里点选某一台。
+    private func switchTV(to channel: MobileChannel) {
+        guard let next = target.tvTarget(channel: channel) else { return }
+        closePanels()
+        onPlayTarget?(next)
     }
 
     /// 中央的上一集 / 下一集：玻璃圆钮，不可用时压暗。
@@ -1486,6 +1770,7 @@ struct MobilePlayerView: View {
                     showInfo = false
                     showDanmaku = false
                     showVolumeSlider = false
+                    showChannels = false
                     showEpisodes.toggle()
                     if showEpisodes { showChrome = false } else { bumpChrome() }
                 }
@@ -1565,14 +1850,42 @@ struct MobilePlayerView: View {
                 bumpChrome()
             }
 
+            if let tv = target.tv, tv.wall.count > 1 {
+                dockButton("tv", "换台 \(String(format: "%02d", tv.number))", active: showChannels) {
+                    openChannelDial()
+                }
+            }
+
             if target.guide != nil {
                 dockButton("list.bullet.rectangle", "节目单", active: showGuide) {
                     showEpisodes = false
                     showInfo = false
                     showDanmaku = false
                     showVolumeSlider = false
+                    showChannels = false
                     showGuide.toggle()
                     if showGuide { showChrome = false } else { bumpChrome() }
+                }
+            }
+
+            // 换源：同名频道在其它源里的线路（带各自的请求头），断流时不用退出重进。
+            if target.lines.count > 1 {
+                dockMenu("线路 \(lineIndex + 1)/\(target.lines.count)",
+                         symbol: "arrow.triangle.2.circlepath") {
+                    ForEach(lineGroups) { group in
+                        Section(group.sourceName) {
+                            ForEach(group.lines) { line in
+                                Button {
+                                    switchLine(line)
+                                } label: {
+                                    Label(line.title,
+                                          systemImage: line.url == (model.activeURL ?? target.url)
+                                            ? "checkmark"
+                                            : "dot.radiowaves.left.and.right")
+                                }
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -1780,6 +2093,47 @@ struct MobilePlayerView: View {
 
     // MARK: - 节目单面板
 
+    // MARK: - 换源
+
+    /// 当前播的是第几条线路。自动顺延后以播放器真实地址为准。
+    private var lineIndex: Int {
+        let active = model.activeURL ?? target.url
+        return target.lines.firstIndex { $0.url == active } ?? 0
+    }
+
+    /// 「线路」菜单里的一条源分组：同名频道可能来自多个直播源。
+    private struct MobileLineGroup: Identifiable {
+        var sourceName: String
+        var lines: [MobileTVLine]
+        var id: String { sourceName }
+    }
+
+    private var lineGroups: [MobileLineGroup] {
+        var groups: [MobileLineGroup] = []
+        for line in target.lines {
+            if let index = groups.firstIndex(where: { $0.sourceName == line.sourceName }) {
+                groups[index].lines.append(line)
+            } else {
+                groups.append(MobileLineGroup(sourceName: line.sourceName, lines: [line]))
+            }
+        }
+        return groups
+    }
+
+    /// 换到另一条线路：同一个播放器里换片，画面与控制条都不重建。
+    private func switchLine(_ line: MobileTVLine) {
+        guard line.url != target.url else { return }
+        // 记住这次的选择：下次播这个台直接用它，不用再手动切。
+        if let channel = target.tv?.channel {
+            MobileTVLineMemory.remember(line.url, for: channel)
+        }
+        var next = target
+        next.url = line.url
+        next.headers = line.headers
+        onPlayTarget?(next)
+        bumpChrome()
+    }
+
     private var guidePrograms: [TVEPGProgram] {
         guard let guide = target.guide, let data = guideData else { return [] }
         return MobileEPG.programs(for: guide.tv, in: data)
@@ -1788,6 +2142,155 @@ struct MobilePlayerView: View {
     private var nowProgram: TVEPGProgram? {
         let now = Date()
         return guidePrograms.first { $0.start <= now && $0.end > now }
+    }
+
+    // MARK: - 换台面板（频道带）
+
+    private func openChannelDial() {
+        guard target.tv != nil else { return }
+        showEpisodes = false
+        showGuide = false
+        showInfo = false
+        showDanmaku = false
+        showVolumeSlider = false
+        withAnimation(.easeOut(duration: 0.18)) { showChannels.toggle() }
+        if showChannels { showChrome = false } else { bumpChrome() }
+    }
+
+    @ViewBuilder
+    private var channelDial: some View {
+        if let tv = target.tv {
+            VStack(spacing: 10) {
+                HStack(spacing: 8) {
+                    Image(systemName: "tv")
+                        .font(.system(size: 11, weight: .semibold))
+                    Text("换台")
+                        .font(.system(size: 13.5, weight: .bold))
+                    Spacer(minLength: 0)
+                    Text("\(tv.wall.count) 个频道")
+                        .font(.system(size: 9.5, design: .monospaced))
+                        .foregroundStyle(.white.opacity(0.45))
+                    Button {
+                        closePanels()
+                    } label: {
+                        Image(systemName: "xmark")
+                            .font(.system(size: 11.5, weight: .semibold))
+                            .foregroundStyle(.white.opacity(0.8))
+                            .frame(width: 28, height: 28)
+                            .background(.white.opacity(0.12), in: Circle())
+                    }
+                    .buttonStyle(.plain)
+                }
+                .foregroundStyle(.white)
+
+                // 上一台 / 当前台 / 下一台：这一行只做「现在在哪」，把高度让给下面的频道带。
+                HStack(spacing: 10) {
+                    dialStep("chevron.backward", label: "上一台") { switchTV(-1) }
+                    VStack(spacing: 1) {
+                        Text(String(format: "%02d", tv.number))
+                            .font(.system(size: 21, weight: .black, design: .rounded))
+                            .monospacedDigit()
+                            .foregroundStyle(MobileBrand.gold)
+                        Text(tv.channel.name)
+                            .font(.system(size: 12.5, weight: .semibold))
+                            .foregroundStyle(.white)
+                            .lineLimit(1)
+                        Text(dialProgramSummary(tv))
+                            .font(.system(size: 9))
+                            .foregroundStyle(.white.opacity(0.55))
+                            .lineLimit(1)
+                    }
+                    .frame(maxWidth: .infinity)
+                    dialStep("chevron.forward", label: "下一台") { switchTV(1) }
+                }
+
+                ScrollViewReader { proxy in
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        LazyHStack(spacing: 10) {
+                            ForEach(tv.wall) { channel in
+                                channelChip(channel, in: tv)
+                                    .id(channel.id)
+                            }
+                        }
+                        .padding(.horizontal, 2)
+                        .padding(.vertical, 2)
+                    }
+                    .onAppear { proxy.scrollTo(tv.channel.id, anchor: .center) }
+                }
+                .frame(height: 116)
+            }
+            .padding(12)
+            .frame(maxWidth: 560)
+            .background(.black.opacity(0.88), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: 18, style: .continuous)
+                    .stroke(.white.opacity(0.12), lineWidth: 0.5)
+            )
+            .shadow(color: .black.opacity(0.4), radius: 22, y: 10)
+            .padding(.horizontal, 16)
+            .padding(.bottom, 14)
+            .frame(maxHeight: .infinity, alignment: .bottom)
+        }
+    }
+
+    private func dialProgramSummary(_ tv: MobileTVPlaybackContext) -> String {
+        if tv.isCatchUp {
+            return [tv.catchUpTitle, tv.catchUpWindow].compactMap { $0 }.joined(separator: " · ")
+        }
+        return nowProgram?.title ?? "直播中"
+    }
+
+    private func dialStep(_ symbol: String, label: String,
+                          action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            VStack(spacing: 3) {
+                Image(systemName: symbol)
+                    .font(.system(size: 14, weight: .semibold))
+                Text(label)
+                    .font(.system(size: 9, weight: .medium))
+            }
+            .foregroundStyle(.white.opacity(0.85))
+            .frame(width: 50, height: 54)
+            .background(.white.opacity(0.08),
+                        in: RoundedRectangle(cornerRadius: 11, style: .continuous))
+        }
+        .buttonStyle(.plain)
+    }
+
+    private func channelChip(_ channel: MobileChannel,
+                             in tv: MobileTVPlaybackContext) -> some View {
+        let current = channel.id == tv.channel.id
+        let number = (tv.wall.firstIndex { $0.id == channel.id } ?? 0) + 1
+        return Button {
+            switchTV(to: channel)
+        } label: {
+            VStack(spacing: 5) {
+                Text(String(format: "%02d", number))
+                    .font(.system(size: 12,
+                                  weight: current ? .bold : .medium,
+                                  design: .rounded).monospacedDigit())
+                    .foregroundStyle(current ? MobileBrand.gold : .white.opacity(0.55))
+                TVPlaybackLogo(channel: channel, size: 40)
+                // 台名放得下一行也放得下两行：固定两行高度，卡片高度才整齐。
+                Text(channel.name)
+                    .font(.system(size: 10.5))
+                    .multilineTextAlignment(.center)
+                    .foregroundStyle(current ? .white : .white.opacity(0.62))
+                    .lineLimit(2)
+                    .frame(width: 72, height: 27, alignment: .top)
+            }
+            .padding(.vertical, 8)
+            .padding(.horizontal, 6)
+            .background(current ? MobileBrand.gold.opacity(0.15) : Color.white.opacity(0.05),
+                        in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .overlay {
+                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                    .strokeBorder(current ? MobileBrand.gold.opacity(0.55)
+                                          : Color.white.opacity(0.08),
+                                  lineWidth: 0.7)
+            }
+        }
+        .buttonStyle(.plain)
     }
 
     /// 直播时点节目单：当前节目 + 时间轴。已经播完的节目有回看就点着看。
@@ -1852,7 +2355,10 @@ struct MobilePlayerView: View {
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 22)
             } else {
-                if let now = nowProgram {
+                if let tv = target.tv, tv.isCatchUp {
+                    // 回看时这里绝不能显示「这个台正在直播的节目」，要和顶栏一致。
+                    catchupNowCard(tv)
+                } else if let now = nowProgram {
                     nowCard(now)
                 }
                 ScrollViewReader { proxy in
@@ -1917,6 +2423,32 @@ struct MobilePlayerView: View {
         .padding(10)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 12))
+    }
+
+    /// 回看中的这一档：用播放器带进来的节目名与时间，不再拿直播节目顶替。
+    private func catchupNowCard(_ tv: MobileTVPlaybackContext) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 6) {
+                Image(systemName: "clock.arrow.circlepath")
+                    .font(.system(size: 9.5, weight: .semibold))
+                Text("正在回看")
+                    .font(.system(size: 9.5, weight: .semibold))
+                Spacer()
+                if let window = tv.catchUpWindow {
+                    Text(window)
+                        .font(.system(size: 9.5, weight: .medium).monospacedDigit())
+                        .foregroundStyle(.white.opacity(0.5))
+                }
+            }
+            .foregroundStyle(MobileBrand.gold)
+            Text(tv.catchUpTitle ?? tv.channel.name)
+                .font(.system(size: 14, weight: .semibold))
+                .foregroundStyle(.white)
+                .lineLimit(2)
+        }
+        .padding(10)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(MobileBrand.gold.opacity(0.10), in: RoundedRectangle(cornerRadius: 12))
     }
 
     private func programRow(_ program: TVEPGProgram) -> some View {
@@ -2000,15 +2532,34 @@ struct MobilePlayerView: View {
     }
 
     private func playCatchup(_ program: TVEPGProgram) {
-        guard let guide = target.guide,
-              let template = guide.tv.catchUpSource, !template.isEmpty,
-              let url = TVCatchupTemplate.build(template: template, program: program, channel: guide.tv)
-        else { return }
+        guard let guide = target.guide else { return }
+        let window = Self.tvClock.string(from: program.start)
+            + "–" + Self.tvClock.string(from: program.end)
         closePanels()
-        onPlayTarget?(MobilePlaybackTarget(title: "\(guide.channelName) · \(program.title)",
-                                           subtitle: "回看",
+        // 直播进来的：把频道墙一起带到回看 target，顶栏仍显示台号 / 台标，回看也还能换台。
+        if let tv = target.tv,
+           let next = MobilePlaybackTarget.tvCatchUp(channel: tv.channel,
+                                                     program: program,
+                                                     wall: tv.wall,
+                                                     playlists: tv.playlists,
+                                                     epgURLString: tv.epgURLString,
+                                                     window: window) {
+            onPlayTarget?(next)
+            return
+        }
+        // 旧路径兜底：没有频道墙上下文时仍按节目单回看。
+        guard let template = guide.tv.catchUpSource, !template.isEmpty,
+              let url = TVCatchupTemplate.build(template: template,
+                                                program: program,
+                                                channel: guide.tv)
+        else {
+            guideNotice = "这档节目暂时不能回看"
+            return
+        }
+        onPlayTarget?(MobilePlaybackTarget(title: guide.channelName,
+                                           subtitle: "\(window) 回看",
                                            url: url.absoluteString,
-                                           headers: target.headers,
+                                           headers: guide.tv.headers,
                                            guide: guide))
     }
 
@@ -2457,7 +3008,7 @@ struct MobilePlayerView: View {
             Image(systemName: "exclamationmark.triangle.fill")
                 .font(.system(size: 22))
                 .foregroundStyle(.orange)
-            Text("这条线路播不了")
+            Text(target.lines.count > 1 ? "这个频道的线路都播不了" : "这条线路播不了")
                 .font(.system(size: 14, weight: .semibold))
                 .foregroundStyle(.white)
             Text(message)
@@ -2470,6 +3021,17 @@ struct MobilePlayerView: View {
                     .foregroundStyle(.black)
                     .padding(.horizontal, 16).padding(.vertical, 8)
                     .background(.white, in: Capsule())
+                // 断流最常见的原因是这条线路挂了：直接给一条换源的出口。
+                if target.lines.count > 1 {
+                    Button("换线路") {
+                        let next = target.lines[(lineIndex + 1) % target.lines.count]
+                        switchLine(next)
+                    }
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(.black)
+                    .padding(.horizontal, 16).padding(.vertical, 8)
+                    .background(MobileBrand.gold, in: Capsule())
+                }
                 Button("关闭") { close() }
                     .font(.system(size: 13))
                     .foregroundStyle(.white.opacity(0.8))
@@ -2500,6 +3062,7 @@ struct MobilePlayerView: View {
     private func closePanels() {
         showEpisodes = false
         showGuide = false
+        showChannels = false
         showInfo = false
         showDanmaku = false
         showVolumeSlider = false
@@ -2510,6 +3073,7 @@ struct MobilePlayerView: View {
     private func toggleDanmakuPanel() {
         showEpisodes = false
         showGuide = false
+        showChannels = false
         showInfo = false
         showVolumeSlider = false
         showDanmaku.toggle()
@@ -2530,6 +3094,7 @@ struct MobilePlayerView: View {
     private func openInfo() {
         showEpisodes = false
         showGuide = false
+        showChannels = false
         showDanmaku = false
         showVolumeSlider = false
         showInfo.toggle()
@@ -2541,6 +3106,7 @@ struct MobilePlayerView: View {
         hideTask?.cancel()
         showEpisodes = false
         showGuide = false
+        showChannels = false
         showInfo = false
         showDanmaku = false
         showChrome = false
@@ -2896,6 +3462,78 @@ private final class MobileScrubOnce: @unchecked Sendable {
         continuation = nil
         lock.unlock()
         pending?.resume(returning: image)
+    }
+}
+
+/// 播放器里的台标：深色底 + 台标图，没有台标就用台名首字。
+/// 不依赖 phoneTheme——播放器是独立窗口，环境里没有页面主题。
+private struct TVPlaybackLogo: View {
+    let channel: MobileChannel
+    var size: CGFloat = 34
+
+    @State private var image: UIImage?
+
+    private var monogram: String {
+        let cleaned = channel.name
+            .replacingOccurrences(of: " ", with: "")
+            .replacingOccurrences(of: "-", with: "")
+        return String(cleaned.prefix(2)).uppercased()
+    }
+
+    var body: some View {
+        ZStack {
+            RoundedRectangle(cornerRadius: size * 0.24, style: .continuous)
+                .fill(Color.white.opacity(0.12))
+            if let image {
+                Image(uiImage: image)
+                    .resizable()
+                    .scaledToFit()
+                    .padding(size * 0.13)
+            } else {
+                Text(monogram)
+                    .font(.system(size: size * 0.32, weight: .bold))
+                    .foregroundStyle(.white.opacity(0.9))
+                    .minimumScaleFactor(0.6)
+                    .lineLimit(1)
+                    .padding(size * 0.12)
+            }
+        }
+        .frame(width: size, height: size)
+        .overlay {
+            RoundedRectangle(cornerRadius: size * 0.24, style: .continuous)
+                .strokeBorder(Color.white.opacity(0.18), lineWidth: 0.5)
+        }
+        .task(id: channel.logo ?? "") {
+            guard let logo = channel.logo, !logo.isEmpty else {
+                image = nil
+                return
+            }
+            image = await MobileArtworkCache.shared.image(forURL: logo)
+        }
+    }
+}
+
+/// 直播线路记忆：同一个台手动换过线路后，下次直接用它。
+/// 按台名归一化存地址：换源 / 清单重建后，只要新清单里还有这条线路就仍然生效。
+enum MobileTVLineMemory {
+    private static let key = "luma.tv.lineMemory"
+
+    private static func load() -> [String: String] {
+        UserDefaults.standard.dictionary(forKey: key) as? [String: String] ?? [:]
+    }
+
+    static func url(for channel: MobileChannel) -> String? {
+        let name = TVChannel.normalizedName(channel.name)
+        guard !name.isEmpty else { return nil }
+        return load()[name]
+    }
+
+    static func remember(_ url: String, for channel: MobileChannel) {
+        let name = TVChannel.normalizedName(channel.name)
+        guard !name.isEmpty, !url.isEmpty else { return }
+        var map = load()
+        map[name] = url
+        UserDefaults.standard.set(map, forKey: key)
     }
 }
 #endif

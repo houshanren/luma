@@ -1,0 +1,110 @@
+{
+ "http://112.27.5.218:9901/tsfile/live/0001_1.m3u8?key=txiptv&playlive=1&authid=0": {
+  "startup": 2.09,
+  "played": 133.5,
+  "lag": 95.71,
+  "wall": 220.0
+ },
+ "http://112.123.243.37:50085/tsfile/live/0002_1.m3u8?key=txiptv&playlive=0&authid=0": {
+  "startup": 1.25,
+  "played": 180.0,
+  "lag": 0.51,
+  "wall": 183.0
+ },
+ "http://58.54.146.106:85/tsfile/live/0003_1.m3u8?key=txiptv&playlive=1&authid=0": {
+  "startup": 1.65,
+  "played": 180.1,
+  "lag": 0.51,
+  "wall": 170.7
+ },
+ "http://112.123.243.37:50085/tsfile/live/0004_1.m3u8?key=txiptv&playlive=0&authid=0": {
+  "startup": 0.94,
+  "played": 180.0,
+  "lag": 9.43,
+  "wall": 210.1
+ },
+ "http://112.123.243.37:50085/tsfile/live/0005_1.m3u8?key=txiptv&playlive=0&authid=0": {
+  "startup": 0.99,
+  "played": 180.0,
+  "lag": 10.05,
+  "wall": 201.9
+ },
+ "http://59.39.89.130:60901/tsfile/live/0016_1.m3u8?key=txiptv&playlive=1&authid=0": {
+  "startup": 2.15,
+  "played": 180.0,
+  "lag": 0.5,
+  "wall": 182.3
+ },
+ "http://58.54.146.106:85/tsfile/live/0006_1.m3u8?key=txiptv&playlive=1&authid=0": {
+  "startup": 2.28,
+  "played": 180.1,
+  "lag": 0.51,
+  "wall": 213.9
+ },
+ "http://58.54.146.106:85/tsfile/live/0007_1.m3u8?key=txiptv&playlive=1&authid=0": {
+  "startup": 1.8,
+  "played": 173.8,
+  "lag": 0.51,
+  "wall": 220.0
+ },
+ "http://58.54.146.106:85/tsfile/live/0008_1.m3u8?key=txiptv&playlive=1&authid=0": {
+  "startup": 1.89,
+  "played": 163.2,
+  "lag": 0.51,
+  "wall": 220.0
+ },
+ "http://58.54.146.106:85/tsfile/live/0009_1.m3u8?key=txiptv&playlive=1&authid=0": {
+  "startup": 4.74,
+  "played": 173.7,
+  "lag": 0.51,
+  "wall": 220.0
+ },
+ "http://222.89.19.16:808/hls/10/index.m3u8": {
+  "startup": 1.0,
+  "played": 180.1,
+  "lag": 0.46,
+  "wall": 172.1
+ },
+ "http://112.123.243.37:50085/tsfile/live/0012_1.m3u8?key=txiptv&playlive=0&authid=0": {
+  "startup": 1.13,
+  "played": 180.1,
+  "lag": 0.51,
+  "wall": 203.9
+ },
+ "http://58.54.146.106:85/tsfile/live/0012_1.m3u8?key=txiptv&playlive=1&authid=0": {
+  "startup": 3.1,
+  "played": 180.1,
+  "lag": 0.46,
+  "wall": 172.2
+ },
+ "http://112.123.243.37:50085/tsfile/live/0014_1.m3u8?key=txiptv&playlive=0&authid=0": {
+  "startup": 1.87,
+  "played": 153.2,
+  "lag": 39.53,
+  "wall": 220.0
+ },
+ "http://113.90.154.189:9901/tsfile/live/0014_1.m3u8?key=txiptv&playlive=1&authid=0": {
+  "startup": 1.49,
+  "played": 165.2,
+  "lag": 30.36,
+  "wall": 220.0
+ },
+ "http://222.89.19.16:808/hls/15/index.m3u8": {
+  "startup": 1.03,
+  "played": 180.0,
+  "lag": 0.46,
+  "wall": 174.5
+ },
+ "http://122.136.195.178:8085/hls/16/index.m3u8": {
+  "startup": 1.3,
+  "played": 180.1,
+  "lag": 0.51,
+  "wall": 180.2
+ },
+ "http://113.90.154.189:9901/tsfile/live/0017_1.m3u8?key=txiptv&playlive=1&authid=0": {
+  "startup": 1.67,
+  "played": 174.5,
+  "lag": 0.51,
+  "wall": 220.0
+ }
+}

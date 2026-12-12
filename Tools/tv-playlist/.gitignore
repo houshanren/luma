@@ -1,0 +1,7 @@
+# 中间产物（pool/probe/accept…）不进仓库；重跑见 README
+work/
+# Swift 小工具的编译产物
+bin/ocr_one
+bin/video_size
+# Python 缓存
+__pycache__/

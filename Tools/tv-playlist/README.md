@@ -6,8 +6,8 @@
 - `docs/product/tv-live-package-report-2026-12-12.md` —— 验收报告（数字由 `final_doc.py` 回填）
 - `docs/product/频道线路矩阵-2026-12-12.md` / `.csv` —— 总表：台号 / 台名 / 分组 / 源数 / 线路数 / 每条分辨率码率帧率 / 排序 / 节目单 / 回看（`python3 matrix.py` 生成）
 
-2026-12-12 那一轮的结果：**345 台 / 466 条线路 / 22 台带显式回看模板**；
-清单内 416 条有 3 分钟（或 1 分钟）连播验收记录且全部跑满，另外 50 条是央视 1080 面板线按 45 秒复测。
+2026-12-12 那一轮的结果：**330 台 / 489 条线路 / 22 台带显式回看模板**；
+清单内 452 条有 3 分钟（或 1 分钟）连播验收记录且全部跑满，另外 37 条是央视 1080 面板线按 45 秒复测。
 
 ## 目录
 
@@ -115,5 +115,13 @@ swiftc -O bin/video_size.swift -o bin/video_size
   兜底；探测也只认「回看响应自身是 VOD 形态」，不拿「直播首行 ≠ 回看首行」猜（滑窗片序号每 5 秒就变）。
 - **`epg.aptv.app/xml` 已失效**：2026-12-12 实测 403 + HTML 落地页（不是 XML），带浏览器 UA 也一样；
   `cdn.jsdelivr.net` 本机直连被 reset，换 `fastly.jsdelivr.net` 可下；`liliu.serv00.net/epg/cn.xml.gz` 的内容其实是 epg.pw 的数据。
-- **线路/台数口径**：当前 `luma_tv.json` 是 **345 台 / 466 条线路**（1 条 255 台、2 条 61 台、3 条 27 台、4 条 2 台）。
+- **线路/台数口径**：当前 `luma_tv.json` 是 **330 台 / 489 条线路**（1 条 202 台、2 条 99 台、3 条 27 台、4 条 2 台）。
   写文档前先 `python3` 数一遍，不要沿用旧快照（历史上出现过 349 / 467 这类过期数字）。
+- **蜻蜓FM 不是电视台**：`ls.qingting.fm` 的 HLS 大多只有 aac 音轨（个别带电台直播间画面），
+  挂在电视台名下就是黑屏放声音。`pick.py` 的 `AUDIO_HOSTS` 会拦掉。
+- **`112.123.243.37` 的编号是错位的**：CCTV10 给的是 `0011`（CCTV11），实测 60 秒只播 20 秒；
+  已在 `pick.py` 的 `BAD_HOSTS` 里整台拉黑。
+- **点播录像会冒充直播**：湖南卫视曾把 `txmov2.a.kwimgs.com` 的 175 分钟点播片排在 `#1`。
+  `pick.py` 现在读 `data/stream_kind.json`，`kind == "vod"` 的候选直接跳过。
+- **不是所有 CDN 都吃同一套 UA**：mgtv 的湖南卫视线 `AptvPlayer-UA` / `okhttp` / ffmpeg 默认 UA 全 403，
+  只认浏览器 UA；`#EXTINF` 上写 `http-user-agent="Mozilla/5.0"` + `http-referrer` 才通。

@@ -221,7 +221,7 @@ md.append('| 指标 | 数值 |\n|---|---|')
 md.append(f'| 频道数 | {len(channels)} |')
 md.append(f'| 线路数 | {total_lines} |')
 md.append(f'| 源主机数 | {len(hosts)} |')
-kind_cnt = Counter(v['kind'] for v in stream_kind.values())
+kind_cnt = Counter(stream_kind[l['url']]['kind'] for c in channels for l in c['lines'] if l['url'] in stream_kind)
 md.append(f"| 线路形态（扫描 {sum(kind_cnt.values())} 条） | 直播 {kind_cnt.get('live', 0)}、"
           f"点播 {kind_cnt.get('vod', 0)}、拉不到 {kind_cnt.get('fail', 0)} |")
 md.append(f'| 线路数分布 | ' + '、'.join(f'{k} 条 {v} 台' for k, v in sorted(dist.items())) + ' |')

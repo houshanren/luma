@@ -13,6 +13,36 @@ ASSET = os.path.join(ROOT, 'Luma.Android/tv/src/main/assets/luma_tv.json')
 TARGET = 700
 MAX_LINES = 6
 
+# 清单形态扫描结果（scan_kind.py → data/stream_kind.json）。
+# 有 #EXT-X-ENDLIST 且总时长 >5 分钟的是点播视频，不是直播：
+# 湖南卫视曾把一条 175 分钟的点播录像当首选，进台先播的是别的片子。
+STREAM_KIND = {}
+_kind_path = os.path.join(HERE, 'data', 'stream_kind.json')
+if os.path.exists(_kind_path):
+    STREAM_KIND = json.load(open(_kind_path))
+
+
+def is_vod(u):
+    return (STREAM_KIND.get(u) or {}).get('kind') == 'vod'
+
+
+# 蜻蜓FM 是广播（HLS 里只有 aac 音轨，没有视频），但一堆 m3u 把它挂在电视台名下。
+# 这种台进电视就是黑屏放声音，属于「挂羊头卖狗肉」，一律不收。
+AUDIO_HOSTS = ('qingting.fm',)
+
+
+def is_audio(u):
+    return any(h in u for h in AUDIO_HOSTS)
+
+
+# 2026-12-12：`112.123.243.37:50085` 的路径编号和台号差 1~2（CCTV10 给的是 0011，
+# 也就是 CCTV11），且实测 60 秒只播 20 秒。整台拉黑。
+BAD_HOSTS = ('112.123.243.37',)
+
+
+def is_bad_host(u):
+    return any(h in u for h in BAD_HOSTS)
+
 
 def catchup_attr(ci):
     """回看属性：把咪咕面板的绝对地址写成模板。
@@ -368,6 +398,12 @@ def collect(orig_keys, strict=True, canon=''):
     for key in orig_keys:
         for r in probe.get(key, []):
             if not r['ok']:
+                continue
+            if is_vod(r['url']):
+                continue
+            if is_audio(r['url']):
+                continue
+            if is_bad_host(r['url']):
                 continue
             if canon and wrong_channel(canon, r['url']):
                 continue

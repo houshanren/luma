@@ -1,0 +1,467 @@
+台号,频道,分组,线路#,类型,源主机,完整地址,分辨率,码率kbps,帧率,有效比,质量,起播,连播验收,回看,节目单
+01,央视一套（综合）,央视,1,直播,122.136.195.178:8085,http://122.136.195.178:8085/hls/1/index.m3u8,1920×1080,1004,25/1 逐行,2.10,好,—,—,是 · 显式模板 3 天,有
+01,央视一套（综合）,央视,2,直播,58.54.146.106:85,http://58.54.146.106:85/tsfile/live/0001_1.m3u8?key=txiptv&playlive=1&authid=0,1920×1080,1056,50/1 50 场,,好,—,—,是 · 显式模板 3 天,有
+01,央视一套（综合）,央视,3,直播,shangyan-livod-cdn.cmsrict.com,http://shangyan-livod-cdn.cmsrict.com/gitv_live/G_CCTV-1-HQ/G_CCTV-1-HQ.m3u8,1920×1080,402,25/1 逐行,,好,—,—,是 · 显式模板 3 天,有
+02,央视二套（财经）,央视,1,拉不到,112.123.243.37:50085,http://112.123.243.37:50085/tsfile/live/0002_1.m3u8?key=txiptv&playlive=0&authid=0,1920×1080,1096,50/1 50 场,,好,—,—,是 · 央视官方 VOD,有
+02,央视二套（财经）,央视,2,直播,101.35.240.114:88,http://101.35.240.114:88/live.php?id=CCTV2,1920×1080,520,25/1 逐行,1.79,好,1.09s,通过 180s,是 · 央视官方 VOD,有
+02,央视二套（财经）,央视,3,直播,shangyan-livod-cdn.cmsrict.com,http://shangyan-livod-cdn.cmsrict.com/gitv_live/G_CCTV-2-HQ/G_CCTV-2-HQ.m3u8,1920×1080,412,25/1 逐行,,好,—,—,是 · 央视官方 VOD,有
+03,央视三套（综艺）,央视,1,直播,58.54.146.106:85,http://58.54.146.106:85/tsfile/live/0003_1.m3u8?key=txiptv&playlive=1&authid=0,1920×1080,1078,25/1 50 场,,好,—,—,是 · 显式模板 3 天,有
+03,央视三套（综艺）,央视,2,直播,101.66.199.201:9901,http://101.66.199.201:9901/tsfile/live/0003_1.m3u8?key=txiptv&playlive=0&authid=0,1920×1080,1037,25/1 50 场,,好,—,—,是 · 显式模板 3 天,有
+03,央视三套（综艺）,央视,3,直播,shangyan-livod-cdn.cmsrict.com,http://shangyan-livod-cdn.cmsrict.com/gitv_live/G_CCTV-3-HQ/G_CCTV-3-HQ.m3u8,1920×1080,397,25/1 逐行,,好,—,—,是 · 显式模板 3 天,有
+04,央视四套（中文国际）,央视,1,拉不到,112.123.243.37:50085,http://112.123.243.37:50085/tsfile/live/0004_1.m3u8?key=txiptv&playlive=0&authid=0,1920×1080,1094,50/1 50 场,,好,—,—,是 · 显式模板 3 天,有
+04,央视四套（中文国际）,央视,2,直播,58.54.146.106:85,http://58.54.146.106:85/tsfile/live/0004_1.m3u8?key=txiptv&playlive=1&authid=0,1920×1080,1047,50/1 50 场,,好,—,—,是 · 显式模板 3 天,有
+04,央视四套（中文国际）,央视,3,直播,113.90.154.189:9901,http://113.90.154.189:9901/tsfile/live/0004_1.m3u8?key=txiptv&playlive=1&authid=0,1920×1080,1047,50/1 50 场,,好,—,—,是 · 显式模板 3 天,有
+05,央视五套（体育）,央视,1,直播,112.123.243.37:50085,http://112.123.243.37:50085/tsfile/live/0005_1.m3u8?key=txiptv&playlive=0&authid=0,1920×1080,1025,50/1 50 场,,好,—,—,是 · 显式模板 3 天,有
+05,央视五套（体育）,央视,2,直播,122.136.195.178:8085,http://122.136.195.178:8085/hls/5/index.m3u8,1920×1080,959,25/1 逐行,1.79,好,—,—,是 · 显式模板 3 天,有
+05,央视五套（体育）,央视,3,直播,58.54.146.106:85,http://58.54.146.106:85/tsfile/live/0005_1.m3u8?key=txiptv&playlive=1&authid=0,1920×1080,1076,25/1 50 场,,好,—,—,是 · 显式模板 3 天,有
+05+,央视五套+（体育赛事）,央视,1,直播,59.39.89.130:60901,http://59.39.89.130:60901/tsfile/live/0016_1.m3u8?key=txiptv&playlive=1&authid=0,1920×1080,1040,50/1 50 场,,好,—,—,是 · 显式模板 3 天,无
+05+,央视五套+（体育赛事）,央视,2,直播,113.90.154.189:9901,http://113.90.154.189:9901/tsfile/live/0018_1.m3u8?key=txiptv&playlive=1&authid=0,1920×1080,1054,50/1 50 场,,好,—,—,是 · 显式模板 3 天,无
+05+,央视五套+（体育赛事）,央视,3,直播,112.27.5.218:9901,http://112.27.5.218:9901/tsfile/live/0016_1.m3u8?key=txiptv&playlive=1&authid=0,1920×1080,1063,50/1 50 场,,好,1.16s,通过 180s,是 · 显式模板 3 天,无
+06,央视六套（电影）,央视,1,直播,58.54.146.106:85,http://58.54.146.106:85/tsfile/live/0006_1.m3u8?key=txiptv&playlive=1&authid=0,1920×1080,1110,25/1 50 场,,好,—,—,是 · 显式模板 3 天,有
+06,央视六套（电影）,央视,2,直播,122.136.195.178:8085,http://122.136.195.178:8085/hls/6/index.m3u8,1920×1080,959,25/1 逐行,2.16,好,—,—,是 · 显式模板 3 天,有
+06,央视六套（电影）,央视,3,拉不到,112.123.243.37:50085,http://112.123.243.37:50085/tsfile/live/0007_1.m3u8?key=txiptv&playlive=0&authid=0,1920×1080,1054,50/1 50 场,,好,—,—,是 · 显式模板 3 天,有
+07,央视七套（国防军事）,央视,1,直播,58.54.146.106:85,http://58.54.146.106:85/tsfile/live/0007_1.m3u8?key=txiptv&playlive=1&authid=0,1920×1080,1032,50/1 50 场,1.79,好,—,—,是 · 显式模板 3 天,有
+07,央视七套（国防军事）,央视,2,直播,122.136.195.178:8085,http://122.136.195.178:8085/hls/7/index.m3u8,1920×1080,907,25/1 逐行,1.79,好,—,—,是 · 显式模板 3 天,有
+07,央视七套（国防军事）,央视,3,直播,shangyan-livod-cdn.cmsrict.com,http://shangyan-livod-cdn.cmsrict.com/gitv_live/G_CCTV-7-HQ/G_CCTV-7-HQ.m3u8,1920×1080,392,25/1 逐行,,好,—,—,是 · 显式模板 3 天,有
+08,央视八套（电视剧）,央视,1,直播,101.66.198.68:9901,http://101.66.198.68:9901/tsfile/live/0008_1.m3u8?key=txiptv&playlive=1&authid=0,1920×1080,1012,25/1 50 场,,好,—,—,是 · 显式模板 3 天,有
+08,央视八套（电视剧）,央视,2,直播,shangyan-livod-cdn.cmsrict.com,http://shangyan-livod-cdn.cmsrict.com/gitv_live/G_CCTV-8-HQ/G_CCTV-8-HQ.m3u8,1920×1080,403,25/1 逐行,,好,—,—,是 · 显式模板 3 天,有
+08,央视八套（电视剧）,央视,3,直播,58.54.146.106:85,http://58.54.146.106:85/tsfile/live/0008_1.m3u8?key=txiptv&playlive=1&authid=0,1920×1080,1055,25/1 50 场,,好,—,—,是 · 显式模板 3 天,有
+09,央视九套（纪录）,央视,1,直播,58.54.146.106:85,http://58.54.146.106:85/tsfile/live/0009_1.m3u8?key=txiptv&playlive=1&authid=0,1920×1080,1054,50/1 50 场,,好,—,—,是 · 显式模板 3 天,有
+09,央视九套（纪录）,央视,2,直播,122.136.195.178:8085,http://122.136.195.178:8085/hls/9/index.m3u8,1920×1080,982,25/1 逐行,1.79,好,—,—,是 · 显式模板 3 天,有
+09,央视九套（纪录）,央视,3,拉不到,112.123.243.37:50085,http://112.123.243.37:50085/tsfile/live/0010_1.m3u8?key=txiptv&playlive=0&authid=0,1920×1080,1037,50/1 50 场,,好,—,—,是 · 显式模板 3 天,有
+10,央视十套（科教）,央视,1,直播,222.89.19.16:808,http://222.89.19.16:808/hls/10/index.m3u8,1920×1080,1136,25/1 50 场,,好,—,—,是 · 显式模板 3 天,有
+10,央视十套（科教）,央视,2,直播,58.54.146.106:85,http://58.54.146.106:85/tsfile/live/0010_1.m3u8?key=txiptv&playlive=1&authid=0,1920×1080,1019,50/1 50 场,,好,—,—,是 · 显式模板 3 天,有
+10,央视十套（科教）,央视,3,拉不到,112.123.243.37:50085,http://112.123.243.37:50085/tsfile/live/0011_1.m3u8?key=txiptv&playlive=0&authid=0,1920×1080,1005,50/1 50 场,,好,—,—,是 · 显式模板 3 天,有
+11,央视十一套（戏曲）,央视,1,直播,112.123.243.37:50085,http://112.123.243.37:50085/tsfile/live/0012_1.m3u8?key=txiptv&playlive=0&authid=0,1920×1080,1053,50/1 50 场,,好,—,—,是 · 显式模板 3 天,有
+11,央视十一套（戏曲）,央视,2,直播,122.136.195.178:8085,http://122.136.195.178:8085/hls/11/index.m3u8,1920×1080,994,25/1 逐行,1.79,好,—,—,是 · 显式模板 3 天,有
+11,央视十一套（戏曲）,央视,3,直播,58.54.146.106:85,http://58.54.146.106:85/tsfile/live/0011_1.m3u8?key=txiptv&playlive=1&authid=0,1920×1080,1053,50/1 50 场,,好,—,—,是 · 显式模板 3 天,有
+12,央视十二套（社会与法）,央视,1,直播,58.54.146.106:85,http://58.54.146.106:85/tsfile/live/0012_1.m3u8?key=txiptv&playlive=1&authid=0,1920×1080,1059,50/1 50 场,,好,—,—,是 · 显式模板 3 天,有
+12,央视十二套（社会与法）,央视,2,拉不到,112.123.243.37:50085,http://112.123.243.37:50085/tsfile/live/0013_1.m3u8?key=txiptv&playlive=0&authid=0,1920×1080,1041,50/1 50 场,,好,—,—,是 · 显式模板 3 天,有
+12,央视十二套（社会与法）,央视,3,直播,shangyan-livod-cdn.cmsrict.com,http://shangyan-livod-cdn.cmsrict.com/gitv_live/G_CCTV-12-HQ/G_CCTV-12-HQ.m3u8,1920×1080,543,25/1 逐行,,好,—,—,是 · 显式模板 3 天,有
+13,央视十三套（新闻）,央视,1,直播,113.90.154.189:9901,http://113.90.154.189:9901/tsfile/live/0013_1.m3u8?key=txiptv&playlive=1&authid=0,1920×1080,1043,50/1 50 场,,好,—,—,是 · 显式模板 3 天,有
+13,央视十三套（新闻）,央视,2,直播,58.54.146.106:85,http://58.54.146.106:85/tsfile/live/0013_1.m3u8?key=txiptv&playlive=1&authid=0,1920×1080,1042,50/1 50 场,,好,—,—,是 · 显式模板 3 天,有
+13,央视十三套（新闻）,央视,3,直播,222.89.19.16:808,http://222.89.19.16:808/hls/13/index.m3u8,1920×1080,1018,50/1 50 场,,好,—,—,是 · 显式模板 3 天,有
+14,央视十四套（少儿）,央视,1,直播,58.54.146.106:85,http://58.54.146.106:85/tsfile/live/0014_1.m3u8?key=txiptv&playlive=1&authid=0,1920×1080,1110,50/1 50 场,,好,—,—,是 · 显式模板 3 天,有
+14,央视十四套（少儿）,央视,2,拉不到,112.123.243.37:50085,http://112.123.243.37:50085/tsfile/live/0015_1.m3u8?key=txiptv&playlive=0&authid=0,1920×1080,1023,50/1 50 场,,好,—,—,是 · 显式模板 3 天,有
+14,央视十四套（少儿）,央视,3,直播,101.66.194.75:9901,http://101.66.194.75:9901/tsfile/live/0014_1.m3u8?key=txiptv&playlive=0&authid=0,1920×1080,1011,25/1 逐行,,好,—,—,是 · 显式模板 3 天,有
+15,央视十五套（音乐）,央视,1,直播,222.89.19.16:808,http://222.89.19.16:808/hls/15/index.m3u8,1920×1080,1041,50/1 50 场,,好,—,—,是 · 显式模板 3 天,有
+15,央视十五套（音乐）,央视,2,拉不到,112.123.243.37:50085,http://112.123.243.37:50085/tsfile/live/0016_1.m3u8?key=txiptv&playlive=0&authid=0,1920×1080,1018,50/1 50 场,,好,—,—,是 · 显式模板 3 天,有
+15,央视十五套（音乐）,央视,3,直播,122.136.195.178:8085,http://122.136.195.178:8085/hls/15/index.m3u8,1920×1080,952,25/1 逐行,,好,—,—,是 · 显式模板 3 天,有
+16,央视十六套（奥林匹克）,央视,1,直播,122.136.195.178:8085,http://122.136.195.178:8085/hls/16/index.m3u8,1920×1080,931,25/1 逐行,1.79,好,—,—,是 · 央视官方 VOD,有
+16,央视十六套（奥林匹克）,央视,2,直播,112.27.5.218:9901,http://112.27.5.218:9901/tsfile/live/1001_1.m3u8?key=txiptv&playlive=1&authid=0,1920×1080,828,25/1 50 场,1.79,好,1.01s,通过 180s,是 · 央视官方 VOD,有
+17,央视十七套（农业农村）,央视,1,直播,113.90.154.189:9901,http://113.90.154.189:9901/tsfile/live/0017_1.m3u8?key=txiptv&playlive=1&authid=0,1920×1080,1056,50/1 50 场,,好,—,—,是 · 显式模板 3 天,有
+17,央视十七套（农业农村）,央视,2,直播,218.13.139.26:9901,http://218.13.139.26:9901/tsfile/live/0017_1.m3u8?key=txiptv&playlive=1&authid=0,1920×1080,1057,25/1 50 场,,好,—,—,是 · 显式模板 3 天,有
+17,央视十七套（农业农村）,央视,3,直播,shangyan-livod-cdn.cmsrict.com,http://shangyan-livod-cdn.cmsrict.com/gitv_live/G_CCTV-17-HQ/G_CCTV-17-HQ.m3u8,1920×1080,506,25/1 逐行,,好,—,—,是 · 显式模板 3 天,有
+18,CCTV-世界地理,央视,1,直播,38.75.136.137:98,http://38.75.136.137:98/gslb/dsdqbv/sjdl.m3u8?auth=test20251009,1920×1080,454,未测,,好,3.07s,通过 40s,尝试（playseek 兜底，探测后决定）,有
+18,CCTV-世界地理,央视,2,直播,38.75.136.137:98,http://38.75.136.137:98/gslb/dsdqpub/sjdl.m3u8?auth=testpub,1920×1080,443,未测,,好,3.69s,通过 60s,尝试（playseek 兜底，探测后决定）,有
+19,CCTV-兵器科技,央视,1,直播,38.75.136.137:98,http://38.75.136.137:98/gslb/dsdqpub/gfjs.m3u8?auth=testpub,1920×1080,445,未测,,好,3.69s,通过 60s,尝试（playseek 兜底，探测后决定）,有
+19,CCTV-兵器科技,央视,2,直播,38.75.136.137:98,http://38.75.136.137:98/gslb/dsdqbv/gfjs.m3u8?auth=test20251009,1920×1080,460,未测,,好,7.94s,通过 180s,尝试（playseek 兜底，探测后决定）,有
+20,CCTV-女性时尚,央视,1,直播,38.75.136.137:98,http://38.75.136.137:98/gslb/dsdqbv/nxss.m3u8?auth=test20251009,1920×1080,449,未测,,好,3.52s,通过 180s,尝试（playseek 兜底，探测后决定）,有
+20,CCTV-女性时尚,央视,2,直播,38.75.136.137:98,http://38.75.136.137:98/gslb/dsdqpub/nxss.m3u8?auth=testpub,1920×1080,434,未测,,好,4.06s,通过 60s,尝试（playseek 兜底，探测后决定）,有
+21,CCTV-怀旧剧场,央视,1,直播,38.75.136.137:98,http://38.75.136.137:98/gslb/dsdqbv/hjjc.m3u8?auth=test20251009,1920×1080,419,未测,,好,3.73s,通过 180s,尝试（playseek 兜底，探测后决定）,有
+21,CCTV-怀旧剧场,央视,2,直播,38.75.136.137:98,http://38.75.136.137:98/gslb/dsdqpub/hjjc.m3u8?auth=testpub,1920×1080,389,未测,,好,3.87s,通过 60s,尝试（playseek 兜底，探测后决定）,有
+22,CCTV-文化精品,央视,1,直播,38.75.136.137:98,http://38.75.136.137:98/gslb/dsdqpub/ysjp.m3u8?auth=testpub,1920×1080,468,未测,,好,4.12s,通过 180s,尝试（playseek 兜底，探测后决定）,无
+22,CCTV-文化精品,央视,2,直播,38.75.136.137:98,http://38.75.136.137:98/gslb/dsdqbv/ysjp.m3u8?auth=test20251009,1920×1080,375,未测,,好,4.17s,通过 60s,尝试（playseek 兜底，探测后决定）,无
+23,CCTV-第一剧场,央视,1,直播,38.75.136.137:98,http://38.75.136.137:98/gslb/dsdqpub/dyjc.m3u8?auth=testpub,1920×1080,392,未测,,好,3.75s,通过 180s,尝试（playseek 兜底，探测后决定）,有
+23,CCTV-第一剧场,央视,2,直播,38.75.136.137:98,http://38.75.136.137:98/gslb/dsdqbv/dyjc.m3u8?auth=test20251009,1280×720,34,未测,,一般,4.75s,通过 60s,尝试（playseek 兜底，探测后决定）,有
+24,CCTV-风云剧场,央视,1,直播,38.75.136.137:98,http://38.75.136.137:98/gslb/dsdqbv/fyjc.m3u8?auth=test20251009,1920×1080,323,未测,,好,3.30s,通过 60s,尝试（playseek 兜底，探测后决定）,有
+24,CCTV-风云剧场,央视,2,直播,38.75.136.137:98,http://38.75.136.137:98/gslb/dsdqpub/fyjc.m3u8?auth=testpub,1920×1080,359,未测,,好,4.12s,通过 180s,尝试（playseek 兜底，探测后决定）,有
+25,CCTV-风云足球,央视,1,直播,38.75.136.137:98,http://38.75.136.137:98/gslb/dsdqbv/fyzq.m3u8?auth=test20251009,1920×1080,407,未测,,好,3.23s,通过 63s,尝试（playseek 兜底，探测后决定）,有
+25,CCTV-风云足球,央视,2,直播,38.75.136.137:98,http://38.75.136.137:98/gslb/dsdqpub/fyzq.m3u8?auth=testpub,1920×1080,422,未测,,好,4.83s,通过 180s,尝试（playseek 兜底，探测后决定）,有
+26,CCTV-风云音乐,央视,1,直播,38.75.136.137:98,http://38.75.136.137:98/gslb/dsdqbv/fyyy.m3u8?auth=test20251009,1920×1080,456,未测,,好,3.97s,通过 180s,尝试（playseek 兜底，探测后决定）,有
+26,CCTV-风云音乐,央视,2,直播,38.75.136.137:98,http://38.75.136.137:98/gslb/dsdqpub/fyyy.m3u8?auth=testpub,1920×1080,444,未测,,好,5.27s,通过 60s,尝试（playseek 兜底，探测后决定）,有
+27,央视台球,央视,1,直播,38.75.136.137:98,http://38.75.136.137:98/gslb/dsdqpub/ystq.m3u8?auth=testpub,1920×1080,402,未测,,好,3.65s,通过 60s,尝试（playseek 兜底，探测后决定）,有
+27,央视台球,央视,2,直播,38.75.136.137:98,http://38.75.136.137:98/gslb/dsdqbv/ystq.m3u8?auth=test20251009,1920×1080,422,未测,,好,4.02s,通过 180s,尝试（playseek 兜底，探测后决定）,有
+28,央视高尔夫网球,央视,1,直播,38.75.136.137:98,http://38.75.136.137:98/gslb/dsdqpub/gefwq.m3u8?auth=testpub,1920×1080,442,未测,,好,3.86s,通过 180s,尝试（playseek 兜底，探测后决定）,有
+28,央视高尔夫网球,央视,2,直播,38.75.136.137:98,http://38.75.136.137:98/gslb/dsdqbv/gefwq.m3u8?auth=test20251009,1920×1080,386,未测,,好,5.05s,通过 60s,尝试（playseek 兜底，探测后决定）,有
+100,湖南卫视,卫视,1,点播 175′（不是直播）,txmov2.a.kwimgs.com,https://txmov2.a.kwimgs.com/bs3/video-hls/5199687338554291078_hlsb.m3u8,1280×720,298,未测,,一般,0.91s,通过 60s,否（源未声明且非面板地址）,有
+100,湖南卫视,卫视,2,拉不到,hlsal-ldvt.qing.mgtv.com,http://hlsal-ldvt.qing.mgtv.com/nn_live/nn_x64/dWlwPTEyNy4wLjAuMSZ1aWQ9cWluZy1jbXMmbm5fdGltZXpvbmU9OCZjZG5leF9pZD1hbF9obHNfbGR2dCZ1dWlkPTliODY4NmU5ZTM2YzYwMmMmZT02OTE0NjA0JnY9MSZpZD1ITldTWkdTVCZzPTcwN2RiYTc2YzJjNmJmMTQ4MmUyZGYzOWU2NWM3YWFi/HNWSZGST.m3u8,未测,,未测,,未测,1.06s,通过 40s,否（源未声明且非面板地址）,有
+101,浙江卫视,卫视,1,直播,38.75.136.137:98,http://38.75.136.137:98/gslb/dsdqpub/zjwshd.m3u8?auth=testpub,1920×1080,396,未测,,好,4.34s,通过 60s,尝试（playseek 兜底，探测后决定）,有
+101,浙江卫视,卫视,2,直播,101.35.240.114:88,http://101.35.240.114:88/live.php?id=浙江卫视,未测,,未测,,未测,0.83s,通过 40s,尝试（playseek 兜底，探测后决定）,有
+102,江苏卫视,卫视,1,直播,8.138.7.223,http://8.138.7.223/tv/jsws4k.php,3840×2160,613,未测,,好,1.63s,通过 180s,是 · 显式模板 3 天,有
+102,江苏卫视,卫视,2,直播,38.75.136.137:98,http://38.75.136.137:98/gslb/dsdqbv/jswshd.m3u8?auth=test20251009,1920×1080,411,未测,,好,3.74s,通过 60s,是 · 显式模板 3 天,有
+102,江苏卫视,卫视,3,直播,38.75.136.137:98,http://38.75.136.137:98/gslb/dsdqpub/jswshd.m3u8?auth=testpub,1920×1080,440,未测,,好,4.55s,通过 60s,是 · 显式模板 3 天,有
+102,江苏卫视,卫视,4,直播,101.35.240.114:88,http://101.35.240.114:88/live.php?id=江苏卫视,1280×720,162,未测,,一般,1.03s,通过 60s,是 · 显式模板 3 天,有
+103,东方卫视,卫视,1,直播,bp-resource-dfl.bestv.cn,https://bp-resource-dfl.bestv.cn/148/3/video.m3u8,1920×1080,479,未测,,好,0.90s,通过 60s,是 · 显式模板 3 天,有
+103,东方卫视,卫视,2,直播,38.75.136.137:98,http://38.75.136.137:98/gslb/dsdqpub/dfwshd.m3u8?auth=testpub,1920×1080,513,未测,,好,3.63s,通过 180s,是 · 显式模板 3 天,有
+103,东方卫视,卫视,3,直播,38.75.136.137:98,http://38.75.136.137:98/gslb/dsdqbv/dfwshd.m3u8?auth=test20251009,1920×1080,396,未测,,好,2.82s,通过 41s,是 · 显式模板 3 天,有
+103,东方卫视,卫视,4,直播,101.35.240.114:88,http://101.35.240.114:88/live.php?id=东方卫视,1280×720,199,未测,,一般,1.39s,通过 60s,是 · 显式模板 3 天,有
+104,北京卫视,卫视,1,直播,38.75.136.137:98,http://38.75.136.137:98/gslb/dsdqbv/bjwshd.m3u8?auth=test20251009,1920×1080,401,未测,,好,3.43s,通过 180s,尝试（playseek 兜底，探测后决定）,有
+104,北京卫视,卫视,2,直播,38.75.136.137:98,http://38.75.136.137:98/gslb/dsdqpub/bjwshd.m3u8?auth=testpub,1920×1080,326,未测,,好,4.50s,通过 60s,尝试（playseek 兜底，探测后决定）,有
+105,安徽卫视,卫视,1,直播,38.75.136.137:98,http://38.75.136.137:98/gslb/dsdqpub/ahwshd.m3u8?auth=testpub,1920×1080,438,未测,,好,3.60s,通过 60s,尝试（playseek 兜底，探测后决定）,有
+105,安徽卫视,卫视,2,直播,38.75.136.137:98,http://38.75.136.137:98/gslb/dsdqbv/ahwshd.m3u8?auth=test20251009,1920×1080,484,未测,,好,6.00s,通过 180s,尝试（playseek 兜底，探测后决定）,有
+106,广东卫视,卫视,1,直播,38.75.136.137:98,http://38.75.136.137:98/gslb/dsdqpub/gdwshd.m3u8?auth=testpub,1920×1080,398,未测,,好,8.62s,通过 180s,尝试（playseek 兜底，探测后决定）,有
+106,广东卫视,卫视,2,直播,101.35.240.114:88,http://101.35.240.114:88/live.php?id=广东卫视,854×480,134,未测,,偏低,1.05s,通过 60s,尝试（playseek 兜底，探测后决定）,有
+107,深圳卫视,卫视,1,直播,101.35.240.114:88,http://101.35.240.114:88/live.php?id=深圳卫视4K,3840×2160,699,未测,,好,0.95s,通过 180s,尝试（playseek 兜底，探测后决定）,有
+107,深圳卫视,卫视,2,直播,38.75.136.137:98,http://38.75.136.137:98/gslb/dsdqpub/szwshd.m3u8?auth=testpub,1920×1080,432,未测,,好,3.77s,通过 60s,尝试（playseek 兜底，探测后决定）,有
+107,深圳卫视,卫视,3,直播,38.75.136.137:98,http://38.75.136.137:98/gslb/dsdqbv/szwshd.m3u8?auth=test20251009,1920×1080,434,未测,,好,4.04s,通过 60s,尝试（playseek 兜底，探测后决定）,有
+108,江西卫视,卫视,1,直播,38.75.136.137:98,http://38.75.136.137:98/gslb/dsdqpub/jxwshd.m3u8?auth=testpub,1920×1080,452,未测,,好,3.90s,通过 60s,是 · 显式模板 3 天,有
+108,江西卫视,卫视,2,直播,112.27.5.218:9901,http://112.27.5.218:9901/tsfile/live/faacts/0138_1.m3u8?key=txiptv&playlive=1&authid=0,1920×1080,810,未测,,好,1.17s,通过 180s,是 · 显式模板 3 天,有
+108,江西卫视,卫视,3,直播,101.35.240.114:88,http://101.35.240.114:88/live.php?id=江西卫视,1280×720,271,未测,,一般,1.05s,通过 60s,是 · 显式模板 3 天,有
+109,河南卫视,卫视,1,直播,38.75.136.137:98,http://38.75.136.137:98/gslb/dsdqbv/hawshd.m3u8?auth=test20251009,1920×1080,450,未测,,好,3.14s,通过 180s,尝试（playseek 兜底，探测后决定）,有
+109,河南卫视,卫视,2,直播,38.75.136.137:98,http://38.75.136.137:98/gslb/dsdqpub/hawshd.m3u8?auth=testpub,1280×720,29,未测,,一般,4.92s,通过 60s,尝试（playseek 兜底，探测后决定）,有
+110,湖北卫视,卫视,1,直播,38.75.136.137:98,http://38.75.136.137:98/gslb/dsdqbv/hbwshd.m3u8?auth=test20251009,1920×1080,425,未测,,好,3.90s,通过 180s,是 · 显式模板 3 天,有
+110,湖北卫视,卫视,2,直播,101.35.240.114:88,http://101.35.240.114:88/live.php?id=%E6%B9%96%E5%8C%97%E5%8D%AB%E8%A7%86,1280×720,216,未测,,一般,1.12s,通过 60s,是 · 显式模板 3 天,有
+110,湖北卫视,卫视,3,直播,101.35.240.114:88,http://101.35.240.114:88/live.php?id=湖北卫视,1280×720,186,未测,,一般,1.13s,通过 60s,是 · 显式模板 3 天,有
+111,东南卫视,卫视,1,直播,38.75.136.137:98,http://38.75.136.137:98/gslb/dsdqbv/dnwshd.m3u8?auth=test20251009,1920×1080,437,未测,,好,3.73s,通过 187s,尝试（playseek 兜底，探测后决定）,有
+111,东南卫视,卫视,2,直播,38.75.136.137:98,http://38.75.136.137:98/gslb/dsdqpub/dnwshd.m3u8?auth=testpub,1920×1080,428,未测,,好,8.27s,通过 60s,尝试（playseek 兜底，探测后决定）,有
+112,黑龙江卫视,卫视,1,直播,38.75.136.137:98,http://38.75.136.137:98/gslb/dsdqbv/hljwshd.m3u8?auth=test20251009,1920×1080,491,未测,,好,3.89s,通过 180s,尝试（playseek 兜底，探测后决定）,有
+112,黑龙江卫视,卫视,2,直播,38.75.136.137:98,http://38.75.136.137:98/gslb/dsdqpub/hljwshd.m3u8?auth=testpub,1920×1080,436,未测,,好,3.46s,通过 60s,尝试（playseek 兜底，探测后决定）,有
+113,吉林卫视,卫视,1,直播,221.7.175.154:8445,http://221.7.175.154:8445/tsfile/live/1014_1.m3u8?key=txiptv&playlive=1&authid=0,1920×1080,1263,未测,,好,1.21s,通过 180s,尝试（playseek 兜底，探测后决定）,有
+113,吉林卫视,卫视,2,直播,38.75.136.137:98,http://38.75.136.137:98/gslb/dsdqbv/jlwshd.m3u8?auth=test20251009,1920×1080,346,未测,,好,2.50s,通过 69s,尝试（playseek 兜底，探测后决定）,有
+114,辽宁卫视,卫视,1,直播,38.75.136.137:98,http://38.75.136.137:98/gslb/dsdqbv/lnwshd.m3u8?auth=test20251009,1920×1080,460,未测,,好,4.04s,通过 180s,尝试（playseek 兜底，探测后决定）,有
+114,辽宁卫视,卫视,2,直播,38.75.136.137:98,http://38.75.136.137:98/gslb/dsdqpub/lnwshd.m3u8?auth=testpub,1280×720,26,未测,,一般,3.12s,通过 60s,尝试（playseek 兜底，探测后决定）,有
+115,河北卫视,卫视,1,直播,event.pull.hebtv.com,https://event.pull.hebtv.com/live/live101.m3u8,3840×2160,999,未测,,好,0.92s,通过 180s,否（源未声明且非面板地址）,有
+115,河北卫视,卫视,2,直播,38.75.136.137:98,http://38.75.136.137:98/gslb/dsdqbv/hewshd.m3u8?auth=test20251009,1920×1080,363,未测,,好,3.81s,通过 60s,否（源未声明且非面板地址）,有
+115,河北卫视,卫视,3,直播,event.pull.hebtv.com,http://event.pull.hebtv.com/jishi/weishi_tingyun.m3u8,960×540,259,未测,,偏低,0.68s,通过 60s,否（源未声明且非面板地址）,有
+116,山西卫视,卫视,1,直播,38.75.136.137:98,http://38.75.136.137:98/gslb/dsdqbv/sxwshd.m3u8?auth=test20251009,1920×1080,502,未测,,好,3.30s,通过 40s,尝试（playseek 兜底，探测后决定）,有
+116,山西卫视,卫视,2,直播,38.75.136.137:98,http://38.75.136.137:98/gslb/dsdqpub/sxwshd.m3u8?auth=testpub,1920×1080,442,未测,,好,2.92s,通过 60s,尝试（playseek 兜底，探测后决定）,有
+117,陕西卫视,卫视,1,直播,38.75.136.137:98,http://38.75.136.137:98/gslb/dsdqbv/snwshd.m3u8?auth=test20251009,1280×720,45,未测,,一般,3.51s,通过 60s,是 · 显式模板 3 天,有
+117,陕西卫视,卫视,2,直播,101.35.240.114:88,http://101.35.240.114:88/live.php?id=陕西卫视,1280×720,330,未测,,一般,1.01s,通过 180s,是 · 显式模板 3 天,有
+118,甘肃卫视,卫视,1,直播,38.75.136.137:98,http://38.75.136.137:98/gslb/dsdqbv/gswshd.m3u8?auth=test20251009,1920×1080,386,未测,,好,3.70s,通过 180s,尝试（playseek 兜底，探测后决定）,有
+118,甘肃卫视,卫视,2,直播,38.75.136.137:98,http://38.75.136.137:98/gslb/dsdqpub/gswshd.m3u8?auth=testpub,1920×1080,378,未测,,好,3.05s,通过 60s,尝试（playseek 兜底，探测后决定）,有
+119,宁夏卫视,卫视,1,直播,hls.ningxiahuangheyun.com,https://hls.ningxiahuangheyun.com/live/nxws1M.m3u8,1920×1080,398,未测,,好,1.87s,通过 180s,否（源未声明且非面板地址）,有
+119,宁夏卫视,卫视,2,拉不到,38.75.136.137:98,http://38.75.136.137:98/gslb/dsdqbv/nxws.m3u8?auth=test20251009,1920×1080,369,未测,,好,3.31s,通过 60s,否（源未声明且非面板地址）,有
+120,青海卫视,卫视,1,直播,38.75.136.137:98,http://38.75.136.137:98/gslb/dsdqpub/qhws.m3u8?auth=testpub,1920×1080,392,未测,,好,3.44s,通过 62s,尝试（playseek 兜底，探测后决定）,有
+120,青海卫视,卫视,2,直播,38.75.136.137:98,http://38.75.136.137:98/gslb/dsdqbv/qhws.m3u8?auth=test20251009,1920×1080,415,未测,,好,6.34s,通过 180s,尝试（playseek 兜底，探测后决定）,有
+121,新疆卫视,卫视,1,直播,218.84.12.186:8001,http://218.84.12.186:8001/hls/main/playlist.m3u8?zxinjd;http://218.84.12.186:8001/hls/main/playlist.m3u8zxinjd,1920×1080,5,未测,,好,1.51s,通过 180s,尝试（playseek 兜底，探测后决定）,有
+122,西藏卫视,卫视,1,直播,101.35.240.114:88,http://101.35.240.114:88/live.php?id=%E8%A5%BF%E8%97%8F%E5%8D%AB%E8%A7%86,1920×1080,343,未测,,好,1.64s,通过 180s,尝试（playseek 兜底，探测后决定）,有
+122,西藏卫视,卫视,2,直播,38.75.136.137:98,http://38.75.136.137:98/gslb/dsdqpub/xzws.m3u8?auth=testpub,1280×720,47,未测,,一般,2.75s,通过 60s,尝试（playseek 兜底，探测后决定）,有
+123,内蒙古卫视,卫视,1,直播,play1-qk.nmtv.cn,http://play1-qk.nmtv.cn/live/1769652018126032.m3u8,1920×1080,522,未测,,好,1.09s,通过 180s,否（源未声明且非面板地址）,有
+123,内蒙古卫视,卫视,2,直播,38.75.136.137:98,http://38.75.136.137:98/gslb/dsdqbv/nmgws.m3u8?auth=test20251009,1920×1080,435,未测,,好,3.31s,通过 60s,否（源未声明且非面板地址）,有
+123,内蒙古卫视,卫视,3,直播,38.75.136.137:98,http://38.75.136.137:98/gslb/dsdqpub/nmgws.m3u8?auth=testpub,1920×1080,432,未测,,好,3.93s,通过 60s,否（源未声明且非面板地址）,有
+124,广西卫视,卫视,1,直播,38.75.136.137:98,http://38.75.136.137:98/gslb/dsdqbv/gxwshd.m3u8?auth=test20251009,1920×1080,402,未测,,好,2.90s,通过 180s,尝试（playseek 兜底，探测后决定）,有
+124,广西卫视,卫视,2,直播,38.75.136.137:98,http://38.75.136.137:98/gslb/dsdqpub/gxwshd.m3u8?auth=testpub,1920×1080,396,未测,,好,3.45s,通过 60s,尝试（playseek 兜底，探测后决定）,有
+125,云南卫视,卫视,1,直播,38.75.136.137:98,http://38.75.136.137:98/gslb/dsdqpub/ynwshd.m3u8?auth=testpub,1920×1080,429,未测,,好,4.26s,通过 180s,尝试（playseek 兜底，探测后决定）,有
+125,云南卫视,卫视,2,直播,38.75.136.137:98,http://38.75.136.137:98/gslb/dsdqbv/ynwshd.m3u8?auth=test20251009,1280×720,30,未测,,一般,4.19s,通过 60s,尝试（playseek 兜底，探测后决定）,有
+126,贵州卫视,卫视,1,直播,38.75.136.137:98,http://38.75.136.137:98/gslb/dsdqbv/gzwshd.m3u8?auth=test20251009,1920×1080,456,未测,,好,2.97s,通过 180s,尝试（playseek 兜底，探测后决定）,有
+126,贵州卫视,卫视,2,直播,38.75.136.137:98,http://38.75.136.137:98/gslb/dsdqpub/gzwshd.m3u8?auth=testpub,1920×1080,452,未测,,好,3.40s,通过 60s,尝试（playseek 兜底，探测后决定）,有
+127,重庆卫视,卫视,1,直播,38.75.136.137:98,http://38.75.136.137:98/gslb/dsdqpub/cqwshd.m3u8?auth=testpub,1920×1080,435,未测,,好,3.91s,通过 180s,尝试（playseek 兜底，探测后决定）,有
+127,重庆卫视,卫视,2,直播,38.75.136.137:98,http://38.75.136.137:98/gslb/dsdqbv/cqwshd.m3u8?auth=test20251009,1920×1080,284,未测,,好,2.80s,通过 60s,尝试（playseek 兜底，探测后决定）,有
+127,重庆卫视,卫视,3,直播,101.35.240.114:88,http://101.35.240.114:88/live.php?id=%E9%87%8D%E5%BA%86%E5%8D%AB%E8%A7%86,1920×1080,408,未测,,好,4.19s,通过 66s,尝试（playseek 兜底，探测后决定）,有
+128,厦门卫视,卫视,1,直播,38.75.136.137:98,http://38.75.136.137:98/gslb/dsdqbv/xmws.m3u8?auth=test20251009,720×576,501,未测,,偏低,3.72s,通过 60s,尝试（playseek 兜底，探测后决定）,有
+128,厦门卫视,卫视,2,直播,38.75.136.137:98,http://38.75.136.137:98/gslb/dsdqpub/xmws.m3u8?auth=testpub,720×576,519,未测,,偏低,4.53s,通过 180s,尝试（playseek 兜底，探测后决定）,有
+129,海峡卫视,卫视,1,直播,38.75.136.137:98,http://38.75.136.137:98/gslb/dsdqbv/hxws.m3u8?auth=test20251009,1920×1080,420,未测,,好,3.91s,通过 60s,尝试（playseek 兜底，探测后决定）,有
+129,海峡卫视,卫视,2,直播,38.75.136.137:98,http://38.75.136.137:98/gslb/dsdqpub/hxws.m3u8?auth=testpub,1920×1080,445,未测,,好,4.93s,通过 180s,尝试（playseek 兜底，探测后决定）,有
+130,大湾区卫视,卫视,1,直播,38.75.136.137:98,http://38.75.136.137:98/gslb/dsdqpub/nfws.m3u8?auth=testpub,1920×1080,509,未测,,好,3.62s,通过 180s,尝试（playseek 兜底，探测后决定）,有
+130,大湾区卫视,卫视,2,直播,38.75.136.137:98,http://38.75.136.137:98/gslb/dsdqbv/nfws.m3u8?auth=test20251009,1920×1080,83,未测,,好,2.60s,通过 63s,尝试（playseek 兜底，探测后决定）,有
+131,延边卫视,卫视,1,直播,srs.iyb983.cn,https://srs.iyb983.cn/video/CYS/index.m3u8,1920×1080,225,未测,,好,0.89s,通过 180s,否（源未声明且非面板地址）,有
+131,延边卫视,卫视,2,直播,srs.iyb983.cn:443,https://srs.iyb983.cn:443/video/CYS/index.m3u8,1920×1080,225,未测,,好,0.86s,通过 60s,否（源未声明且非面板地址）,有
+132,康巴卫视,卫视,1,直播,110.185.237.164:8888,http://110.185.237.164:8888/hls/30/index.m3u8,1920×1080,1047,未测,,好,0.99s,通过 180s,否（源未声明且非面板地址）,有
+133,安多卫视,卫视,1,直播,play.kankanlive.com,http://play.kankanlive.com/live/1711956137852982.m3u8,720×576,114,未测,,偏低,4.51s,通过 180s,否（源未声明且非面板地址）,有
+134,凤凰中文,港澳,1,直播,43.152.224.209,http://43.152.224.209/qctv.fengshows.cn/live/0701pcc72.m3u8,1280×720,74,未测,,一般,3.20s,通过 40s,否（源未声明且非面板地址）,有
+135,凤凰资讯,港澳,1,直播,43.152.224.209,http://43.152.224.209/qctv.fengshows.cn/live/0701pin72.m3u8,1280×720,108,未测,,一般,2.79s,通过 40s,否（源未声明且非面板地址）,有
+136,凤凰香港,港澳,1,直播,43.152.224.209,http://43.152.224.209/qctv.fengshows.cn/live/0701phk72.m3u8,1280×720,151,未测,,一般,3.20s,通过 40s,否（源未声明且非面板地址）,有
+137,港台电视31,港澳,1,直播,cdn5.163189.xyz,https://cdn5.163189.xyz/live/rthk31/stream.m3u8,1920×1080,692,未测,,好,3.77s,通过 40s,否（源未声明且非面板地址）,无
+138,港台电视32,港澳,1,直播,cdn5.163189.xyz,https://cdn5.163189.xyz/live/rthk32/stream.m3u8,1920×1080,112,未测,,好,3.47s,通过 40s,否（源未声明且非面板地址）,无
+139,东森超视,台湾,1,直播,38.64.72.148:80,http://38.64.72.148:80/hls/modn/list/2013/chunklist1.m3u8,1920×1080,17,未测,,好,2.35s,通过 40s,否（源未声明且非面板地址）,无
+140,人间卫视,台湾,1,直播,61.216.67.119:1935,http://61.216.67.119:1935/bltvhd/bltv1/chunklist_w1266569526.m3u,1280×720,95,未测,,一般,1.43s,通过 40s,否（源未声明且非面板地址）,无
+141,台视新闻,台湾,1,直播,38.64.72.148,http://38.64.72.148/hls/modn/list/4013/chunklist1.m3u8,1920×1080,20,未测,,好,1.68s,通过 40s,否（源未声明且非面板地址）,无
+142,北京新闻,地方·北京,1,直播,satellitepull.cnr.cn,https://satellitepull.cnr.cn/live/wxbjxwgb/playlist.m3u8,未测,,未测,,未测,0.93s,通过 60s,否（源未声明且非面板地址）,有
+143,北京生活,地方·北京,1,直播,wstvcpudali.v.myalicdn.com,https://wstvcpudali.v.myalicdn.com/wstvcpud/udrmbtv7_1/index.m3u8?adapt=0&BR=audio,未测,,未测,,未测,0.89s,通过 60s,尝试（playseek 兜底，探测后决定）,有
+144,上海第一财经,地方·上海,1,直播,satellitepull.cnr.cn,https://satellitepull.cnr.cn/live/wx32dycjgb/playlist.m3u8,未测,,未测,,未测,4.06s,通过 60s,否（源未声明且非面板地址）,有
+145,万州三峡移民,地方·重庆,1,直播,123.146.162.24:8017,http://123.146.162.24:8017/c2F0hmi/1000/live.m3u8,1920×1080,432,未测,,好,1.80s,通过 63s,否（源未声明且非面板地址）,无
+146,江津新闻综合,地方·重庆,1,直播,222.179.155.21:1935,http://222.179.155.21:1935/ch1.m3u8,1920×1080,413,未测,,好,2.09s,通过 60s,否（源未声明且非面板地址）,无
+147,江津经济生活,地方·重庆,1,直播,222.179.155.21:1935,http://222.179.155.21:1935/ch0.m3u8,未测,,未测,,未测,0.84s,通过 60s,否（源未声明且非面板地址）,无
+148,荣昌综合频道,地方·重庆,1,直播,183.64.181.25:40023,http://183.64.181.25:40023/rongchang01.m3u8,720×404,69,未测,,偏低,1.03s,通过 60s,否（源未声明且非面板地址）,无
+149,重庆新闻,地方·重庆,1,直播,38.75.136.137:98,http://38.75.136.137:98/gslb/dsdqpub/cqxw.m3u8?auth=testpub,1920×1080,270,未测,,好,3.19s,通过 60s,尝试（playseek 兜底，探测后决定）,有
+150,重庆璧山综合频道,地方·重庆,1,直播,222.179.42.129:8181,http://222.179.42.129:8181/hls1.m3u8,1920×1080,333,未测,,好,1.91s,通过 60s,否（源未声明且非面板地址）,无
+151,重庆铜梁综合,地方·重庆,1,直播,183.64.174.171:40123,http://183.64.174.171:40123/ch1.m3u8,720×576,137,未测,,偏低,1.03s,通过 60s,否（源未声明且非面板地址）,无
+152,任丘综合,地方·河北,1,直播,jwcdnqx.hebyun.com.cn,https://jwcdnqx.hebyun.com.cn/live/rqtv1/1500k/tzwj_video.m3u8,1920×1080,5,未测,,好,1.30s,通过 60s,否（源未声明且非面板地址）,无
+153,兴隆综合频道,地方·河北,1,直播,jwcdnqx.hebyun.com.cn,https://jwcdnqx.hebyun.com.cn/live/xlzh/1500k/tzwj_video.m3u8,1920×1080,8,未测,,好,0.94s,通过 60s,否（源未声明且非面板地址）,无
+154,平泉影视频道,地方·河北,1,直播,jwcdnqx.hebyun.com.cn,https://jwcdnqx.hebyun.com.cn/live/pqys/1500k/tzwj_video.m3u8,1280×720,12,未测,,一般,1.17s,通过 60s,否（源未声明且非面板地址）,无
+155,平泉综合频道,地方·河北,1,直播,jwcdnqx.hebyun.com.cn,https://jwcdnqx.hebyun.com.cn/live/pqzh/1500k/tzwj_video.m3u8,1280×720,73,未测,,一般,1.08s,通过 60s,否（源未声明且非面板地址）,无
+156,昌黎综合频道,地方·河北,1,直播,jwcdnqx.hebyun.com.cn,https://jwcdnqx.hebyun.com.cn/live/clzhpd/1500k/tzwj_video.m3u8,1280×720,260,未测,,一般,1.09s,通过 60s,否（源未声明且非面板地址）,无
+157,河北,地方·河北,1,直播,event.pull.hebtv.com:443,https://event.pull.hebtv.com:443/live/live101.m3u8,3840×2160,999,未测,,好,0.98s,通过 60s,否（源未声明且非面板地址）,有
+158,河北丰宁综合频道,地方·河北,1,直播,jwcdnqx.hebyun.com.cn,https://jwcdnqx.hebyun.com.cn/live/fengningzonghe/1500k/tzwj_video.m3u8,1920×1080,965,未测,,好,1.53s,通过 60s,否（源未声明且非面板地址）,无
+159,河北农民,地方·河北,1,直播,jwcdnqx.hebyun.com.cn,https://jwcdnqx.hebyun.com.cn/live/clzhpd/1500k/tzwj_video.m3u8?zhebd,1280×720,260,未测,,一般,0.99s,通过 60s,尝试（playseek 兜底，探测后决定）,有
+159,河北农民,地方·河北,2,直播,1.94.31.214,http://1.94.31.214/php/hebei.php?id=nmpd,960×540,150,未测,,偏低,1.58s,通过 60s,尝试（playseek 兜底，探测后决定）,有
+160,河北双滦新闻频道,地方·河北,1,直播,jwcdnqx.hebyun.com.cn,https://jwcdnqx.hebyun.com.cn/live/slxw/1500k/tzwj_video.m3u8,1920×1080,649,未测,,好,1.95s,通过 60s,否（源未声明且非面板地址）,无
+161,河北影视,地方·河北,1,直播,1.94.31.214,http://1.94.31.214/php/hebei.php?id=hbys,960×540,326,未测,,偏低,1.19s,通过 60s,尝试（playseek 兜底，探测后决定）,有
+162,河北枣强综合,地方·河北,1,直播,hbzqdb.chinashadt.com:1937,http://hbzqdb.chinashadt.com:1937/live/zqzh.stream_360p/playlist.m3u8,640×360,10,未测,,偏低,1.06s,通过 60s,否（源未声明且非面板地址）,无
+163,河北涉县新闻综合,地方·河北,1,直播,jwcdnqx.hebyun.com.cn,https://jwcdnqx.hebyun.com.cn/live/SXTV1/1500k/tzwj_video.m3u8,1920×1080,10,未测,,好,1.17s,通过 60s,否（源未声明且非面板地址）,无
+164,河北清苑新闻频道,地方·河北,1,直播,jwcdnqx.hebyun.com.cn,https://jwcdnqx.hebyun.com.cn/live/qyxwpd/1500k/tzwj_video.m3u8,1920×1080,11,未测,,好,1.15s,通过 60s,否（源未声明且非面板地址）,无
+165,河北经济,地方·河北,1,直播,1.94.31.214,http://1.94.31.214/php/hebei.php?id=jjsh,960×540,164,未测,,偏低,1.20s,通过 62s,尝试（playseek 兜底，探测后决定）,有
+166,河北迁西综合频道,地方·河北,1,直播,jwcdnqx.hebyun.com.cn,https://jwcdnqx.hebyun.com.cn/live/qxzhpd/1500k/tzwj_video.m3u8,1920×1080,88,未测,,好,1.44s,通过 60s,否（源未声明且非面板地址）,无
+167,河北都市,地方·河北,1,直播,1.94.31.214,http://1.94.31.214/php/hebei.php?id=hbds,960×540,106,未测,,偏低,1.17s,通过 60s,尝试（playseek 兜底，探测后决定）,有
+168,清河经济综艺,地方·河北,1,直播,jwcdnqx.hebyun.com.cn,https://jwcdnqx.hebyun.com.cn/live/qinghe1/1500k/tzwj_video.m3u8,1920×1080,9,未测,,好,1.42s,通过 60s,否（源未声明且非面板地址）,无
+169,滦平新闻频道,地方·河北,1,直播,jwplay.hebyun.com.cn,http://jwplay.hebyun.com.cn/live/LPTV001/1500k/tzwj_video.m3u8,未测,,未测,,未测,1.03s,通过 60s,否（源未声明且非面板地址）,无
+170,衡水公共,地方·河北,1,直播,ls.qingting.fm,http://ls.qingting.fm/live/2810.m3u8,未测,,未测,,未测,0.98s,通过 60s,否（源未声明且非面板地址）,无
+171,邢台生活,地方·河北,1,直播,jwcdnqx.hebyun.com.cn,https://jwcdnqx.hebyun.com.cn/live/xtcsshpd/1500k/tzwj_video.m3u8,1280×720,17,未测,,一般,1.08s,通过 60s,否（源未声明且非面板地址）,无
+172,邢台综合频道,地方·河北,1,直播,jwplay.hebyun.com.cn,http://jwplay.hebyun.com.cn/live/xtsrmtzs/1500k/tzwj_video.m3u8,1280×720,17,未测,,一般,0.94s,通过 60s,否（源未声明且非面板地址）,无
+172,邢台综合频道,地方·河北,2,直播,jwplay.hebyun.com.cn:443,https://jwplay.hebyun.com.cn:443/live/xtsrmtzs/1500k/tzwj_video.m3u8,1280×720,17,未测,,一般,1.15s,通过 60s,否（源未声明且非面板地址）,无
+173,邯郸公共频道,地方·河北,1,直播,jwcdnqx.hebyun.com.cn,https://jwcdnqx.hebyun.com.cn/live/hdgg/1500k/tzwj_video.m3u8,1920×1080,30,未测,,好,0.99s,通过 60s,否（源未声明且非面板地址）,无
+174,邯郸新闻,地方·河北,1,直播,jwcdnqx.hebyun.com.cn,https://jwcdnqx.hebyun.com.cn/live/hdxwzh/1500k/tzwj_video.m3u8,1920×1080,238,未测,,好,1.00s,通过 60s,否（源未声明且非面板地址）,无
+175,邯郸科技教育,地方·河北,1,直播,jwcdnqx.hebyun.com.cn,https://jwcdnqx.hebyun.com.cn/live/hdkj/1500k/tzwj_video.m3u8,1920×1080,25,未测,,好,1.18s,通过 60s,否（源未声明且非面板地址）,无
+176,万荣综合,地方·山西,1,直播,60.222.246.220:19433,http://60.222.246.220:19433/hls1.m3u8,1920×1080,485,未测,,好,1.22s,通过 60s,否（源未声明且非面板地址）,无
+177,古县综合,地方·山西,1,直播,l2fpdktp.live.sxmty.com,https://l2fpdktp.live.sxmty.com/live/hls/e4c3b363cc4549788e2d983f403e07db/d99ce1eb686e41b9afc888110bd95aa7.m3u8?zshanxd,720×576,521,未测,,偏低,1.15s,通过 60s,尝试（playseek 兜底，探测后决定）,无
+178,太谷新闻综合,地方·山西,1,直播,p2.vzan.com,https://p2.vzan.com/slowlive/596867413819827251/live.m3u8?zbid=1725814272&tpid=1516989100&type=0,1024×768,148,未测,,一般,1.03s,通过 60s,尝试（playseek 兜底，探测后决定）,无
+179,定襄综合,地方·山西,1,直播,lbyzztfe.live.sxmty.com,http://lbyzztfe.live.sxmty.com/live/hls/645ff4c60e0a49f0a203abbd73dd8be9/0720e665f10f48e98c9639f4f492fb4a-1.m3u8?zshanxd,1280×720,211,未测,,一般,1.17s,通过 60s,尝试（playseek 兜底，探测后决定）,无
+180,山西怀仁综合频道,地方·山西,1,直播,1yp7hc5p.live.sxmty.com,https://1yp7hc5p.live.sxmty.com/live/hls/bff8529922344209985b6e49baa9555a/efa2543628fc4a7ea93d3d6c975f77dc-1.m3u8,1920×1080,322,未测,,好,1.34s,通过 60s,否（源未声明且非面板地址）,无
+180,山西怀仁综合频道,地方·山西,2,直播,1yp7hc5p.live.sxmty.com,http://1yp7hc5p.live.sxmty.com/live/hls/bff8529922344209985b6e49baa9555a/efa2543628fc4a7ea93d3d6c975f77dc.m3u8,1920×1080,282,未测,,好,1.19s,通过 60s,否（源未声明且非面板地址）,无
+181,山西晋城公共,地方·山西,1,直播,live.jinnews.com.cn,http://live.jinnews.com.cn/ggpd/sd/live.m3u8,1920×1080,41,未测,,好,0.96s,通过 60s,否（源未声明且非面板地址）,无
+182,山西晋城新闻,地方·山西,1,直播,live.jinnews.com.cn,http://live.jinnews.com.cn/xwzh/sd/live.m3u8,1920×1080,119,未测,,好,0.90s,通过 40s,否（源未声明且非面板地址）,无
+183,汾西综合,地方·山西,1,直播,qmmqvzoz.live.sxmty.com,https://qmmqvzoz.live.sxmty.com/live/hls/f24f8a390c084386a564074c9260100c/be3fdf07606145739ab2c4b80fe0136a.m3u8?zshanxd,1920×1080,253,未测,,好,1.35s,通过 60s,尝试（playseek 兜底，探测后决定）,无
+184,长子综合频道,地方·山西,1,直播,www.wxhcgbds.com:8081,https://www.wxhcgbds.com:8081/channelTv/WXTV_1.m3u8?zshanxd,未测,,未测,,未测,1.65s,通过 60s,尝试（playseek 兜底，探测后决定）,无
+185,辽宁北方,地方·辽宁,1,直播,dassby.qqff.top:99,http://dassby.qqff.top:99/live/辽宁北方/index.m3u8,1920×1080,88,未测,,好,4.54s,通过 40s,否（源未声明且非面板地址）,有
+186,辽宁影视,地方·辽宁,1,直播,dassby.qqff.top:99,http://dassby.qqff.top:99/live/辽宁影视剧/index.m3u8,1920×1080,116,未测,,好,2.94s,通过 40s,否（源未声明且非面板地址）,有
+187,辽宁经济,地方·辽宁,1,直播,dassby.qqff.top:99,http://dassby.qqff.top:99/live/辽宁经济/index.m3u8,1920×1080,59,未测,,好,3.31s,通过 40s,否（源未声明且非面板地址）,有
+188,辽宁都市,地方·辽宁,1,直播,ls.qingting.fm,https://ls.qingting.fm/live/1099/64k.m3u8,未测,,未测,,未测,1.31s,通过 60s,否（源未声明且非面板地址）,有
+189,辽宁青少,地方·辽宁,1,直播,dassby.qqff.top:99,http://dassby.qqff.top:99/live/辽宁教育青少/index.m3u8,1920×1080,100,未测,,好,3.08s,通过 40s,否（源未声明且非面板地址）,无
+190,九台,地方·吉林,1,直播,stream10.jlntv.cn,http://stream10.jlntv.cn/jiutaitv/sd/live.m3u8?zjild,320×240,,未测,,偏低,1.13s,通过 60s,尝试（playseek 兜底，探测后决定）,无
+191,九台综合,地方·吉林,1,直播,stream10.jlntv.cn,http://stream10.jlntv.cn/jiutaitv/sd/live.m3u8,320×240,,未测,,偏低,1.28s,通过 61s,否（源未声明且非面板地址）,无
+192,前郭综合频道,地方·吉林,1,直播,stream2.jlntv.cn,http://stream2.jlntv.cn/qg/sd/live.m3u8,320×240,,未测,,偏低,1.02s,通过 60s,否（源未声明且非面板地址）,无
+193,双辽,地方·吉林,1,直播,stream5.jlntv.cn,http://stream5.jlntv.cn/sl/sd/live.m3u8?zjild,320×240,,未测,,偏低,1.08s,通过 60s,尝试（playseek 兜底，探测后决定）,无
+194,双辽综合,地方·吉林,1,直播,stream5.jlntv.cn,http://stream5.jlntv.cn/sl/sd/live.m3u8,320×240,,未测,,偏低,0.93s,通过 60s,否（源未声明且非面板地址）,无
+195,吉林东丰综合,地方·吉林,1,直播,stream5.jlntv.cn,http://stream5.jlntv.cn/df/sd/live.m3u8,720×576,63,未测,,偏低,0.64s,通过 60s,否（源未声明且非面板地址）,无
+196,吉林东辽综合,地方·吉林,1,直播,stream5.jlntv.cn,http://stream5.jlntv.cn/dl/sd/live.m3u8,720×576,60,未测,,偏低,1.18s,通过 60s,否（源未声明且非面板地址）,无
+197,吉林乡村,地方·吉林,1,直播,satellitepull.cnr.cn,https://satellitepull.cnr.cn/live/wxjlxcgb/playlist.m3u8,未测,,未测,,未测,3.68s,通过 60s,否（源未声明且非面板地址）,有
+198,吉林农安新闻综合,地方·吉林,1,直播,stream2.jlntv.cn,https://stream2.jlntv.cn/naxw/sd/live.m3u8,720×576,13,未测,,偏低,1.24s,通过 60s,否（源未声明且非面板地址）,无
+199,吉林双阳综合,地方·吉林,1,直播,stream11.jlntv.cn,http://stream11.jlntv.cn/shuangyang/sd/live.m3u8,720×576,89,未测,,偏低,1.09s,通过 60s,否（源未声明且非面板地址）,无
+200,吉林四平新闻综合,地方·吉林,1,直播,stream2.jlntv.cn,https://stream2.jlntv.cn/sptv/sd/live.m3u8,720×576,19,未测,,偏低,1.13s,通过 60s,否（源未声明且非面板地址）,无
+201,吉林市乡村,地方·吉林,1,直播,lsfb.avap.jilintv.cn,https://lsfb.avap.jilintv.cn/zqvk7vpj/channel/3ffc4824dce54b92be185555923ce382/index.m3u8,1920×1080,535,未测,,好,1.41s,通过 60s,否（源未声明且非面板地址）,无
+202,吉林市影视,地方·吉林,1,直播,lsfb.avap.jilintv.cn,https://lsfb.avap.jilintv.cn/zqvk7vpj/channel/906341e6f19b4c4bacdc89941eb85d12/index.m3u8,1920×1080,509,未测,,好,2.21s,通过 60s,否（源未声明且非面板地址）,有
+203,吉林市新闻综合,地方·吉林,1,直播,lsfb.avap.jilintv.cn,https://lsfb.avap.jilintv.cn/zqvk7vpj/channel/7e8474e6daea44ccaa5aa2300191439e/index.m3u8,1920×1080,510,未测,,好,1.52s,通过 60s,否（源未声明且非面板地址）,有
+203,吉林市新闻综合,地方·吉林,2,直播,stream2.jlntv.cn,https://stream2.jlntv.cn/jilin1/sd/live.m3u8,720×576,98,未测,,偏低,0.99s,通过 60s,否（源未声明且非面板地址）,有
+204,吉林市生活,地方·吉林,1,直播,lsfb.avap.jilintv.cn,https://lsfb.avap.jilintv.cn/zqvk7vpj/channel/0a76740c72b74fabae611845aa21e06a/index.m3u8,1920×1080,576,未测,,好,1.27s,通过 60s,否（源未声明且非面板地址）,有
+205,吉林德惠综合,地方·吉林,1,直播,stream11.jlntv.cn,http://stream11.jlntv.cn/dehuitv/sd/live.m3u8,720×576,5,未测,,偏低,1.15s,通过 60s,否（源未声明且非面板地址）,无
+206,吉林松原公共频道,地方·吉林,1,直播,stream8.jlntv.cn,http://stream8.jlntv.cn/sytv2/sd/live.m3u8,1280×720,140,未测,,一般,0.92s,通过 60s,否（源未声明且非面板地址）,无
+207,吉林松原新闻综合,地方·吉林,1,直播,stream2.jlntv.cn,http://stream2.jlntv.cn/sytv/sd/live.m3u8,720×576,41,未测,,偏低,0.85s,通过 60s,否（源未声明且非面板地址）,无
+208,吉林柳河综合,地方·吉林,1,直播,stream5.jlntv.cn,http://stream5.jlntv.cn/lh/sd/live.m3u8?zjild,720×576,1,未测,,偏低,0.81s,通过 60s,尝试（playseek 兜底，探测后决定）,无
+209,吉林桦甸综合,地方·吉林,1,直播,stream10.jlntv.cn,http://stream10.jlntv.cn/huadian/sd/live.m3u8,720×576,18,未测,,偏低,1.30s,通过 60s,否（源未声明且非面板地址）,无
+210,吉林永吉综合频道,地方·吉林,1,直播,stream10.jlntv.cn,http://stream10.jlntv.cn/yongji/sd/live.m3u8,720×576,41,未测,,偏低,1.41s,通过 60s,否（源未声明且非面板地址）,无
+211,吉林江源综合频道,地方·吉林,1,直播,stream10.jlntv.cn,http://stream10.jlntv.cn/jiangyuantv/sd/live.m3u8,720×576,41,未测,,偏低,1.16s,通过 60s,否（源未声明且非面板地址）,无
+212,吉林白城新闻综合,地方·吉林,1,直播,stream2.jlntv.cn,http://stream2.jlntv.cn/baicheng1/sd/live.m3u8,720×576,14,未测,,偏低,0.87s,通过 60s,否（源未声明且非面板地址）,无
+213,吉林舒兰新闻综合,地方·吉林,1,直播,stream8.jlntv.cn,http://stream8.jlntv.cn/shulan/sd/live.m3u8?_upt=332db6421699196585,720×576,47,未测,,偏低,1.10s,通过 60s,尝试（playseek 兜底，探测后决定）,无
+214,吉林辉南新闻综合,地方·吉林,1,直播,stream5.jlntv.cn,http://stream5.jlntv.cn/hn/sd/live.m3u8,720×576,49,未测,,偏低,0.91s,通过 60s,否（源未声明且非面板地址）,无
+215,吉林辽源新闻综合,地方·吉林,1,直播,stream2.jlntv.cn,http://stream2.jlntv.cn/liaoyuan1/sd/live.m3u8,1280×720,148,未测,,一般,0.87s,通过 60s,否（源未声明且非面板地址）,无
+216,吉林通化新闻,地方·吉林,1,直播,stream2.jlntv.cn,https://stream2.jlntv.cn/tonghua1/sd/live.m3u8,1280×720,28,未测,,一般,1.13s,通过 60s,否（源未声明且非面板地址）,无
+217,吉林集安综合频道,地方·吉林,1,直播,stream2.jlntv.cn,http://stream2.jlntv.cn/ja/sd/live.m3u8,720×576,96,未测,,偏低,1.00s,通过 60s,否（源未声明且非面板地址）,无
+218,吉林靖宇综合频道,地方·吉林,1,直播,stream8.jlntv.cn,http://stream8.jlntv.cn/jytv/sd/live.m3u8,720×576,2,未测,,偏低,1.05s,通过 60s,否（源未声明且非面板地址）,无
+219,吉林龙井综合,地方·吉林,1,直播,stream8.jlntv.cn,http://stream8.jlntv.cn/ljtv/sd/live.m3u8?zjild,720×576,29,未测,,偏低,1.45s,通过 60s,尝试（playseek 兜底，探测后决定）,无
+220,四平新闻综合,地方·吉林,1,直播,stream2.jlntv.cn,http://stream2.jlntv.cn/sptv/sd/live.m3u8?_upt=f27750421743154598,720×576,19,未测,,偏低,0.89s,通过 60s,尝试（playseek 兜底，探测后决定）,无
+221,延边2,地方·吉林,1,直播,stream5.jlntv.cn,http://stream5.jlntv.cn/wq/playlist.m3u8,320×240,,未测,,偏低,1.25s,通过 60s,否（源未声明且非面板地址）,有
+222,延边新闻综合,地方·吉林,1,直播,srs.iybtv.cn,https://srs.iybtv.cn/video/YBTV11/index.m3u8,1920×1080,280,未测,,好,1.55s,通过 60s,否（源未声明且非面板地址）,无
+222,延边新闻综合,地方·吉林,2,直播,stream5.jlntv.cn,http://stream5.jlntv.cn/ps/sd/live.m3u8,720×576,2,未测,,偏低,0.98s,通过 60s,否（源未声明且非面板地址）,无
+222,延边新闻综合,地方·吉林,3,直播,stream2.jlntv.cn,https://stream2.jlntv.cn/jlyb/sd/live.m3u8,960×540,132,未测,,偏低,1.12s,通过 60s,否（源未声明且非面板地址）,无
+223,敦化一套,地方·吉林,1,直播,stream8.jlntv.cn,http://stream8.jlntv.cn/dhtv/playlist.m3u8,320×240,,未测,,偏低,0.97s,通过 60s,否（源未声明且非面板地址）,无
+224,汪清,地方·吉林,1,直播,stream5.jlntv.cn,http://stream5.jlntv.cn/wq/sd/live.m3u8?zjild,320×240,,未测,,偏低,0.87s,通过 60s,尝试（playseek 兜底，探测后决定）,无
+225,汪清综合,地方·吉林,1,直播,stream5.jlntv.cn,http://stream5.jlntv.cn/wq/sd/live.m3u8,320×240,,未测,,偏低,0.90s,通过 60s,否（源未声明且非面板地址）,无
+226,珲春新闻,地方·吉林,1,直播,stream8.jlntv.cn,http://stream8.jlntv.cn/hctv/sd/live.m3u8?zjild,720×576,57,未测,,偏低,1.30s,通过 60s,尝试（playseek 兜底，探测后决定）,无
+227,珲春新闻综合,地方·吉林,1,直播,stream8.jlntv.cn,http://stream8.jlntv.cn/hctv/sd/live.m3u8,720×576,39,未测,,偏低,0.63s,通过 60s,否（源未声明且非面板地址）,无
+228,白城新闻综合,地方·吉林,1,直播,stream2.jlntv.cn,https://stream2.jlntv.cn/baicheng1/sd/live.m3u8,720×576,14,未测,,偏低,0.90s,通过 60s,否（源未声明且非面板地址）,无
+229,白山公共,地方·吉林,1,直播,stream8.jlntv.cn,http://stream8.jlntv.cn/baishan2/playlist.m3u8?zjild,720×576,13,未测,,偏低,1.36s,通过 60s,尝试（playseek 兜底，探测后决定）,无
+230,白山新闻综合,地方·吉林,1,直播,stream2.jlntv.cn,https://stream2.jlntv.cn/baishan1/sd/live.m3u8,720×576,64,未测,,偏低,1.36s,通过 60s,否（源未声明且非面板地址）,无
+231,磐石,地方·吉林,1,直播,stream5.jlntv.cn,http://stream5.jlntv.cn/ps/sd/live.m3u8?zjild,720×576,2,未测,,偏低,0.89s,通过 60s,尝试（playseek 兜底，探测后决定）,无
+232,舒兰新闻,地方·吉林,1,直播,stream8.jlntv.cn,http://stream8.jlntv.cn/shulan/sd/live.m3u8?zjild,720×576,47,未测,,偏低,1.07s,通过 60s,尝试（playseek 兜底，探测后决定）,无
+233,辉南新闻,地方·吉林,1,直播,stream5.jlntv.cn,http://stream5.jlntv.cn/hn/sd/live.m3u8?zjild,720×576,49,未测,,偏低,0.90s,通过 60s,尝试（playseek 兜底，探测后决定）,无
+234,通化县,地方·吉林,1,直播,stream5.jlntv.cn,http://stream5.jlntv.cn/thx/sd/live.m3u8?zjild,320×240,,未测,,偏低,0.98s,通过 60s,尝试（playseek 兜底，探测后决定）,无
+235,通化县综合,地方·吉林,1,直播,stream5.jlntv.cn,http://stream5.jlntv.cn/thx/sd/live.m3u8,320×240,,未测,,偏低,0.73s,通过 60s,否（源未声明且非面板地址）,无
+236,通化新闻综合,地方·吉林,1,直播,lsfb.avap.jilintv.cn,http://lsfb.avap.jilintv.cn/zqvk7vpj/channel/43ea5771aa44421591f9dfd2b71f1b9b/index.m3u8,1920×1080,161,未测,,好,0.97s,通过 60s,否（源未声明且非面板地址）,无
+237,长春综合,地方·吉林,1,直播,stream2.jlntv.cn,https://stream2.jlntv.cn/jlcc/sd/live.m3u8,1280×720,189,未测,,一般,1.28s,通过 60s,否（源未声明且非面板地址）,有
+238,长白山电视台,地方·吉林,1,直播,stream8.jlntv.cn,http://stream8.jlntv.cn/cbstv/sd/live.m3u8,320×240,,未测,,偏低,0.88s,通过 60s,否（源未声明且非面板地址）,无
+239,长白朝语,地方·吉林,1,直播,hplayer1.juyun.tv:80,http://hplayer1.juyun.tv:80/camera/11344136.m3u8,720×576,90,未测,,偏低,4.12s,通过 60s,否（源未声明且非面板地址）,无
+240,七台河新闻综合,地方·黑龙江,1,直播,live.qthnews.org.cn:1935,http://live.qthnews.org.cn:1935/live/live1/800k/tzwj_video.m3u8,1280×720,143,未测,,一般,1.19s,通过 60s,否（源未声明且非面板地址）,无
+241,哈尔滨娱乐,地方·黑龙江,1,直播,stream.hrbtv.net,http://stream.hrbtv.net/ylpd/sd/live.m3u8?zheild,640×480,,未测,,偏低,0.87s,通过 60s,尝试（playseek 兜底，探测后决定）,无
+242,哈尔滨影视,地方·黑龙江,1,直播,stream.hrbtv.net,https://stream.hrbtv.net/yspd/playlist.m3u8,640×480,83,未测,,偏低,1.98s,通过 60s,否（源未声明且非面板地址）,无
+243,哈尔滨新闻综合,地方·黑龙江,1,直播,stream.hrbtv.net,https://stream.hrbtv.net/xwzh/playlist.m3u8?_upt=ef41dd531755913594,640×480,67,未测,,偏低,1.74s,通过 60s,尝试（playseek 兜底，探测后决定）,无
+243,哈尔滨新闻综合,地方·黑龙江,2,直播,stream.hrbtv.net,http://stream.hrbtv.net/xwzh/sd/live.m3u8,640×480,62,未测,,偏低,0.94s,通过 60s,尝试（playseek 兜底，探测后决定）,无
+244,哈尔滨资讯,地方·黑龙江,1,直播,stream.hrbtv.net,http://stream.hrbtv.net/zxpd/sd/live.m3u8,640×480,,未测,,偏低,0.86s,通过 60s,否（源未声明且非面板地址）,无
+245,哈尔滨都市咨询,地方·黑龙江,1,直播,stream.hrbtv.net,http://stream.hrbtv.net/zxpd/sd/live.m3u8?zheild,640×480,,未测,,偏低,0.86s,通过 60s,尝试（playseek 兜底，探测后决定）,无
+246,甘南县综合,地方·黑龙江,1,直播,stream.hrbtv.net,https://stream.hrbtv.net/zxpd/sd/live.m3u8,640×480,,未测,,偏低,1.48s,通过 60s,否（源未声明且非面板地址）,无
+247,黑龙江哈尔滨娱乐,地方·黑龙江,1,直播,stream.hrbtv.net,http://stream.hrbtv.net/ylpd/sd/live.m3u8,640×480,,未测,,偏低,1.20s,通过 60s,否（源未声明且非面板地址）,无
+248,黑龙江哈尔滨影视,地方·黑龙江,1,直播,stream.hrbtv.net,http://stream.hrbtv.net/yspd/sd/live.m3u8,640×480,75,未测,,偏低,0.92s,通过 60s,否（源未声明且非面板地址）,无
+249,黑龙江哈尔滨生活,地方·黑龙江,1,直播,stream.hrbtv.net,http://stream.hrbtv.net/shpd/sd/live.m3u8,640×480,125,未测,,偏低,0.93s,通过 60s,否（源未声明且非面板地址）,无
+250,黑龙江富裕综合,地方·黑龙江,1,直播,221.209.44.174:1980,http://221.209.44.174:1980/hls/1001.m3u8,1920×1080,514,未测,,好,1.11s,通过 60s,否（源未声明且非面板地址）,无
+251,黑龙江新闻,地方·黑龙江,1,直播,ls.qingting.fm,https://ls.qingting.fm/live/4974/64k.m3u8,未测,,未测,,未测,1.91s,通过 60s,否（源未声明且非面板地址）,有
+252,南京教科,地方·江苏,1,直播,nklive.nbs.cn,http://nklive.nbs.cn/hls/75b3c462-b831-4de7-a34b-5d3221db2069/index.m3u8,1280×720,330,未测,,一般,0.89s,通过 60s,否（源未声明且非面板地址）,有
+253,南京新闻综合,地方·江苏,1,直播,nklive.nbs.cn,http://nklive.nbs.cn/hls/d511bc9d-a694-4453-b3a2-4fc842cc97a1/index.m3u8,1280×720,96,未测,,一般,0.89s,通过 60s,否（源未声明且非面板地址）,有
+254,句容党建频道,地方·江苏,1,直播,jrlive.jrntv.com,http://jrlive.jrntv.com/live/_definst_/dangjians/playlist.m3u8?zjiangsd,720×576,1,未测,,偏低,1.09s,通过 60s,尝试（playseek 兜底，探测后决定）,无
+255,句容新闻综合,地方·江苏,1,直播,jrlive.jrntv.com,http://jrlive.jrntv.com/live/_definst_/jrxwzhs/playlist.m3u8?zjiangsd,720×576,41,未测,,偏低,1.16s,通过 60s,尝试（playseek 兜底，探测后决定）,无
+256,句容生活频道,地方·江苏,1,直播,jrlive.jrntv.com,http://jrlive.jrntv.com/live/_definst_/shenghuos/playlist.m3u8?zjiangsd,720×576,93,未测,,偏低,1.10s,通过 60s,尝试（playseek 兜底，探测后决定）,无
+257,常熟民生,地方·江苏,1,直播,3gvod.zjgonline.com.cn:1935,http://3gvod.zjgonline.com.cn:1935/live/_definst_/shehuishenghuo_app/chunklist.m3u8,1280×720,213,未测,,一般,0.71s,通过 60s,否（源未声明且非面板地址）,无
+258,新沂新闻频道,地方·江苏,1,直播,live.xysrmt.cn,"http://live.xysrmt.cn/xwzh/sd/live.m3u8?zjiangsd""",1280×720,1,未测,,一般,0.70s,通过 60s,尝试（playseek 兜底，探测后决定）,无
+259,新沂生活频道,地方·江苏,1,直播,live.xysrmt.cn,http://live.xysrmt.cn/shpd/sd/live.m3u8?zjiangsd,1280×720,1,未测,,一般,0.70s,通过 60s,尝试（playseek 兜底，探测后决定）,无
+260,武进新闻频道,地方·江苏,1,直播,live.wjyanghu.com,https://live.wjyanghu.com/live/CH1.m3u8?zjiangsd,720×576,70,未测,,偏低,1.06s,通过 60s,尝试（playseek 兜底，探测后决定）,无
+261,武进生活频道,地方·江苏,1,直播,live.wjyanghu.com,https://live.wjyanghu.com/live/CH2.m3u8,720×576,61,未测,,偏低,1.10s,通过 40s,否（源未声明且非面板地址）,无
+262,江苏公共新闻,地方·江苏,1,直播,jiangning-tv-playing-t.cm.jstv.com,https://jiangning-tv-playing-t.cm.jstv.com/jiangning-tv/jnxwzh.m3u8,720×480,69,未测,,偏低,1.21s,通过 60s,否（源未声明且非面板地址）,无
+263,江苏句容党建频道,地方·江苏,1,直播,jrlive.jrntv.com,http://jrlive.jrntv.com/live/_definst_/dangjians/playlist.m3u8,720×576,1,未测,,偏低,1.04s,通过 60s,否（源未声明且非面板地址）,无
+264,江苏句容影视频道,地方·江苏,1,直播,jrlive.jrntv.com,http://jrlive.jrntv.com/live/_definst_/yingshis/playlist.m3u8,720×576,1,未测,,偏低,0.94s,通过 60s,否（源未声明且非面板地址）,无
+265,江苏句容新闻综合,地方·江苏,1,直播,jrlive.jrntv.com,http://jrlive.jrntv.com/live/_definst_/jrxwzhs/playlist.m3u8,720×576,41,未测,,偏低,1.09s,通过 60s,否（源未声明且非面板地址）,无
+266,江苏句容生活频道,地方·江苏,1,直播,jrlive.jrntv.com,http://jrlive.jrntv.com/live/_definst_/shenghuos/playlist.m3u8,720×576,93,未测,,偏低,1.20s,通过 60s,否（源未声明且非面板地址）,无
+267,江苏武进新闻频道,地方·江苏,1,直播,live.wjyanghu.com,https://live.wjyanghu.com/live/CH1.m3u8,720×576,70,未测,,偏低,1.06s,通过 60s,否（源未声明且非面板地址）,无
+268,苏州,地方·江苏,1,直播,tylive.kan0512.com,https://tylive.kan0512.com/norecord/csztv4k_4k.m3u8,3840×2160,72,未测,,好,0.97s,通过 60s,否（源未声明且非面板地址）,有
+268,苏州,地方·江苏,2,直播,live-auth.51kandianshi.com,https://live-auth.51kandianshi.com/szgd/csztv1.m3u8,1920×1080,254,未测,,好,0.99s,通过 60s,否（源未声明且非面板地址）,有
+268,苏州,地方·江苏,3,直播,live-auth.51kandianshi.com,https://live-auth.51kandianshi.com/szgd/csztv4k_hd.m3u8,1280×720,14,未测,,一般,1.03s,通过 60s,否（源未声明且非面板地址）,有
+269,苏州文化生活,地方·江苏,1,直播,live-auth.51kandianshi.com,https://live-auth.51kandianshi.com/szgd/csztv3.m3u8,1280×720,72,未测,,一般,0.85s,通过 60s,否（源未声明且非面板地址）,无
+270,苏州生活资讯,地方·江苏,1,直播,live-auth.51kandianshi.com,https://live-auth.51kandianshi.com/szgd/csztv5.m3u8,1280×720,82,未测,,一般,0.96s,通过 60s,否（源未声明且非面板地址）,无
+271,苏州社会经济,地方·江苏,1,直播,live-auth.51kandianshi.com,https://live-auth.51kandianshi.com/szgd/csztv2.m3u8,1920×1080,236,未测,,好,0.96s,通过 60s,否（源未声明且非面板地址）,有
+272,镇江二套社会民生频道,地方·江苏,1,直播,zjtv-wshls.homecdn.com,http://zjtv-wshls.homecdn.com/live/2aa16.m3u8,1920×1080,553,未测,,好,0.73s,通过 60s,否（源未声明且非面板地址）,无
+273,镇江新闻综合频道,地方·江苏,1,直播,cm-wshls.homecdn.com,http://cm-wshls.homecdn.com/live/2aa50.m3u8,1920×1080,550,未测,,好,0.75s,通过 60s,否（源未声明且非面板地址）,无
+274,靖江新闻综合,地方·江苏,1,直播,visit.jjbctv.com:1935,http://visit.jjbctv.com:1935/live/xwzhmb/playlist.m3u8,1280×720,32,未测,,一般,0.84s,通过 60s,否（源未声明且非面板地址）,无
+274,靖江新闻综合,地方·江苏,2,直播,ls.qingting.fm,http://ls.qingting.fm/live/23797.m3u8,未测,,未测,,未测,0.77s,通过 60s,否（源未声明且非面板地址）,无
+275,上虞1新闻综合,地方·浙江,1,直播,l.cztvcloud.com,https://l.cztvcloud.com/channels/lantian/SXshangyu1/720p.m3u8,1920×1080,422,未测,,好,1.00s,通过 64s,否（源未声明且非面板地址）,无
+276,上虞3新商都,地方·浙江,1,直播,l.cztvcloud.com,https://l.cztvcloud.com/channels/lantian/SXshangyu3/720p.m3u8,1920×1080,436,未测,,好,1.02s,通过 64s,否（源未声明且非面板地址）,无
+277,上虞新商都,地方·浙江,1,直播,l.cztvcloud.com,http://l.cztvcloud.com/channels/lantian/SXshangyu3/720p.m3u8,1920×1080,431,未测,,好,0.96s,通过 60s,否（源未声明且非面板地址）,无
+278,上虞新闻综合,地方·浙江,1,直播,l.cztvcloud.com,http://l.cztvcloud.com/channels/lantian/SXshangyu1/720p.m3u8?zzhed,1920×1080,464,未测,,好,0.90s,通过 60s,尝试（playseek 兜底，探测后决定）,无
+279,上虞經濟文化,地方·浙江,1,直播,l.cztvcloud.com,https://l.cztvcloud.com/channels/lantian/SXshangyu2/720p.m3u8,1920×1080,384,未测,,好,0.99s,通过 60s,否（源未声明且非面板地址）,无
+280,云和新闻综合,地方·浙江,1,直播,l.cztvcloud.com,http://l.cztvcloud.com/channels/lantian/SXyunhe1/720p.m3u8?zzhed,1280×720,295,未测,,一般,0.89s,通过 60s,尝试（playseek 兜底，探测后决定）,无
+281,嘉兴新闻综合,地方·浙江,1,直播,tvfile.jyrmt.cn:80,http://tvfile.jyrmt.cn:80/nmip-media/channellive/channel104452/playlist.m3u8,1920×1080,15,未测,,好,1.37s,通过 60s,否（源未声明且非面板地址）,无
+282,嵊州新闻综合,地方·浙江,1,直播,l.cztvcloud.com,http://l.cztvcloud.com/channels/lantian/SXshengzhou1/720p.m3u8?zzhed#http://l.cztvcloud.com/channels/lantian/SXshengzhou1/720p.m3u8,1280×720,198,未测,,一般,0.69s,通过 60s,尝试（playseek 兜底，探测后决定）,无
+283,嵊泗综合,地方·浙江,1,直播,l.cztvcloud.com,http://l.cztvcloud.com/channels/lantian/SXshengzhou1/720p.m3u8?zzhed,1280×720,198,未测,,一般,0.70s,通过 64s,尝试（playseek 兜底，探测后决定）,无
+284,平湖新闻综合,地方·浙江,1,直播,l.cztvcloud.com,http://l.cztvcloud.com/channels/lantian/SXpinghu1/720p.m3u8,1280×720,39,未测,,一般,0.82s,通过 70s,否（源未声明且非面板地址）,无
+285,松阳综合频道,地方·浙江,1,直播,l.cztvcloud.com,http://l.cztvcloud.com/channels/lantian/SXsongyang1/720p.m3u8?zzhed?,1920×1080,1049,未测,,好,0.78s,通过 60s,尝试（playseek 兜底，探测后决定）,无
+286,浙江嵊州新闻综合,地方·浙江,1,直播,l.cztvcloud.com,https://l.cztvcloud.com/channels/lantian/SXshengzhou1/720p.m3u8,1280×720,191,未测,,一般,0.83s,通过 60s,否（源未声明且非面板地址）,无
+287,浙江生活,地方·浙江,1,直播,ls.qingting.fm,http://ls.qingting.fm/live/1099.m3u8,未测,,未测,,未测,0.90s,通过 60s,否（源未声明且非面板地址）,无
+288,浙江钱江都市,地方·浙江,1,直播,ali-xwl.cztv.com,http://ali-xwl.cztv.com/live/channel021080Plxw.m3u8,1920×1080,293,未测,,好,0.71s,通过 60s,否（源未声明且非面板地址）,有
+288,浙江钱江都市,地方·浙江,2,直播,ali-xwl.cztv.com,http://ali-xwl.cztv.com/live/channel02720Plxw.m3u8,1280×720,84,未测,,一般,0.67s,通过 60s,否（源未声明且非面板地址）,有
+289,海宁新闻综合,地方·浙江,1,直播,p2hs.vzan.com,https://p2hs.vzan.com/slowlive/317913155078575177/live.m3u8,1280×720,39,未测,,一般,0.94s,通过 60s,否（源未声明且非面板地址）,无
+290,湖州公共民生,地方·浙江,1,直播,hzcm-live.media.hugd.com,http://hzcm-live.media.hugd.com/1e6b554b9ab74513958c0e1ffe664d22/9acaa7634309494cb29a85eb12136607.m3u8?auth_key=2272900830-9a2389b8bf4e49d580d4ad807423d326-0-ea78a5c7a678c436263582d368f5009e,1280×720,65,未测,,一般,0.65s,通过 60s,尝试（playseek 兜底，探测后决定）,无
+291,湖州文化娱乐,地方·浙江,1,直播,hzcm-live.media.hugd.com,http://hzcm-live.media.hugd.com/613c47f0ab0d4eaa98b21378d0db6ded/0051d31c9dd543a7825eea4e49675b2a.m3u8?auth_key=2277598059-0a5ebfa1c0dc4671b42a60810fc37039-0-fa625b7d1feab612062453c12e3c8887,1280×720,101,未测,,一般,0.62s,通过 60s,尝试（playseek 兜底，探测后决定）,无
+292,湖州新闻综合,地方·浙江,1,直播,hzcm-live.media.hugd.com,http://hzcm-live.media.hugd.com/3f5fa7d64c7c46a38c6bd8ad35e836cc/65128273761b4731ae53729ea6dcf932.m3u8?auth_key=2277598215-9d21c15111244bea8d298c361d31a72e-0-d031198f58d44b0e91ba2e3f3b188865,1280×720,65,未测,,一般,0.62s,通过 60s,尝试（playseek 兜底，探测后决定）,无
+293,绍兴文化影视,地方·浙江,1,直播,live.shaoxing.com.cn,http://live.shaoxing.com.cn/video/s10001-sxtv3/index.m3u8,1280×720,106,未测,,一般,0.66s,通过 60s,否（源未声明且非面板地址）,无
+294,绍兴新闻综合,地方·浙江,1,直播,live.shaoxing.com.cn,http://live.shaoxing.com.cn/video/s10001-sxhb/index.m3u8,1280×720,110,未测,,一般,0.62s,通过 60s,否（源未声明且非面板地址）,无
+294,绍兴新闻综合,地方·浙江,2,直播,live.shaoxing.com.cn,http://live.shaoxing.com.cn/video/s10001-sxtv1/index.m3u8,720×576,95,未测,,偏低,0.62s,通过 60s,否（源未声明且非面板地址）,无
+295,绍兴电视台公共,地方·浙江,1,直播,live.shaoxing.com.cn,http://live.shaoxing.com.cn/video/s10001-sxtv2/index.m3u8,1280×720,108,未测,,一般,0.65s,通过 60s,否（源未声明且非面板地址）,无
+296,缙云综合频道,地方·浙江,1,直播,l.cztvcloud.com,http://l.cztvcloud.com/channels/lantian/SXjinyun1/720p.m3u8?zzhed?,1280×720,200,未测,,一般,0.91s,通过 60s,尝试（playseek 兜底，探测后决定）,无
+297,萧山新闻综合,地方·浙江,1,直播,l.cztvcloud.com,https://l.cztvcloud.com/channels/lantian/SXxiaoshan1/720p.m3u8,1280×720,351,未测,,一般,0.76s,通过 64s,否（源未声明且非面板地址）,无
+298,萧山生活频道,地方·浙江,1,直播,l.cztvcloud.com,https://l.cztvcloud.com/channels/lantian/SXxiaoshan2/720p.m3u8,1280×720,298,未测,,一般,0.98s,通过 60s,否（源未声明且非面板地址）,无
+299,衢江新闻综合,地方·浙江,1,直播,l.cztvcloud.com,http://l.cztvcloud.com/channels/lantian/SXqujiang1/720p.m3u8,1920×1080,408,未测,,好,0.77s,通过 60s,否（源未声明且非面板地址）,无
+300,诸暨新闻综合,地方·浙江,1,直播,l.cztvcloud.com,https://l.cztvcloud.com/channels/lantian/SXzhuji3/720p.m3u8,1920×1080,316,未测,,好,0.93s,通过 60s,否（源未声明且非面板地址）,无
+301,象山综合,地方·浙江,1,直播,play-sh13.quklive.com,http://play-sh13.quklive.com/live/1702360350551252.m3u8?auth_key=2037107484-800189c57a5a44d3b823b60cf84f6756-0-a6f6828a62d5c167cff5e68735fa0d39,1920×1080,191,未测,,好,0.66s,通过 60s,尝试（playseek 兜底，探测后决定）,无
+301,象山综合,地方·浙江,2,直播,l.cztvcloud.com,http://l.cztvcloud.com/channels/lantian/SXxiangshan1/720p.m3u8,1280×720,192,未测,,一般,0.84s,通过 64s,尝试（playseek 兜底，探测后决定）,无
+302,青田电视台,地方·浙江,1,直播,l.cztvcloud.com,http://l.cztvcloud.com/channels/lantian/SXqingtian1/720p.m3u8,1920×1080,145,未测,,好,0.69s,通过 60s,否（源未声明且非面板地址）,无
+303,龙泉新闻综合,地方·浙江,1,直播,l.cztvcloud.com,http://l.cztvcloud.com/channels/lantian/SXlongquan1/720p.m3u8,1920×1080,191,未测,,好,1.12s,通过 60s,否（源未声明且非面板地址）,无
+304,龙游新闻综合,地方·浙江,1,直播,l.cztvcloud.com,https://l.cztvcloud.com/channels/lantian/SXlongyou1/720p.m3u8,1280×720,112,未测,,一般,0.91s,通过 60s,否（源未声明且非面板地址）,无
+305,龙游生活娱乐,地方·浙江,1,直播,l.cztvcloud.com,https://l.cztvcloud.com/channels/lantian/SXlongyou2/720p.m3u8,1280×720,198,未测,,一般,0.97s,通过 60s,否（源未声明且非面板地址）,无
+306,亳州新闻频道,地方·安徽,1,直播,zbbf2.ahbztv.com,http://zbbf2.ahbztv.com/live/416.m3u8,1920×1080,298,未测,,好,2.19s,通过 60s,否（源未声明且非面板地址）,无
+307,六安公共频道,地方·安徽,1,直播,ls.qingting.fm,http://ls.qingting.fm/live/1794199.m3u8,未测,,未测,,未测,0.86s,通过 60s,否（源未声明且非面板地址）,有
+308,六安新闻综合,地方·安徽,1,直播,ls.qingting.fm,http://ls.qingting.fm/live/267.m3u8,未测,,未测,,未测,0.87s,通过 60s,否（源未声明且非面板地址）,有
+309,固镇新闻频道,地方·安徽,1,直播,www.guzhenm.com:7001,http://www.guzhenm.com:7001/hls/hd-live.m3u8,1920×1080,267,未测,,好,0.80s,通过 60s,否（源未声明且非面板地址）,无
+310,安徽固镇影视频道,地方·安徽,1,直播,www.guzhenm.com:7004,http://www.guzhenm.com:7004/hls/hd-live.m3u8,720×576,1,未测,,偏低,0.75s,通过 60s,否（源未声明且非面板地址）,无
+311,广德生活,地方·安徽,1,直播,live.gdtv.ah.cn,https://live.gdtv.ah.cn/live/newsTV.m3u8,1920×1080,11,未测,,好,0.83s,通过 60s,否（源未声明且非面板地址）,无
+312,祁门综合,地方·安徽,1,直播,zbbf2.ahbztv.com,http://zbbf2.ahbztv.com/live/416.m3u8?zanhd,1920×1080,241,未测,,好,0.86s,通过 60s,尝试（playseek 兜底，探测后决定）,无
+313,铜陵新闻综合,地方·安徽,1,直播,ls.qingting.fm,https://ls.qingting.fm/live/21303/64k.m3u8,未测,,未测,,未测,1.26s,通过 60s,否（源未声明且非面板地址）,无
+314,三明新闻综合,地方·福建,1,直播,ls.qingting.fm,http://ls.qingting.fm/live/4885.m3u8,未测,,未测,,未测,0.78s,通过 60s,否（源未声明且非面板地址）,无
+314,三明新闻综合,地方·福建,2,直播,ls.qingting.fm,https://ls.qingting.fm/live/5022100/64k.m3u8,未测,,未测,,未测,1.72s,通过 60s,否（源未声明且非面板地址）,无
+315,云霄综合,地方·福建,1,直播,live.zzyxxw.com:85,http://live.zzyxxw.com:85/live/xwzh.m3u8?fujian,1920×1080,6,未测,,好,0.74s,通过 60s,尝试（playseek 兜底，探测后决定）,无
+315,云霄综合,地方·福建,2,直播,live.zzyxxw.com:2443,https://live.zzyxxw.com:2443/live/xwzh.m3u8,1920×1080,6,未测,,好,0.94s,通过 60s,尝试（playseek 兜底，探测后决定）,无
+316,福建新闻,地方·福建,1,直播,satellitepull.cnr.cn,http://satellitepull.cnr.cn/live/wx32fjxwgb/playlist.m3u8,未测,,未测,,未测,3.16s,通过 60s,否（源未声明且非面板地址）,有
+317,福建经济,地方·福建,1,直播,satellitepull.cnr.cn,http://satellitepull.cnr.cn/live/wx32fjdnjjgb/playlist.m3u8,未测,,未测,,未测,3.29s,通过 60s,否（源未声明且非面板地址）,无
+318,万载综合频道,地方·江西,1,直播,live-echotv.cdnvideo.ru,http://live-echotv.cdnvideo.ru/echotv/echotv.sdp/playlist.m3u8,1024×576,154,未测,,偏低,2.91s,通过 60s,否（源未声明且非面板地址）,无
+319,上街电视台,地方·河南,1,直播,live.dxhmt.cn:9081,http://live.dxhmt.cn:9081/tv/10106-1.m3u8,1920×1080,125,未测,,好,0.82s,通过 60s,否（源未声明且非面板地址）,无
+320,延津综合频道,地方·河南,1,直播,live.dxhmt.cn:9081,http://live.dxhmt.cn:9081/tv/10726-1.m3u8,1920×1080,126,未测,,好,0.72s,通过 60s,否（源未声明且非面板地址）,无
+321,新野综合,地方·河南,1,直播,tvpull.dxhmt.cn:9081,http://tvpull.dxhmt.cn:9081/tv/11329-1.m3u8?zhend,1920×1080,65,未测,,好,0.71s,通过 60s,尝试（playseek 兜底，探测后决定）,无
+321,新野综合,地方·河南,2,直播,live.dxhmt.cn:9081,http://live.dxhmt.cn:9081/tv/11329-1.m3u8,1920×1080,65,未测,,好,0.81s,通过 60s,尝试（playseek 兜底，探测后决定）,无
+322,梨园频道,地方·河南,1,直播,dxtx.hntv.tv,https://dxtx.hntv.tv/live/lypd.m3u8?txSecret=10c771842a0be59e8b575d765173ec96&txTime=7B923E0A&wsSecret=41543190cdf375f1c73207222bb96542&wsTime=1769313549,1920×1080,400,未测,,好,0.92s,通过 60s,尝试（playseek 兜底，探测后决定）,有
+323,武术世界,地方·河南,1,直播,live.dxhmt.cn:9080,http://live.dxhmt.cn:9080/live/yshnpre.m3u8,1920×1080,379,未测,,好,0.76s,通过 60s,否（源未声明且非面板地址）,有
+324,永城新闻,地方·河南,1,直播,live.dxhmt.cn:9081,http://live.dxhmt.cn:9081/tv/11481-1.m3u8,1920×1080,128,未测,,好,1.06s,通过 60s,否（源未声明且非面板地址）,无
+325,永城综合,地方·河南,1,直播,tvpull.dxhmt.cn:9081,http://tvpull.dxhmt.cn:9081/tv/11481-1.m3u8,1920×1080,123,未测,,好,0.73s,通过 60s,否（源未声明且非面板地址）,无
+326,河南上街电视台,地方·河南,1,直播,tvpull.dxhmt.cn:9081,http://tvpull.dxhmt.cn:9081/tv/10106-1.m3u8,1920×1080,126,未测,,好,0.78s,通过 60s,否（源未声明且非面板地址）,无
+327,河南延津综合频道,地方·河南,1,直播,tvpull.dxhmt.cn:9081,http://tvpull.dxhmt.cn:9081/tv/10726-1.m3u8,1920×1080,126,未测,,好,0.75s,通过 60s,否（源未声明且非面板地址）,无
+328,荥阳综合,地方·河南,1,直播,tvpull.dxhmt.cn:9081,http://tvpull.dxhmt.cn:9081/tv/10182-1.m3u8,1920×1080,126,未测,,好,0.70s,通过 60s,否（源未声明且非面板地址）,无
+329,宜昌三峡旅游生活,地方·湖北,1,直播,liveplay.ycrmt.cn,https://liveplay.ycrmt.cn/sxgd/lysh.m3u8,1920×1080,574,未测,,好,0.75s,通过 60s,否（源未声明且非面板地址）,无
+330,宜昌三峡综合,地方·湖北,1,直播,liveplay.ycrmt.cn,https://liveplay.ycrmt.cn/sxgd/zhpd.m3u8,1920×1080,248,未测,,好,0.74s,通过 60s,否（源未声明且非面板地址）,无
+331,武汉一台新闻综合,地方·湖北,1,直播,ls.qingting.fm,https://ls.qingting.fm/live/20198/64k.m3u8,未测,,未测,,未测,1.18s,通过 60s,否（源未声明且非面板地址）,无
+332,湖北江夏新闻综合,地方·湖北,1,直播,59.175.226.142:280,http://59.175.226.142:280/gb28181/xwzh.m3u8,720×576,34,未测,,偏低,0.73s,通过 60s,否（源未声明且非面板地址）,无
+333,荆门新闻综合,地方·湖北,1,直播,stream.jmtv.com.cn,http://stream.jmtv.com.cn/xwzh/sd/live.m3u8,1920×1080,138,未测,,好,0.76s,通过 60s,否（源未声明且非面板地址）,无
+334,湖南经视,地方·湖南,1,直播,p8.vzan.com,https://p8.vzan.com/slowlive/415983998730568937/live.m3u8,1920×1080,326,未测,,好,0.99s,通过 60s,否（源未声明且非面板地址）,有
+335,长沙新闻综合,地方·湖南,1,直播,ls.qingting.fm,http://ls.qingting.fm/live/4877.m3u8,未测,,未测,,未测,0.89s,通过 60s,否（源未声明且非面板地址）,无
+336,东莞新闻综合,地方·广东,1,直播,stream.sun0769.com,https://stream.sun0769.com/dgrtv1/mp4tv1_800/index.m3u8,1280×720,101,未测,,一般,1.01s,通过 60s,否（源未声明且非面板地址）,有
+337,南国都市,地方·广东,1,直播,tencentplay.gztv.com,http://tencentplay.gztv.com/live/nanguodushi.m3u8?txSecret=140110ae3d6c936a77f94c4f4d85b0d3&txTime=18d57929bd4,1920×1080,517,未测,,好,0.84s,通过 60s,尝试（playseek 兜底，探测后决定）,无
+338,广东新闻,地方·广东,1,直播,38.75.136.137:98,http://38.75.136.137:98/gslb/dsdqbv/gdxw.m3u8?auth=test20251009,1280×720,120,未测,,一般,2.78s,通过 40s,尝试（playseek 兜底，探测后决定）,有
+338,广东新闻,地方·广东,2,直播,38.75.136.137:98,http://38.75.136.137:98/gslb/dsdqpub/gdxw.m3u8?auth=testpub,1280×720,615,未测,,一般,4.24s,通过 70s,尝试（playseek 兜底，探测后决定）,有
+339,广东珠江,地方·广东,1,直播,38.75.136.137:98,http://38.75.136.137:98/gslb/dsdqbv/gdzj.m3u8?auth=test20251009,1920×1080,320,未测,,好,3.05s,通过 60s,尝试（playseek 兜底，探测后决定）,有
+339,广东珠江,地方·广东,2,直播,38.75.136.137:98,http://38.75.136.137:98/gslb/dsdqpub/gdzj.m3u8?auth=testpub,1920×1080,309,未测,,好,3.14s,通过 60s,尝试（playseek 兜底，探测后决定）,有
+340,广州南国都市频道,地方·广东,1,直播,tencentplay.gztv.com,https://tencentplay.gztv.com/live/nanguodushi.m3u8?txSecret=7a9302751803950aa7bee6994f477b11&txTime=19182c0a3f6,1920×1080,177,未测,,好,0.98s,通过 60s,尝试（playseek 兜底，探测后决定）,无
+341,广州电视台新闻频道,地方·广东,1,直播,tencentplay.gztv.com,http://tencentplay.gztv.com/live/xinwen.m3u8?txSecret=d2c2db0b598c02ec1b5623728434d367&txTime=18d57929bd3,1280×720,138,未测,,一般,0.83s,通过 60s,尝试（playseek 兜底，探测后决定）,有
+342,广州电视台综合频道,地方·广东,1,直播,tencentplay.gztv.com,http://tencentplay.gztv.com/live/zonghes.m3u8?txSecret=c8dbe86d6f86eb1a21999ab479fd5667&txTime=18d3c4690e8,1280×720,134,未测,,一般,0.89s,通过 60s,尝试（playseek 兜底，探测后决定）,无
+342,广州电视台综合频道,地方·广东,2,直播,tencentplaybusiness.gztv.com,https://tencentplaybusiness.gztv.com/live/zonghes.m3u8,1280×720,83,未测,,一般,1.03s,通过 60s,尝试（playseek 兜底，探测后决定）,无
+343,南宁影视娱乐,地方·广西,1,直播,hls.nntv.cn,http://hls.nntv.cn/nnlive/YSYL_244.m3u8,1280×720,262,未测,,一般,2.30s,通过 60s,否（源未声明且非面板地址）,无
+344,南宁都市生活,地方·广西,1,直播,615bbf179ba53515dccad7b1da5d1ad9.livehwc3.cn,http://615bbf179ba53515dccad7b1da5d1ad9.livehwc3.cn/hls.nntv.cn/nnlive/WLSH_24.m3u8?sub_m3u8=true&edge_slice=true&user_session_id=2598844eaee8a4265e706fc14b3fc11d,1280×720,233,未测,,一般,1.08s,通过 60s,尝试（playseek 兜底，探测后决定）,无
+345,广西综艺旅游,地方·广西,1,直播,111.59.24.227:8181,http://111.59.24.227:8181/tsfile/live/1001_1.m3u8?authid=0&key=txiptv&playlive=1,720×576,3000,未测,,偏低,1.03s,通过 60s,尝试（playseek 兜底，探测后决定）,有
+346,灌阳新闻综合,地方·广西,1,直播,ls.qingting.fm,https://ls.qingting.fm/live/5043/64k.m3u8,未测,,未测,,未测,1.27s,通过 60s,否（源未声明且非面板地址）,无
+347,海南新闻,地方·海南,1,直播,ls.qingting.fm,http://ls.qingting.fm/live/1861.m3u8,未测,,未测,,未测,1.21s,通过 60s,否（源未声明且非面板地址）,有
+348,乐至综合频道,地方·四川,1,直播,175.155.106.72:89,http://175.155.106.72:89/live1/live1.m3u8,1920×1080,441,未测,,好,1.56s,通过 60s,否（源未声明且非面板地址）,无
+349,井研综合,地方·四川,1,直播,tvfile.jyrmt.cn,http://tvfile.jyrmt.cn/nmip-media/channellive/channel104452/playlist.m3u8,1920×1080,15,未测,,好,1.33s,通过 40s,否（源未声明且非面板地址）,无
+350,剑阁综合,地方·四川,1,直播,m3u8.channel.dzsm.com,https://m3u8.channel.dzsm.com/nmip-media/channellive/channel105549/playlist.m3u8,960×528,191,未测,,偏低,1.37s,通过 60s,否（源未声明且非面板地址）,无
+351,名山综合,地方·四川,1,直播,m3u8channel-bx.yunxya.com,https://m3u8channel-bx.yunxya.com/nmip-media/channellive/channel104666/playlist.m3u8,1920×1080,239,未测,,好,1.13s,通过 60s,否（源未声明且非面板地址）,无
+352,四川夹江新闻综合,地方·四川,1,直播,tvfile.jjrm.org.cn,http://tvfile.jjrm.org.cn/nmip-media/channellive/channel106282/playlist.m3u8,1920×1080,220,未测,,好,0.96s,通过 60s,否（源未声明且非面板地址）,无
+353,四川广安新闻综合,地方·四川,1,直播,live1.gatv.com.cn:85,http://live1.gatv.com.cn:85/live/XWZH.m3u8,1920×1080,385,未测,,好,0.98s,通过 60s,否（源未声明且非面板地址）,无
+354,四川泸州新闻综合,地方·四川,1,直播,m3u8.channel.luzhoubs.com,http://m3u8.channel.luzhoubs.com/nmip-media/channellive/channel106011/playlist.m3u8,1280×720,91,未测,,一般,0.92s,通过 60s,否（源未声明且非面板地址）,有
+355,四川泸州科教频道,地方·四川,1,直播,m3u8.channel.luzhoubs.com,http://m3u8.channel.luzhoubs.com/nmip-media/channellive/channel103074/playlist.m3u8,1280×720,92,未测,,一般,0.91s,通过 60s,否（源未声明且非面板地址）,无
+356,四川科教,地方·四川,1,直播,182.150.115.21:8030,http://182.150.115.21:8030/pcgacg/pcgacg_0.m3u8,1920×1080,357,未测,,好,1.16s,通过 60s,否（源未声明且非面板地址）,有
+357,四川金川乡村频道,地方·四川,1,直播,live.jinchuanrmt.com:90,http://live.jinchuanrmt.com:90/live/jcxc.m3u8,1024×576,205,未测,,偏低,0.93s,通过 60s,否（源未声明且非面板地址）,无
+357,四川金川乡村频道,地方·四川,2,直播,139.203.180.9:90,http://139.203.180.9:90/live/jcxc.m3u8,1024×576,146,未测,,偏低,0.90s,通过 60s,否（源未声明且非面板地址）,无
+358,四川黑水新闻综合,地方·四川,1,直播,live.schstv.com:90,http://live.schstv.com:90/live/xwzh.m3u8,1920×1080,113,未测,,好,0.99s,通过 60s,否（源未声明且非面板地址）,无
+359,夹江新闻综合,地方·四川,1,直播,tvfile.jjrm.org.cn,http://tvfile.jjrm.org.cn/nmip-media/channellive/channel106282/playlist.m3u8?zsicd,1920×1080,220,未测,,好,1.06s,通过 40s,尝试（playseek 兜底，探测后决定）,无
+360,广元综合频道,地方·四川,1,直播,m3u8.channel.dzsm.com,https://m3u8.channel.dzsm.com/nmip-media/channellive/channel100999/playlist.m3u8,1280×720,257,未测,,一般,1.35s,通过 60s,否（源未声明且非面板地址）,无
+361,广安公共频道,地方·四川,1,直播,live1.gatv.com.cn:85,http://live1.gatv.com.cn:85/live/GGPD.m3u8,1920×1080,452,未测,,好,0.98s,通过 60s,否（源未声明且非面板地址）,无
+361,广安公共频道,地方·四川,2,直播,live1.gatv.com.cn:85,http://live1.gatv.com.cn:85/live/GGPD_ggpdzm.m3u8?zsicd,720×576,107,未测,,偏低,0.85s,通过 60s,否（源未声明且非面板地址）,无
+362,旺苍新闻综合,地方·四川,1,直播,channel.wcrmt.cn:80,http://channel.wcrmt.cn:80/nmip-media/channellive/channel105268/playlist.m3u8,1920×1080,288,未测,,好,1.10s,通过 60s,否（源未声明且非面板地址）,无
+363,朝天综合,地方·四川,1,直播,m3u8.channel.dzsm.com,https://m3u8.channel.dzsm.com/nmip-media/channellive/channel104601/playlist.m3u8,960×528,222,未测,,偏低,1.37s,通过 60s,否（源未声明且非面板地址）,无
+364,松潘新闻综合,地方·四川,1,拉不到,live.spccmc.com:90,http://live.spccmc.com:90/live/spxwzh.m3u8?zsicd,1920×1080,293,未测,,好,1.06s,通过 60s,尝试（playseek 兜底，探测后决定）,无
+365,沐川综合频道,地方·四川,1,直播,tvfile.mcrm.org.cn,http://tvfile.mcrm.org.cn/nmip-media/channellive/channel103064/playlist.m3u8,1920×1080,358,未测,,好,1.10s,通过 60s,否（源未声明且非面板地址）,无
+366,泸县新闻综合,地方·四川,1,直播,m3u8channel.ganzitv.com,https://m3u8channel.ganzitv.com/nmip-media/channellive/channel1/playlist.m3u8,1280×720,247,未测,,一般,1.37s,通过 40s,否（源未声明且非面板地址）,无
+367,荥经综合,地方·四川,1,直播,m3u8channel-yj.yunxya.com,https://m3u8channel-yj.yunxya.com/nmip-media/channellive/channel101140/playlist.m3u8,1920×1080,263,未测,,好,1.02s,通过 60s,否（源未声明且非面板地址）,无
+368,金川新闻综合,地方·四川,1,直播,live.jinchuanrmt.com:90,http://live.jinchuanrmt.com:90/live/zhxw.m3u8?zsicd,1920×1080,142,未测,,好,0.94s,通过 60s,尝试（playseek 兜底，探测后决定）,无
+368,金川新闻综合,地方·四川,2,直播,139.203.180.9:90,http://139.203.180.9:90/live/zhxw.m3u8,1920×1080,131,未测,,好,0.92s,通过 60s,尝试（playseek 兜底，探测后决定）,无
+369,雅安新闻综合,地方·四川,1,直播,play.yunxya.com,https://play.yunxya.com/channellive/xinwen.m3u8,1920×1080,281,未测,,好,1.05s,通过 60s,否（源未声明且非面板地址）,无
+370,青川综合,地方·四川,1,直播,qcfile.qcrmt.com,http://qcfile.qcrmt.com/nmip-media/channellive/channel100933/playlist.m3u8,1920×1080,299,未测,,好,0.93s,通过 60s,否（源未声明且非面板地址）,无
+371,楚雄新闻综合,地方·云南,1,直播,hwapi.yntv.net,http://hwapi.yntv.net/ew265l/848y54.m3u8,1280×720,397,未测,,一般,0.89s,通过 60s,否（源未声明且非面板地址）,无
+372,陕西公共,地方·陕西,1,直播,ls.qingting.fm,http://ls.qingting.fm/live/1222.m3u8,未测,,未测,,未测,1.05s,通过 60s,否（源未声明且非面板地址）,无
+373,临夏市电视台,地方·甘肃,1,直播,124.152.34.102:8030,http://124.152.34.102:8030/wCMq71/wCMq71_0.m3u8,1920×1080,165,未测,,好,1.13s,通过 64s,否（源未声明且非面板地址）,无
+374,兰州文旅,地方·甘肃,1,直播,liveplus.lzr.com.cn,https://liveplus.lzr.com.cn/wlpd/HD/live.m3u8,1920×1080,212,未测,,好,1.33s,通过 60s,否（源未声明且非面板地址）,有
+375,兰州新闻综合,地方·甘肃,1,直播,liveplus.lzr.com.cn,https://liveplus.lzr.com.cn/xwzh/HD/live.m3u8,1920×1080,164,未测,,好,1.17s,通过 60s,否（源未声明且非面板地址）,有
+376,天祝综合,地方·甘肃,1,直播,play.kankanlive.com,https://play.kankanlive.com/live/1656487214793905.m3u8,1920×1080,5,未测,,好,2.24s,通过 60s,否（源未声明且非面板地址）,无
+377,张掖新闻综合,地方·甘肃,1,直播,play.kankanlive.com,https://play.kankanlive.com/live/1720583434627241.m3u8,1920×1080,8,未测,,好,3.36s,通过 60s,否（源未声明且非面板地址）,无
+378,甘肃经济,地方·甘肃,1,直播,satellitepull.cnr.cn,https://satellitepull.cnr.cn/live/wxgshhzs/playlist.m3u8,未测,,未测,,未测,3.82s,通过 60s,否（源未声明且非面板地址）,无
+379,甘肃都市,地方·甘肃,1,直播,satellitepull.cnr.cn,https://satellitepull.cnr.cn/live/wxgsdstb/playlist.m3u8,未测,,未测,,未测,3.80s,通过 60s,否（源未声明且非面板地址）,无
+380,白银综合频道,地方·甘肃,1,直播,play.kankanlive.com,http://play.kankanlive.com/live/1720408089419110.m3u8,1920×1080,24,未测,,好,1.87s,通过 60s,否（源未声明且非面板地址）,无
+381,宁夏公共,地方·宁夏,1,直播,hls.ningxiahuangheyun.com,https://hls.ningxiahuangheyun.com/live/nxgg1M.m3u8,1280×720,241,未测,,一般,1.50s,通过 60s,否（源未声明且非面板地址）,有
+382,宁夏文旅,地方·宁夏,1,直播,hls.ningxiahuangheyun.com,https://hls.ningxiahuangheyun.com/live/nxwl1M.m3u8,1280×720,189,未测,,一般,1.45s,通过 60s,否（源未声明且非面板地址）,有
+383,新疆九师电视台,地方·新疆,1,直播,liveout.btzx.com.cn,https://liveout.btzx.com.cn/3pyc0h/dbfvwu.m3u8,1920×1080,506,未测,,好,1.14s,通过 60s,否（源未声明且非面板地址）,无
+384,新疆可克达拉综合,地方·新疆,1,直播,test5.btzx.com.cn:80,http://test5.btzx.com.cn:80/live/kkdl.stream/playlist.m3u8,1920×1080,241,未测,,好,1.79s,通过 60s,否（源未声明且非面板地址）,无
+385,新疆奎屯汉语综合,地方·新疆,1,直播,218.84.12.186:8001,http://218.84.12.186:8001/hls/main/playlist.m3u8,1920×1080,5,未测,,好,1.30s,通过 60s,否（源未声明且非面板地址）,无
+386,新疆石河子新闻综合,地方·新疆,1,直播,124.88.144.73:1935,http://124.88.144.73:1935/live/xwzh/playlist.m3u8,1920×1080,208,未测,,好,1.52s,通过 60s,否（源未声明且非面板地址）,无
+387,玛纳斯,地方·新疆,1,直播,218.84.127.245:1026,http://218.84.127.245:1026/hls/main1/playlist.m3u8?zxinjd,1920×1080,257,未测,,好,3.51s,通过 60s,尝试（playseek 兜底，探测后决定）,无
+388,玛纳斯综合,地方·新疆,1,直播,218.84.127.245:1026,"http://218.84.127.245:1026/hls/main1/playlist.m3u8?zxinjd,",1920×1080,257,未测,,好,1.43s,通过 60s,尝试（playseek 兜底，探测后决定）,无
+389,内蒙古蒙语文化,地方·内蒙古,1,直播,play1-qk.nmtv.cn,http://play1-qk.nmtv.cn/live/1769652109096027.m3u8,1920×1080,284,未测,,好,0.74s,通过 60s,否（源未声明且非面板地址）,无
+390,赤峰新闻综合,地方·内蒙古,1,直播,play1-qk.nmtv.cn,http://play1-qk.nmtv.cn/live/1735546697341033.m3u8,1920×1080,229,未测,,好,0.98s,通过 60s,否（源未声明且非面板地址）,无
+391,CHC动作电影,电影,1,直播,38.75.136.137:98,http://38.75.136.137:98/gslb/dsdqbv/chcdz.m3u8?auth=test20251009,1920×1080,313,未测,,好,2.49s,通过 60s,尝试（playseek 兜底，探测后决定）,有
+391,CHC动作电影,电影,2,直播,38.75.136.137:98,http://38.75.136.137:98/gslb/dsdqpub/chcdz.m3u8?auth=testpub,1920×1080,135,未测,,好,2.53s,通过 60s,尝试（playseek 兜底，探测后决定）,有
+392,CHC家庭影院,电影,1,直播,38.75.136.137:98,http://38.75.136.137:98/gslb/dsdqbv/chcjt.m3u8?auth=test20251009,1920×1080,380,未测,,好,3.24s,通过 60s,尝试（playseek 兜底，探测后决定）,有
+392,CHC家庭影院,电影,2,直播,38.75.136.137:98,http://38.75.136.137:98/gslb/dsdqpub/chcjt.m3u8?auth=testpub,1920×1080,226,未测,,好,2.87s,通过 60s,尝试（playseek 兜底，探测后决定）,有
+393,CHC影迷电影,电影,1,直播,101.35.240.114:88,http://101.35.240.114:88/live.php?id=CHC影迷电影,1280×720,251,未测,,一般,0.95s,通过 60s,是 · 显式模板 3 天,有
+394,上虞文化影院,电影,1,直播,l.cztvcloud.com,http://l.cztvcloud.com/channels/lantian/SXshangyu2/720p.m3u8,1920×1080,478,未测,,好,0.87s,通过 60s,否（源未声明且非面板地址）,无
+395,句容影院频道,电影,1,直播,jrlive.jrntv.com,http://jrlive.jrntv.com/live/_definst_/yingshis/chunklist_w1994429382.m3u8?zjiangsd,720×576,1,未测,,偏低,1.25s,通过 60s,尝试（playseek 兜底，探测后决定）,无
+395,句容影院频道,电影,2,直播,jrlive.jrntv.com,http://jrlive.jrntv.com/live/_definst_/yingshis/playlist.m3u8?zjiangsd,720×576,1,未测,,偏低,1.02s,通过 60s,尝试（playseek 兜底，探测后决定）,无
+396,欢笑剧场,电影,1,直播,38.75.136.137:98,http://38.75.136.137:98/gslb/dsdqpub/hxjchd.m3u8?auth=testpub,1920×1080,269,未测,,好,2.60s,通过 60s,尝试（playseek 兜底，探测后决定）,有
+396,欢笑剧场,电影,2,直播,38.75.136.137:98,http://38.75.136.137:98/gslb/dsdqbv/hxjchd.m3u8?auth=test20251009,1920×1080,223,未测,,好,3.04s,通过 60s,尝试（playseek 兜底，探测后决定）,有
+397,都市剧场,电影,1,直播,38.75.136.137:98,http://38.75.136.137:98/gslb/dsdqbv/dsjchd.m3u8?auth=test20251009,1920×1080,641,未测,,好,2.89s,通过 60s,尝试（playseek 兜底，探测后决定）,有
+397,都市剧场,电影,2,直播,38.75.136.137:98,http://38.75.136.137:98/gslb/dsdqpub/dsjchd.m3u8?auth=testpub,1920×1080,479,未测,,好,3.03s,通过 60s,尝试（playseek 兜底，探测后决定）,有
+398,CGTN纪录,纪实,1,直播,english-livebkali.cgtn.com,https://english-livebkali.cgtn.com/live/doccgtn_0.m3u8,1920×1080,498,未测,,好,0.83s,通过 60s,否（源未声明且非面板地址）,有
+398,CGTN纪录,纪实,2,直播,english-livetx.cgtn.com,https://english-livetx.cgtn.com/hls/yypdjlctzb_hd.m3u8,1280×720,265,未测,,一般,1.36s,通过 60s,否（源未声明且非面板地址）,有
+398,CGTN纪录,纪实,3,直播,0472.org,https://0472.org/hls/cgtnd.m3u8,1280×720,243,未测,,一般,1.51s,通过 60s,否（源未声明且非面板地址）,有
+399,河北少儿,少儿,1,直播,1.94.31.214,http://1.94.31.214/php/hebei.php?id=sekj,960×540,142,未测,,偏低,1.07s,通过 60s,尝试（playseek 兜底，探测后决定）,无
+400,福建少儿,少儿,1,直播,ip1.xiaomidadi.cn:8004,http://ip1.xiaomidadi.cn:8004/pull/gxKimx73f16rgA4w/hls.m3u8,未测,,未测,,未测,0.85s,通过 60s,否（源未声明且非面板地址）,有
+401,黑龙江少儿,少儿,1,直播,ls.qingting.fm,https://ls.qingting.fm/live/4972/64k.m3u8,未测,,未测,,未测,1.16s,通过 60s,否（源未声明且非面板地址）,有
+402,五星体育,体育,1,直播,101.35.240.114:88,http://101.35.240.114:88/live.php?id=五星体育,1920×1080,20,未测,,好,0.98s,通过 60s,尝试（playseek 兜底，探测后决定）,有
+403,广东体育,体育,1,直播,38.75.136.137:98,http://38.75.136.137:98/gslb/dsdqpub/gdty.m3u8?auth=testpub,1280×720,319,未测,,一般,2.46s,通过 40s,尝试（playseek 兜底，探测后决定）,有
+404,韩国EBS少儿,日韩,1,直播,ebsonairios.ebs.co.kr,http://ebsonairios.ebs.co.kr/ebsutablet500k/tablet500k/playlist.m3u8,640×360,67,未测,,偏低,1.03s,通过 60s,否（源未声明且非面板地址）,无
+405,CGTN英语,其他,1,直播,english-livebkali.cgtn.com,https://english-livebkali.cgtn.com/live/encgtn_0.m3u8,1920×1080,517,未测,,好,0.95s,通过 60s,否（源未声明且非面板地址）,有
+405,CGTN英语,其他,2,直播,0472.org,https://0472.org/hls/cgtn.m3u8,1280×720,278,未测,,一般,2.32s,通过 60s,否（源未声明且非面板地址）,有
+405,CGTN英语,其他,3,直播,english-livetx.cgtn.com,http://english-livetx.cgtn.com/hls/yypdyyctzb_hd.m3u8,1280×720,268,未测,,一般,1.36s,通过 40s,否（源未声明且非面板地址）,有
+406,CGTN西班牙语,其他,1,直播,0472.org,https://0472.org/hls/cgtnx.m3u8,1920×1080,563,未测,,好,1.79s,通过 60s,否（源未声明且非面板地址）,有
+406,CGTN西班牙语,其他,2,直播,espanol-liveali.cgtn.com,http://espanol-liveali.cgtn.com/hls/LSveOGBaBw41Ea7ukkVAUdKQ220802LSTexu6xAuFH8VZNBLE1ZNEa220802cd.m3u8,1920×1080,487,未测,,好,0.87s,通过 60s,否（源未声明且非面板地址）,有
+407,CGTN阿语,其他,1,直播,0472.org,https://0472.org/hls/cgtna.m3u8,1920×1080,499,未测,,好,1.64s,通过 60s,否（源未声明且非面板地址）,有
+408,中国教育一台,其他,1,直播,38.75.136.137:98,http://38.75.136.137:98/gslb/dsdqpub/cetv1hd.m3u8?auth=testpub,1920×1080,500,未测,,好,3.06s,通过 60s,尝试（playseek 兜底，探测后决定）,无
+408,中国教育一台,其他,2,直播,38.75.136.137:98,http://38.75.136.137:98/gslb/dsdqbv/cetv1hd.m3u8?auth=test20251009,1280×720,55,未测,,一般,3.95s,通过 60s,尝试（playseek 兜底，探测后决定）,无
+409,中国教育三台,其他,1,直播,38.75.136.137:98,http://38.75.136.137:98/gslb/dsdqbv/cetv3.m3u8?auth=test20251009,720×576,262,未测,,偏低,2.68s,通过 70s,尝试（playseek 兜底，探测后决定）,无
+409,中国教育三台,其他,2,直播,38.75.136.137:98,http://38.75.136.137:98/gslb/dsdqpub/cetv3.m3u8?auth=testpub,720×576,256,未测,,偏低,3.43s,通过 60s,尝试（playseek 兜底，探测后决定）,无
+410,兵团五师双河影,其他,1,直播,liveout.btzx.com.cn,https://liveout.btzx.com.cn/62ds9e/6o77s4.m3u8?zxinjd,1920×1080,20,未测,,好,1.47s,通过 60s,尝试（playseek 兜底，探测后决定）,无
+411,兵团五师双河新闻综合,其他,1,直播,liveout.btzx.com.cn,http://liveout.btzx.com.cn/62ds9e/4nxdih.m3u8?fbl=,720×576,134,未测,,偏低,0.68s,通过 60s,尝试（playseek 兜底，探测后决定）,无
+412,兵团八师石河子新闻综合,其他,1,直播,124.88.144.73:1935,http://124.88.144.73:1935/live/xwzh/playlist.m3u8?zxinjd,1920×1080,208,未测,,好,1.51s,通过 60s,尝试（playseek 兜底，探测后决定）,无
+413,大立电视台,其他,1,直播,www.dalitv.com.tw:4568,http://www.dalitv.com.tw:4568/live/dali/index.m3u8,1280×720,79,未测,,一般,1.01s,通过 40s,否（源未声明且非面板地址）,无
+414,环球电视,其他,1,直播,utv1.hqtvzb.com:9999,http://utv1.hqtvzb.com:9999/hls/world.m3u8,1920×1080,599,未测,,好,0.96s,通过 40s,否（源未声明且非面板地址）,有
+415,第一财经,其他,1,直播,satellitepull.cnr.cn,http://satellitepull.cnr.cn/live/wx32dycjgb/playlist.m3u8,未测,,未测,,未测,3.66s,通过 60s,否（源未声明且非面板地址）,有

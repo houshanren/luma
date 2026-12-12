@@ -4,6 +4,7 @@
 
 - `Luma.Android/tv/src/main/assets/luma_tv.json` —— TV 端唯一的内嵌源（单源，`isPreferred=true`）
 - `docs/product/tv-live-package-report-2026-12-12.md` —— 验收报告（数字由 `final_doc.py` 回填）
+- `频道线路矩阵-2026-12-12.md` / `.csv` —— 总表：台号 / 台名 / 分组 / 源数 / 线路数 / 每条分辨率码率帧率 / 排序 / 节目单 / 回看（`python3 matrix.py` 生成）
 
 2026-12-12 那一轮的结果：**345 台 / 466 条线路 / 22 台带显式回看模板**；
 清单内 416 条有 3 分钟（或 1 分钟）连播验收记录且全部跑满，另外 50 条是央视 1080 面板线按 45 秒复测。

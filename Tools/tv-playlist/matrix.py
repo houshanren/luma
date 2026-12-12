@@ -17,8 +17,9 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(HERE))
 ASSET = os.path.join(ROOT, 'Luma.Android/tv/src/main/assets/luma_tv.json')
 D = lambda n: os.path.join(HERE, 'data', n)
-OUT_MD = os.path.join(ROOT, '频道线路矩阵-2026-12-12.md')
-OUT_CSV = os.path.join(ROOT, '频道线路矩阵-2026-12-12.csv')
+OUT_DIR = os.path.join(ROOT, 'docs/product')
+OUT_MD = os.path.join(OUT_DIR, '频道线路矩阵-2026-12-12.md')
+OUT_CSV = os.path.join(OUT_DIR, '频道线路矩阵-2026-12-12.csv')
 
 
 def load_json(path, default):

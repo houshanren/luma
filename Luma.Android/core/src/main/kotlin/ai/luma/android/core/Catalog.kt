@@ -25,6 +25,14 @@ data class CatalogItem(
     val coverURL: String,
     val remark: String,
     val publishedAtMs: Long? = null,
+    /// 源站分类名（`type_name`）：TV 端的频道页靠它把首页混合列表分到各栏目。
+    val typeName: String = "",
+    /// 源站分类 id（`type_id`）：同名分类（电影「剧情」/ 剧集「剧情」）只能靠它回到分类树里
+    /// 找父级，判断这条到底是电影还是剧集。非苹果 CMS 源没有这个字段，留空。
+    val typeId: String = "",
+    /// 条目自带的地区原文（maccms `vod_area`、iKanPP `area`）。
+    /// 可能是多值写法（`美国 / 日本`、`法国,比利时`），归一化交给 `RegionMatcher`。
+    val area: String = "",
 )
 
 data class CatalogPage(
@@ -48,6 +56,38 @@ data class CatalogDetail(
     val episodes: List<CatalogEpisode>,
     val synopsis: String,
     val facts: List<CatalogFact>,
+    /// 又名 / 别名（苹果 CMS `vod_sub`、iKanPP `alternateName`）。
+    val aka: String = "",
+    /// 一句话简介（`vod_blurb`），比长简介更适合放在头图下方。
+    val blurb: String = "",
+    /// 站点评分与评分人数（`vod_score` / `vod_score_num`、FoFo `rate`）。
+    val rating: Double? = null,
+    val ratingCount: Int? = null,
+    /// 片长（`vod_duration`）。
+    val duration: String = "",
+    /// 首播日期（`vod_pubdate` / `datePublished`）。
+    val releaseDate: String = "",
+    /// 总集数 / 是否完结 / 更新日（`vod_total` / `vod_isend` / `vod_weekday`）。
+    val totalEpisodes: Int? = null,
+    val isEnd: Boolean? = null,
+    val updateWeekday: String = "",
+    /// 横版图与剧照组（`vod_pic_slide` / `vod_pic_screenshot`、iKanPP 多图）。
+    val backdropURL: String = "",
+    val stills: List<String> = emptyList(),
+    /// 站点自带的豆瓣 id / 分（`vod_douban_id` / `vod_douban_score`）。
+    val doubanId: String = "",
+    val doubanScore: Double? = null,
+    /// 标签（`vod_tag` / `vod_class`）。
+    val tags: List<String> = emptyList(),
+)
+
+/// 分类页的筛选条件。苹果 CMS 的 `ac=detail` 原生支持 `area / year / by`，
+/// 网页类源没有这些参数，`filtered` 的默认实现会退回到普通分类页。
+data class CatalogFilter(
+    val area: String? = null,
+    val year: String? = null,
+    /// `by` 的取值：time（最新）/ hits（最热）/ score（评分）。
+    val order: String? = null,
 )
 
 interface CatalogProvider {
@@ -56,6 +96,18 @@ interface CatalogProvider {
     suspend fun category(source: CatalogSource, category: CatalogCategory, page: Int): CatalogPage
     suspend fun search(source: CatalogSource, keyword: String, page: Int): CatalogPage
     suspend fun detail(source: CatalogSource, itemID: String): CatalogDetail
+
+    /// 带筛选的分类页。默认不认筛选参数，直接走普通分类 —— 源站支不支持由实现方决定。
+    suspend fun filtered(
+        source: CatalogSource,
+        category: CatalogCategory,
+        page: Int,
+        filter: CatalogFilter,
+    ): CatalogPage = category(source, category, page)
+
+    /// 取真实播放地址：苹果 CMS 直接把选集里的 url 补成绝对地址，
+    /// 网页类站点（FoFo / IKanPP / Kubb）要再打一次接口才拿得到。
+    suspend fun stream(source: CatalogSource, episode: CatalogEpisode): CatalogStreamInfo
 }
 
 data class CatalogSource(
@@ -165,6 +217,34 @@ class MaccmsProvider : CatalogProvider {
         return page(from = json, page = page, source = source)
     }
 
+    /// 苹果 CMS 的筛选就是分类接口多带三个参数：`area`（地区）、`year`（年份）、`by`（排序）。
+    /// `area` 只有部分源真的认（量子），其它源传了等于没传，还会让人误以为筛过了——
+    /// 所以只对能力表里声明了 `area` 的源发送。
+    override suspend fun filtered(
+        source: CatalogSource,
+        category: CatalogCategory,
+        page: Int,
+        filter: CatalogFilter,
+    ): CatalogPage {
+        val query = linkedMapOf(
+            "ac" to "detail",
+            "t" to category.targetId,
+            "pg" to page.toString(),
+        )
+        val capability = RegionCapabilities.of(source)
+        if (capability.parameter == "area") {
+            filter.area?.takeIf { it.isNotBlank() }?.let { query["area"] = it }
+        }
+        filter.year?.takeIf { it.isNotBlank() }?.let { query["year"] = it }
+        filter.order?.takeIf { it.isNotBlank() }?.let { query["by"] = it }
+        // 认 pagesize 的站一次给 40 条：地区筛选靠「多拉候选再本地剔除」，
+        // 每页 20 → 40 等于同样请求数下候选翻倍（实测与延迟见文档 §11）。
+        val wanted = capability.pageSize.takeIf { it > 0 && capability.pageParam != null }
+        if (wanted != null) query[capability.pageParam!!] = wanted.toString()
+        val json = fetch(source, query)
+        return page(from = json, page = page, source = source, pageSize = wanted ?: 20)
+    }
+
     override suspend fun search(source: CatalogSource, keyword: String, page: Int): CatalogPage {
         val json = fetch(source, mapOf("ac" to "detail", "wd" to keyword, "pg" to page.toString()))
         return page(from = json, page = page, source = source)
@@ -183,16 +263,63 @@ class MaccmsProvider : CatalogProvider {
             "年份" to "vod_year",
             "地区" to "vod_area",
             "语言" to "vod_lang",
+            "片长" to "vod_duration",
+            "首播" to "vod_pubdate",
+            "又名" to "vod_sub",
             "导演" to "vod_director",
+            "编剧" to "vod_writer",
             "主演" to "vod_actor",
         ).forEach { (label, key) ->
             text(raw, key)?.let { facts += CatalogFact(label, it) }
         }
         text(raw, "vod_remarks")?.let { facts += CatalogFact("备注", it) }
-        return CatalogDetail(item, episodes, synopsis, facts)
+        text(raw, "vod_weekday")?.let { facts += CatalogFact("更新", "每周 $it") }
+        val total = text(raw, "vod_total")?.toIntOrNull()?.takeIf { it > 0 }
+        val serial = text(raw, "vod_serial")?.toIntOrNull()?.takeIf { it > 0 }
+        (total ?: serial)?.let { facts += CatalogFact("集数", if (total != null) "全 $it 集" else "已更新 $it 集") }
+        text(raw, "vod_hits")?.toLongOrNull()?.takeIf { it > 0 }?.let {
+            facts += CatalogFact("热度", compactNumber(it))
+        }
+        return CatalogDetail(
+            item = item,
+            episodes = episodes,
+            synopsis = synopsis,
+            facts = facts,
+            aka = text(raw, "vod_sub").orEmpty(),
+            blurb = WebSupport.stripTags(raw.optString("vod_blurb")),
+            rating = text(raw, "vod_score")?.toDoubleOrNull()?.takeIf { it > 0 },
+            ratingCount = text(raw, "vod_score_num")?.toIntOrNull()?.takeIf { it > 0 },
+            duration = text(raw, "vod_duration").orEmpty(),
+            releaseDate = text(raw, "vod_pubdate").orEmpty(),
+            totalEpisodes = total,
+            isEnd = text(raw, "vod_isend")?.let { it == "1" },
+            updateWeekday = text(raw, "vod_weekday").orEmpty(),
+            backdropURL = WebSupport.fixURL(text(raw, "vod_pic_slide"), source.baseURL),
+            stills = splitShots(raw.optString("vod_pic_screenshot"), source),
+            doubanId = text(raw, "vod_douban_id").orEmpty(),
+            doubanScore = text(raw, "vod_douban_score")?.toDoubleOrNull()?.takeIf { it > 0 },
+            tags = text(raw, "vod_tag")?.split(',', '/', '，')
+                ?.map { it.trim() }?.filter { it.isNotEmpty() }.orEmpty(),
+        )
     }
 
-    fun stream(source: CatalogSource, episode: CatalogEpisode): CatalogStreamInfo {
+    /// `vod_pic_screenshot`：`$` 分隔，偶见 `#` 或换行，全部按分隔符拆开只留 http 地址。
+    private fun splitShots(raw: String?, source: CatalogSource): List<String> {
+        if (raw.isNullOrBlank()) return emptyList()
+        return raw.split('$', '#', '\n', '|')
+            .map { it.trim() }
+            .filter { it.startsWith("http") }
+            .distinct()
+            .map { WebSupport.fixURL(it, source.baseURL) }
+    }
+
+    private fun compactNumber(value: Long): String = when {
+        value >= 100_000_000 -> String.format(Locale.US, "%.1f亿", value / 100_000_000.0)
+        value >= 10_000 -> String.format(Locale.US, "%.1f万", value / 10_000.0)
+        else -> value.toString()
+    }
+
+    override suspend fun stream(source: CatalogSource, episode: CatalogEpisode): CatalogStreamInfo {
         val url = WebSupport.fixURL(episode.url, source.baseURL)
         return CatalogStreamInfo(
             url = url,
@@ -226,11 +353,11 @@ class MaccmsProvider : CatalogProvider {
         return result
     }
 
-    private fun page(from: JSONObject, page: Int, source: CatalogSource): CatalogPage {
+    private fun page(from: JSONObject, page: Int, source: CatalogSource, pageSize: Int = 20): CatalogPage {
         val list = from.optJSONArray("list") ?: JSONArray()
         val items = (0 until list.length()).mapNotNull { parseItem(list.optJSONObject(it) ?: return@mapNotNull null, source) }
         val totalPages = from.optInt("pagecount", 0)
-        val hasMore = if (totalPages > 0) page < totalPages else items.size >= 20
+        val hasMore = if (totalPages > 0) page < totalPages else items.size >= pageSize
         return CatalogPage(items = items, page = page, hasMore = hasMore)
     }
 
@@ -243,6 +370,9 @@ class MaccmsProvider : CatalogProvider {
             coverURL = WebSupport.fixURL(text(raw, "vod_pic"), source.baseURL),
             remark = text(raw, "vod_remarks").orEmpty(),
             publishedAtMs = parseDate(text(raw, "vod_time") ?: text(raw, "vod_time_add")),
+            typeName = text(raw, "type_name").orEmpty(),
+            typeId = text(raw, "type_id").orEmpty(),
+            area = text(raw, "vod_area").orEmpty(),
         )
     }
 
@@ -296,9 +426,13 @@ data class CatalogStreamInfo(
 )
 
 object CatalogProviders {
-    /// Android 端只落地苹果 CMS；其它站点类型明确返回 null，由界面显示「暂未适配」。
-    fun provider(kind: String): CatalogProvider? = when (kind) {
+    /// 内置影院源里出现的站点类型：maccms 走 JSON 接口，其余三种是网页站点。
+    /// 未知类型返回 null，由界面显示「暂未适配」，不要静默当成 maccms。
+    fun provider(kind: String, categories: List<CatalogCategory> = emptyList()): CatalogProvider? = when (kind) {
         "maccms", "" -> MaccmsProvider()
+        "fofo" -> FoFoProvider(categories)
+        "ikanpp", "9fa9fa" -> IKanPPProvider(categories)
+        "iyf" -> IYFProvider(categories)
         else -> null
     }
 }

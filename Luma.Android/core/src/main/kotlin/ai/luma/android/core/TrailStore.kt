@@ -15,6 +15,8 @@ data class TrailEntry(
     val kind: String,
     val sourceID: String = "",
     val sourceName: String = "",
+    /// 源站里的条目 id：影院续播要靠它回查详情与选集。
+    val itemID: String = "",
     val title: String,
     val subtitle: String? = null,
     val coverURL: String = "",

@@ -15,6 +15,21 @@ data class HostSourcesPayload(
 )
 
 @Serializable
+data class HostCategory(
+    val id: String = "",
+    val title: String = "",
+    val isGroup: Boolean = false,
+    val children: List<HostCategory> = emptyList(),
+) {
+    fun toCatalog(): CatalogCategory = CatalogCategory(
+        id = id,
+        title = title,
+        isGroup = isGroup || children.isNotEmpty(),
+        children = children.map { it.toCatalog() },
+    )
+}
+
+@Serializable
 data class HostCatalogSource(
     val id: String = "",
     val name: String = "",
@@ -30,6 +45,11 @@ data class HostCatalogSource(
     val allowsInsecureTLS: Boolean? = null,
     val posterAspect: Double? = null,
     val isEnabled: Boolean = false,
+    /// 是否支持关键词搜索。个别苹果 CMS 站点忽略 `wd` 参数（永远返回最新一页），
+    /// 这种源参与搜索只会白占并发名额，内置源里显式标 false 跳过。
+    val searchable: Boolean = true,
+    /// 站点自带分类：导出的 `luma.sources` 里就带着，TV 端直接拿来铺频道，不用先联网问一遍。
+    val categories: List<HostCategory> = emptyList(),
 ) {
     val domain: String get() = if (kind == "maccms" || kind == "quanji") "cinema" else "catalog"
 }

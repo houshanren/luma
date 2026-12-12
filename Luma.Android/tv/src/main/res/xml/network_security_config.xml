@@ -1,0 +1,95 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Z9X 是 2019 年固件，系统里只有 137 个根证书（/system/etc/security/cacerts），
+  访问用新根证书的 HTTPS 直播源会报 Unacceptable certificate（ Certainly R1、
+  Apple Public Server RSA CA 11 - G1、GTS R4 等）。
+  这里在系统根之外并入 App 自带的 {ca_*}：
+  · 取 macOS 系统根证书库 + LibreSSL bundle 共 184 个根，与设备 137 个做差集，
+    补齐缺失的 77 个（Certainly / Apple G3 / GTS R4 / DigiCert G5 / Sectigo E46 等）。
+  · 同时放开用户证书，方便现场再装 CA；明文也放开，很多直播源本身还是 http。
+-->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="true">
+        <trust-anchors>
+            <certificates src="system" />
+            <certificates src="user" />
+            <certificates src="@raw/ca_01419da9" />
+            <certificates src="@raw/ca_0d01cc9c" />
+            <certificates src="@raw/ca_128f4b91" />
+            <certificates src="@raw/ca_1ae85e5e" />
+            <certificates src="@raw/ca_1b0f7e5c" />
+            <certificates src="@raw/ca_1ec40989" />
+            <certificates src="@raw/ca_24a5a1df" />
+            <certificates src="@raw/ca_252252d2" />
+            <certificates src="@raw/ca_2c63f966" />
+            <certificates src="@raw/ca_2d21b73c" />
+            <certificates src="@raw/ca_302904dd" />
+            <certificates src="@raw/ca_304d27c3" />
+            <certificates src="@raw/ca_3afde786" />
+            <certificates src="@raw/ca_3bb9af01" />
+            <certificates src="@raw/ca_3c899c73" />
+            <certificates src="@raw/ca_41a3f684" />
+            <certificates src="@raw/ca_436a93b8" />
+            <certificates src="@raw/ca_4b18226d" />
+            <certificates src="@raw/ca_4c3982f2" />
+            <certificates src="@raw/ca_4d41722b" />
+            <certificates src="@raw/ca_53a1b57a" />
+            <certificates src="@raw/ca_53e53ab3" />
+            <certificates src="@raw/ca_5acf816d" />
+            <certificates src="@raw/ca_5fdd185d" />
+            <certificates src="@raw/ca_608da411" />
+            <certificates src="@raw/ca_661273b5" />
+            <certificates src="@raw/ca_6b03dec0" />
+            <certificates src="@raw/ca_6e8bf996" />
+            <certificates src="@raw/ca_76763419" />
+            <certificates src="@raw/ca_80ec830e" />
+            <certificates src="@raw/ca_83e9984f" />
+            <certificates src="@raw/ca_8794b4e3" />
+            <certificates src="@raw/ca_88e09f82" />
+            <certificates src="@raw/ca_94bd6eb5" />
+            <certificates src="@raw/ca_9591a472" />
+            <certificates src="@raw/ca_98103c5a" />
+            <certificates src="@raw/ca_985c1f52" />
+            <certificates src="@raw/ca_9aef356c" />
+            <certificates src="@raw/ca_9d130f05" />
+            <certificates src="@raw/ca_9eeb53aa" />
+            <certificates src="@raw/ca_a47194be" />
+            <certificates src="@raw/ca_a5ccd190" />
+            <certificates src="@raw/ca_a9d40e02" />
+            <certificates src="@raw/ca_aecd90b3" />
+            <certificates src="@raw/ca_af0a276f" />
+            <certificates src="@raw/ca_b74d2bd5" />
+            <certificates src="@raw/ca_b7fe040a" />
+            <certificates src="@raw/ca_b92fd57f" />
+            <certificates src="@raw/ca_bb055c90" />
+            <certificates src="@raw/ca_bd43e1dd" />
+            <certificates src="@raw/ca_c44cc0c0" />
+            <certificates src="@raw/ca_c559d742" />
+            <certificates src="@raw/ca_c6127c60" />
+            <certificates src="@raw/ca_c7f1359b" />
+            <certificates src="@raw/ca_cbb3f32b" />
+            <certificates src="@raw/ca_d001eb9a" />
+            <certificates src="@raw/ca_d278c9fa" />
+            <certificates src="@raw/ca_d39b0a2c" />
+            <certificates src="@raw/ca_d96b65e2" />
+            <certificates src="@raw/ca_da7377f6" />
+            <certificates src="@raw/ca_ded8f535" />
+            <certificates src="@raw/ca_e071171e" />
+            <certificates src="@raw/ca_e101c867" />
+            <certificates src="@raw/ca_e7c037b4" />
+            <certificates src="@raw/ca_e915458f" />
+            <certificates src="@raw/ca_edcbddb5" />
+            <certificates src="@raw/ca_edd09502" />
+            <certificates src="@raw/ca_ee035825" />
+            <certificates src="@raw/ca_f013ecaf" />
+            <certificates src="@raw/ca_f058632f" />
+            <certificates src="@raw/ca_f0cd152c" />
+            <certificates src="@raw/ca_f11cb382" />
+            <certificates src="@raw/ca_f1d25154" />
+            <certificates src="@raw/ca_f459871d" />
+            <certificates src="@raw/ca_f5738a8f" />
+            <certificates src="@raw/ca_f8fc53da" />
+            <certificates src="@raw/ca_fd6aad52" />
+        </trust-anchors>
+    </base-config>
+</network-security-config>

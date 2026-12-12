@@ -35,4 +35,7 @@ dependencies {
     implementation("androidx.core:core-ktx:1.15.0")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.10.1")
     implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.8.0")
+
+    // 地区归一 / 能力表是纯 Kotlin，不碰 Android API，直接跑 JVM 单测。
+    testImplementation("junit:junit:4.13.2")
 }

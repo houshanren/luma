@@ -955,6 +955,7 @@ fun CatalogDetailPage(
                                     val first = episodes.firstOrNull() ?: return@clickable
                                     val provider = CatalogProviders.provider(source.kind) as? MaccmsProvider
                                         ?: return@clickable
+                                    scope.launch {
                                     val stream = provider.stream(source, first)
                                     app.play(
                                         PlayRequest(
@@ -978,6 +979,7 @@ fun CatalogDetailPage(
                                             coverURL = item.coverURL,
                                         ),
                                     )
+                                    }
                                 }
                                 .padding(horizontal = 18.dp, vertical = 9.dp),
                             contentAlignment = Alignment.Center,
@@ -1057,6 +1059,7 @@ fun CatalogDetailPage(
                                         .clickable {
                                             val provider = CatalogProviders.provider(source.kind) as? MaccmsProvider
                                                 ?: return@clickable
+                                            scope.launch {
                                             val stream = provider.stream(source, episode)
                                             app.play(
                                                 PlayRequest(
@@ -1080,6 +1083,7 @@ fun CatalogDetailPage(
                                                     coverURL = item.coverURL,
                                                 ),
                                             )
+                                            }
                                         }
                                         .padding(vertical = 9.dp),
                                     contentAlignment = Alignment.Center,

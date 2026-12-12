@@ -145,6 +145,12 @@ class HostSession(context: Context, private val kind: DeviceKind, deviceName: St
 
     fun authHeaders(): Map<String, String> = client?.authorizedHeaders().orEmpty()
 
+    /// AI 助手：主机有模型就回答，没连主机返回 null。异常交给界面显示原因。
+    suspend fun askAssistant(question: String, context: String = ""): Pair<String, String>? =
+        withContext(Dispatchers.IO) {
+            client?.askAssistant(question, context)
+        }
+
     fun unpair() {
         store.clear()
         endpoint = null

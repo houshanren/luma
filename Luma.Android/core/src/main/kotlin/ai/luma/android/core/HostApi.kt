@@ -17,6 +17,7 @@ import ai.luma.contract.SkillCodeApplyResponse
 import ai.luma.contract.SkillCodeResolveRequest
 import ai.luma.contract.SkillCodeResolveResponse
 import kotlinx.serialization.json.Json
+import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
 
@@ -114,6 +115,38 @@ class HostClient(private val endpoint: HostEndpoint, private val token: String?)
     fun query(offset: Int, limit: Int = 60): QueryPage {
         val body = getJson("${HostRoutes.query}?offset=$offset&limit=$limit")
         return parseBody("分页") { json.decodeFromString(HostQueryResponse.serializer(), body) }
+    }
+
+    /// AI 助手：只做问答，模型与 Key 都留在主机。
+    /// 问题 + 页面上下文 → (回答正文, 引擎描述)；主机没配模型时抛 503，正文就是原因。
+    fun askAssistant(question: String, context: String = ""): Pair<String, String> {
+        val payload = JSONObject()
+            .put("question", question)
+            .put("context", context)
+            .toString()
+        val connection = (URL(endpoint.base + HostRoutes.assistant).openConnection() as HttpURLConnection).apply {
+            connectTimeout = 8_000
+            // 本机模型冷启动 + 推理可能几十秒，给足时间；界面侧仍然可以随时返回。
+            readTimeout = 180_000
+            requestMethod = "POST"
+            doOutput = true
+            setRequestProperty("Content-Type", "application/json")
+            setRequestProperty("Accept", "application/json")
+            if (!token.isNullOrEmpty()) setRequestProperty("Authorization", "Bearer $token")
+        }
+        return try {
+            connection.outputStream.use { it.write(payload.toByteArray()) }
+            val code = connection.responseCode
+            val body = (if (code in 200..299) connection.inputStream else connection.errorStream)
+                ?.use { it.readBytes().toString(Charsets.UTF_8) }.orEmpty()
+            if (code !in 200..299) throw LumaApiException.Http(code, body)
+            parseBody("助手回答") {
+                val reply = JSONObject(body)
+                reply.optString("answer") to reply.optString("engine")
+            }
+        } finally {
+            connection.disconnect()
+        }
     }
 
     /// 缩略图字节；主机回 404 时返回 null。

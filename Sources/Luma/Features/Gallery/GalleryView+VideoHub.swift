@@ -114,18 +114,18 @@ extension GalleryView {
         .accessibilityValue(store.thumbnailAspect.title)
     }
 
-    /// 视图控制（显示形式 / 排序 / 筛选）收进同一个胶囊，避免系统逐个包裹造成大小与间距不一致。
+    /// 视图控制（显示形式 / 排序 / 筛选）：纯图标组，图标各自带 hover 玻璃，不再套胶囊。
     var galleryLayoutPill: some View {
-        GalleryToolbarPill {
+        GalleryToolbarIconGroup {
             layoutMenu
             sortMenu
             filterMenu
         }
     }
 
-    /// 常用动作（更多 / 信息 / 共享 / 收藏）收进第二个胶囊，与视图控制左右对称。
+    /// 常用动作（更多 / 信息 / 共享 / 收藏）单独成一组，与视图控制靠间距分开。
     var galleryActionPill: some View {
-        GalleryToolbarPill {
+        GalleryToolbarIconGroup {
             ellipsisMenu
             infoButton
             shareButton
@@ -140,7 +140,7 @@ extension GalleryView {
         HStack(spacing: 8) {
             chipPill(icon: "video.fill", text: store.videoHubStatsText)
             videoLayoutSwitch
-            GalleryToolbarPill {
+            GalleryToolbarIconGroup {
                 videoFilterMenu
             }
         }

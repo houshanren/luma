@@ -120,7 +120,9 @@ struct ModuleReadoutStrip: View {
                     if index > 0 {
                         Rectangle()
                             .fill(Color.primary.opacity(0.10))
-                            .frame(width: 1, height: 15)
+                            .frame(width: 1)
+                            .frame(maxHeight: .infinity)
+                            .padding(.vertical, LumaToolbarMetrics.pillDividerInset)
                     }
                     cell(item)
                 }

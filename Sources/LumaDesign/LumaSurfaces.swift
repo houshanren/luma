@@ -84,13 +84,49 @@ package enum LumaControlMetrics {
 }
 
 /// 工具栏胶囊的统一规格：搜索框、来源条、状态条这些单行胶囊共用同一层玻璃与发丝描边。
+///
+/// 顶栏里所有尺寸都从这里取，不在各页面写字面值：改一处，五个 Hub 一起变。
 package enum LumaToolbarMetrics {
-    /// 工具栏单行胶囊统一高度：Apple 自家工具条玻璃片落在 36–40，取 36，
-    /// 上下各留 8pt，分页、读数、搜索三组胶囊上下沿落在同一条线上。
+    /// 工具栏单行胶囊统一高度：标题栏 52pt 里只留上下 8pt。
+    /// 胶囊变高没有意义，真正要满的是里面的内容——子控件一律 `maxHeight: .infinity` 撑满。
     package static let pillHeight: CGFloat = 36
     /// 统一描边：10% 主色。深色页里自动变成白色细边，跟着页面一起变深。
     package static var pillStroke: Color { Color.primary.opacity(0.10) }
     package static let pillLineWidth: CGFloat = 0.5
+
+    // MARK: 纯图标按钮
+
+    /// 图标按钮点击区（正方形）。Tahoe 起图标按钮各自独立，不再套外层胶囊。
+    package static let iconButtonSize: CGFloat = 30
+    /// 图标按钮 hover 玻璃的圆角。
+    package static let iconButtonRadius: CGFloat = 8
+    /// 图标本身字号。
+    package static let iconSize: CGFloat = 14
+    /// 纯图标组内间距：只靠间距成组。
+    package static let iconGroupSpacing: CGFloat = 2
+
+    // MARK: 复合控件（带滑杆 / 菜单的工具组）
+
+    /// 复合组内间距。
+    package static let compoundSpacing: CGFloat = 3
+    /// 复合组内边距：玻璃片包住滑杆与加减键。
+    package static let compoundPadding: CGFloat = 3
+
+    // MARK: 胶囊内部
+
+    /// 胶囊内子控件（图标按钮、hover 高亮、问 AI）离上下边的留白：3pt 就够看出圆角。
+    package static let pillInnerInset: CGFloat = 3
+    /// 胶囊内竖分割线上下缩进：线要显长，但不是贴边。
+    package static let pillDividerInset: CGFloat = 4
+
+    // MARK: 分页轨道
+
+    /// 分页选中块高度：外框 36 减去上下各 2pt 轨道，选中块几乎填满整个胶囊。
+    package static let tabHeight: CGFloat = 32
+    /// 分页轨道内边距。
+    package static let tabTrackPadding: CGFloat = 2
+    /// 分页之间的间距。
+    package static let tabSpacing: CGFloat = 2
 }
 
 /// 胶囊底：一次填色 + 一条描边。所有胶囊控件都套这一层，不再各自写 `fill` + `strokeBorder`。

@@ -77,10 +77,10 @@ struct HubTabBar<Item: Identifiable & Hashable>: View {
 
 /// 分页胶囊的唯一尺寸来源。泛型类型里不能存静态属性，所以单独放在文件作用域。
 private enum HubTabMetrics {
-    /// 单个分页高度：与 `ModuleReadoutStrip` 一致，五个 Hub 的顶部栏完全同高。
-    static let tabHeight: CGFloat = 28
-    static let trackPadding: CGFloat = 3
-    static let spacing: CGFloat = 2
+    /// 尺寸全部来自 `LumaToolbarMetrics`：外框 46、选中块 34、上下各 6pt 轨道。
+    static let tabHeight = LumaToolbarMetrics.tabHeight
+    static let trackPadding = LumaToolbarMetrics.tabTrackPadding
+    static let spacing = LumaToolbarMetrics.tabSpacing
     static let horizontalPadding: CGFloat = 12
     static let contentSpacing: CGFloat = 6
     static let titleSize: CGFloat = 12.5

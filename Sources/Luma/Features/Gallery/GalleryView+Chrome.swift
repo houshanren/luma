@@ -347,7 +347,7 @@ extension GalleryView {
 
     /// 网盘工具栏动作：刷新与（可写时）新建 / 上传，与其它工具胶囊同一套外观。
     var cloudToolbarActions: some View {
-        GalleryToolbarPill {
+        GalleryToolbarIconGroup {
             if store.isCurrentCloudWritable {
                 Menu {
                     Button("新建文件夹…") { store.requestCloudNewFolder() }
@@ -430,7 +430,7 @@ extension GalleryView {
             PeopleGroupFilterSwitch()
         }
         if store.sidebarItem == .health || store.sidebarItem == .systemHealth {
-            GalleryToolbarPill { healthToolbarActions }
+            GalleryToolbarIconGroup { healthToolbarActions }
         }
         if isOrganizeScope {
             OrganizeDimensionSwitch()
@@ -662,9 +662,11 @@ extension GalleryView {
                 isSearchFieldFocused = true
             } label: {
                 Image(systemName: "magnifyingglass")
-                    .font(.system(size: 12, weight: .semibold))
+                    .font(.system(size: 13, weight: .semibold))
                     .foregroundStyle(isSearchFieldFocused ? Color.accentColor : Color.secondary)
-                    .frame(width: 16, height: 20)
+                    .frame(width: 16)
+                    // 内高撑满胶囊：图标与点击区和胶囊同高，不再缩在中间。
+                    .frame(maxHeight: .infinity)
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
@@ -672,7 +674,7 @@ extension GalleryView {
 
             TextField("全库随你搜", text: $store.searchText)
                 .textFieldStyle(.plain)
-                .font(.system(size: 12))
+                .font(.system(size: 12.5))
                 .focused($isSearchFieldFocused)
                 .onSubmit {
                     isSearchFieldFocused = false
@@ -729,6 +731,7 @@ extension GalleryView {
 
             SearchAISegment(query: store.searchText, showsDivider: false)
         }
+        .frame(maxHeight: .infinity)
     }
 
     /// 影院顶栏搜索：与放映机控制台同一套内嵌屏质感，浅色下换成香槟白屏。
@@ -748,7 +751,8 @@ extension GalleryView {
                 Image(systemName: "magnifyingglass")
                     .font(.system(size: 10.5, weight: .semibold))
                     .foregroundStyle(isSearchFieldFocused ? accent : iconIdle)
-                    .frame(width: 14, height: 18)
+                    .frame(width: 14)
+                    .frame(maxHeight: .infinity)
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
@@ -799,6 +803,7 @@ extension GalleryView {
                                 in: Capsule(style: .continuous))
             }
         }
+        .frame(maxHeight: .infinity)
         .padding(.horizontal, 9)
         .frame(width: 224, height: LumaToolbarMetrics.pillHeight)
         .lumaToolbarPill(focusedStroke: isSearchFieldFocused ? accent.opacity(0.55) : nil)

@@ -271,20 +271,48 @@ struct GalleryToolbarIconLabel: View {
 
     var body: some View {
         Image(systemName: systemName)
-            .font(.system(size: 14, weight: .medium))
+            .font(.system(size: LumaToolbarMetrics.iconSize, weight: .medium))
             .foregroundStyle(active ? activeColor : Color.primary)
-            .frame(width: 32, height: 26)
+            .frame(width: LumaToolbarMetrics.iconButtonSize,
+                   height: LumaToolbarMetrics.iconButtonSize)
             .background {
-                RoundedRectangle(cornerRadius: 7, style: .continuous)
-                    .fill(hovering ? Color.primary.opacity(0.09) : Color.clear)
+                // Tahoe 起图标按钮是各自独立的玻璃：不 hover 就透明，hover 才浮起一片。
+                if hovering {
+                    let shape = RoundedRectangle(cornerRadius: LumaToolbarMetrics.iconButtonRadius,
+                                                 style: .continuous)
+                    if #available(macOS 26.0, *) {
+                        shape.fill(.clear)
+                            .glassEffect(.regular.interactive(), in: shape)
+                    } else {
+                        shape.fill(Color.primary.opacity(0.09))
+                    }
+                }
             }
-            .contentShape(Rectangle())
+            .contentShape(RoundedRectangle(cornerRadius: LumaToolbarMetrics.iconButtonRadius,
+                                          style: .continuous))
             .onHover { hovering = $0 }
             .animation(.easeOut(duration: 0.12), value: hovering)
     }
 }
 
-/// 把若干顶栏控件收进同一个磨砂胶囊：间距、高度、描边完全一致，和年 / 月切换保持同一套语言。
+/// 纯图标工具组：只负责间距与行高，不再套胶囊；每颗图标自己带 hover 玻璃。
+struct GalleryToolbarIconGroup<Content: View>: View {
+    let content: Content
+
+    init(@ViewBuilder content: () -> Content) {
+        self.content = content()
+    }
+
+    var body: some View {
+        HStack(spacing: LumaToolbarMetrics.iconGroupSpacing) {
+            content
+        }
+        .frame(height: LumaToolbarMetrics.pillHeight)
+    }
+}
+
+/// 把带滑杆 / 复合控件的工具组收进同一片玻璃：间距、高度、描边完全一致。
+/// 纯图标组用 `GalleryToolbarIconGroup`，不要套这一层。
 struct GalleryToolbarPill<Content: View>: View {
     let content: Content
 
@@ -293,10 +321,10 @@ struct GalleryToolbarPill<Content: View>: View {
     }
 
     var body: some View {
-        HStack(spacing: 3) {
+        HStack(spacing: LumaToolbarMetrics.compoundSpacing) {
             content
         }
-        .padding(3)
+        .padding(LumaToolbarMetrics.compoundPadding)
         .frame(height: LumaToolbarMetrics.pillHeight)
         .lumaToolbarPill()
     }

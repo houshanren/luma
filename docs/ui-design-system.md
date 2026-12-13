@@ -54,7 +54,7 @@
 - 不硬编码背景色；跟随系统外观，或用户选择的浅色 / 深色 / 自动。
 - 深浅两套必须分别检查：浅色下减弱白描边、加深文字；深色下提高光晕透明度、降低纯白面积。
 - 品牌首屏例外：允许固定深空背景，但「拾光」标题与所有文案必须自证对比度。
-- 本文只覆盖 App 界面。官网（`website/`）的明暗策略与版式已抽离到 [官网设计规则](file:///Users/lijialong/Documents/gitlab/photos/docs/design/website-design-rules-2026-11.md)：**默认浅色、深色由用户选择**，官网不得直接套用本文的 App token。
+- 本文只覆盖 App 界面。官网（`website/`）的明暗策略与版式已抽离到 [官网设计规则](design/website-design-rules-2026-11.md)：**默认浅色、深色由用户选择**，官网不得直接套用本文的 App token。
 
 ## 3. 字体与字号
 
@@ -77,7 +77,7 @@
 
 - **基准 4pt**；常用 6 / 8 / 10 / 12 / 14 / 20 / 26。
 - 页面内容左右留白：26（照片网格与卡片墙）；卡片内边距 12–14。
-- 行高：紧凑行 26 / 标准行 34 / 表单行 40 / 工具栏按钮 24–26。
+- 行高：紧凑行 26 / 标准行 34 / 表单行 40 / 顶栏胶囊 36（图标按钮 30，见 §11.6）。
 - 圆角：胶囊 999 / 小控件 6–8 / 卡片 10–12 / 大面板 16。
 - 描边：0.5–0.9pt，用 `primary.opacity(0.06–0.12)` 或白色 `opacity(0.14)` 的渐变描边；避免纯黑纯白细线。
 
@@ -185,9 +185,11 @@
 | `LumaBadge(text, systemImage:tint:compact:)` | 计数、状态、类型标签 |
 | `lumaCardSurface(tint:raised:radius:)` | 页面内卡片、浮层里的行卡片（有 `settings.cardRadius` 时传进去） |
 | `lumaGlassPill()` | 压在照片 / 工具栏上的磨砂胶囊（唯一允许小控件上材质） |
+| `lumaToolbarPill(focusedStroke:)` | 顶栏胶囊：macOS 26+ 走系统 `.glassEffect`，旧系统回退磨砂 + 0.5pt 描边 |
+| `LumaToolbarMetrics` | 顶栏尺寸唯一来源：胶囊高 36、图标按钮 30、分页轨道 32、内部留白 3 / 分割线 4 |
 | `lumaPill(fill:stroke:...)` | 主 / 次按钮与一次性胶囊（自带内边距） |
 | `lumaPillSurface(fill:stroke:...)` | 已处理内边距、只需要底的场景 |
-| `HubTabBar`（`UI/Shared/HubTabBar.swift`） | 工具栏中区分页胶囊：图库 / 网络资源 / 网络存储 / 网络影院 / 网络电视共用，高 28、标题 12.5、图标 11.5 |
+| `HubTabBar`（`UI/Shared/HubTabBar.swift`） | 工具栏中区分页胶囊：图库 / 网络资源 / 网络存储 / 网络影院 / 网络电视共用，外框 36、选中块 32、标题 12.5 |
 
 ### 11.2 选择规则
 
@@ -226,7 +228,42 @@
 - 列表 / 网格里的胶囊沿用父视图的 `scheme`，不要为每个徽标再建 `@Environment` 观察。
 - 只读必要状态：UI 依赖 `@Observable` 的按属性追踪（见 `AGENTS.md` §11 与 `refactor-status-2026-11.md` §G），不要为了一次刷新读整包状态。
 
-### 11.6 迁移规则
+### 11.6 顶栏（工具栏）统一规格（强制）
+
+顶栏所有尺寸与材质都从 `LumaToolbarMetrics` + `lumaToolbarPill()` 取，页面里不写字面值；
+改一处，图库 / 网络资源 / 网络存储 / 网络影院 / 网络电视 / 磁力一起变。
+
+| 量 | 值 | token |
+| --- | --- | --- |
+| 胶囊高度 | 36 | `LumaToolbarMetrics.pillHeight` |
+| 胶囊材质 | macOS 26+ 系统 Liquid Glass，旧系统磨砂 + 0.5pt 描边 | `lumaToolbarPill()` |
+| 图标按钮点击区 / hover 玻璃 | 30 × 30、圆角 8 | `iconButtonSize` / `iconButtonRadius` |
+| 纯图标组内间距 | 2 | `iconGroupSpacing` |
+| 复合组（滑杆）内间距 / 内边距 | 3 / 3 | `compoundSpacing` / `compoundPadding` |
+| 分页外框 / 选中块 / 轨道内边距 | 36 / 32 / 2 | `pillHeight` / `tabHeight` / `tabTrackPadding` |
+| 胶囊内子控件上下留白 | 3 | `pillInnerInset` |
+| 胶囊内竖分割线上下缩进 | 4 | `pillDividerInset` |
+
+**结构规则**
+
+1. **胶囊（搜索框 / 来源条 / 读数条 / 站内控制台）**：外层 `frame(height: pillHeight)` + `lumaToolbarPill()`；
+   内部每个子控件（图标按钮、分割线、问 AI、hover 高亮）一律 `.frame(maxHeight: .infinity)` 撑满，
+   分割线再加 `pillDividerInset`。目标是「内容与胶囊同高」，不是把胶囊做大。
+2. **纯图标**：`GalleryToolbarIconGroup`（只排间距，不画胶囊）+ `GalleryToolbarIconLabel`
+   （30 × 30，hover 才浮起一片玻璃，不 hover 完全透明）。图标组之间靠工具栏自身间距分开。
+3. **带滑杆 / 复合控件**：`GalleryToolbarPill`（一整片玻璃包住滑杆与加减键），不要拆成独立图标。
+4. **分页**：`HubTabBar`，外框 36、选中块 32，选中块几乎填满轨道。
+5. **例外**：本地影院琥珀金属控制台（`CinemaToolbarConsole`）是刻意主题化的组件，
+   保持自己的金属底与琥珀描边，不套本节规则；但它左右两侧的通用胶囊仍按本节走。
+
+**禁止**
+
+- ❌ 在顶栏里写死 `26 / 28 / 34 / 46` 这类高度。
+- ❌ 手写 `Capsule().fill(.ultraThinMaterial)` + `strokeBorder` 组合（统一走 `lumaToolbarPill()`）。
+- ❌ 给纯图标外面再套一层胶囊（会出现「胶囊里套小方块」的双层留白）。
+- ❌ 用加大胶囊高度来制造「满」的错觉；要满的是内部内容。
+
+### 11.7 迁移规则
 
 - 新代码必须用上述 API。
 - 旧代码「看到就迁」：优先筛选项、工具栏胶囊、卡片底。

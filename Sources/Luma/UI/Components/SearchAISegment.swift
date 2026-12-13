@@ -23,7 +23,9 @@ struct SearchAISegment: View {
                 if showsDivider {
                     Rectangle()
                         .fill(Color.primary.opacity(0.14))
-                        .frame(width: 0.5, height: 12)
+                        .frame(width: 0.5)
+                        .frame(maxHeight: .infinity)
+                        .padding(.vertical, LumaToolbarMetrics.pillDividerInset)
                         .padding(.horizontal, 6)
                 }
                 Button {
@@ -38,24 +40,28 @@ struct SearchAISegment: View {
                 } label: {
                     HStack(spacing: 4) {
                         Image(systemName: "sparkles")
-                            .font(.system(size: 10, weight: .semibold))
+                            .font(.system(size: 11, weight: .semibold))
                         if !compact {
                             Text("问 AI")
-                                .font(.system(size: 10.5, weight: .medium))
+                                .font(.system(size: 11.5, weight: .medium))
                         }
                     }
                     .foregroundStyle(Color.accentColor)
                     .padding(.horizontal, compact ? 4 : 5)
-                    .padding(.vertical, 3)
+                    // 内高撑满胶囊：hover 高亮跟胶囊一样高，不再缩成中间一小条。
+                    .frame(maxHeight: .infinity)
                     .background(Color.accentColor.opacity(hovering ? 0.14 : 0),
                                 in: Capsule(style: .continuous))
                     .contentShape(Capsule(style: .continuous))
                 }
                 .buttonStyle(.plain)
+                .frame(maxHeight: .infinity)
+                .padding(.vertical, LumaToolbarMetrics.pillInnerInset)
                 .onHover { hovering = $0 }
                 .help(helpText)
                 .accessibilityLabel("问 AI")
             }
+            .frame(maxHeight: .infinity)
         }
     }
 

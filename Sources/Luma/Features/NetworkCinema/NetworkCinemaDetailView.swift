@@ -1246,10 +1246,11 @@ struct NetworkCinemaDetailView: View {
         }
     }
 
-    /// 集卡兜底图：整部片的横图优先，没有横图再退回海报 / 源站封面。
+    /// 集卡兜底图：只认整部片的横图。
+    /// 竖版海报铺进 16:9 会被裁成一块放大的局部，每集还都一样，看起来像配错了图；
+    /// 这种情况宁可用「底色 + 集号」的空图，也不拿海报硬撑。
     private var episodeFallbackImageURL: String? {
         if let backdrop = enrichment?.backdropURL, !backdrop.isEmpty { return backdrop }
-        if let poster = posterURL, !poster.isEmpty { return poster }
         return nil
     }
 

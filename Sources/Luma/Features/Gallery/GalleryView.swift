@@ -165,6 +165,9 @@ struct GalleryView: View {
             return [.cinema]
         case .iptv:
             return [.television]
+        case .torrents:
+            // 磁力任务页没有可搜索的内容源。
+            return []
         case .cloudStorages, .localStorages, .cloudMount:
             return [.cloud]
         case .aggregatePhotos, .aggregateVideos:
@@ -177,6 +180,7 @@ struct GalleryView: View {
 
     /// 影院 / 网络资源 / 电视 / 各总览页展示的是导航卡片或影视条目，没有可过滤的照片窗口。
     var supportsWindowSearch: Bool {
+        if isTorrentScope { return false }
         if isHubBarScope || isNetworkCinemaScope || isCatalogScope || isTVHubScope { return false }
         switch store.sidebarItem {
         case .cinema, .cloudCinema, .atlas, .assistant: return false
@@ -324,6 +328,11 @@ struct GalleryView: View {
         store.sidebarItem == .iptv
     }
 
+    /// 磁力任务页：内容区是一整页任务列表，工具栏只留导航项。
+    var isTorrentScope: Bool {
+        store.sidebarItem == .torrents
+    }
+
     /// 拾光星图：首页 / 人物 / 作品 / 标签 / 画布 / 国内的分页切换同样放在工具栏中区。
     var isAtlasScope: Bool {
         store.sidebarItem == .atlas
@@ -389,7 +398,8 @@ struct GalleryView: View {
         if store.viewerPhoto != nil { return false }
         // 总览类分页（图库 / 网络资源 / 网络存储 / 影院 / 电视）是导航卡片，没有可缩放的网格。
         if isLibraryHubScope || isCatalogHubScope || isCloudStoragesHubScope
-            || isLocalStoragesHubScope || isNetworkCinemaScope || isTVHubScope {
+            || isLocalStoragesHubScope || isNetworkCinemaScope || isTVHubScope
+            || isTorrentScope {
             return false
         }
         if isGridScope || showsWindowSearchGrid || isUnifiedSearchActive { return !isFavoritesDigestHub }
@@ -458,12 +468,14 @@ struct GalleryView: View {
                          || isLibraryHubScope || isCatalogHubScope || isCloudStoragesHubScope
                          || isLocalStoragesHubScope
                          || isNetworkCinemaScope || isCatalogScope || isTVHubScope
+                         || isTorrentScope
                          ? "" : displayTitle)
         // 影院 / 电视 / 各总览分页的读数由标题右侧的读数条承担，这里不再叠一行纯文字。
         .navigationSubtitle(isWindowedViewing || isVideoHubScope || isCatalogScope
                             || isNetworkCinemaScope || isTVHubScope
                             || isLibraryHubScope || isCatalogHubScope
                             || isCloudStoragesHubScope || isLocalStoragesHubScope
+                            || isTorrentScope
                             ? Text("")
                             : Text(navigationSubtitleText))
         .onChange(of: store.grouping) { _, grouping in
@@ -508,6 +520,12 @@ struct GalleryView: View {
                     }
                 }
                 ToolbarItem(placement: .navigation) {
+                    if isTorrentScope {
+                        // 磁力页的 tab 放窗口工具栏：任务 / 搜索，齿轮跳全局设置。
+                        TorrentToolbarTabs()
+                    }
+                }
+                ToolbarItem(placement: .navigation) {
                     navigationToolbarContent
                 }
                 ToolbarItem(placement: .navigation) {
@@ -547,7 +565,7 @@ struct GalleryView: View {
                 }
                 ToolbarItem(placement: .principal) {
                     // 频道页的舱体已经钉在标题栏左侧，中区留空，避免出现两枚控制台。
-                    if !isHubBarScope, !isCatalogScope {
+                    if !isHubBarScope, !isCatalogScope, !isTorrentScope {
                         principalBarContent
                     }
                 }
@@ -558,19 +576,19 @@ struct GalleryView: View {
                         // 与网络影院站点页同一套顶栏：助手入口已并进统一搜索框，
                         // 右侧不再单放星标；搜索（照片 / 影片 / 频道 / 资源）保持常驻。
                         EmptyView()
+                    } else if isTorrentScope {
+                        // 磁力任务页是整页列表，照片相关的动作胶囊全部让位。
+                        EmptyView()
                     } else {
                         primaryActionToolbarContent
                     }
                 }
                 ToolbarItem(placement: .primaryAction) {
-                    // 搜索 + 问 AI 是固定组合：单独成项并撑到最右，
-                    // 不与其它胶囊挤在一个组里，窗口变窄时也不会先被挤走。
+                    // 搜索 + 问 AI 是固定组合：单独成一项，系统会把 primaryAction 组钉在右端。
+                    // 不要再套 Spacer + maxWidth 撑宽：工具栏按理想宽度分配位置，
+                    // 无限宽的项在窗口变窄时会被整条挤没，留下右侧一大块空白。
                     if !isPlacesScope && !isMapScope {
-                        HStack(spacing: 0) {
-                            Spacer(minLength: 0)
-                            gallerySearchField
-                        }
-                        .frame(maxWidth: .infinity)
+                        gallerySearchField
                     }
                 }
             }
@@ -597,7 +615,7 @@ struct GalleryView: View {
             }
             store.prepareSemanticSearch()
         }
-        .onDrop(of: [.fileURL], isTargeted: $isDropTarget) { providers in
+        .onDrop(of: [.fileURL, .url, .plainText], isTargeted: $isDropTarget) { providers in
             handleDrop(providers)
         }
         .overlay {
@@ -627,8 +645,12 @@ struct GalleryView: View {
 
     /// 窗口窄到放不下「分页胶囊 + 搜索框」时，搜索收成图标，防止整个工具栏溢出。
     func updateToolbarCompact(_ window: NSWindow) {
-        let compact = window.frame.width < 1080
-        if compact != toolbarCompact { toolbarCompact = compact }
+        // 低于 1200 才收窄：整条搜索（含「全局」「问 AI」）在更窄时会挤进右侧 » 溢出菜单，
+        // 顶栏看起来就是「搜索框不在最右、右边空一块」。
+        let compact = window.frame.width < 1200
+        if compact != toolbarCompact {
+            toolbarCompact = compact
+        }
     }
 
 }

@@ -12,14 +12,16 @@ import Foundation
 // 进程模型与内置 ffmpeg 一致：二进制由 App 注入，主机负责起停与转发；
 // 客户端（iPhone / iPad）只通过 /v1 拿流，不感知 BT。
 
-public struct HostTorrentFile: Codable, Sendable {
+public struct HostTorrentFile: Codable, Sendable, Equatable {
     public var index: Int
     public var name: String
     public var length: Int64
     public var isVideo: Bool
+    /// 引擎是否勾选了这个文件（多文件种子默认只勾视频与字幕）。
+    public var included: Bool?
 }
 
-public struct HostTorrentItem: Codable, Sendable {
+public struct HostTorrentItem: Codable, Sendable, Equatable {
     public var id: Int
     public var infoHash: String
     public var name: String
@@ -28,11 +30,29 @@ public struct HostTorrentItem: Codable, Sendable {
     public var finished: Bool
     public var downloadSpeed: String?
     public var peers: Int?
+    /// rqbit 原样返回的状态：`live` / `paused` / `initializing`。
+    public var state: String?
     public var files: [HostTorrentFile]
+    /// 实际落盘目录（设置过自定义保存位置时与默认目录不同）。
+    public var outputFolder: String?
+    /// 数值化下载速度：用来算 ETA 与速度曲线。
+    public var downloadBytesPerSecond: Double?
+    /// 上传读数（做种 / 边下边播时其它人从你这里取片）。
+    public var uploadSpeed: String?
+    public var uploadedBytes: Int64?
+    /// 引擎报的错误（磁盘写满、路径不可写等）；nil 表示正常。
+    public var errorMessage: String?
 
     /// 默认播放入口：体积最大的视频文件。种子里的 nfo / 样张 / 字幕不参与。
     public var primaryVideoFile: HostTorrentFile? {
         files.filter(\.isVideo).max(by: { $0.length < $1.length })
+    }
+
+    /// 剩余时间（秒）：只有正在下载、速度已知时才有意义。
+    public var etaSeconds: Int? {
+        guard !finished, totalBytes > progressBytes,
+              let speed = downloadBytesPerSecond, speed > 1 else { return nil }
+        return Int(Double(totalBytes - progressBytes) / speed)
     }
 }
 
@@ -63,6 +83,10 @@ public final class HostTorrentEngine {
     private let log: (String) -> Void
     private var process: Process?
     private let lock = NSLock()
+
+    /// 新种子的落盘目录；nil = 引擎启动时指定的默认目录。
+    /// 通过 rqbit 的 `output_folder` 参数逐条传入，只影响之后新加的任务。
+    public var outputFolder: URL?
 
     /// 进程内唯一实例：主机 `/v1` 与磁力播放共用同一个 rqbit。
     /// 两个实例会抢同一份 Downloads / Session（互相覆盖 .part 与持久化文件），
@@ -217,10 +241,14 @@ public final class HostTorrentEngine {
     // MARK: - 种子
 
     public func addTorrentFile(_ url: URL) throws -> HostTorrentItem {
-        let data = try Data(contentsOf: url)
+        try addTorrent(data: Data(contentsOf: url))
+    }
+
+    /// 直接给种子字节：搜索结果的 `.torrent` 地址由调用方先取回，再交给引擎。
+    public func addTorrent(data: Data) throws -> HostTorrentItem {
         // overwrite=true：同一个种子再添加一次（比如暂停后重播、或缓存被清理后重下）时，
         // 磁盘上还留着同名文件，不带这个参数引擎会直接 400。
-        let response = try call("/torrents?list_only=false&overwrite=true",
+        let response = try call(addTorrentPath,
                                 method: "POST",
                                 body: data,
                                 contentType: "application/x-bittorrent",
@@ -230,15 +258,40 @@ public final class HostTorrentEngine {
     }
 
     public func addMagnet(_ magnet: String) throws -> HostTorrentItem {
-        let response = try call("/torrents?list_only=false&overwrite=true",
+        try prepare(id: queueMagnet(magnet))
+    }
+
+    /// 只把磁力交给引擎，不等元数据，立刻返回任务 id。
+    ///
+    /// 等元数据最长要 45 秒（磁力没有 peer 时一直等不到），界面不能一直没反应：
+    /// 「加入任务」先入队立刻回话，需要播放时再单独等元数据。
+    public func queueMagnet(_ magnet: String) throws -> Int {
+        let response = try call(addTorrentPath,
                                 method: "POST",
                                 body: Data(magnet.utf8),
                                 // 不显式声明 text/plain：rqbit 的添加接口按表单语义解析正文，
                                 // 带这个头会被当成表单字段缺失而拒绝。
                                 contentType: nil,
-                                timeout: 30)
-        let id = try Self.torrentID(from: response)
-        return try selectVideos(in: try waitForMetadata(id: id))
+                                // 等元数据的时间上限：有 peer 的种子通常一两秒就回来
+                                //（实测热门种子 0.5s），完全没 peer 的磁力不该让界面干等半分钟。
+                                timeout: 15)
+        return try Self.torrentID(from: response)
+    }
+
+    /// 等元数据到位、只勾选视频文件。`queueMagnet` 之后调用。
+    public func prepare(id: Int) throws -> HostTorrentItem {
+        try selectVideos(in: try waitForMetadata(id: id))
+    }
+
+    /// 添加种子的地址：设置了保存位置时带上 rqbit 的 `output_folder`。
+    private var addTorrentPath: String {
+        var path = "/torrents?list_only=false&overwrite=true"
+        guard let folder = outputFolder else { return path }
+        let allowed = CharacterSet.urlQueryAllowed.subtracting(CharacterSet(charactersIn: "&=?#+"))
+        guard let encoded = folder.path.addingPercentEncoding(withAllowedCharacters: allowed) else {
+            return path
+        }
+        return path + "&output_folder=\(encoded)"
     }
 
     public func items() throws -> [HostTorrentItem] {
@@ -268,19 +321,41 @@ public final class HostTorrentEngine {
                                finished: stats?.finished ?? false,
                                downloadSpeed: stats?.live?.downloadSpeed?.humanReadable,
                                peers: stats?.live?.snapshot?.peerStats?.live,
+                               state: stats?.state,
                                files: details.files.enumerated().map { index, file in
                                    HostTorrentFile(index: index,
                                                    name: file.name,
                                                    length: file.length,
                                                    isVideo: Self.videoExtensions.contains(
-                                                       (file.name as NSString).pathExtension.lowercased()))
-                               })
+                                                       (file.name as NSString).pathExtension.lowercased()),
+                                                   included: file.included)
+                               },
+                               outputFolder: details.outputFolder,
+                               downloadBytesPerSecond: stats?.live?.downloadSpeed?.bytesPerSecond,
+                               uploadSpeed: stats?.live?.uploadSpeed?.humanReadable,
+                               uploadedBytes: stats?.uploadedBytes,
+                               errorMessage: stats?.error)
     }
 
     public func startTorrent(id: Int) throws { _ = try call("/torrents/\(id)/start", method: "POST", timeout: 10) }
     public func pauseTorrent(id: Int) throws { _ = try call("/torrents/\(id)/pause", method: "POST", timeout: 10) }
     /// 忘掉种子（保留已下载文件）。rqbit 只提供 POST /torrents/{id}/forget，DELETE 会 405。
     public func forget(id: Int) throws { _ = try call("/torrents/\(id)/forget", method: "POST", timeout: 10) }
+
+    /// 全局限速（字节/秒）；nil = 不限。rqbit 会对之后的分片调度立即生效。
+    public func setSpeedLimit(downloadBytesPerSecond: Int64?,
+                              uploadBytesPerSecond: Int64? = nil) throws {
+        let payload: [String: Any] = [
+            "download_bps": downloadBytesPerSecond.map { $0 as Any } ?? NSNull(),
+            "upload_bps": uploadBytesPerSecond.map { $0 as Any } ?? NSNull()
+        ]
+        let body = try JSONSerialization.data(withJSONObject: payload)
+        _ = try call("/torrents/limits",
+                     method: "POST",
+                     body: body,
+                     contentType: "application/json",
+                     timeout: 10)
+    }
 
     /// 下载根目录：缓存清理据此定位每个种子的落盘位置。
     public var downloadsDirectory: URL { downloadDirectory }
@@ -411,37 +486,60 @@ public final class HostTorrentEngine {
     }
 
     private struct DetailsResponse: Decodable {
-        struct File: Decodable { var name: String; var length: Int64 }
+        struct File: Decodable {
+            var name: String
+            var length: Int64
+            var included: Bool?
+        }
         var id: Int
         var infoHash: String
         var name: String
         var files: [File]
+        var outputFolder: String?
 
-        enum CodingKeys: String, CodingKey { case id, name, files, infoHash = "info_hash" }
+        enum CodingKeys: String, CodingKey {
+            case id, name, files
+            case infoHash = "info_hash"
+            case outputFolder = "output_folder"
+        }
     }
 
     private struct StatsResponse: Decodable {
         struct Live: Decodable {
             struct Speed: Decodable {
                 var humanReadable: String
-                enum CodingKeys: String, CodingKey { case humanReadable = "human_readable" }
+                /// rqbit 的 MB/s 读数：用来算 ETA 与速度曲线。
+                var mbps: Double?
+                enum CodingKeys: String, CodingKey { case humanReadable = "human_readable", mbps }
+
+                var bytesPerSecond: Double? { mbps.map { $0 * 1_000_000 } }
             }
             struct Snapshot: Decodable {
                 struct PeerStats: Decodable { var live: Int? }
                 var peerStats: PeerStats?
             }
             var downloadSpeed: Speed?
+            var uploadSpeed: Speed?
             var snapshot: Snapshot?
-            enum CodingKeys: String, CodingKey { case downloadSpeed = "download_speed", snapshot }
+            enum CodingKeys: String, CodingKey {
+                case downloadSpeed = "download_speed"
+                case uploadSpeed = "upload_speed"
+                case snapshot
+            }
         }
+        /// `initializing` / `live` / `paused`。
+        var state: String?
         var progressBytes: Int64
         var totalBytes: Int64
         var finished: Bool
+        var uploadedBytes: Int64?
+        var error: String?
         var live: Live?
         enum CodingKeys: String, CodingKey {
             case progressBytes = "progress_bytes"
             case totalBytes = "total_bytes"
-            case finished, live
+            case uploadedBytes = "uploaded_bytes"
+            case state, finished, live, error
         }
     }
 }
@@ -452,11 +550,15 @@ public final class HostTorrentService {
     public static let listPath = "/v1/torrents"
     public static let controlPath = "/v1/torrent/control"
     public static let streamPath = "/v1/torrent/stream"
+    public static let searchPath = "/v1/torrent/search"
+    public static let sourcesPath = "/v1/torrent/sources"
 
     private let engine: HostTorrentEngine
+    private let search: TorrentSearchService?
 
-    public init(engine: HostTorrentEngine) {
+    public init(engine: HostTorrentEngine, search: TorrentSearchService? = nil) {
         self.engine = engine
+        self.search = search
     }
 
     public func register(on server: HostHTTPServer) {
@@ -476,6 +578,37 @@ public final class HostTorrentService {
             guard let self else { return .error(500, "service released") }
             return self.handleStream(request)
         }
+        server.route("GET", Self.searchPath) { [weak self] request in
+            guard let self else { return .error(500, "service released") }
+            return self.handleSearch(request)
+        }
+        server.route("GET", Self.sourcesPath) { [weak self] request in
+            guard let self else { return .error(500, "service released") }
+            return self.handleSources(request)
+        }
+    }
+
+    private func handleSearch(_ request: HostHTTPRequest) -> HostHTTPResponse {
+        guard let search else { return .error(503, "搜索未启用") }
+        let keyword = (request.query["q"] ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !keyword.isEmpty else { return .error(400, "需要 q") }
+        let sourceID = request.query["source"].flatMap { $0.isEmpty ? nil : $0 }
+
+        // 路由跑在连接线程上：这里阻塞等异步搜索，最多 12 秒（服务内部每源 8 秒超时）。
+        let box = SearchResultBox()
+        let semaphore = DispatchSemaphore(value: 0)
+        Task {
+            box.value = await search.search(query: keyword, sourceID: sourceID, timeout: 8)
+            semaphore.signal()
+        }
+        _ = semaphore.wait(timeout: .now() + 12)
+        guard let response = box.value else { return .error(504, "搜索超时") }
+        return .json(response)
+    }
+
+    private func handleSources(_ request: HostHTTPRequest) -> HostHTTPResponse {
+        guard let search else { return .error(503, "搜索未启用") }
+        return .json(search.availableSources())
     }
 
     private struct ControlBody: Decodable {
@@ -552,6 +685,11 @@ public final class HostTorrentService {
         }
         return .proxy(HostHTTPUpstream(url: engine.streamURL(id: id, file: file), headers: headers))
     }
+}
+
+/// 搜索路由的跨线程结果槽：阻塞等待异步搜索，避免在 @Sendable 闭包里改局部 var。
+private final class SearchResultBox: @unchecked Sendable {
+    var value: TorrentSearchResponse?
 }
 
 #endif

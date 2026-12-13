@@ -3,6 +3,7 @@ import AppKit
 import Foundation
 import SwiftUI
 import LumaDomain
+import LumaHostCore
 import LumaSourceKit
 
 /// 测试集 / 产品截图的应用内入口。
@@ -239,7 +240,8 @@ enum TestKitHarness {
             try? await Task.sleep(nanoseconds: UInt64(settle * 1_000_000_000))
             // 右键菜单类页面在 prepare 里就完成截图：菜单跟踪会占住主线程，
             // 必须由后台线程截屏并补一个 Esc 收起。
-            if entry.action?.kind == "menu" {
+            if entry.action?.kind == "menu" || entry.action?.kind == "settingsDownload"
+                || entry.action?.kind == "networkCinemaDetail" {
                 let url = shots.appendingPathComponent("\(entry.id).png")
                 if FileManager.default.fileExists(atPath: url.path) {
                     captured.append(["id": entry.id, "title": entry.title, "note": entry.note,
@@ -764,6 +766,14 @@ enum TestKitHarness {
             store.navigate(to: .library)
             store.showImportSheet = true
             return true
+        case "settingsDownload":
+            return await captureDownloadSettings(store: store, settings: settings,
+                                                 id: id, shots: shots)
+        case "torrentAct":
+            return await actOnTorrentSearch(action: action, id: id, shots: shots, store: store)
+        case "networkCinemaDetail":
+            return await captureNetworkCinemaDetail(action: action, id: id, shots: shots,
+                                                   store: store, catalog: catalog)
         case "ai":
             return presentAI(target: action.target, store: store)
         case "aiSettings":
@@ -814,6 +824,18 @@ enum TestKitHarness {
         case "networkCinema": store.navigate(to: .networkCinema)
         case "iptv": store.navigate(to: .iptv)
         case "cloudStorages": store.navigate(to: .cloudStorages)
+        case "torrents", "torrentTasks":
+            if ProcessInfo.processInfo.environment["LUMA_TESTKIT_TORRENT_DEMO"] == "1" {
+                TorrentTaskStore.shared.loadScreenshotDemo()
+            }
+            UserDefaults.standard.set(TorrentPageTab.tasks.rawValue, forKey: "luma.torrent.pageTab")
+            store.navigate(to: .torrents)
+        case "torrentSearch":
+            if ProcessInfo.processInfo.environment["LUMA_TESTKIT_TORRENT_DEMO"] == "1" {
+                TorrentTaskStore.shared.loadScreenshotDemo()
+            }
+            UserDefaults.standard.set(TorrentPageTab.search.rawValue, forKey: "luma.torrent.pageTab")
+            store.navigate(to: .torrents)
         case "firstCatalogSource":
             if let source = store.catalog.sources(in: .networkResource).first(where: \.isEnabled)
                 ?? store.catalog.sources(in: .networkResource).first {
@@ -1112,6 +1134,151 @@ enum TestKitHarness {
     private static func closeAISettingsPreview() {
         aiSettingsPreviewWindow?.close()
         aiSettingsPreviewWindow = nil
+    }
+
+    /// 网络影院详情页：等海报墙加载完，打开第一条约等于 `text` 的剧集并截图。
+    private static func captureNetworkCinemaDetail(action: ScreenAction,
+                                                   id: String,
+                                                   shots: URL,
+                                                   store: LibraryStore,
+                                                   catalog: CatalogBrowserModel) async -> Bool {
+        store.networkCinemaTab = .shows
+        store.navigate(to: .networkCinema)
+        let model = store.networkCinemaModel
+        // 真实来源要联网拉分类页：等到有剧集为止（最多两分钟）。
+        _ = await waitUntil(timeout: 120) { !model.items.isEmpty }
+        let wanted = action.text?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        let pool = model.items.filter(\.isTV)
+        var picked = (!wanted.isEmpty
+                      ? pool.first { $0.item.title.contains(wanted) }
+                      : nil) ?? (wanted.isEmpty ? (pool.first ?? model.items.first) : nil)
+        // 目标条目不在首屏分类里：用源站搜索把它捞出来，别随手截一条不相干的片。
+        if picked == nil, !wanted.isEmpty {
+            for source in catalog.cinemaSources
+            where source.isEnabled && source.kind.supportsNetworkCinema {
+                model.searchFocused(source: source, keyword: wanted,
+                                    tmdb: store.tmdbClient(), force: true)
+                _ = await waitUntil(timeout: 25) {
+                    !model.isSourceSearching
+                        && model.items.contains { $0.item.title.contains(wanted) }
+                }
+                if let hit = model.items.first(where: { $0.item.title.contains(wanted) }) {
+                    picked = hit
+                    break
+                }
+            }
+        }
+        guard let entry = picked else {
+            Diagnostics.record("TestKit networkCinemaDetail：没有找到「\(wanted)」items=\(model.items.count)")
+            return false
+        }
+        Diagnostics.record("TestKit networkCinemaDetail：打开 \(entry.item.title)（\(entry.source.name)）")
+        // 直接把这个视图渲染成独立窗口：不依赖导航状态，也不会被列表页的 onChange 收掉。
+        let root = NetworkCinemaDetailView(entry: entry, model: model)
+            .environment(store)
+            .environment(AppSettings.shared)
+        let window = NSWindow(contentViewController: NSHostingController(rootView: root))
+        window.title = "网络影院详情"
+        window.styleMask = [.titled, .closable, .resizable]
+        window.setContentSize(NSSize(width: 1280, height: 900))
+        window.center()
+        window.makeKeyAndOrderFront(nil)
+        NSApp.activate(ignoringOtherApps: true)
+        // 详情、TMDB 补全、单集剧照都在这段时间里陆续回来。
+        try? await Task.sleep(nanoseconds: 6_000_000_000)
+        let captured = capture(window: window, to: shots.appendingPathComponent("\(id).png"))
+        window.close()
+        return captured
+    }
+
+    /// 磁力搜索 → 点「试播 / 加入任务」的真实链路验收。
+    /// `target=add` 只入队，其余走试播；`text` 是搜索关键词。
+    private static func actOnTorrentSearch(action: ScreenAction,
+                                           id: String,
+                                           shots: URL,
+                                           store: LibraryStore) async -> Bool {
+        UserDefaults.standard.set(TorrentPageTab.search.rawValue, forKey: "luma.torrent.pageTab")
+        store.navigate(to: .torrents)
+        // 等搜索页真正挂上去再写关键词：TextField 首次布局会把空串写回绑定，
+        // 太早赋值会被它覆盖成空。
+        try? await Task.sleep(nanoseconds: 1_200_000_000)
+        let model = TorrentSearchModel.shared
+        // 环境变量可能是空串（非 ASCII 关键词经 shell 传进来时会被吞掉），空串当没给。
+        let override = ProcessInfo.processInfo.environment["LUMA_TESTKIT_TORRENT_QUERY"]
+            .flatMap { $0.isEmpty ? nil : $0 }
+        model.query = override ?? action.text ?? "ubuntu"
+        // 等防抖搜索自己跑完；防抖没触发时再手动补一次。
+        for _ in 0..<30 {
+            if !model.isLoading, model.hasSearched, !model.hits.isEmpty { break }
+            try? await Task.sleep(nanoseconds: 500_000_000)
+        }
+        if model.hits.isEmpty {
+            await model.search()
+            for _ in 0..<30 {
+                if !model.isLoading, model.hasSearched, !model.hits.isEmpty { break }
+                try? await Task.sleep(nanoseconds: 500_000_000)
+            }
+        }
+        let sources = TorrentPreferences.shared.customSources
+        Diagnostics.record("TestKit torrentAct：q=\(model.query) hits=\(model.hits.count) groups=\(model.groups.count) "
+                           + "errors=\(model.errors.map { "\($0.sourceName):\($0.message)" }) "
+                           + "sources=\(sources.map { "\($0.name)/\($0.resolvedKind.rawValue)/enabled=\($0.enabled)" })")
+        guard let hit = model.groups.first?.best.hit else {
+            Diagnostics.record("TestKit torrentAct：没有搜索结果")
+            return false
+        }
+        // 只验翻页：再取一页，看结果是否变多、页码是否前进。
+        if action.target == "search" {
+            let beforeHits = model.hits.count
+            let beforeGroups = model.groups.count
+            await model.loadMore()
+            Diagnostics.record("TestKit torrentAct：翻页 page=\(model.page) "
+                               + "hits \(beforeHits)→\(model.hits.count) "
+                               + "groups \(beforeGroups)→\(model.groups.count) "
+                               + "hasMore=\(model.hasMore) 首条=\(hit.title.prefix(12))…")
+            return true
+        }
+        if action.target == "add" {
+            model.addToTasks(hit, in: store)
+        } else {
+            model.play(hit, in: store)
+        }
+        // 提示条只活 2.2 秒：先截一张带提示的，再等引擎把任务建出来。
+        try? await Task.sleep(nanoseconds: 700_000_000)
+        if let window = mainWindow() {
+            _ = capture(window: window,
+                        to: shots.appendingPathComponent("\(id)-toast.png"))
+        }
+        try? await Task.sleep(nanoseconds: 6_000_000_000)
+        let engineCount = (try? HostTorrentEngine.currentlyRunning?.items().count) ?? -1
+        Diagnostics.record("TestKit torrentAct：tasks=\(TorrentTaskStore.shared.items.count) engine=\(engineCount)")
+        if action.target == "add" {
+            UserDefaults.standard.set(TorrentPageTab.tasks.rawValue,
+                                      forKey: "luma.torrent.pageTab")
+        }
+        return true
+    }
+
+    /// 把「设置 › 资源下载」独立渲染成一个窗口并截图：验收源编辑器等内联布局。
+    private static func captureDownloadSettings(store: LibraryStore,
+                                                settings: AppSettings,
+                                                id: String,
+                                                shots: URL) async -> Bool {
+        UserDefaults.standard.set(SettingsTab.download.rawValue, forKey: SettingsKeys.selectedTab)
+        let root = DownloadSettingsSection()
+            .environment(store)
+            .environment(settings)
+        let window = NSWindow(contentViewController: NSHostingController(rootView: root))
+        window.title = "资源下载"
+        window.styleMask = [.titled, .closable, .resizable]
+        window.setContentSize(NSSize(width: 960, height: 820))
+        window.center()
+        window.makeKeyAndOrderFront(nil)
+        NSApp.activate(ignoringOtherApps: true)
+        try? await Task.sleep(nanoseconds: 1_200_000_000)
+        let captured = capture(window: window, to: shots.appendingPathComponent("\(id).png"))
+        window.close()
+        return captured
     }
 
     private static func presentAISettings(pageID: String?,

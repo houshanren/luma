@@ -86,54 +86,60 @@ struct SidebarView: View {
 
     var body: some View {
         @Bindable var store = store
-        // 顶部不要自己补留白：侧边栏的滚动视图从窗口顶端开始，工具栏那一段由 AppKit
-        // 用 contentInsets 让出（实测 insetTop=52）。以前在这里再加 padding + ignoresSafeArea，
-        // 等于同一段空白留两遍——画面被压低 64pt、命中区还在原处，就是「顶部空一块、点 A 选中 B」。
-        ScrollView {
-            // 系统图库可能带成千上万个相簿，侧边栏必须懒加载，否则一次性创建全部行会卡死主线程。
-            LazyVStack(alignment: .leading, spacing: 1) {
-                // 视角（来源 / 聚合）在「设置 › 浏览 › 侧边栏」里切换，侧边栏顶部不再占用一行。
-                if store.sidebarLayoutMode == .byContent {
-                    // 聚合视角：一级是内容类型，二级是该类型下所有来源的合并入口。
-                    contentAggregateSections
-                } else {
-                    librariesSection
-                    if showLocalModule {
-                        localSection
-                    }
-                    if showCloudModule {
-                        cloudSection
-                    }
-                    if showCatalogModule {
-                        catalogSection
-                    }
-                    if showCinemaModule {
-                        networkCinemaSection
-                    }
-                    if showTelevision {
-                        tvSection
-                    }
-                    if showAtlasLibrary {
-                        atlasSection
+        // 顶部留白只留一次：整高侧边栏会伸进标题栏下面，先把工具栏那段让出来（safeAreaInsets.top），
+        // 再让内容按这个纯布局 padding 往下排；滚动视图本身不再吃第二份 contentInsets。
+        // 以前「画面压低、命中区没动」就是同一段空白被渲染偏移和布局各留了一遍。
+        GeometryReader { proxy in
+            let topInset = proxy.safeAreaInsets.top
+            ScrollView {
+                // 系统图库可能带成千上万个相簿，侧边栏必须懒加载，否则一次性创建全部行会卡死主线程。
+                LazyVStack(alignment: .leading, spacing: 1) {
+                    // 视角（来源 / 聚合）在「设置 › 浏览 › 侧边栏」里切换，侧边栏顶部不再占用一行。
+                    if store.sidebarLayoutMode == .byContent {
+                        // 聚合视角：一级是内容类型，二级是该类型下所有来源的合并入口。
+                        contentAggregateSections
+                    } else {
+                        librariesSection
+                        if showLocalModule {
+                            localSection
+                        }
+                        if showCloudModule {
+                            cloudSection
+                        }
+                        if showCatalogModule {
+                            catalogSection
+                        }
+                        if showCinemaModule {
+                            networkCinemaSection
+                        }
+                        if showTelevision {
+                            tvSection
+                        }
+                        if showAtlasLibrary {
+                            atlasSection
+                        }
                     }
                 }
+                .padding(.horizontal, 8)
+                // 顶部让出工具栏那一段：侧边栏整高铺满窗口，工具栏直接压在它上面，
+                // 这段留白必须放在滚动内容里（纯布局），命中区才会跟着一起下移。
+                .padding(.top, 8 + topInset)
+                .padding(.bottom, 10)
+                // 撑满分栏列宽、左对齐：拖动分栏时内容跟着列宽一起变。
+                // 不用 containerRelativeFrame：它在分栏拖拽的实时布局里会按「上一帧的列宽」
+                // 算宽，内容会缩成一条贴在右边的窄栏（截图里的错位就是这样来的）。
+                .frame(maxWidth: .infinity, alignment: .leading)
+                // 重建只作用于列表内容：ScrollView 与它的安全区保持不变。
+                .id(relayoutToken)
+                // 整理面板挂在内容上而不是根视图：根视图已经有命名弹窗，避免两个 sheet 抢同一个挂载点。
+                .sheet(item: $store.systemFolderPrompt) { _ in
+                    SystemFolderOrganizeSheet()
+                        .environment(store)
+                }
             }
-            .padding(.horizontal, 8)
-            .padding(.top, 8)
-            .padding(.bottom, 10)
-            // 撑满分栏列宽、左对齐：拖动分栏时内容跟着列宽一起变。
-            // 不用 containerRelativeFrame：它在分栏拖拽的实时布局里会按「上一帧的列宽」
-            // 算宽，内容会缩成一条贴在右边的窄栏（截图里的错位就是这样来的）。
-            .frame(maxWidth: .infinity, alignment: .leading)
-            // 重建只作用于列表内容：ScrollView 与它的安全区保持不变。
-            .id(relayoutToken)
-            // 整理面板挂在内容上而不是根视图：根视图已经有命名弹窗，避免两个 sheet 抢同一个挂载点。
-            .sheet(item: $store.systemFolderPrompt) { _ in
-                SystemFolderOrganizeSheet()
-                    .environment(store)
-            }
+            .scrollIndicators(.never)
+            .ignoresSafeArea(.container, edges: .top)
         }
-        .scrollIndicators(.never)
         // 截图工具要求「逐层展开」时，把分区 / 文件夹 / 网盘 / 电视源一次展开。
         .onChange(of: store.sidebarExpandRequest) { _, _ in
             expandLevels(focus: store.sidebarExpandTarget)

@@ -294,6 +294,18 @@
       }
     },
     {
+      "id": "networkCinema.detail",
+      "title": "网络影院 · 剧集详情",
+      "module": "网络影院",
+      "description": "剧集详情页：档案卡 + 分集网格（16:9 集卡、单集剧照与集号）。",
+      "docSection": "网络影院 / 详情",
+      "suggestedCaption": "分集卡统一 16:9，源站没有单集剧照时用整片横图柔化兜底。",
+      "action": {
+        "kind": "networkCinemaDetail",
+        "text": "岁岁沉香"
+      }
+    },
+    {
       "id": "television",
       "title": "网络电视",
       "module": "网络电视",
@@ -802,6 +814,67 @@
       "action": {
         "kind": "navigate",
         "to": "aggregateTelevision"
+      }
+    },
+    {
+      "id": "torrent.tasks",
+      "title": "磁力 · 任务",
+      "module": "资源",
+      "description": "任务页：控制台读数、分段（进行中 / 已完成 / 出错）、行内速度曲线与详情抽屉入口。",
+      "docSection": "浏览与整理 / 磁力",
+      "suggestedCaption": "下载控制台把总速度、限速与并发放在一屏，任务行只回答「还要多久、卡在哪」。",
+      "action": {
+        "kind": "navigate",
+        "to": "torrents"
+      }
+    },
+    {
+      "id": "torrent.search",
+      "title": "磁力 · 搜索",
+      "module": "资源",
+      "description": "搜索页空态：搜索框、来源切换、筛选组与发现区（最近搜索 / 搜索语法 / 管理搜索源）。",
+      "docSection": "浏览与整理 / 磁力",
+      "suggestedCaption": "还没输入关键词时先给发现：最近搜过什么、支持哪些语法、源在哪里管。",
+      "action": {
+        "kind": "navigate",
+        "to": "torrentSearch"
+      }
+    },
+    {
+      "id": "torrent.searchResults",
+      "title": "磁力 · 搜索结果翻页",
+      "module": "资源",
+      "description": "搜索结果列表：滚到底自动续页，也可以点「加载更多」；第二页结果追加去重。",
+      "docSection": "浏览与整理 / 磁力",
+      "suggestedCaption": "列表滚到底会自己取下一页，重复的种子按 infoHash 去掉。",
+      "action": {
+        "kind": "torrentAct",
+        "target": "search",
+        "text": "ubuntu"
+      }
+    },
+    {
+      "id": "settings.download",
+      "title": "设置 · 资源下载",
+      "module": "资源",
+      "description": "资源下载设置页：搜索源卡片里的内联源编辑器（形态 / 地址 / API Key），不弹窗。",
+      "docSection": "设置 / 资源下载",
+      "suggestedCaption": "源编辑器直接长在卡片里，窄窗口也不会被弹窗裁掉。",
+      "action": {
+        "kind": "settingsDownload"
+      }
+    },
+    {
+      "id": "torrent.add",
+      "title": "磁力 · 加入任务",
+      "module": "资源",
+      "description": "搜索后点「加入任务」的真实链路：先出应用内提示条，任务进入任务页。",
+      "docSection": "浏览与整理 / 磁力",
+      "suggestedCaption": "操作结果一律用应用内提示条回话，不用系统弹窗。",
+      "action": {
+        "kind": "torrentAct",
+        "target": "add",
+        "text": "ubuntu"
       }
     }
   ]

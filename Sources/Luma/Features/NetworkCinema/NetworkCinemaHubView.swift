@@ -1178,7 +1178,7 @@ struct NetworkCinemaSourceConsole: View {
     private func consoleChrome<Content: View>(@ViewBuilder content: () -> Content) -> some View {
         content()
             .padding(.horizontal, 13)
-            .padding(.vertical, 5.5)
+            .frame(height: LumaToolbarMetrics.pillHeight)
             .lumaToolbarPill()
     }
 

@@ -24,11 +24,8 @@ struct HubTabBar<Item: Identifiable & Hashable>: View {
             }
         }
         .padding(HubTabMetrics.trackPadding)
-        .background(LumaInk.fill(.quiet, scheme: scheme), in: Capsule(style: .continuous))
-        .overlay {
-            Capsule(style: .continuous)
-                .strokeBorder(LumaInk.hairline(scheme), lineWidth: 0.6)
-        }
+        // 轨道底与搜索框、读数条同一层磨砂：三条胶囊同高同材质，才会看成一条控件带。
+        .lumaToolbarPill()
         // 工具栏变窄时宁可整体溢出，也不要把标签压成「…」、把角标折成两行。
         .fixedSize(horizontal: true, vertical: false)
     }

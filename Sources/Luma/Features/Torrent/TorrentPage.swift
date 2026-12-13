@@ -129,6 +129,7 @@ struct TorrentToolbarTabs: View {
         }
         .padding(3)
         .fixedSize()
+        .frame(height: LumaToolbarMetrics.pillHeight)
         .lumaToolbarPill()
         .accessibilityLabel("磁力页面切换")
     }

@@ -126,7 +126,7 @@ struct ModuleReadoutStrip: View {
                 }
             }
             .padding(.horizontal, 5)
-            .frame(height: 28)
+            .frame(height: LumaToolbarMetrics.pillHeight)
             .lumaToolbarPill()
             .overlay(alignment: .leading) {
                 Capsule(style: .continuous)

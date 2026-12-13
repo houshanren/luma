@@ -62,6 +62,7 @@ struct TimelineGroupingSwitch: View {
             }
         }
         .padding(3)
+        .frame(height: LumaToolbarMetrics.pillHeight)
         .lumaToolbarPill()
         .help("按时间分组：年 / 月 / 所有照片")
     }
@@ -174,6 +175,7 @@ struct OrganizeDimensionSwitch: View {
             }
         }
         .padding(3)
+        .frame(height: LumaToolbarMetrics.pillHeight)
         .lumaToolbarPill()
         .animation(.easeOut(duration: 0.15), value: store.organizeDimension)
         .fixedSize()
@@ -193,6 +195,7 @@ struct VideoHubLayoutSwitch: View {
             }
         }
         .padding(3)
+        .frame(height: LumaToolbarMetrics.pillHeight)
         .lumaToolbarPill()
         .fixedSize()
     }
@@ -294,6 +297,7 @@ struct GalleryToolbarPill<Content: View>: View {
             content
         }
         .padding(3)
+        .frame(height: LumaToolbarMetrics.pillHeight)
         .lumaToolbarPill()
     }
 }

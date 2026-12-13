@@ -85,8 +85,9 @@ package enum LumaControlMetrics {
 
 /// 工具栏胶囊的统一规格：搜索框、来源条、状态条这些单行胶囊共用同一层磨砂与发丝描边。
 package enum LumaToolbarMetrics {
-    /// 工具栏单行胶囊统一高度。
-    package static let pillHeight: CGFloat = 26
+    /// 工具栏单行胶囊统一高度：等于分页轨道的 28 + 上下各 3pt，
+    /// 分页、读数、搜索三组胶囊上下沿才能落在同一条线上。
+    package static let pillHeight: CGFloat = 34
     /// 统一描边：10% 主色。深色页里自动变成白色细边，跟着页面一起变深。
     package static var pillStroke: Color { Color.primary.opacity(0.10) }
     package static let pillLineWidth: CGFloat = 0.5

@@ -83,11 +83,11 @@ package enum LumaControlMetrics {
     package static let pillMinHeight: CGFloat = 22
 }
 
-/// 工具栏胶囊的统一规格：搜索框、来源条、状态条这些单行胶囊共用同一层磨砂与发丝描边。
+/// 工具栏胶囊的统一规格：搜索框、来源条、状态条这些单行胶囊共用同一层玻璃与发丝描边。
 package enum LumaToolbarMetrics {
-    /// 工具栏单行胶囊统一高度：等于分页轨道的 28 + 上下各 3pt，
-    /// 分页、读数、搜索三组胶囊上下沿才能落在同一条线上。
-    package static let pillHeight: CGFloat = 34
+    /// 工具栏单行胶囊统一高度：Apple 自家工具条玻璃片落在 36–40，取 36，
+    /// 上下各留 8pt，分页、读数、搜索三组胶囊上下沿落在同一条线上。
+    package static let pillHeight: CGFloat = 36
     /// 统一描边：10% 主色。深色页里自动变成白色细边，跟着页面一起变深。
     package static var pillStroke: Color { Color.primary.opacity(0.10) }
     package static let pillLineWidth: CGFloat = 0.5
@@ -193,16 +193,29 @@ private struct LumaGlassPillModifier: ViewModifier {
 private struct LumaToolbarPillModifier: ViewModifier {
     let focusedStroke: Color?
 
+    @ViewBuilder
     func body(content: Content) -> some View {
-        content
-            .background(.ultraThinMaterial, in: Capsule(style: .continuous))
-            .overlay {
-                Capsule(style: .continuous)
-                    .strokeBorder(focusedStroke ?? LumaToolbarMetrics.pillStroke,
-                                  lineWidth: focusedStroke == nil
-                                            ? LumaToolbarMetrics.pillLineWidth : LumaControlMetrics.border)
-            }
-            .clipShape(Capsule(style: .continuous))
+        if #available(macOS 26.0, *) {
+            // Tahoe 起工具条控件就是系统 Liquid Glass：自带高光与折射，不再手写磨砂 + 描边。
+            content
+                .glassEffect(.regular, in: Capsule(style: .continuous))
+                .overlay {
+                    if let focusedStroke {
+                        Capsule(style: .continuous)
+                            .strokeBorder(focusedStroke, lineWidth: LumaControlMetrics.border)
+                    }
+                }
+        } else {
+            content
+                .background(.ultraThinMaterial, in: Capsule(style: .continuous))
+                .overlay {
+                    Capsule(style: .continuous)
+                        .strokeBorder(focusedStroke ?? LumaToolbarMetrics.pillStroke,
+                                      lineWidth: focusedStroke == nil
+                                                ? LumaToolbarMetrics.pillLineWidth : LumaControlMetrics.border)
+                }
+                .clipShape(Capsule(style: .continuous))
+        }
     }
 }
 

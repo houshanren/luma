@@ -4,8 +4,8 @@ import SwiftUI
 ///
 /// 之前每个 Hub 各写一份，字号（11.5）、图标（9.5）、高度（24）和未选中前景色（`.secondary`）
 /// 各差一点，五个页面的顶部栏看起来不齐、字也发灰。这里把尺寸与颜色收成唯一来源：
-/// 高度 28 与工具栏里的读数胶囊同高，标题 12.5，未选中用主墨色 `LumaInk.primary`，
-/// 保证浅色底上依然清晰。分页只留文字：图标在工具栏里既占地方又没有额外信息量。
+/// 外框 36 与工具栏里的搜索框、读数胶囊同高（选中块 28 + 上下各 4pt 轨道），标题 12.5，
+/// 未选中用主墨色 `LumaInk.primary`，保证浅色底上依然清晰。分页只留文字：图标在工具栏里既占地方又没有额外信息量。
 struct HubTabBar<Item: Identifiable & Hashable>: View {
     let items: [Item]
     let active: Item
@@ -24,7 +24,9 @@ struct HubTabBar<Item: Identifiable & Hashable>: View {
             }
         }
         .padding(HubTabMetrics.trackPadding)
-        // 轨道底与搜索框、读数条同一层磨砂：三条胶囊同高同材质，才会看成一条控件带。
+        // 外框与搜索框、读数条同高（36）：选中块 28，上下各留 4pt 轨道。
+        .frame(height: LumaToolbarMetrics.pillHeight)
+        // 轨道底与搜索框、读数条同一层玻璃：三条胶囊同高同材质，才会看成一条控件带。
         .lumaToolbarPill()
         // 工具栏变窄时宁可整体溢出，也不要把标签压成「…」、把角标折成两行。
         .fixedSize(horizontal: true, vertical: false)

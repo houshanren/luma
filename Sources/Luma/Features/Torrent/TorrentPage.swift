@@ -129,12 +129,7 @@ struct TorrentToolbarTabs: View {
         }
         .padding(3)
         .fixedSize()
-        .background(.ultraThinMaterial, in: Capsule(style: .continuous))
-        .overlay {
-            Capsule(style: .continuous)
-                .strokeBorder(Color.primary.opacity(0.08), lineWidth: 0.5)
-        }
-        .shadow(color: .black.opacity(0.05), radius: 8, y: 2)
+        .lumaToolbarPill()
         .accessibilityLabel("磁力页面切换")
     }
 }

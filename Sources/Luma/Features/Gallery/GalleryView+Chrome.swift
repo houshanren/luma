@@ -551,6 +551,7 @@ extension GalleryView {
 
     var placesSearchField: some View {
         HStack(spacing: 6) {
+            TorrentDownloadSegment(compact: true)
             Image(systemName: "magnifyingglass")
                 .font(.system(size: 11, weight: .semibold))
                 .foregroundStyle(.secondary)
@@ -584,12 +585,13 @@ extension GalleryView {
         if toolbarCompact {
             compactSearchButton
         } else {
-            searchPill(width: 220)
+            searchPill(width: 268)
         }
     }
 
     private var compactSearchButton: some View {
         HStack(spacing: 0) {
+            TorrentDownloadSegment(compact: true)
             Button {
                 showSearchPopover = true
             } label: {
@@ -605,22 +607,9 @@ extension GalleryView {
             SearchAISegment(query: store.searchText, compact: true)
         }
         .padding(.horizontal, 4)
-        .frame(height: 30)
-        .background {
-            // 玻璃上再压一层半透明底色：去掉材质顶部那条高光白边，同时保留磨砂质感。
-            ZStack {
-                Capsule(style: .continuous).fill(.ultraThinMaterial)
-                Capsule(style: .continuous)
-                    .fill(Color(nsColor: .controlBackgroundColor).opacity(0.72))
-            }
-        }
-        .overlay {
-            Capsule(style: .continuous)
-                .strokeBorder(store.searchText.isEmpty
-                              ? Color.primary.opacity(0.10)
-                              : Color.accentColor.opacity(0.45),
-                              lineWidth: 0.6)
-        }
+        .frame(height: LumaToolbarMetrics.pillHeight)
+        .lumaToolbarPill(focusedStroke: isSearchFieldFocused
+                         ? Color.accentColor.opacity(0.55) : nil)
         .popover(isPresented: $showSearchPopover, arrowEdge: .bottom) {
             searchPill(width: 280)
                 .padding(10)
@@ -631,21 +620,9 @@ extension GalleryView {
     private func searchPill(width: CGFloat) -> some View {
         searchFieldContent
             .padding(.horizontal, 11)
-            .frame(width: width, height: 32)
-            .background {
-                ZStack {
-                    Capsule(style: .continuous).fill(.ultraThinMaterial)
-                    Capsule(style: .continuous)
-                        .fill(Color(nsColor: .controlBackgroundColor).opacity(0.72))
-                }
-            }
-            .overlay {
-                Capsule(style: .continuous)
-                    .strokeBorder(isSearchFieldFocused
-                                  ? Color.accentColor.opacity(0.55)
-                                  : Color.primary.opacity(0.10),
-                                  lineWidth: isSearchFieldFocused ? 1 : 0.5)
-            }
+            .frame(width: width, height: LumaToolbarMetrics.pillHeight)
+            .lumaToolbarPill(focusedStroke: isSearchFieldFocused
+                             ? Color.accentColor.opacity(0.55) : nil)
             .contentShape(Capsule())
             .help("统一搜索：图库 / 网盘 / 影院 / 电视 / 资源（⌘F，Esc 清除）；右侧「问 AI」直接让助手接着处理")
             .accessibilityLabel("统一搜索")
@@ -679,6 +656,8 @@ extension GalleryView {
     private var searchFieldContent: some View {
         @Bindable var store = store
         return HStack(spacing: 6) {
+            // 「下载 · 搜索 · 问 AI」是同一条组合条：下载在最左，问 AI 在右端。
+            TorrentDownloadSegment()
             Button {
                 isSearchFieldFocused = true
             } label: {
@@ -821,27 +800,8 @@ extension GalleryView {
             }
         }
         .padding(.horizontal, 9)
-        .frame(width: 224, height: 26)
-        .background {
-            Capsule(style: .continuous)
-                .fill(LinearGradient(colors: dark
-                                     ? [Color(white: 0.14), Color(white: 0.075)]
-                                     : [Color(white: 0.995), Color(white: 0.945)],
-                                     startPoint: .top, endPoint: .bottom))
-                .overlay {
-                    Capsule(style: .continuous)
-                        .fill(LinearGradient(colors: [.black.opacity(dark ? 0.30 : 0.05), .clear],
-                                             startPoint: .top, endPoint: .bottom))
-                }
-        }
-        .overlay {
-            Capsule(style: .continuous)
-                .strokeBorder(isSearchFieldFocused
-                              ? accent.opacity(0.70)
-                              : (dark ? Color.white.opacity(0.14) : Color.black.opacity(0.12)),
-                              lineWidth: isSearchFieldFocused ? 1 : 0.7)
-        }
-        .shadow(color: isSearchFieldFocused ? accent.opacity(0.18) : .clear, radius: 6)
+        .frame(width: 224, height: LumaToolbarMetrics.pillHeight)
+        .lumaToolbarPill(focusedStroke: isSearchFieldFocused ? accent.opacity(0.55) : nil)
         .contentShape(Capsule())
         .help("搜索影片：名称、场景、图内文字（⌘F，Esc 清除）")
         .accessibilityLabel("搜索影片")

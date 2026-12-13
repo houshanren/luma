@@ -70,12 +70,8 @@ struct NetworkCinemaDetailTitleBar: View {
                 .lineLimit(1)
         }
         .padding(.horizontal, 11)
-        .frame(height: 26)
-        .background(.ultraThinMaterial, in: Capsule(style: .continuous))
-        .overlay {
-            Capsule(style: .continuous)
-                .strokeBorder(Color.primary.opacity(0.10), lineWidth: 0.6)
-        }
+        .frame(height: LumaToolbarMetrics.pillHeight)
+        .lumaToolbarPill()
         .fixedSize(horizontal: true, vertical: false)
     }
 }
@@ -1183,11 +1179,7 @@ struct NetworkCinemaSourceConsole: View {
         content()
             .padding(.horizontal, 13)
             .padding(.vertical, 5.5)
-            .background(.ultraThinMaterial, in: Capsule(style: .continuous))
-            .overlay {
-                Capsule(style: .continuous)
-                    .strokeBorder(Color.primary.opacity(0.10), lineWidth: 0.5)
-            }
+            .lumaToolbarPill()
     }
 
     private var divider: some View {

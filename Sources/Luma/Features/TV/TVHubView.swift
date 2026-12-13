@@ -135,12 +135,8 @@ struct TVFocusedSourceBar: View {
             }
         }
         .padding(.horizontal, 11)
-        .frame(height: 26)
-        .background(.ultraThinMaterial, in: Capsule(style: .continuous))
-        .overlay {
-            Capsule(style: .continuous)
-                .strokeBorder(Color.primary.opacity(0.10), lineWidth: 0.6)
-        }
+        .frame(height: LumaToolbarMetrics.pillHeight)
+        .lumaToolbarPill()
         .fixedSize(horizontal: true, vertical: false)
     }
 }

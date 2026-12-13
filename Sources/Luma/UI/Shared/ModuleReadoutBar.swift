@@ -110,7 +110,6 @@ struct ModuleReadoutBar: View {
 struct ModuleReadoutStrip: View {
     let items: [ModuleReadoutItem]
     var accent: Color = .accentColor
-    @Environment(\.colorScheme) private var scheme
 
     var body: some View {
         if items.isEmpty {
@@ -128,12 +127,7 @@ struct ModuleReadoutStrip: View {
             }
             .padding(.horizontal, 5)
             .frame(height: 28)
-            .background(.ultraThinMaterial, in: Capsule(style: .continuous))
-            .overlay {
-                Capsule(style: .continuous)
-                    .strokeBorder(Color.primary.opacity(scheme == .dark ? 0.14 : 0.08),
-                                  lineWidth: 0.6)
-            }
+            .lumaToolbarPill()
             .overlay(alignment: .leading) {
                 Capsule(style: .continuous)
                     .fill(LinearGradient(colors: [accent.opacity(0.16), .clear],

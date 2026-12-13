@@ -340,12 +340,8 @@ struct LibraryAggregatePhotosView: View {
             }
             .foregroundStyle(.secondary)
             .padding(.horizontal, 10)
-            .frame(height: 26)
-            .background(.ultraThinMaterial, in: Capsule(style: .continuous))
-            .overlay {
-                Capsule(style: .continuous)
-                    .strokeBorder(Color.primary.opacity(0.12), lineWidth: 0.7)
-            }
+            .frame(height: LumaToolbarMetrics.pillHeight)
+            .lumaToolbarPill()
             .contentShape(Capsule(style: .continuous))
         }
         .buttonStyle(.plain)

@@ -83,6 +83,15 @@ package enum LumaControlMetrics {
     package static let pillMinHeight: CGFloat = 22
 }
 
+/// 工具栏胶囊的统一规格：搜索框、来源条、状态条这些单行胶囊共用同一层磨砂与发丝描边。
+package enum LumaToolbarMetrics {
+    /// 工具栏单行胶囊统一高度。
+    package static let pillHeight: CGFloat = 26
+    /// 统一描边：10% 主色。深色页里自动变成白色细边，跟着页面一起变深。
+    package static var pillStroke: Color { Color.primary.opacity(0.10) }
+    package static let pillLineWidth: CGFloat = 0.5
+}
+
 /// 胶囊底：一次填色 + 一条描边。所有胶囊控件都套这一层，不再各自写 `fill` + `strokeBorder`。
 package struct LumaPillSurface<Fill: ShapeStyle, Stroke: ShapeStyle>: View {
     package let fill: Fill
@@ -180,6 +189,22 @@ private struct LumaGlassPillModifier: ViewModifier {
     }
 }
 
+private struct LumaToolbarPillModifier: ViewModifier {
+    let focusedStroke: Color?
+
+    func body(content: Content) -> some View {
+        content
+            .background(.ultraThinMaterial, in: Capsule(style: .continuous))
+            .overlay {
+                Capsule(style: .continuous)
+                    .strokeBorder(focusedStroke ?? LumaToolbarMetrics.pillStroke,
+                                  lineWidth: focusedStroke == nil
+                                            ? LumaToolbarMetrics.pillLineWidth : LumaControlMetrics.border)
+            }
+            .clipShape(Capsule(style: .continuous))
+    }
+}
+
 private struct LumaCardModifier: ViewModifier {
     @Environment(\.colorScheme) private var scheme
     let tint: Color?
@@ -234,6 +259,12 @@ extension View {
                                verticalPadding: CGFloat = 5) -> some View {
         modifier(LumaGlassPillModifier(horizontalPadding: horizontalPadding,
                                        verticalPadding: verticalPadding))
+    }
+
+    /// 工具栏玻璃胶囊：磨砂底 + 统一发丝描边，搜索框 / 来源条 / 状态条共用这一套。
+    /// 不要在上面再叠实色底：实色会盖掉磨砂，深色页面上就是一块突兀的浅色。
+    package func lumaToolbarPill(focusedStroke: Color? = nil) -> some View {
+        modifier(LumaToolbarPillModifier(focusedStroke: focusedStroke))
     }
 
     /// 筛选胶囊：选中用强调色洗底 + 同色描边，未选中用静默底。

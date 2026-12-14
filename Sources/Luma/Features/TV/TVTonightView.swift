@@ -535,7 +535,7 @@ struct TVTonightView: View {
                     TVLogoImage(urlString: channel.logoURL,
                                 size: CGSize(width: 34, height: 17),
                                 cornerRadius: 3)
-                    Text("\(String(format: "%02d", tv.channelNumber(for: channel))) · \(channel.name)")
+                    Text("\(tv.channelNumberLabel(for: channel)) · \(channel.name)")
                         .font(.system(size: 11, design: .monospaced))
                         .foregroundStyle(Color.primary.opacity(0.5))
                         .lineLimit(1)
@@ -572,7 +572,7 @@ struct TVTonightView: View {
                                 Button {
                                     openSport(event, channel: item, now: now)
                                 } label: {
-                                    Text("\(String(format: "%02d", tv.channelNumber(for: item))) · \(item.name)")
+                                    Text("\(tv.channelNumberLabel(for: item)) · \(item.name)")
                                 }
                             }
                         } label: {
@@ -919,7 +919,7 @@ struct TVTonightView: View {
                 TVLogoImage(urlString: channel.logoURL,
                             size: CGSize(width: 34, height: 17),
                             cornerRadius: 3)
-                Text("\(String(format: "%02d", tv.channelNumber(for: channel))) · \(channel.name)")
+                Text("\(tv.channelNumberLabel(for: channel)) · \(channel.name)")
                     .font(.system(size: 11, design: .monospaced))
                     .foregroundStyle(Color.primary.opacity(0.5))
                     .lineLimit(1)
@@ -1116,7 +1116,7 @@ struct TVTonightView: View {
                 TVLogoImage(urlString: channel.logoURL,
                             size: CGSize(width: 34, height: 17),
                             cornerRadius: 3)
-                Text("\(String(format: "%02d", tv.channelNumber(for: channel))) · \(channel.name)")
+                Text("\(tv.channelNumberLabel(for: channel)) · \(channel.name)")
                     .font(.system(size: 11, design: .monospaced))
                     .foregroundStyle(Color.primary.opacity(0.5))
                     .lineLimit(1)

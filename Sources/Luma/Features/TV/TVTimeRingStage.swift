@@ -557,7 +557,7 @@ struct TVTimeRingStage: View {
                                              : Color(red: 0.95, green: 0.92, blue: 0.86))
             }
             if let active {
-                Text("\(String(format: "%02d", tv.channelNumber(for: active))) · \(active.name)")
+                Text("\(tv.channelNumberLabel(for: active)) · \(active.name)")
                     .font(.system(size: max(8.5, side * 0.015),
                                   weight: .medium, design: .monospaced))
                     .foregroundStyle(Color.primary.opacity(0.44))
@@ -595,7 +595,7 @@ struct TVTimeRingStage: View {
                             side: CGFloat) -> some View {
         let live = program.isLive && dayOffset == 0
         let past = program.end <= Date() && !live
-        let canCatchUp = !(channel.catchUpSource ?? "").isEmpty
+        let canCatchUp = tv.canCatchUp(channel, program)
         let playable = live || (past && canCatchUp)
         let reminded = tv.isReminded(program)
         let size = max(34, side * 0.072)
@@ -642,7 +642,8 @@ struct TVTimeRingStage: View {
     private func statusText(_ program: TVEPGProgram) -> String {
         if program.isLive, dayOffset == 0 { return "正在播" }
         if program.end <= Date() {
-            return (channel?.catchUpSource ?? "").isEmpty ? "已结束" : "可回看"
+            let catchable = channel.map { tv.supportsCatchUp($0) } ?? false
+            return catchable ? "可回看" : "已结束"
         }
         return tv.isReminded(program) ? "已预约" : "待播"
     }

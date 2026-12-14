@@ -77,6 +77,8 @@ struct VideoPlayerStage: View {
     /// 电视 OSD：频道号输入缓冲。
     @State var tvChannelNumberBuffer = ""
     @State var tvChannelNumberTask: Task<Void, Never>?
+    /// 断网恢复监听：直播停住后网络回来自动重试当前线路。
+    @State var networkRecovery: NetworkRecoveryMonitor?
     /// 内嵌字幕只自动尝试挂载一次，避免用户主动关掉后又弹回来。
     @State var autoEmbeddedTried = false
     /// 完整缓存起播时真实直链还在后台解析：技术探测等直链回来再做，先不探测占位地址。
@@ -189,7 +191,6 @@ struct VideoPlayerStage: View {
                               photoID: photo.id,
                               isLive: playbackMode == .live && !channel.isCatchUp,
                               controlsVisible: activeFailure == nil ? controlsVisible : true,
-                              timeshiftActive: $viewer.tvTimeshiftActive,
                               showGuide: $viewer.tvGuideShown,
                               model: model,
                               failureMode: activeFailure != nil,
@@ -203,24 +204,47 @@ struct VideoPlayerStage: View {
     func resetTVInput() {
         // 换台后收起节目单抽屉，清掉未提交的频道号输入。
         viewer.tvGuideShown = false
-        viewer.tvTimeshiftActive = false
         tvChannelNumberTask?.cancel()
         tvChannelNumberTask = nil
         tvChannelNumberBuffer = ""
     }
 
-    /// 时移步进：限制在真实可 seek 的窗口内，避免越过河床两端。
-    func seekTimeshift(by delta: Double) {
-        let lower = model.seekableStartTime
-        let upper = max(lower, model.bufferedEndTime - 0.4)
-        let target = min(upper, max(lower, model.currentTime + delta))
-        model.requestSeek(to: target)
+    /// 开关自动字幕：工具栏按钮与 C 键共用同一套判断。
+    func toggleLiveSubtitle() {
+        let live = store.liveSubtitle
+        if live.isOn {
+            live.stop()
+            return
+        }
+        guard let channel = tvPlaybackChannel,
+              !channel.isCatchUp,
+              let url = URL(string: channel.streamURL) else { return }
+        // 缺运行时 / 模型时先弹统一下载确认；装好会自动开启并接着起字幕。
+        store.dependencyGate.ensure(.subtitles) {
+            ModelRegistry.setEnabled(true, for: .liveSubtitle)
+            store.showToast("自动字幕准备中…")
+            live.start(channel, streamURL: url)
+        }
+    }
+
+    /// 换台 / 换线后自动字幕继续跟着走；离开电视频道（点播、回看）就停掉。
+    /// 之前是换台直接 stop，用户得每换一个台重新点一次。
+    func followLiveSubtitle() {
+        let live = store.liveSubtitle
+        guard live.isOn else { return }
+        guard let channel = store.tvPlaybackChannel(for: photo.id),
+              !channel.isCatchUp,
+              let url = URL(string: channel.streamURL) else {
+            live.stop()
+            return
+        }
+        live.start(channel, streamURL: url)
     }
 
     /// 直播失败只推进当前装片；旧任务、重复回调与回看都不消耗重试次数。
     func attemptTVLineFallback(reason: String? = nil, generation: Int) {
         guard generation == loadGeneration, tvAttemptKey == playbackReloadKey,
-              let channel = tvPlaybackChannel, !channel.isCatchUp else { return }
+              let channel = tvPlaybackChannel else { return }
         let url = channel.streamURL
         let token = store.tvLineTokens[photo.id, default: 0]
         switch store.advanceTVLineAfterFailure(for: photo.id, token: token, url: url, reason: reason) {
@@ -272,7 +296,7 @@ struct VideoPlayerStage: View {
     /// 直播独立处理三轮换线；回看与普通视频继续沿用原有兜底。
     func handlePlaybackFailure(_ failure: PlaybackFailure?) {
         guard let failure else { return }
-        if let channel = tvPlaybackChannel, !channel.isCatchUp {
+        if let channel = tvPlaybackChannel {
             let line = store.tvLineIndex(for: photo.id) + 1
             let total = store.tvLineCount(for: photo.id)
             let host = URL(string: channel.streamURL)?.host ?? "-"
@@ -297,7 +321,7 @@ struct VideoPlayerStage: View {
 
     /// 流地址解析失败也走同一个直播三轮入口，避免重复计数。
     func handleStreamFailureChange(_ value: String?) {
-        guard let value, let channel = tvPlaybackChannel, !channel.isCatchUp else { return }
+        guard let value, let channel = tvPlaybackChannel else { return }
         let line = store.tvLineIndex(for: photo.id) + 1
         let total = store.tvLineCount(for: photo.id)
         let host = URL(string: channel.streamURL)?.host ?? "-"
@@ -322,6 +346,8 @@ struct VideoPlayerStage: View {
         model.scrubGuard = nil
         playbackSession.onHardStall = nil
         playbackSession.onNativeStall = nil
+        playbackSession.onDirectReload = nil
+        playbackSession.onLiveStall = nil
         model.stop()
         DisplayModeMatcher.restore()
         cloudResourceLoader?.invalidate()
@@ -329,6 +355,109 @@ struct VideoPlayerStage: View {
         playbackSession.stop()
         // 磁力流：关闭播放页就暂停该种子，别在后台把整部片下完（顺手做一次缓存清理）。
         if let sourceURL { TorrentPlayback.shared.pause(streamURL: sourceURL) }
+    }
+
+    /// 直播看门狗：AVPlayer 对「连上但不说话」不会报错，只能按数据是否在动判死。
+    /// 起播 3.5 秒无数据 / 24 秒未出画 / 出画后位置 8 秒不动，都交给换线状态机。
+    /// 另外三件电视端实测有效的事也收在这里：
+    /// - 单次卡顿 ≥2 秒就记账，120 秒内卡满 3 次换下一条线路（每台只换一次）；
+    /// - 落后实播边缘 >20 秒时追帧（跳到边缘前 9 秒），避免挂着回来越落越远；
+    /// - 每 30 秒留一行「运行 N 秒 · 卡顿 N 次 · 线路」，用户反馈卡顿时能直接读。
+    func runLiveWatchdog() async {
+        guard let channel = tvPlaybackChannel else { return }
+        let isCatchup = channel.isCatchUp
+        // 解析直链 / 探测协议可能就要几秒：等真正装片后再开始计时，别把「正在解析」误判成死线路。
+        while !Task.isCancelled, !hasLoadedVideo {
+            if activeFailure != nil || streamFailure != nil { return }
+            try? await Task.sleep(nanoseconds: 200_000_000)
+        }
+        guard !Task.isCancelled, hasLoadedVideo else { return }
+        let started = Date()
+        var lastDataAt = started
+        var lastTime = model.currentTime
+        var lastBuffered = model.bufferedEndTime
+        var sawData = false
+        // 卡顿账本：单次 ≥2 秒才记；120 秒窗口里卡满 3 次说明这条线吞吐不够。
+        var stallBeganAt: Date?
+        var stallStarts: [Date] = []
+        var lastCatchUpAt = Date.distantPast
+        var heartbeatAt = started
+        while !Task.isCancelled {
+            try? await Task.sleep(nanoseconds: 500_000_000)
+            guard !Task.isCancelled else { return }
+            guard activeFailure == nil else { return }
+            // 用户暂停时位置本来就不动，不能算卡死。
+            guard model.wantsPlayback else {
+                lastDataAt = Date()
+                lastTime = model.currentTime
+                lastBuffered = model.bufferedEndTime
+                stallBeganAt = nil
+                continue
+            }
+            let now = Date()
+            let time = model.currentTime
+            let buffered = model.bufferedEndTime
+            if time > lastTime + 0.01 || buffered > lastBuffered + 0.01 {
+                lastTime = time
+                lastBuffered = buffered
+                lastDataAt = now
+                sawData = true
+                // 数据重新动起来 = 一次卡顿结束；够长才记账。
+                if let began = stallBeganAt {
+                    let cost = now.timeIntervalSince(began)
+                    if cost >= LivePlaybackTuning.slowStallSeconds {
+                        store.noteTVLiveStall(for: photo.id)
+                        stallStarts.append(now)
+                        stallStarts.removeAll {
+                            now.timeIntervalSince($0) > LivePlaybackTuning.slowStallWindow
+                        }
+                        if !isCatchup, !store.hasTVSlowSwitched(for: photo.id),
+                           stallStarts.count >= LivePlaybackTuning.slowStallLimit {
+                            store.markTVSlowSwitched(for: photo.id)
+                            Diagnostics.record("直播 \(channel.name) 两分钟内卡 \(stallStarts.count) 次，换下一条线路")
+                            attemptTVLineFallback(reason: "连续卡顿", generation: loadGeneration)
+                            return
+                        }
+                    }
+                    stallBeganAt = nil
+                }
+            } else if stallBeganAt == nil {
+                stallBeganAt = now
+            }
+            if model.isItemReady {
+                // 出画后只盯「位置是否还在前进」；回看是点播，缓冲等待更长，不按直播卡死处理。
+                if !isCatchup, now.timeIntervalSince(lastDataAt) >= 8 {
+                    attemptTVLineFallback(reason: "卡死", generation: loadGeneration)
+                    return
+                }
+                // 追帧：落后实播边缘太多就跳到边缘前一段（电视端靠播放器自动追帧，AVPlayer 不会）。
+                if !isCatchup, !model.isSeeking,
+                   now.timeIntervalSince(lastCatchUpAt) >= LivePlaybackTuning.catchUpCooldown {
+                    let edge = model.seekableEndTime
+                    let behind = edge - model.currentTime
+                    if edge > 0, behind > LivePlaybackTuning.behindLiveLimit {
+                        lastCatchUpAt = now
+                        Diagnostics.record("直播 \(channel.name) 落后实播 \(Int(behind))s，追到边缘前 "
+                                           + "\(Int(LivePlaybackTuning.edgeOffset))s")
+                        model.seek(to: edge - LivePlaybackTuning.edgeOffset)
+                    }
+                }
+            } else if !sawData, now.timeIntervalSince(started) >= (isCatchup ? 8 : 3.5) {
+                attemptTVLineFallback(reason: "无响应", generation: loadGeneration)
+                return
+            } else if now.timeIntervalSince(started) >= 24 {
+                attemptTVLineFallback(reason: "起播超时", generation: loadGeneration)
+                return
+            }
+            // 诊断心跳：卡顿时用户能直接把这一行发回来，判断是源还是网络。
+            if now.timeIntervalSince(heartbeatAt) >= 30 {
+                heartbeatAt = now
+                let line = store.tvLineLabel(for: photo.id, url: channel.streamURL)
+                let total = store.tvLiveStallCount(for: photo.id)
+                Diagnostics.record("直播 \(channel.name) 运行 \(Int(now.timeIntervalSince(started)))s"
+                                   + " · 卡顿 \(total) 次 · \(line)")
+            }
+        }
     }
 
     /// 读取本地缩略图做起播底图；网络 / 云盘视频没有对应文件时返回 nil。
@@ -423,7 +552,11 @@ struct VideoPlayerStage: View {
 
     /// 当前时间点应显示的字幕（已套用字幕偏移），带 ASS 样式时会按样式渲染。
     var activeCue: SubtitleCue? {
-        ui.cue(at: model.currentTime)
+        // 直播自动字幕只有一条「当前这句」，和文件字幕互斥：开了自动字幕就不再找偏移。
+        if let live = store.liveSubtitle.currentCue() {
+            return SubtitleCue(start: 0, end: 0, text: live.display)
+        }
+        return ui.cue(at: model.currentTime)
     }
 
     /// 字幕覆盖层：SRT / VTT 用用户设置，ASS / SSA 优先用字幕自带的颜色、字号与对齐。

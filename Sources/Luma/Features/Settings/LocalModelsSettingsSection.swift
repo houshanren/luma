@@ -30,6 +30,8 @@ struct LocalModelsSettingsSection: View {
     @State private var showModelGuide = false
     /// 图像理解的开关差异与安装说明。
     @State private var showImageInfo = false
+    /// 直播字幕的开关差异与体积说明。
+    @State private var showLiveSubtitleInfo = false
     @State private var showAdvancedSource = false
     @State private var checkingManifest = false
     @State private var applyingParameters = false
@@ -37,10 +39,6 @@ struct LocalModelsSettingsSection: View {
     @State private var selectedModels: [String: String] = [:]
     @State private var scanningRuntime = false
     @State private var runtimeMessage: String?
-    /// 模型下载在统一任务中心里的登记 id：下载期间切走设置页也能看到进度。
-    @State private var installJobID: UUID?
-    @State private var installJobModel: ModelComponentID?
-    @State private var installJobSawBusy = false
 
     var body: some View {
         Group {
@@ -77,9 +75,6 @@ struct LocalModelsSettingsSection: View {
         } message: {
             Text("会停掉本机服务，并删除 Ollama 运行时、已下载的模型和下载缓存。")
         }
-        .onChange(of: installer.states) { _, _ in
-            syncInstallJob()
-        }
         .task { await localLLM.refresh() }
     }
 
@@ -90,6 +85,9 @@ struct LocalModelsSettingsSection: View {
             }
             if scope != .llm, let descriptor = ModelRegistry.descriptor(.siglip2) {
                 imageCard(descriptor)
+            }
+            if scope != .llm, let descriptor = ModelRegistry.descriptor(.liveSubtitle) {
+                liveSubtitleCard(descriptor)
             }
             if scope == .vision {
                 Text("图像理解只在本机运行：自动标签、场景分类、相似照片与语义搜索都基于本地索引，照片不上传。")
@@ -293,6 +291,104 @@ struct LocalModelsSettingsSection: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
             Text("也可以从本地导入已下载的模型目录，全程不联网。")
+                .font(.system(size: 10))
+                .foregroundStyle(.tertiary)
+        }
+        .padding(14)
+        .frame(width: 380)
+    }
+
+    // MARK: - 自动字幕
+
+    private func liveSubtitleCard(_ descriptor: ModelComponentDescriptor) -> some View {
+        let installed = ModelRegistry.isInstalled(descriptor.id)
+        let enabled = ModelRegistry.isEnabled(descriptor.id)
+        let state = installer.state(for: descriptor.id)
+        let busy = state.phase.isBusy
+        return settingsCard {
+            VStack(alignment: .leading, spacing: 9) {
+                HStack(spacing: 12) {
+                    iconTile("captions.bubble", tint: LumaBrand.cyan)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("自动字幕")
+                            .font(.system(size: 12.5, weight: .semibold))
+                        Text("Whisper 识别 · OPUS-MT 英译中 · 本机离线")
+                            .font(.system(size: 10.5))
+                            .foregroundStyle(.secondary)
+                    }
+                    Spacer(minLength: 8)
+                    infoButton(isPresented: $showLiveSubtitleInfo) {
+                        liveSubtitleInfo(descriptor)
+                    }
+                    Toggle("", isOn: toggleBinding(descriptor))
+                        .labelsHidden()
+                        .toggleStyle(.switch)
+                        .controlSize(.small)
+                        .disabled(!ModelRegistry.isInstallable(descriptor.id))
+                }
+
+                HStack(spacing: 6) {
+                    Circle()
+                        .fill(statusColor(state: state, enabled: enabled))
+                        .frame(width: 5, height: 5)
+                    Text(statusText(descriptor, installed: installed, enabled: enabled, state: state))
+                        .font(.system(size: 10.5))
+                        .foregroundStyle(statusColor(state: state, enabled: enabled))
+                        .lineLimit(2)
+                    Spacer(minLength: 0)
+                    if installed {
+                        Text(byteText(ModelRegistry.sizeOnDisk(descriptor.id)))
+                            .font(.system(size: 9.5, design: .monospaced))
+                            .foregroundStyle(.tertiary)
+                    }
+                }
+
+                if state.phase == .downloading {
+                    ProgressView(value: state.progress)
+                        .progressViewStyle(.linear)
+                    Text("\(Int(state.progress * 100))% · \(byteText(state.received)) / \(byteText(state.total))")
+                        .font(.system(size: 10))
+                        .foregroundStyle(.secondary)
+                }
+
+                if descriptor.installable, !busy {
+                    HStack(spacing: 8) {
+                        actionChip("从本地导入…", icon: "square.and.arrow.down") {
+                            pickLocalDirectory(descriptor)
+                        }
+                        if installed, ModelRegistry.isRemovable(descriptor.id) {
+                            actionChip("删除本地文件（\(byteText(ModelRegistry.sizeOnDisk(descriptor.id)))）",
+                                       icon: "trash",
+                                       tint: .red) {
+                                pendingRemoval = descriptor
+                            }
+                        }
+                        Spacer(minLength: 0)
+                    }
+                }
+            }
+            .padding(12)
+        }
+    }
+
+    private func liveSubtitleInfo(_ descriptor: ModelComponentDescriptor) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("开 / 关的区别")
+                .font(.system(size: 12.5, weight: .semibold))
+            differenceLine("开",
+                           text: "播放直播时工具栏出现字幕按钮：每 5 秒切一块音频，英文频道识别后译成中文，中文频道直接出字幕，叠在画面上（比画面晚几秒）。",
+                           color: .green)
+            differenceLine("关",
+                           text: "不下载、不运行任何字幕模型，播放器保持原样；已下载的模型仍留在本机，可随时再打开。",
+                           color: .secondary)
+            if let note = descriptor.note {
+                Divider()
+                Text(note)
+                    .font(.system(size: 10.5))
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            Text("识别只看音频，与频道来源无关；没装模型时按钮不会出现。")
                 .font(.system(size: 10))
                 .foregroundStyle(.tertiary)
         }
@@ -1004,62 +1100,6 @@ struct LocalModelsSettingsSection: View {
         }
     }
 
-    // MARK: - 模型下载任务
-
-    /// 把模型安装进度映射到统一任务中心：开始下载时登记，结束 / 失败时收尾。
-    private func syncInstallJob() {
-        guard let jobID = installJobID, let modelID = installJobModel else { return }
-        let state = installer.state(for: modelID)
-        switch state.phase {
-        case .preparing, .downloading, .verifying, .installing:
-            installJobSawBusy = true
-            store.updateSourceJob(jobID,
-                                  message: "\(phaseText(state.phase)) \(Int((state.progress * 100).rounded()))%",
-                                  fraction: state.progress)
-        case .failed(let message):
-            store.failSourceJob(jobID, message: message)
-            resetInstallJob()
-        case .idle:
-            // 刚开始安装时 installer 还没进入 busy 阶段，不能立刻判定为结束。
-            guard installJobSawBusy else { return }
-            if ModelRegistry.isInstalled(modelID) {
-                store.finishSourceJob(jobID, message: "已安装")
-            } else {
-                store.cancelSourceJob(jobID)
-            }
-            resetInstallJob()
-        }
-    }
-
-    private func startInstall(_ descriptor: ModelComponentDescriptor) {
-        installJobID = store.beginSourceJob(
-            SourceJob(sourceID: .library((LibraryPaths.containerLibraryURL ?? LibraryPaths.root)
-                .standardizedFileURL.path),
-                      kind: .download,
-                      title: "下载模型 \(descriptor.title)"),
-            cancel: { ModelInstaller.shared.cancel(descriptor.id) }
-        )
-        installJobModel = descriptor.id
-        installJobSawBusy = false
-        installer.install(descriptor.id)
-    }
-
-    private func resetInstallJob() {
-        installJobID = nil
-        installJobModel = nil
-        installJobSawBusy = false
-    }
-
-    private func phaseText(_ phase: ModelInstaller.Phase) -> String {
-        switch phase {
-        case .preparing: return "准备中"
-        case .downloading: return "下载中"
-        case .verifying: return "校验中"
-        case .installing: return "安装中"
-        case .idle, .failed: return "下载"
-        }
-    }
-
     // MARK: - 开关
 
     private var localToggle: Binding<Bool> {
@@ -1071,6 +1111,7 @@ struct LocalModelsSettingsSection: View {
             },
             set: { on in
                 if on {
+                    // 运行时与模型都由本地模型运行时装：点开关直接开始下载，进度在任务中心。
                     localLLM.enable()
                 } else {
                     localLLM.disable()
@@ -1093,10 +1134,14 @@ struct LocalModelsSettingsSection: View {
             get: { ModelRegistry.isEnabled(descriptor.id) || installer.isBusy(descriptor.id) },
             set: { on in
                 if on {
+                    // 设置里点开关就是明确同意：直接开始下载并勾上开关，
+                    // 进度进左下角任务中心，不再弹二次确认。
                     if ModelRegistry.isInstalled(descriptor.id) {
                         ModelRegistry.setEnabled(true, for: descriptor.id)
                     } else {
-                        startInstall(descriptor)
+                        store.dependencyGate.install([descriptor.id],
+                                                     title: descriptor.title,
+                                                     store: store)
                     }
                 } else {
                     if installer.isBusy(descriptor.id) {

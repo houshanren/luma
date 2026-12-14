@@ -5,6 +5,7 @@ import LumaDesign
 import LumaGrid
 import LumaMobileKit
 import LumaRemoteClient
+import LumaSourceKit
 
 /// iPad 端：左侧 218pt 导航栏 + 顶栏工具 + 内容区（图库四列 / 影院带 392pt 详情栏）。
 ///
@@ -2234,22 +2235,26 @@ struct PadTelevisionView: View {
             return
         }
         let window = "\(PadTVClock.string(from: program.start))–\(PadTVClock.string(from: program.end))"
-        guard let target = MobilePlaybackTarget.tvCatchUp(channel: channel,
-                                                          program: program,
-                                                          wall: feed.channels,
-                                                          playlists: playlists,
-                                                          epgURLString: guide(for: channel).epgURLString,
-                                                          window: window) else {
-            toast.show(channel.tv.catchUpSource?.isEmpty == false
-                       ? "回看地址展开失败"
-                       : "\(channel.name) 没有回看地址，只能看直播")
-            return
+        Task { @MainActor in
+            guard let target = await MobilePlaybackTarget.tvCatchUpResolved(channel: channel,
+                                                                            program: program,
+                                                                            wall: feed.channels,
+                                                                            playlists: playlists,
+                                                                            epgURLString: guide(for: channel).epgURLString,
+                                                                            window: window) else {
+                toast.show(channel.tv.catchUpSource?.isEmpty == false
+                           ? "回看地址展开失败"
+                           : TVCNTVCatchUp.supports(channel.tv)
+                           ? "这档节目没有央视官方回看"
+                           : "\(channel.name) 没有回看地址，只能看直播")
+                return
+            }
+            MobileProgressStore.shared.recordVisit(sourceID: channel.tv.playlistID,
+                                                   itemID: "\(channel.id)-\(program.id)",
+                                                   title: "\(channel.name) · \(program.title)",
+                                                   coverURL: channel.logo ?? "")
+            player.play(target)
         }
-        MobileProgressStore.shared.recordVisit(sourceID: channel.tv.playlistID,
-                                               itemID: "\(channel.id)-\(program.id)",
-                                               title: "\(channel.name) · \(program.title)",
-                                               coverURL: channel.logo ?? "")
-        player.play(target)
     }
 
     private func guide(for channel: MobileChannel) -> MobilePlaybackGuide {

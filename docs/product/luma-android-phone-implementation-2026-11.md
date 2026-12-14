@@ -1,6 +1,6 @@
 # 安卓手机（Android Phone）实现方案与原型设计
 
-> 子文档之三，对应 [多端适配总方案](file:///Users/lijialong/Documents/gitlab/photos/docs/product/luma-multi-platform-plan-2026-11.md)。本文只回答安卓手机端：**首版做哪些模块、怎么实现、影院详情页如何对齐 Mac / iPhone、电视遥控与相册回传怎么落地、Material You 怎么用、分几期做**。
+> 子文档之三，对应 [多端适配总方案](luma-multi-platform-plan-2026-11.md)。本文只回答安卓手机端：**首版做哪些模块、怎么实现、影院详情页如何对齐 Mac / iPhone、电视遥控与相册回传怎么落地、Material You 怎么用、分几期做**。
 >
 > 跨端规则见 [六端跨端规则](luma-cross-platform-rules-2026-11.md)；同组子文档：[iOS / iPad](luma-ios-ipad-implementation-2026-11.md)、[Android TV](luma-android-tv-implementation-2026-11.md)、[Windows](luma-windows-implementation-2026-11.md)。
 >
@@ -13,7 +13,7 @@
 | 状态 | 设计稿，不改现有 Mac 代码 |
 | 范围 | Android 10+（API 29+），手机与折叠屏；不含平板横屏专属布局（随大屏适配二期） |
 | 基线 | Mac 的 `CinemaDetailView` / `CinemaSeriesDetailView`；iPhone 的交互范式 |
-| 原型 | [Android 手机](file:///Users/lijialong/Documents/gitlab/photos/docs/design/ui/luma-android-phone-prototype/index.html) |
+| 原型 | [Android 手机](../design/ui/luma-android-phone-prototype/index.html) |
 | 真实素材 | `docs/design/assets/cinema/`（12 部真实影视）、`docs/design/assets/photos/`（40 张真实照片） |
 
 ---

@@ -26,7 +26,7 @@ struct TVToolbarDeck: View {
 
     var body: some View {
         let channel = store.tvPlaybackChannel(for: photo.id)
-        let number = channel.map { tv.channelNumber(for: $0) } ?? 0
+        let number = channel.map { tv.channelNumberLabel(for: $0) } ?? ""
         let now = channel.flatMap { tv.currentProgram(for: $0) }
         let lineIndex = store.tvLineIndex(for: photo.id)
         let lineCount = store.tvLineCount(for: photo.id)
@@ -42,7 +42,7 @@ struct TVToolbarDeck: View {
         return VStack(spacing: 3) {
             HStack(spacing: 7) {
                 // 频道号：整条舱里最重的一档，扫一眼就知道在哪个台。
-                Text(String(format: "%02d", number))
+                Text(number)
                     .font(.system(size: 17, weight: .black, design: .rounded))
                     .monospacedDigit()
                     .foregroundStyle(.primary)

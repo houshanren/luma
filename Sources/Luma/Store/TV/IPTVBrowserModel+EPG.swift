@@ -1,5 +1,6 @@
 import Foundation
 import LumaContentCore
+import LumaSourceKit
 
 extension IPTVBrowserModel {
     // MARK: - EPG / 回看
@@ -149,7 +150,9 @@ extension IPTVBrowserModel {
             if merged.isEmpty, let supplementError {
                 errors.append("补充节目单：\(supplementError)")
             }
-            self.epgError = errors.isEmpty ? nil : errors.joined(separator: "；")
+            // 与 Android TV 同口径：只要有一份节目单合并成功就不弹红字。
+            // 源里 `/xml` 这类地址失效（403 HTML）时，不该让整页看起来像「节目单没了」。
+            self.epgError = merged.isEmpty ? (errors.isEmpty ? nil : errors.joined(separator: "；")) : nil
             if merged.isEmpty {
                 failureMessage = self.epgError ?? "没有取到节目单"
             } else {
@@ -176,7 +179,19 @@ extension IPTVBrowserModel {
         for playlist in playlists where playlist.isEnabled {
             let raw = (playlist.epgURLString ?? "").trimmingCharacters(in: .whitespaces)
             guard !raw.isEmpty else { continue }
-            feeds.append((raw, playlist.name, false))
+            // 一份源常把多份 XMLTV 用逗号并列（fanmingming / epg.pw / liliu）。
+            // 以前把整串当成一个地址请求，只有第一段域名生效、路径里塞着另外三个 URL，
+            // 必然拿不到节目单（epg.aptv.app 那条还会 403）：昨天 / 前天的回看因此全空。
+            let urls = raw.split(separator: ",")
+                .map { $0.trimmingCharacters(in: .whitespaces) }
+                .filter { !$0.isEmpty }
+            for url in urls {
+                // 多份地址时把域名带进标签，失败时能看出是哪一条断了。
+                let label = urls.count > 1
+                    ? "\(playlist.name)（\(URL(string: url)?.host ?? url)）"
+                    : playlist.name
+                feeds.append((url, label, false))
+            }
         }
         feeds.append((TVPlaylist.supplementEPGURLString, "公共补充节目单", true))
         return feeds
@@ -317,6 +332,17 @@ extension IPTVBrowserModel {
             }
             result = kept.sorted { $0.start < $1.start }
         }
+        // 源里声明了 `tvg-shift` 的频道，节目单整体平移（与手机 / iPad 的
+        // `TVEPGMatching.programs` 同一口径）；不挪的话时间轴上的「正在播」会差一两个小时。
+        if let shift = channel.epgShiftMinutes, shift != 0 {
+            let offset = TimeInterval(shift * 60)
+            result = result.map { program in
+                var shifted = program
+                shifted.start = program.start.addingTimeInterval(offset)
+                shifted.end = program.end.addingTimeInterval(offset)
+                return shifted
+            }
+        }
         epgProgramCache[channel.id] = result
         return result
     }
@@ -439,7 +465,7 @@ extension IPTVBrowserModel {
         return result
     }
 
-    /// 某一天内、已经结束、且源支持回看的节目。
+    /// 某一天内、已经结束、且支持的节目（源回看模板或央视官方回看）。
     func catchupPrograms(on date: Date) -> [(channel: TVChannel, program: TVEPGProgram)] {
         let calendar = Calendar.current
         let dayStart = calendar.startOfDay(for: date)
@@ -449,11 +475,12 @@ extension IPTVBrowserModel {
 
         var result: [(TVChannel, TVEPGProgram)] = []
         for channel in visibleChannels {
-            guard let source = channel.catchUpSource, !source.isEmpty else { continue }
+            guard supportsCatchUp(channel) else { continue }
             let earliest = now.addingTimeInterval(-Double(channel.effectiveCatchUpDays) * 86_400)
             for program in programs(for: channel)
             where program.start >= dayStart && program.start < dayEnd
-                && program.end <= limit && program.start >= earliest {
+                && program.end <= limit && program.start >= earliest
+                && canCatchUp(channel, program) {
                 result.append((channel, program))
             }
         }
@@ -462,10 +489,48 @@ extension IPTVBrowserModel {
             .map { (channel: $0.0, program: $0.1) }
     }
 
+    /// 这档节目现在能不能回看：源声明了回看模板，或央视官方回看（CCTV 1–17 / 5+）。
+    /// 界面上的角标、双击、回看按钮统一走这里，别再各自判断 `catchUpSource`。
+    func canCatchUp(_ channel: TVChannel, _ program: TVEPGProgram) -> Bool {
+        TVCNTVCatchUp.canCatchUp(channel: channel, program: program)
+    }
+
+    /// 这个频道有没有任何回看能力（可回看频道列表 / 计数用）。
+    func supportsCatchUp(_ channel: TVChannel) -> Bool {
+        !(channel.catchUpSource ?? "").isEmpty || TVCNTVCatchUp.supports(channel)
+    }
+
     var catchupChannelCount: Int {
-        visibleChannels.filter {
-            !($0.catchUpSource ?? "").isEmpty
-        }.count
+        visibleChannels.filter { supportsCatchUp($0) }.count
+    }
+
+    /// 预热央视官方回看：节目单 / 回看页打开时按当前日期拉一遍，
+    /// 界面上的「可回看」才是准确的（央视只有部分节目留了回放，不能按频道一刀切）。
+    /// 只查没有 `catchup-source` 的央视频道，按天缓存，同一频道同一天不会重复请求。
+    func prefetchCNTVCatchup(on date: Date) {
+        guard enabled else { return }
+        let day = Calendar.current.startOfDay(for: date)
+        let dayToken = Int(day.timeIntervalSince1970)
+        var pending: [(key: String, flight: String)] = []
+        for channel in visibleChannels {
+            guard (channel.catchUpSource ?? "").isEmpty,
+                  let key = TVCNTVCatchUp.channelKey(name: channel.name, tvgID: channel.tvgID)
+            else { continue }
+            if TVCNTVCatchUp.cachedVodStarts(channelKey: key, day: day) != nil { continue }
+            let flight = "\(key)|\(dayToken)"
+            guard cntvPrefetching.insert(flight).inserted else { continue }
+            pending.append((key, flight))
+        }
+        guard !pending.isEmpty else { return }
+        Task { [weak self] in
+            for item in pending {
+                await TVCNTVCatchUp.vodStarts(channelKey: item.key, day: day)
+                guard let self else { return }
+                self.cntvPrefetching.remove(item.flight)
+                // 每查完一台就让视图重算一次，央视那几台会陆续亮起「可回看」。
+                self.epgRevision &+= 1
+            }
+        }
     }
 
     /// 频道在 EPG 里的所有可能 id，按优先级排列：tvg-id → 完全同名 → 前缀同名。

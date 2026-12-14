@@ -1,0 +1,1332 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="dark">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>拾光 TV · 影院详情页重构方案</title>
+<style>
+  :root {
+    color-scheme: dark;
+    --page: #08090c;
+    --card: #101218;
+    --bg: #0b0c10;
+    --surface: #14161c;
+    --surface2: #1c1f27;
+    --surface3: #252932;
+    --text: #f3efe6;
+    --text2: rgba(243, 239, 230, .70);
+    --text3: rgba(243, 239, 230, .50);
+    --line: rgba(255, 255, 255, .08);
+    --line-strong: rgba(255, 255, 255, .16);
+    --accent: #7eb0ff;
+    --accent-soft: rgba(126, 176, 255, .16);
+    --accent-ink: #17181d;
+    --tmdb: #45b9dd;
+    --douban: #4aa96a;
+    --gold: #e8b467;
+  }
+  html[data-theme="light"] {
+    color-scheme: light;
+    --page: #f4f5f7;
+    --card: #ffffff;
+    --bg: #ffffff;
+    --surface: #ffffff;
+    --surface2: #f2f3f5;
+    --surface3: #e6e8ec;
+    --text: #18181a;
+    --text2: #5c5c60;
+    --text3: #8a8a90;
+    --line: rgba(0, 0, 0, .09);
+    --line-strong: rgba(0, 0, 0, .16);
+    --accent: #2f6fd0;
+    --accent-soft: rgba(47, 111, 208, .12);
+    --accent-ink: #ffffff;
+    --tmdb: #0a92b8;
+    --douban: #2a8547;
+    --gold: #9a6d24;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    padding: 40px 32px 80px;
+    background: var(--page);
+    color: var(--text);
+    font-family: -apple-system, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+  header.page {
+    max-width: 1320px;
+    margin: 0 auto 22px;
+    display: flex;
+    align-items: flex-end;
+    gap: 20px;
+    flex-wrap: wrap;
+  }
+  header.page h1 { margin: 0; font-size: 22px; letter-spacing: .4px; }
+  header.page p { margin: 8px 0 0; color: var(--text3); font-size: 13px; line-height: 1.8; max-width: 900px; }
+  .spacer { flex: 1; }
+  button.theme, .jump a {
+    border: 1px solid var(--line-strong);
+    background: var(--card);
+    color: var(--text2);
+    padding: 8px 16px;
+    border-radius: 999px;
+    font-size: 12px;
+    cursor: pointer;
+    text-decoration: none;
+    font-family: inherit;
+  }
+  main { max-width: 1320px; margin: 0 auto; }
+
+  /* ---------- 总览 ---------- */
+  .overview {
+    display: grid;
+    grid-template-columns: 1.15fr 1fr;
+    gap: 18px;
+    margin: 26px 0 8px;
+  }
+  .panel {
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: 16px;
+    padding: 18px 20px;
+  }
+  .panel h3 { margin: 0 0 10px; font-size: 13px; letter-spacing: .3px; }
+  .panel ul { margin: 0; padding-left: 18px; }
+  .panel li { font-size: 12.5px; line-height: 1.85; color: var(--text2); }
+  .panel li b { color: var(--text); font-weight: 600; }
+  .kv { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+  .kv span {
+    font-size: 11.5px;
+    color: var(--text2);
+    border: 1px solid var(--line);
+    border-radius: 999px;
+    padding: 3px 10px;
+    background: var(--surface2);
+  }
+
+  /* ---------- 方案块 ---------- */
+  .option { margin: 46px 0 0; }
+  .opt-head { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; margin-bottom: 6px; }
+  .opt-no {
+    font-size: 12px; font-weight: 700; letter-spacing: 1px;
+    color: var(--accent); background: var(--accent-soft);
+    border-radius: 999px; padding: 3px 10px;
+  }
+  .opt-head h2 { margin: 0; font-size: 19px; letter-spacing: .3px; }
+  .opt-head .tag {
+    font-size: 11px; color: var(--text3); border: 1px solid var(--line-strong);
+    border-radius: 999px; padding: 2px 9px;
+  }
+  .opt-desc { margin: 0 0 14px; font-size: 13px; line-height: 1.8; color: var(--text2); max-width: 980px; }
+
+  .meta-grid {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 12px;
+    margin: 0 0 18px;
+  }
+  .meta-grid > div {
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    padding: 12px 14px;
+  }
+  .meta-grid b { display: block; font-size: 11px; color: var(--text3); font-weight: 600; margin-bottom: 5px; letter-spacing: .3px; }
+  .meta-grid span { font-size: 12px; color: var(--text2); line-height: 1.7; }
+
+  .frame-wrap {
+    position: relative;
+    width: 100%;
+    overflow: hidden;
+    border-radius: 18px;
+    border: 1px solid var(--line-strong);
+    background: var(--bg);
+    box-shadow: 0 30px 70px rgba(0, 0, 0, .28);
+  }
+  .frame {
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 1280px;
+    height: 720px;
+    transform-origin: top left;
+    background: var(--bg);
+    color: var(--text);
+    overflow: hidden;
+    font-family: -apple-system, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+  }
+  .cap {
+    display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+    margin: 10px 2px 0; font-size: 11.5px; color: var(--text3);
+  }
+  .cap .foc-dot {
+    width: 9px; height: 9px; border-radius: 50%;
+    background: var(--accent); box-shadow: 0 0 0 4px var(--accent-soft);
+  }
+  .demo-tag {
+    position: absolute; right: 14px; bottom: 10px;
+    font-size: 10px; letter-spacing: .5px; color: rgba(255, 255, 255, .38);
+    border: 1px solid rgba(255, 255, 255, .14); border-radius: 999px; padding: 2px 8px;
+  }
+  html[data-theme="light"] .demo-tag { color: rgba(0, 0, 0, .3); border-color: rgba(0, 0, 0, .12); }
+
+  /* ---------- 通用按钮 ---------- */
+  .btn {
+    height: 44px; border-radius: 12px; padding: 0 18px;
+    display: inline-flex; align-items: center; gap: 8px;
+    font-size: 14px; font-weight: 600; border: 1px solid transparent;
+    background: none; color: inherit; font-family: inherit; white-space: nowrap;
+  }
+  .btn .ic { font-size: 13px; line-height: 1; }
+  .btn.primary { background: var(--accent); color: var(--accent-ink); }
+  .btn.ghost { background: rgba(255, 255, 255, .10); color: #fff; border-color: rgba(255, 255, 255, .18); }
+  .btn.solid { background: var(--surface2); color: var(--text); border-color: var(--line); }
+  .btn.foc { box-shadow: 0 0 0 3px rgba(8, 9, 12, .88), 0 0 0 6px var(--accent), 0 0 34px rgba(126, 176, 255, .42); transform: scale(1.02); }
+  html[data-theme="light"] .btn.foc { box-shadow: 0 0 0 3px #fff, 0 0 0 6px var(--accent), 0 12px 26px rgba(47, 111, 208, .28); }
+  .btn .kbd { font-size: 9px; opacity: .55; border: 1px solid currentColor; border-radius: 4px; padding: 0 4px; }
+
+  /* ---------- 单选集卡 ---------- */
+  .ep-card {
+    position: relative; border-radius: 10px; overflow: hidden;
+    background: var(--surface3); border: 1px solid rgba(255, 255, 255, .10);
+    aspect-ratio: 16 / 9; flex: none;
+  }
+  .ep-card > img.still { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: block; }
+  .ep-card > img.posterfill { position: absolute; inset: -12%; width: 124%; height: 124%; object-fit: cover; filter: blur(11px) saturate(1.1) brightness(.48); }
+  .ep-card .scrim { position: absolute; inset: 0; background: linear-gradient(180deg, rgba(0, 0, 0, .02) 38%, rgba(0, 0, 0, .84) 100%); }
+  .ep-card .no {
+    position: absolute; left: 7px; top: 7px; z-index: 2;
+    font-size: 10px; font-weight: 700; letter-spacing: .3px;
+    color: #0b0c10; background: rgba(255, 255, 255, .92);
+    border-radius: 5px; padding: 1px 5px;
+  }
+  .ep-card .dur {
+    position: absolute; right: 7px; top: 7px; z-index: 2;
+    font-size: 9px; color: rgba(255, 255, 255, .78);
+    background: rgba(0, 0, 0, .38); border-radius: 4px; padding: 1px 4px;
+  }
+  .ep-card .name {
+    position: absolute; left: 8px; right: 8px; bottom: 7px; z-index: 2;
+    font-size: 11px; font-weight: 600; color: #fff;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .ep-card .watch {
+    position: absolute; right: 7px; bottom: 22px; z-index: 2;
+    font-size: 9px; color: #fff; background: rgba(0, 0, 0, .52);
+    border: 1px solid rgba(255, 255, 255, .18); border-radius: 999px; padding: 0 5px;
+  }
+  .ep-card .bar { position: absolute; left: 0; right: 0; bottom: 0; height: 3px; background: rgba(255, 255, 255, .22); z-index: 2; }
+  .ep-card .bar i { display: block; height: 100%; background: var(--accent); }
+  .ep-card .ghostno {
+    position: absolute; left: 9px; top: 50%; transform: translateY(-50%);
+    font-size: 34px; font-weight: 800; letter-spacing: -1.5px; color: rgba(255, 255, 255, .16);
+  }
+  .ep-card .ok {
+    position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%) scale(.9); z-index: 3;
+    width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center;
+    background: rgba(255, 255, 255, .94); color: #0b0c10; font-size: 12px;
+    opacity: 0; transition: none;
+  }
+  .ep-card.foc {
+    box-shadow: 0 0 0 3px var(--accent), 0 0 0 8px var(--accent-soft), 0 18px 34px rgba(0, 0, 0, .52);
+    z-index: 4; transform: scale(1.05);
+  }
+  .ep-card.foc .ok { opacity: 1; }
+  .ep-card.done .name { color: rgba(255, 255, 255, .62); }
+  .ep-card.done .no { background: rgba(255, 255, 255, .55); }
+
+  /* ---------- 通用小件 ---------- */
+  .chip {
+    display: inline-flex; align-items: center; gap: 5px;
+    font-size: 11px; color: rgba(255, 255, 255, .80);
+    background: rgba(255, 255, 255, .10); border: 1px solid rgba(255, 255, 255, .16);
+    border-radius: 999px; padding: 3px 9px; white-space: nowrap;
+  }
+  .chip.on-light { color: var(--text2); background: var(--surface2); border-color: var(--line); }
+  .rate {
+    display: inline-flex; align-items: baseline; gap: 5px;
+    background: rgba(8, 9, 12, .42); border: 1px solid rgba(255, 255, 255, .16);
+    border-radius: 999px; padding: 4px 11px;
+  }
+  .rate b { font-size: 17px; font-weight: 700; color: #fff; letter-spacing: -.3px; }
+  .rate em { font-style: normal; font-size: 10px; color: rgba(255, 255, 255, .62); }
+  .rate small { font-size: 10px; color: rgba(255, 255, 255, .42); }
+  .dot { width: 6px; height: 6px; border-radius: 50%; display: inline-block; }
+  .dot.tmdb { background: var(--tmdb); }
+  .dot.douban { background: var(--douban); }
+  .avatar {
+    width: 56px; height: 56px; border-radius: 50%; object-fit: cover;
+    border: 1px solid rgba(255, 255, 255, .18);
+  }
+  .cast-item { width: 56px; text-align: center; flex: none; }
+  .cast-item b { display: block; font-size: 10px; font-weight: 500; color: rgba(255, 255, 255, .82); margin-top: 4px; white-space: nowrap; }
+  .cast-item span { display: block; font-size: 8.5px; color: rgba(255, 255, 255, .40); white-space: nowrap; }
+  .src {
+    display: inline-flex; align-items: center; gap: 6px;
+    font-size: 10.5px; color: var(--text2);
+    background: rgba(255, 255, 255, .06); border: 1px solid rgba(255, 255, 255, .14);
+    border-radius: 8px; padding: 4px 8px; white-space: nowrap;
+  }
+  .src.on { color: #fff; border-color: var(--accent); background: var(--accent-soft); }
+  .src i { font-style: normal; font-size: 8.5px; color: var(--accent); }
+  .src .ms { font-size: 9px; color: rgba(255, 255, 255, .38); }
+
+  /* ============ 方案 A ============ */
+  .a-hero { position: absolute; left: 0; top: 0; width: 1280px; height: 446px; object-fit: cover; object-position: center 28%; }
+  .a-scrim {
+    position: absolute; inset: 0 0 auto 0; height: 446px;
+    background:
+      linear-gradient(90deg, rgba(6, 7, 10, .94) 0%, rgba(6, 7, 10, .80) 36%, rgba(6, 7, 10, .16) 70%, rgba(6, 7, 10, .34) 100%),
+      linear-gradient(180deg, rgba(6, 7, 10, .30) 0%, rgba(6, 7, 10, 0) 32%, rgba(6, 7, 10, .58) 80%, var(--bg) 100%);
+  }
+  .a-copy { position: absolute; left: 48px; top: 28px; width: 660px; color: #fff; }
+  .crumb { font-size: 11px; color: rgba(255, 255, 255, .50); letter-spacing: .2px; }
+  .a-top { display: flex; gap: 16px; margin-top: 8px; }
+  .a-poster {
+    width: 92px; height: 138px; border-radius: 9px; object-fit: cover; flex: none;
+    border: 1px solid rgba(255, 255, 255, .22);
+    box-shadow: 0 16px 34px rgba(0, 0, 0, .45);
+  }
+  .a-title { font-size: 40px; line-height: 1.05; font-weight: 700; letter-spacing: -1px; margin: 0; }
+  .a-orig { margin-top: 7px; font-size: 11.5px; color: rgba(255, 255, 255, .56); }
+  .a-orig b { color: rgba(255, 255, 255, .78); font-weight: 500; }
+  .a-rates { display: flex; gap: 8px; margin-top: 11px; flex-wrap: wrap; align-items: center; }
+  .a-syn { margin: 11px 0 0; font-size: 12px; line-height: 1.75; color: rgba(255, 255, 255, .62); max-width: 560px; }
+  .a-facts { margin-top: 7px; font-size: 10.5px; color: rgba(255, 255, 255, .44); }
+  .a-actions { display: flex; gap: 9px; margin-top: 14px; align-items: center; }
+  .a-prog { display: flex; align-items: center; gap: 10px; margin-top: 13px; width: 520px; }
+  .a-prog .txt { font-size: 10.5px; color: rgba(255, 255, 255, .56); white-space: nowrap; }
+  .a-prog .txt b { color: rgba(255, 255, 255, .88); font-weight: 600; }
+  .a-prog .bar { flex: 1; height: 4px; border-radius: 2px; background: rgba(255, 255, 255, .20); overflow: hidden; }
+  .a-prog .bar i { display: block; height: 100%; background: var(--accent); border-radius: 2px; }
+  .a-prog .rest { font-size: 10.5px; color: rgba(255, 255, 255, .44); white-space: nowrap; }
+  .a-srcrow { display: flex; align-items: center; gap: 6px; margin-top: 10px; flex-wrap: wrap; }
+  .a-srcrow .lbl { font-size: 10.5px; color: rgba(255, 255, 255, .50); margin-right: 2px; }
+  .a-srcrow .src { color: rgba(255, 255, 255, .86); background: rgba(255, 255, 255, .12); border-color: rgba(255, 255, 255, .20); }
+  .a-srcrow .src.on { color: #fff; background: var(--accent-soft); border-color: var(--accent); }
+  .a-srcrow .src .ms { color: rgba(255, 255, 255, .44); }
+
+  .a-bottom { position: absolute; left: 48px; right: 48px; top: 452px; bottom: 22px; display: flex; gap: 32px; }
+  .a-left { width: 330px; flex: none; min-width: 0; }
+  .a-right { flex: 1; min-width: 0; }
+  .sec-head { display: flex; align-items: center; gap: 10px; height: 26px; }
+  .sec-head h4 { margin: 0; font-size: 13px; font-weight: 600; letter-spacing: .3px; }
+  .sec-head .sub { font-size: 10.5px; color: var(--text3); }
+  .sec-head .grow { flex: 1; }
+  .pill {
+    font-size: 10.5px; color: var(--text2); border: 1px solid var(--line);
+    background: var(--surface2); border-radius: 8px; padding: 3px 9px; white-space: nowrap;
+  }
+  .pill b { font-weight: 600; color: var(--text); font-size: 10px; margin-left: 3px; }
+  .pill.on { color: var(--accent-ink); background: var(--accent); border-color: var(--accent); }
+  .pill.on b { color: inherit; opacity: .72; }
+  .a-cast { display: flex; gap: 8px; margin-top: 9px; }
+  .a-left .avatar { width: 64px; height: 64px; }
+  .a-left .cast-item { width: 64px; }
+  .a-src-title { margin-top: 11px; display: flex; align-items: center; gap: 7px; font-size: 12px; font-weight: 600; }
+  .a-src-title span { font-size: 10px; font-weight: 400; color: var(--text3); }
+  .a-srcs { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 7px; }
+  .a-now { margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--line); }
+  .a-now .t { font-size: 11px; font-weight: 600; color: var(--text); display: flex; gap: 7px; align-items: baseline; }
+  .a-now .t em { font-style: normal; font-size: 9px; color: var(--accent); border: 1px solid var(--accent); border-radius: 4px; padding: 0 4px; }
+  .a-now p { margin: 5px 0 0; font-size: 10.5px; line-height: 1.6; color: var(--text3); display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+  .a-grid { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px; margin-top: 8px; }
+
+  /* ============ 方案 B ============ */
+  .b-wrap { position: absolute; inset: 26px 48px; display: flex; gap: 26px; }
+  .b-left {
+    width: 330px; flex: none; background: var(--surface2); border: 1px solid var(--line);
+    border-radius: 16px; padding: 18px; overflow: hidden;
+  }
+  .b-head { display: flex; gap: 16px; }
+  .b-poster {
+    width: 128px; height: 192px; flex: none; border-radius: 10px; object-fit: cover;
+    border: 1px solid var(--line-strong); box-shadow: 0 16px 34px rgba(0, 0, 0, .35);
+  }
+  .b-score { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 9px; }
+  .b-score .item { border-bottom: 1px solid var(--line); padding-bottom: 7px; }
+  .b-score .item:last-child { border-bottom: 0; padding-bottom: 0; }
+  .b-score .who { font-size: 10px; color: var(--text3); display: flex; align-items: center; gap: 5px; }
+  .b-score .num { font-size: 25px; font-weight: 700; letter-spacing: -.6px; line-height: 1.15; margin-top: 1px; }
+  .b-score .num span { font-size: 10px; font-weight: 400; color: var(--text3); margin-left: 5px; letter-spacing: 0; }
+  .b-score .cnt { font-size: 9.5px; color: var(--text3); }
+  .b-tags { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 12px; }
+  .b-tags .chip { background: var(--surface3); border-color: var(--line); color: var(--text2); }
+  .b-div { height: 1px; background: var(--line); margin: 12px 0 10px; }
+  .b-label { font-size: 10px; color: var(--text3); letter-spacing: .4px; margin-bottom: 7px; }
+  .b-fact { display: flex; gap: 10px; font-size: 11px; line-height: 1.85; }
+  .b-fact .k { width: 44px; flex: none; color: var(--text3); }
+  .b-fact .v { color: var(--text2); min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .b-srcs { display: flex; flex-wrap: wrap; gap: 6px; }
+  .b-srcs .src { background: var(--surface3); border-color: var(--line); color: var(--text2); }
+  .b-srcs .src.on { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); }
+  .b-right { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+  .b-band { position: relative; height: 250px; border-radius: 14px; overflow: hidden; border: 1px solid var(--line-strong); flex: none; }
+  .b-band img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+  .b-band .scrim { position: absolute; inset: 0; background: linear-gradient(90deg, rgba(6, 7, 10, .88) 0%, rgba(6, 7, 10, .30) 58%, rgba(6, 7, 10, .42) 100%), linear-gradient(180deg, rgba(6, 7, 10, 0) 30%, rgba(6, 7, 10, .72) 100%); }
+  .b-band .txt { position: absolute; left: 22px; bottom: 18px; color: #fff; }
+  .b-band .txt h1 { margin: 0; font-size: 30px; letter-spacing: -.6px; line-height: 1.1; }
+  .b-band .txt div { margin-top: 5px; font-size: 11px; color: rgba(255, 255, 255, .55); }
+  .b-band .trail {
+    position: absolute; right: 16px; top: 16px; height: 32px; padding: 0 12px;
+    border-radius: 9px; background: rgba(8, 9, 12, .52); border: 1px solid rgba(255, 255, 255, .22);
+    color: #fff; font-size: 11px; display: inline-flex; align-items: center; gap: 6px;
+    backdrop-filter: blur(10px);
+  }
+  .b-band .resume {
+    position: absolute; right: 16px; bottom: 16px; font-size: 10.5px; color: #fff;
+    background: rgba(8, 9, 12, .55); border: 1px solid rgba(255, 255, 255, .18);
+    border-radius: 999px; padding: 4px 10px; backdrop-filter: blur(10px);
+  }
+  .b-band .resume i { display: inline-block; width: 40px; height: 3px; border-radius: 2px; background: rgba(255, 255, 255, .24); margin: 0 7px; vertical-align: middle; overflow: hidden; }
+  .b-band .resume i b { display: block; height: 100%; width: 42%; background: var(--accent); }
+  .b-actions { display: flex; gap: 8px; margin-top: 12px; flex: none; }
+  .b-actions .btn { height: 42px; font-size: 13px; padding: 0 14px; }
+  .b-preview {
+    display: flex; gap: 12px; margin-top: 12px; flex: none; height: 120px;
+    border: 1px solid var(--line); border-radius: 12px; padding: 8px;
+    background: var(--surface);
+  }
+  .b-preview .still {
+    position: relative; width: 190px; flex: none; border-radius: 8px; overflow: hidden; background: var(--surface3);
+  }
+  .b-preview .still img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .b-preview .still .tag { position: absolute; left: 7px; top: 7px; font-size: 9px; font-weight: 700; color: #0b0c10; background: rgba(255, 255, 255, .92); border-radius: 5px; padding: 1px 5px; }
+  .b-preview .still .bar { position: absolute; left: 0; right: 0; bottom: 0; height: 3px; background: rgba(255, 255, 255, .24); }
+  .b-preview .still .bar i { display: block; height: 100%; width: 42%; background: var(--accent); }
+  .b-preview .info { flex: 1; min-width: 0; display: flex; flex-direction: column; justify-content: center; }
+  .b-preview .info .t { font-size: 15px; font-weight: 600; display: flex; align-items: baseline; gap: 8px; }
+  .b-preview .info .t em { font-style: normal; font-size: 10px; font-weight: 400; color: var(--text3); }
+  .b-preview .info .m { margin-top: 4px; font-size: 10.5px; color: var(--text3); }
+  .b-preview .info p { margin: 6px 0 0; font-size: 11px; line-height: 1.6; color: var(--text2); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  .b-sec { margin-top: 12px; }
+  .b-sec .sec-head { height: 22px; }
+  .b-grid { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 9px; margin-top: 7px; }
+
+  /* ============ 方案 C ============ */
+  .c-top { position: absolute; left: 48px; right: 48px; top: 32px; height: 330px; display: flex; gap: 24px; }
+  .c-left { width: 590px; flex: none; }
+  .c-title-row { display: flex; gap: 14px; margin-top: 8px; align-items: flex-start; }
+  .c-poster { width: 70px; height: 105px; border-radius: 8px; object-fit: cover; border: 1px solid var(--line-strong); flex: none; box-shadow: 0 14px 28px rgba(0, 0, 0, .35); }
+  .c-left h1 { margin: 0; font-size: 34px; line-height: 1.08; letter-spacing: -.8px; }
+  .c-meta { margin-top: 6px; font-size: 11.5px; color: var(--text2); line-height: 1.7; }
+  .c-rates { display: flex; gap: 8px; margin-top: 9px; flex-wrap: wrap; align-items: center; }
+  .c-rates .chip { color: var(--text2); background: var(--surface2); border-color: var(--line); }
+  .c-syn { margin: 9px 0 0; font-size: 11.5px; line-height: 1.7; color: var(--text2); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  .c-actions { display: flex; gap: 8px; margin-top: 12px; align-items: center; }
+  .c-prog { display: flex; align-items: center; gap: 9px; margin-top: 11px; width: 460px; }
+  .c-prog .bar { flex: 1; height: 4px; border-radius: 2px; background: var(--surface3); overflow: hidden; }
+  .c-prog .bar i { display: block; height: 100%; width: 42%; background: var(--accent); }
+  .c-prog .txt { font-size: 10px; color: var(--text3); white-space: nowrap; }
+  .c-stage { position: relative; flex: 1; min-width: 0; border-radius: 14px; overflow: hidden; border: 1px solid var(--line-strong); box-shadow: 0 0 0 2px var(--accent), 0 0 0 7px var(--accent-soft), 0 26px 54px rgba(0, 0, 0, .42); }
+  .c-stage > img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+  .c-stage .scrim { position: absolute; inset: 0; background: linear-gradient(180deg, rgba(6, 7, 10, .05) 45%, rgba(6, 7, 10, .86) 100%); }
+  .c-stage .play {
+    position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%);
+    width: 54px; height: 54px; border-radius: 50%; background: rgba(255, 255, 255, .92); color: #0b0c10;
+    display: grid; place-items: center; font-size: 17px; box-shadow: 0 10px 26px rgba(0, 0, 0, .45);
+  }
+  .c-stage .ep { position: absolute; left: 14px; top: 14px; font-size: 11px; font-weight: 700; color: #0b0c10; background: rgba(255, 255, 255, .94); border-radius: 6px; padding: 2px 7px; }
+  .c-stage .trail { position: absolute; right: 14px; top: 14px; font-size: 10.5px; color: #fff; background: rgba(8, 9, 12, .5); border: 1px solid rgba(255, 255, 255, .22); border-radius: 8px; padding: 4px 9px; backdrop-filter: blur(8px); }
+  .c-stage .info { position: absolute; left: 16px; right: 16px; bottom: 13px; color: #fff; }
+  .c-stage .info .t { font-size: 17px; font-weight: 600; display: flex; align-items: baseline; gap: 9px; }
+  .c-stage .info .t em { font-style: normal; font-size: 10px; font-weight: 400; color: rgba(255, 255, 255, .55); }
+  .c-stage .info .m { margin-top: 4px; font-size: 10.5px; color: rgba(255, 255, 255, .58); display: flex; align-items: center; gap: 8px; }
+  .c-stage .info .m i { display: inline-block; width: 90px; height: 3px; border-radius: 2px; background: rgba(255, 255, 255, .24); overflow: hidden; }
+  .c-stage .info .m i b { display: block; height: 100%; width: 42%; background: var(--accent); }
+  .c-bottom {
+    position: absolute; left: 48px; right: 48px; top: 384px; bottom: 22px;
+    background: var(--surface); border: 1px solid var(--line); border-radius: 16px;
+    padding: 13px 18px 12px; display: flex; flex-direction: column; overflow: hidden;
+  }
+  .c-bottom .sec-head { height: 24px; }
+  .c-strip { position: relative; flex: 1; display: flex; align-items: center; justify-content: center; gap: 16px; margin-top: 6px; overflow: hidden; -webkit-mask-image: linear-gradient(90deg, transparent 0, #000 6%, #000 94%, transparent 100%); mask-image: linear-gradient(90deg, transparent 0, #000 6%, #000 94%, transparent 100%); }
+  .c-item { display: flex; flex-direction: column; gap: 5px; flex: none; width: 168px; opacity: .46; }
+  .c-item .meta { font-size: 9.5px; color: var(--text3); display: flex; justify-content: space-between; }
+  .c-item.foc { width: 238px; opacity: 1; }
+  .c-item.foc .meta { color: var(--text); }
+  .c-item.foc .meta b { font-weight: 600; color: var(--accent); }
+  .c-foot { display: flex; align-items: center; gap: 12px; margin-top: 8px; flex: none; }
+  .c-cast { display: flex; align-items: center; gap: 7px; }
+  .c-cast img { width: 30px; height: 30px; border-radius: 50%; object-fit: cover; border: 1px solid var(--line-strong); }
+  .c-cast .more { font-size: 10px; color: var(--text3); margin-left: 3px; }
+  .c-foot .spacer { flex: 1; }
+  .c-quick { font-size: 10px; color: var(--text3); }
+  .c-quick b { color: var(--text2); font-weight: 500; }
+  .c-foot .src { background: var(--surface2); border-color: var(--line); color: var(--text2); }
+  .c-foot .src.on { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); }
+
+  /* ---------- 组件规范 ---------- */
+  .spec { margin: 56px 0 0; }
+  .spec h2 { font-size: 19px; margin: 0 0 6px; letter-spacing: .3px; }
+  .spec .lead { font-size: 13px; color: var(--text2); line-height: 1.8; margin: 0 0 16px; max-width: 960px; }
+  .spec h4 { font-size: 13px; margin: 26px 0 10px; color: var(--text); letter-spacing: .3px; }
+  .spec h4 span { font-size: 11px; color: var(--text3); font-weight: 400; margin-left: 8px; }
+  .fallback-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
+  .fcard { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 12px; }
+  .fcard .shot { position: relative; border-radius: 9px; overflow: hidden; aspect-ratio: 16 / 9; background: var(--surface3); }
+  .fcard .shot > img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+  .fcard .shot .posterfill { position: absolute; inset: -12%; width: 124%; height: 124%; object-fit: cover; filter: blur(9px) brightness(.5) saturate(1.1); }
+  .fcard .shot .scrim { position: absolute; inset: 0; background: linear-gradient(180deg, transparent 40%, rgba(0, 0, 0, .82) 100%); }
+  .fcard .shot .ghostno { position: absolute; left: 16px; top: 50%; transform: translateY(-50%); font-size: 56px; font-weight: 800; letter-spacing: -3px; color: rgba(255, 255, 255, .15); }
+  .fcard .shot .no { position: absolute; left: 10px; top: 10px; font-size: 11px; font-weight: 700; color: #0b0c10; background: rgba(255, 255, 255, .92); border-radius: 5px; padding: 1px 6px; }
+  .fcard .shot .name { position: absolute; left: 11px; bottom: 10px; font-size: 13px; font-weight: 600; color: #fff; }
+  .fcard .shot .hint { position: absolute; right: 10px; top: 10px; font-size: 9.5px; color: rgba(255, 255, 255, .7); background: rgba(0, 0, 0, .42); border: 1px solid rgba(255, 255, 255, .18); border-radius: 999px; padding: 1px 7px; }
+  .fcard b { display: block; font-size: 12px; margin: 10px 0 4px; }
+  .fcard p { margin: 0; font-size: 11.5px; line-height: 1.7; color: var(--text3); }
+
+  .state-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
+  .scard { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 12px; }
+  .scard .shot { position: relative; border-radius: 9px; overflow: hidden; aspect-ratio: 16 / 9; background: var(--surface3); }
+  .scard .shot > img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+  .scard .shot .scrim { position: absolute; inset: 0; background: linear-gradient(180deg, transparent 38%, rgba(0, 0, 0, .84) 100%); }
+  .scard .shot .skel { position: absolute; inset: 0; background: linear-gradient(100deg, var(--surface2) 20%, var(--surface3) 40%, var(--surface2) 60%); }
+  .scard .shot .msg { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); font-size: 10.5px; color: var(--text2); text-align: center; line-height: 1.6; }
+  .scard .shot .epno { position: absolute; left: 9px; top: 9px; font-size: 10px; font-weight: 700; color: #0b0c10; background: rgba(255, 255, 255, .92); border-radius: 5px; padding: 1px 5px; }
+  .scard .shot .epname { position: absolute; left: 10px; bottom: 9px; font-size: 12px; font-weight: 600; color: #fff; }
+  .scard .shot .state { position: absolute; right: 9px; top: 9px; font-size: 9.5px; color: #fff; background: rgba(0, 0, 0, .5); border: 1px solid rgba(255, 255, 255, .2); border-radius: 999px; padding: 1px 6px; }
+  .scard .shot .pbar { position: absolute; left: 0; right: 0; bottom: 0; height: 3px; background: rgba(255, 255, 255, .22); }
+  .scard .shot .pbar i { display: block; height: 100%; width: 42%; background: var(--accent); }
+  .scard .shot .live { position: absolute; left: 10px; bottom: 9px; display: flex; gap: 2px; align-items: flex-end; }
+  .scard .shot .live i { display: block; width: 3px; background: var(--accent); }
+  .scard .shot .live i:nth-child(1) { height: 6px; }
+  .scard .shot .live i:nth-child(2) { height: 11px; }
+  .scard .shot .live i:nth-child(3) { height: 8px; }
+  .scard b { display: block; font-size: 12px; margin: 10px 0 4px; }
+  .scard p { margin: 0; font-size: 11.5px; line-height: 1.7; color: var(--text3); }
+
+  .control-demo { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 20px; position: relative; overflow: hidden; }
+  .control-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .control-row + .control-row { margin-top: 12px; }
+  .control-row .label { font-size: 11px; color: var(--text3); width: 62px; flex: none; }
+  .bigpill {
+    font-size: 12px; color: var(--text2); background: var(--surface2);
+    border: 1px solid var(--line); border-radius: 9px; padding: 6px 12px;
+  }
+  .bigpill b { font-size: 10px; margin-left: 5px; opacity: .65; font-weight: 500; }
+  .bigpill.on { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+  .bigpill.foc { box-shadow: 0 0 0 2px var(--bg), 0 0 0 5px var(--accent); }
+  .jump-osd {
+    position: absolute; right: 24px; bottom: 24px; width: 330px;
+    background: var(--surface); border: 1px solid var(--line-strong); border-radius: 14px;
+    padding: 14px 16px; box-shadow: 0 24px 60px rgba(0, 0, 0, .45);
+  }
+  .jump-osd .t { font-size: 11px; color: var(--text3); }
+  .jump-osd .in { display: flex; align-items: baseline; gap: 6px; margin-top: 8px; }
+  .jump-osd .d { width: 38px; height: 46px; border-radius: 8px; display: grid; place-items: center; font-size: 24px; font-weight: 700; background: var(--surface3); border: 1px solid var(--line); }
+  .jump-osd .d.on { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+  .jump-osd .tl { font-size: 11px; color: var(--text3); margin-left: 4px; }
+  .jump-osd .h { margin-top: 9px; font-size: 10px; color: var(--text3); }
+
+  .play-states { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
+  .pstate { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 16px; }
+  .pstate .b { display: inline-flex; height: 44px; align-items: center; gap: 8px; border-radius: 12px; padding: 0 18px; font-size: 13.5px; font-weight: 600; background: var(--accent); color: var(--accent-ink); }
+  .pstate .b.wait { background: var(--accent-soft); color: var(--accent); border: 1px dashed var(--accent); }
+  .pstate .b.ready { background: var(--accent); color: var(--accent-ink); }
+  .pstate .pulse { width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
+  .pstate b.h { display: block; font-size: 12px; margin: 12px 0 4px; }
+  .pstate p { margin: 0; font-size: 11.5px; line-height: 1.7; color: var(--text3); }
+
+  /* ---------- 对照表 / 选择 ---------- */
+  .table-wrap { overflow-x: auto; border: 1px solid var(--line); border-radius: 14px; background: var(--card); }
+  table { width: 100%; border-collapse: collapse; min-width: 760px; }
+  th, td { text-align: left; font-size: 12px; padding: 11px 14px; border-bottom: 1px solid var(--line); vertical-align: top; line-height: 1.65; }
+  th { font-weight: 600; color: var(--text3); font-size: 11px; letter-spacing: .3px; background: var(--surface2); }
+  td { color: var(--text2); }
+  td:first-child { color: var(--text); font-weight: 500; white-space: nowrap; }
+  tr:last-child td { border-bottom: 0; }
+  .pick {
+    display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; margin-top: 18px;
+  }
+  .pickcard {
+    background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 16px 18px;
+  }
+  .pickcard .k { display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 600; }
+  .pickcard .k .n { font-size: 11px; color: var(--accent); background: var(--accent-soft); border-radius: 6px; padding: 1px 7px; }
+  .pickcard p { margin: 8px 0 0; font-size: 12px; line-height: 1.75; color: var(--text3); }
+  .pickcard .best { margin-top: 9px; font-size: 11px; color: var(--text2); }
+  .pickcard .best b { color: var(--accent); font-weight: 600; }
+  .note {
+    margin-top: 22px; padding: 16px 18px; border-radius: 14px;
+    border: 1px dashed var(--line-strong); background: var(--surface2);
+    font-size: 12.5px; line-height: 1.85; color: var(--text2);
+  }
+  .note b { color: var(--text); }
+  footer { max-width: 1320px; margin: 44px auto 0; font-size: 11px; color: var(--text3); text-align: center; letter-spacing: .3px; }
+
+  @media (max-width: 900px) {
+    body { padding: 26px 16px 60px; }
+    .overview, .meta-grid, .fallback-grid, .state-grid, .play-states, .pick { grid-template-columns: 1fr; }
+  }
+</style>
+</head>
+<body>
+
+<header class="page">
+  <div>
+    <h1>拾光 TV · 影院详情页重构方案</h1>
+    <p>1920×1080 / 10-foot UI，画面按 1280×720 基准绘制，安全区 48px。三套版式都覆盖：分类、进度、横竖海报、演职员、TMDB + 豆瓣评分人数、预告片、基础信息、来源、剧集列表、操作项。剧集区统一处理「无剧照默认填充 / 本集标题与本集简介 / 多季与海量集数」。</p>
+  </div>
+  <span class="spacer"></span>
+  <button class="theme" id="themeBtn">切换浅色</button>
+</header>
+
+<main>
+  <div class="overview">
+    <div class="panel">
+      <h3>现在这页的问题</h3>
+      <ul>
+        <li>信息全挤在左侧 300dp 一条竖列，右侧只剩「源 + 选集」，横向空间大量空着，整页发虚。</li>
+        <li>海报只有 126×189，横版剧照被压成 330×84 的一条，电影感只剩标题。</li>
+        <li>只有 TMDB 一个分数，缺评分人数对比；豆瓣数据位没有预留。</li>
+        <li>单集缩略图共用一张海报，没有「本集标题 / 本集简介」；多季与上百集只能靠 50 一档翻页，缺少定位感。</li>
+        <li>秒播虽然做了 <b>pendingPlay</b>，但按钮文案与状态不可见，用户不敢按。</li>
+      </ul>
+    </div>
+    <div class="panel">
+      <h3>本次重做的四件事</h3>
+      <ul>
+        <li><b>重排信息架构</b>：把「看什么 → 接着看 → 怎么放 → 哪条源」压到首屏第一眼，资料后置。</li>
+        <li><b>单集卡系统化</b>：三档缩略图兜底、六种状态、本集标题与简介跟随焦点。</li>
+        <li><b>大集数导航</b>：季胶囊 + 分段 + 数字直跳三层，焦点永远落得准。</li>
+        <li><b>秒播显性化</b>：按钮永远可按，解析中给排队态，就绪自动起播。</li>
+      </ul>
+      <div class="kv">
+        <span>10-foot 字号</span><span>焦点环 3px + 柔光</span><span>深浅两套底色</span><span>保留现有 pendingPlay / JumpPanel / seasonBlocks</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- ================= 方案 A ================= -->
+  <section class="option" id="a">
+    <div class="opt-head">
+      <span class="opt-no">方案 A</span>
+      <h2>沉浸剧场 · 全幅剧照 + 左资料右选集</h2>
+      <span class="tag">电影感最强 · 改动最小</span>
+    </div>
+    <p class="opt-desc">顶部整幅横版剧照压一层左暗渐变，竖版海报缩成 92×138 立在片名旁；评分、分类、基础信息一行读完。操作条与来源测速都收在剧照区下方，首屏下半段切成左右两栏：左边演职员 + 本集简介，右边 5 列×2 行选集墙。焦点默认落「继续播放」。</p>
+    <div class="meta-grid">
+      <div><b>信息层级</b><span>剧照 → 片名/评分 → 操作 → 进度/来源 → 选集 → 演职员</span></div>
+      <div><b>遥控路径</b><span>首焦点「继续播放」；→ 预告/收藏/跳集；↓ 选源；再 ↓ 选集；← 演职员</span></div>
+      <div><b>强项</b><span>一眼入戏，首屏就能按播放；选集多且不挤</span></div>
+      <div><b>代价</b><span>简介只能给两行，长评论需再进「资料」</span></div>
+    </div>
+
+    <div class="frame-wrap">
+      <div class="frame">
+        <img class="a-hero" src="assets/cinema/threebody/backdrop.jpg" alt="">
+        <div class="a-scrim"></div>
+
+        <div class="a-copy">
+          <div class="crumb">← 返回 · 剧集详情</div>
+          <div class="a-top">
+            <img class="a-poster" src="assets/cinema/threebody/poster.jpg" alt="">
+            <div>
+              <h1 class="a-title">三体</h1>
+              <div class="a-orig"><b>Three-Body</b> · 2023 · 科幻 / 剧情 / 悬疑 · 全 30 集 · 4K HDR</div>
+              <div class="a-rates">
+                <span class="rate"><i class="dot tmdb"></i><b>8.7</b><em>TMDB</em><small>1.2 万人评分</small></span>
+                <span class="rate"><i class="dot douban"></i><b>8.7</b><em>豆瓣</em><small>38.4 万人评分</small></span>
+                <span class="chip">45 分钟/集</span>
+              </div>
+            </div>
+          </div>
+          <p class="a-syn">纳米材料科学家汪淼被卷入一场跨越三体文明的危机：倒计时、三体游戏与红岸基地，指向同一个答案。</p>
+          <div class="a-facts">导演 杨磊 · 编剧 田良良 · 主演 张鲁一 / 于和伟 / 陈瑾 · 中国大陆 · 2023-01-15 首播</div>
+          <div class="a-actions">
+            <button class="btn primary foc"><span class="ic">▶</span>继续播放 · S01E04</button>
+            <button class="btn ghost"><span class="ic">▷</span>预告片</button>
+            <button class="btn ghost"><span class="ic">♡</span>收藏</button>
+            <button class="btn ghost"><span class="ic">⌨</span>跳集</button>
+          </div>
+          <div class="a-prog">
+            <span class="txt">上次看到 <b>第 4 集 · 宇宙闪烁</b>　00:19:42 / 00:45:50</span>
+            <span class="bar"><i style="width:43%"></i></span>
+            <span class="rest">剩 26 分钟</span>
+          </div>
+          <div class="a-srcrow">
+            <span class="lbl">来源 4</span>
+            <span class="src on">光速资源 <i>最快</i><span class="ms">210ms</span></span>
+            <span class="src">量子资源 <i>最全</i><span class="ms">380ms</span></span>
+            <span class="src">天空影视 <span class="ms">520ms</span></span>
+            <span class="src">极速资源 <span class="ms">860ms</span></span>
+          </div>
+        </div>
+
+        <div class="a-bottom">
+          <div class="a-left">
+            <div class="sec-head">
+              <h4>演职员</h4>
+              <span class="sub">全部 23 人 ›</span>
+              <span class="grow"></span>
+              <span class="sub">OK 看作品</span>
+            </div>
+            <div class="a-cast">
+              <div class="cast-item">
+                <img class="avatar" src="assets/cinema/threebody/cast-tv-1.jpg" alt="" style="box-shadow:0 0 0 2px var(--accent),0 0 0 6px var(--accent-soft)">
+                <b>张鲁一</b><span>汪淼</span>
+              </div>
+              <div class="cast-item">
+                <img class="avatar" src="assets/cinema/threebody/cast-tv-2.jpg" alt="">
+                <b>于和伟</b><span>史强</span>
+              </div>
+              <div class="cast-item">
+                <img class="avatar" src="assets/cinema/threebody/cast-tv-3.jpg" alt="">
+                <b>陈瑾</b><span>叶文洁</span>
+              </div>
+              <div class="cast-item">
+                <img class="avatar" src="assets/cinema/threebody/cast-tv-4.jpg" alt="">
+                <b>王子文</b><span>青年叶文洁</span>
+              </div>
+              <div class="cast-item">
+                <img class="avatar" src="assets/cinema/threebody/cast-1.jpg" alt="">
+                <b>林永健</b><span>常伟思</span>
+              </div>
+            </div>
+
+            <div class="a-now">
+              <div class="t">第 4 集 · 宇宙闪烁 <em>本集</em></div>
+              <p>汪淼在观测站守了一夜，宇宙背景辐射的闪烁规律，与倒计时同步出现。他第一次意识到，这不是幻觉。</p>
+            </div>
+          </div>
+
+          <div class="a-right">
+            <div class="sec-head">
+              <h4>选集</h4>
+              <span class="sub">共 30 集 · 第 1 季 · 已看 3 集</span>
+              <span class="grow"></span>
+              <span class="pill on">第 1 季<b>30</b></span>
+              <span class="pill">第 2 季<b>30</b></span>
+              <span class="pill">第 3 季<b>30</b></span>
+              <span class="pill">跳集 ⌨</span>
+            </div>
+            <div class="a-grid">
+              <div class="ep-card">
+                <img class="still" src="assets/cinema/threebody/stills/1.jpg" alt="" style="filter:hue-rotate(6deg)">
+                <div class="scrim"></div>
+                <span class="no">EP03</span><span class="dur">45:50</span>
+                <div class="name">三体游戏</div><div class="bar"><i style="width:100%"></i></div>
+              </div>
+              <div class="ep-card foc">
+                <img class="still" src="assets/cinema/threebody/stills/2.jpg" alt="">
+                <div class="scrim"></div>
+                <span class="no">EP04</span><span class="dur">45:50</span>
+                <span class="watch">看到 43%</span>
+                <div class="name">宇宙闪烁</div><div class="bar"><i style="width:43%"></i></div>
+                <span class="ok">▶</span>
+              </div>
+              <div class="ep-card">
+                <img class="posterfill" src="assets/cinema/threebody/poster.jpg" alt="">
+                <div class="scrim"></div>
+                <span class="no">EP05</span><span class="dur">45:50</span>
+                <div class="name">人列计算机</div>
+              </div>
+              <div class="ep-card">
+                <img class="still" src="assets/cinema/threebody/stills/3.jpg" alt="" style="filter:hue-rotate(-8deg)">
+                <div class="scrim"></div>
+                <span class="no">EP06</span><span class="dur">45:50</span>
+                <div class="name">红岸基地</div>
+              </div>
+              <div class="ep-card">
+                <img class="still" src="assets/cinema/threebody/stills/4.jpg" alt="" style="filter:hue-rotate(14deg)">
+                <div class="scrim"></div>
+                <span class="no">EP07</span><span class="dur">45:50</span>
+                <div class="name">幽灵倒计时</div>
+              </div>
+              <div class="ep-card noimg" style="background:linear-gradient(135deg,#233248,#101720)">
+                <div class="scrim"></div>
+                <span class="no">EP08</span>
+                <span class="ghostno">08</span>
+                <div class="name">面壁计划</div>
+              </div>
+              <div class="ep-card">
+                <img class="still" src="assets/cinema/threebody/stills/1.jpg" alt="" style="filter:hue-rotate(120deg) saturate(.7)">
+                <div class="scrim"></div>
+                <span class="no">EP09</span><span class="dur">45:50</span>
+                <div class="name">古筝行动</div>
+              </div>
+              <div class="ep-card noimg" style="background:linear-gradient(135deg,#3a2434,#141018)">
+                <div class="scrim"></div>
+                <span class="no">EP10</span>
+                <span class="ghostno">10</span>
+                <div class="name">黑暗森林</div>
+              </div>
+              <div class="ep-card">
+                <img class="still" src="assets/cinema/threebody/stills/3.jpg" alt="" style="filter:hue-rotate(160deg) saturate(.65)">
+                <div class="scrim"></div>
+                <span class="no">EP11</span><span class="dur">45:50</span>
+                <div class="name">威慑纪元</div>
+              </div>
+              <div class="ep-card">
+                <img class="still" src="assets/cinema/threebody/stills/2.jpg" alt="" style="filter:hue-rotate(200deg) saturate(.6)">
+                <div class="scrim"></div>
+                <span class="no">EP12</span><span class="dur">45:50</span>
+                <div class="name">死神永生</div>
+              </div>
+            </div>
+          </div>
+        </div>
+        <span class="demo-tag">版式演示 · 评分与集数为静态示例</span>
+      </div>
+    </div>
+    <div class="cap"><span class="foc-dot"></span>焦点在「继续播放」；↓ 进入来源栏，再 ↓ 到选集墙；← 回到演职员。EP05 演示「海报虚化兜底」，EP08/EP10 演示「无图渐变兜底」。</div>
+  </section>
+
+  <!-- ================= 方案 B ================= -->
+  <section class="option" id="b">
+    <div class="opt-head">
+      <span class="opt-no">方案 B</span>
+      <h2>档案双栏 · 竖版海报 dossier + 本集预览</h2>
+      <span class="tag">信息最全 · 最适合长剧</span>
+    </div>
+    <p class="opt-desc">左栏做成一张「影片档案卡」：竖版海报、TMDB 与豆瓣两栏大分数（含人数）、分类、六行基础信息、四条来源。右栏从上到下是横版剧照带 → 操作条 → 本集预览 → 选集墙。焦点在选集网格里移动时，上方「本集预览」同步换成该集的剧照、标题、时长与简介，形成「所见即所播」。</p>
+    <div class="meta-grid">
+      <div><b>信息层级</b><span>档案（恒在）↔ 剧照 → 操作 → 本集预览 → 选集</span></div>
+      <div><b>遥控路径</b><span>首焦点「继续播放」；← 档案；↓ 预览；再 ↓ 选集，焦点移动即换预览</span></div>
+      <div><b>强项</b><span>资料密度最高，横竖海报都在；本集信息不用抢空间</span></div>
+      <div><b>代价</b><span>左右两栏来回、首屏剧照面积小于 A</span></div>
+    </div>
+
+    <div class="frame-wrap">
+      <div class="frame">
+        <div class="b-wrap">
+          <div class="b-left">
+            <div class="b-head">
+              <img class="b-poster" src="assets/cinema/threebody/poster.jpg" alt="">
+              <div class="b-score">
+                <div class="item">
+                  <div class="who"><i class="dot tmdb"></i>TMDB</div>
+                  <div class="num">8.7<span>/ 10</span></div>
+                  <div class="cnt">1.2 万人评分</div>
+                </div>
+                <div class="item">
+                  <div class="who"><i class="dot douban"></i>豆瓣</div>
+                  <div class="num">8.7<span>/ 10</span></div>
+                  <div class="cnt">38.4 万人评分</div>
+                </div>
+              </div>
+            </div>
+
+            <div class="b-tags">
+              <span class="chip">科幻</span><span class="chip">剧情</span><span class="chip">悬疑</span>
+              <span class="chip">4K</span><span class="chip">HDR</span><span class="chip">全 30 集</span>
+            </div>
+
+            <div class="b-div"></div>
+            <div class="b-label">基础信息</div>
+            <div class="b-fact"><span class="k">导演</span><span class="v">杨磊</span></div>
+            <div class="b-fact"><span class="k">编剧</span><span class="v">田良良</span></div>
+            <div class="b-fact"><span class="k">主演</span><span class="v">张鲁一 / 于和伟 / 陈瑾</span></div>
+            <div class="b-fact"><span class="k">地区</span><span class="v">中国大陆</span></div>
+            <div class="b-fact"><span class="k">首播</span><span class="v">2023-01-15</span></div>
+            <div class="b-fact"><span class="k">规格</span><span class="v">30 集 · 45 分钟/集 · 汉语普通话</span></div>
+
+            <div class="b-div"></div>
+            <div class="b-label">来源 · 4 个站点</div>
+            <div class="b-srcs">
+              <span class="src on">光速资源 <i>最快</i><span class="ms">210ms</span></span>
+              <span class="src">量子资源 <i>最全</i><span class="ms">380ms</span></span>
+              <span class="src">天空影视 <span class="ms">520ms</span></span>
+              <span class="src">极速资源 <span class="ms">860ms</span></span>
+            </div>
+
+            <div class="b-div"></div>
+            <div class="b-label">简介</div>
+            <p style="margin:0;font-size:10.5px;line-height:1.7;color:var(--text2);display:-webkit-box;-webkit-line-clamp:4;-webkit-box-orient:vertical;overflow:hidden">纳米材料科学家汪淼被卷入一场跨越三体文明的危机：倒计时、三体游戏与红岸基地，最终都指向同一个答案——人类并不是宇宙中唯一的文明。</p>
+          </div>
+
+          <div class="b-right">
+            <div class="b-band">
+              <img src="assets/cinema/threebody/backdrop.jpg" alt="">
+              <div class="scrim"></div>
+              <div class="trail"><span>▷</span>预告片 02:14</div>
+              <div class="txt">
+                <h1>三体</h1>
+                <div>Three-Body · 2023 · 科幻 / 悬疑 · 全 30 集</div>
+              </div>
+              <div class="resume">看到 43%<i><b></b></i>剩 26 分钟</div>
+            </div>
+
+            <div class="b-actions">
+              <button class="btn primary foc"><span class="ic">▶</span>继续播放 · S01E04</button>
+              <button class="btn solid"><span class="ic">♡</span>收藏</button>
+              <button class="btn solid"><span class="ic">▷</span>预告片</button>
+              <button class="btn solid"><span class="ic">⌨</span>跳集</button>
+              <button class="btn solid"><span class="ic">⇄</span>换源</button>
+            </div>
+
+            <div class="b-preview" style="border-color:var(--accent);box-shadow:0 0 0 1px var(--accent)">
+              <div class="still">
+                <img src="assets/cinema/threebody/stills/2.jpg" alt="">
+                <span class="tag">EP04</span>
+                <span class="bar"><i></i></span>
+              </div>
+              <div class="info">
+                <div class="t">宇宙闪烁 <em>第 4 集 · 45:50</em></div>
+                <div class="m">看到 43% · 剩 26 分钟 · 光速资源</div>
+                <p>汪淼在观测站守了一夜，宇宙背景辐射的闪烁规律，与倒计时同步出现。他第一次意识到，这不是幻觉。</p>
+              </div>
+            </div>
+
+            <div class="b-sec">
+              <div class="sec-head">
+                <h4>选集</h4>
+                <span class="sub">第 1 季 · 共 30 集 · 已看 3 集</span>
+                <span class="grow"></span>
+                <span class="pill on">第 1 季<b>30</b></span>
+                <span class="pill">第 2 季<b>30</b></span>
+                <span class="pill">第 3 季<b>30</b></span>
+                <span class="pill">跳集 ⌨</span>
+              </div>
+              <div class="b-grid">
+                <div class="ep-card">
+                  <img class="still" src="assets/cinema/threebody/stills/1.jpg" alt="">
+                  <div class="scrim"></div><span class="no">EP03</span><span class="dur">45:50</span>
+                  <div class="name">三体游戏</div><div class="bar"><i style="width:100%"></i></div>
+                </div>
+                <div class="ep-card foc">
+                  <img class="still" src="assets/cinema/threebody/stills/2.jpg" alt="">
+                  <div class="scrim"></div><span class="no">EP04</span><span class="dur">45:50</span>
+                  <span class="watch">看到 43%</span>
+                  <div class="name">宇宙闪烁</div><div class="bar"><i style="width:43%"></i></div>
+                  <span class="ok">▶</span>
+                </div>
+                <div class="ep-card">
+                  <img class="posterfill" src="assets/cinema/threebody/poster.jpg" alt="">
+                  <div class="scrim"></div><span class="no">EP05</span><span class="dur">45:50</span>
+                  <div class="name">人列计算机</div>
+                </div>
+                <div class="ep-card">
+                  <img class="still" src="assets/cinema/threebody/stills/3.jpg" alt="" style="filter:hue-rotate(-10deg)">
+                  <div class="scrim"></div><span class="no">EP06</span><span class="dur">45:50</span>
+                  <div class="name">红岸基地</div>
+                </div>
+                <div class="ep-card">
+                  <img class="still" src="assets/cinema/threebody/stills/4.jpg" alt="" style="filter:hue-rotate(16deg)">
+                  <div class="scrim"></div><span class="no">EP07</span><span class="dur">45:50</span>
+                  <div class="name">幽灵倒计时</div>
+                </div>
+                <div class="ep-card noimg" style="background:linear-gradient(135deg,#233248,#101720)">
+                  <div class="scrim"></div><span class="no">EP08</span><span class="ghostno">08</span>
+                  <div class="name">面壁计划</div>
+                </div>
+                <div class="ep-card">
+                  <img class="still" src="assets/cinema/threebody/stills/1.jpg" alt="" style="filter:hue-rotate(120deg) saturate(.7)">
+                  <div class="scrim"></div><span class="no">EP09</span><span class="dur">45:50</span>
+                  <div class="name">古筝行动</div>
+                </div>
+                <div class="ep-card noimg" style="background:linear-gradient(135deg,#3a2434,#141018)">
+                  <div class="scrim"></div><span class="no">EP10</span><span class="ghostno">10</span>
+                  <div class="name">黑暗森林</div>
+                </div>
+                <div class="ep-card">
+                  <img class="still" src="assets/cinema/threebody/stills/3.jpg" alt="" style="filter:hue-rotate(160deg) saturate(.65)">
+                  <div class="scrim"></div><span class="no">EP11</span><span class="dur">45:50</span>
+                  <div class="name">威慑纪元</div>
+                </div>
+                <div class="ep-card">
+                  <img class="still" src="assets/cinema/threebody/stills/2.jpg" alt="" style="filter:hue-rotate(200deg) saturate(.6)">
+                  <div class="scrim"></div><span class="no">EP12</span><span class="dur">45:50</span>
+                  <div class="name">死神永生</div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+        <span class="demo-tag">版式演示 · 评分与集数为静态示例</span>
+      </div>
+    </div>
+    <div class="cap"><span class="foc-dot"></span>焦点在 EP04 卡片上，上方「本集预览」同步显示该集标题、时长、进度与简介；↑ 回操作条，← 回档案栏。</div>
+  </section>
+
+  <!-- ================= 方案 C ================= -->
+  <section class="option" id="c">
+    <div class="opt-head">
+      <span class="opt-no">方案 C</span>
+      <h2>剧集时间轴 · 本集舞台 + 胶片带</h2>
+      <span class="tag">最像电视 · 大集数最顺</span>
+    </div>
+    <p class="opt-desc">上半屏左边是片名/评分/操作，右边一整块 16:9「本集舞台」：大剧照、播放按钮、集号、进度与本集标题。下半屏是一条胶片带，焦点所在的那一集放大居中，左右相邻集缩小渐隐，横向 D-pad 就是「上一集 / 下一集」。季胶囊与 50 集分段放在带上沿，几十上百集也有明确坐标。</p>
+    <div class="meta-grid">
+      <div><b>信息层级</b><span>本集舞台（主）→ 操作 → 胶片带 → 季/分段</span></div>
+      <div><b>遥控路径</b><span>首焦点「继续播放」；↓ 进胶片带；← → 逐集移动，OK 起播；再 ↓ 回操作</span></div>
+      <div><b>强项</b><span>横向翻集最自然；本集信息有整块舞台，多季/百集不迷路</span></div>
+      <div><b>代价</b><span>同屏可见集数少（7 张），演职员需压缩成小头像</span></div>
+    </div>
+
+    <div class="frame-wrap">
+      <div class="frame">
+        <div class="c-top">
+          <div class="c-left">
+            <div class="crumb" style="color:var(--text3)">← 返回 · 剧集详情</div>
+            <div class="c-title-row">
+              <img class="c-poster" src="assets/cinema/threebody/poster.jpg" alt="">
+              <div>
+                <h1>三体</h1>
+                <div class="c-meta">Three-Body · 2023 · 中国大陆 · 全 30 集 · 45 分钟/集</div>
+                <div class="c-rates">
+                  <span class="rate" style="background:var(--surface2);border-color:var(--line)">
+                    <i class="dot tmdb"></i><b style="color:var(--text)">8.7</b><em style="color:var(--text2)">TMDB</em><small style="color:var(--text3)">1.2 万人</small>
+                  </span>
+                  <span class="rate" style="background:var(--surface2);border-color:var(--line)">
+                    <i class="dot douban"></i><b style="color:var(--text)">8.7</b><em style="color:var(--text2)">豆瓣</em><small style="color:var(--text3)">38.4 万人</small>
+                  </span>
+                  <span class="chip">科幻</span><span class="chip">悬疑</span><span class="chip">4K HDR</span>
+                </div>
+              </div>
+            </div>
+            <p class="c-syn">纳米材料科学家汪淼被卷入一场跨越三体文明的危机：倒计时、三体游戏与红岸基地，最终都指向同一个答案。</p>
+            <div class="c-actions">
+              <button class="btn primary foc"><span class="ic">▶</span>继续播放 · S01E04</button>
+              <button class="btn solid"><span class="ic">▷</span>预告片</button>
+              <button class="btn solid"><span class="ic">♡</span>收藏</button>
+              <button class="btn solid"><span class="ic">⌨</span>跳集</button>
+            </div>
+            <div class="c-prog">
+              <span class="txt">上次看到 S01E04 宇宙闪烁 · 43%</span>
+              <span class="bar"><i></i></span>
+              <span class="txt">剩 26 分</span>
+            </div>
+          </div>
+
+          <div class="c-stage">
+            <img src="assets/cinema/threebody/stills/2.jpg" alt="">
+            <div class="scrim"></div>
+            <span class="ep">EP04</span>
+            <span class="trail">▷ 预告片</span>
+            <span class="play">▶</span>
+            <div class="info">
+              <div class="t">宇宙闪烁 <em>第 4 集 · 45:50</em></div>
+              <div class="m">看到 43% <i><b></b></i> 剩 26 分钟 · 光速资源</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="c-bottom">
+          <div class="sec-head">
+            <h4>选集</h4>
+            <span class="sub">第 1 季 · 共 30 集 · 已看 3 集</span>
+            <span class="grow"></span>
+            <span class="pill on">第 1 季<b>30</b></span>
+            <span class="pill">第 2 季<b>30</b></span>
+            <span class="pill">第 3 季<b>30</b></span>
+            <span class="pill">1–50</span><span class="pill">51–100</span><span class="pill">101–150</span>
+            <span class="pill">跳集 ⌨</span>
+          </div>
+
+          <div class="c-strip">
+            <div class="c-item">
+              <div class="ep-card" style="border-radius:8px">
+                <img class="posterfill" src="assets/cinema/threebody/poster.jpg" alt="">
+                <div class="scrim"></div><span class="no">EP01</span><div class="name" style="font-size:10px">科学边界</div>
+              </div>
+              <div class="meta"><span>第 1 集</span><span>已看完</span></div>
+            </div>
+            <div class="c-item">
+              <div class="ep-card" style="border-radius:8px">
+                <img class="still" src="assets/cinema/threebody/stills/3.jpg" alt="" style="filter:hue-rotate(-14deg)">
+                <div class="scrim"></div><span class="no">EP02</span><div class="name" style="font-size:10px">射手与农场主</div>
+                <div class="bar"><i style="width:100%"></i></div>
+              </div>
+              <div class="meta"><span>第 2 集</span><span>已看完</span></div>
+            </div>
+            <div class="c-item">
+              <div class="ep-card" style="border-radius:8px">
+                <img class="still" src="assets/cinema/threebody/stills/1.jpg" alt="">
+                <div class="scrim"></div><span class="no">EP03</span><div class="name" style="font-size:10px">三体游戏</div>
+                <div class="bar"><i style="width:100%"></i></div>
+              </div>
+              <div class="meta"><span>第 3 集</span><span>已看完</span></div>
+            </div>
+            <div class="c-item foc">
+              <div class="ep-card foc" style="border-radius:10px">
+                <img class="still" src="assets/cinema/threebody/stills/2.jpg" alt="">
+                <div class="scrim"></div><span class="no">EP04</span><span class="watch">看到 43%</span>
+                <div class="name">宇宙闪烁</div><div class="bar"><i style="width:43%"></i></div>
+                <span class="ok">▶</span>
+              </div>
+              <div class="meta"><b>第 4 集 · 正在看</b><span>45:50</span></div>
+            </div>
+            <div class="c-item">
+              <div class="ep-card" style="border-radius:8px">
+                <img class="posterfill" src="assets/cinema/threebody/poster.jpg" alt="">
+                <div class="scrim"></div><span class="no">EP05</span><div class="name" style="font-size:10px">人列计算机</div>
+              </div>
+              <div class="meta"><span>第 5 集</span><span>45:50</span></div>
+            </div>
+            <div class="c-item">
+              <div class="ep-card noimg" style="border-radius:8px;background:linear-gradient(135deg,#233248,#101720)">
+                <div class="scrim"></div><span class="no">EP06</span><span class="ghostno" style="font-size:26px">06</span>
+                <div class="name" style="font-size:10px">红岸基地</div>
+              </div>
+              <div class="meta"><span>第 6 集</span><span>45:50</span></div>
+            </div>
+            <div class="c-item">
+              <div class="ep-card" style="border-radius:8px">
+                <img class="still" src="assets/cinema/threebody/stills/4.jpg" alt="" style="filter:hue-rotate(18deg)">
+                <div class="scrim"></div><span class="no">EP07</span><div class="name" style="font-size:10px">幽灵倒计时</div>
+              </div>
+              <div class="meta"><span>第 7 集</span><span>45:50</span></div>
+            </div>
+          </div>
+
+          <div class="c-foot">
+            <div class="c-cast">
+              <img src="assets/cinema/threebody/cast-tv-1.jpg" alt="">
+              <img src="assets/cinema/threebody/cast-tv-2.jpg" alt="">
+              <img src="assets/cinema/threebody/cast-tv-3.jpg" alt="">
+              <img src="assets/cinema/threebody/cast-tv-4.jpg" alt="">
+              <span class="more">演职员 · 全部 23 人 ›</span>
+            </div>
+            <span class="spacer"></span>
+            <span class="c-quick"><b>杨磊</b> 导演 · <b>田良良</b> 编剧 · 30 集 · 2023</span>
+            <span class="src on">光速 <i>最快</i></span>
+            <span class="src">量子 <i>最全</i></span>
+            <span class="src">天空</span>
+            <span class="src">极速</span>
+          </div>
+        </div>
+        <span class="demo-tag">版式演示 · 评分与集数为静态示例</span>
+      </div>
+    </div>
+    <div class="cap"><span class="foc-dot"></span>焦点在胶片带 EP04；← → 逐集移动并同步「本集舞台」，↑ 回操作条，OK 立即起播。</div>
+  </section>
+
+  <!-- ================= 组件规范 ================= -->
+  <section class="spec" id="spec">
+    <h2>共用组件规范（三套方案都适用）</h2>
+    <p class="lead">无论选哪套，剧集区都用同一套「单集卡系统」：缩略图三档兜底、六种状态、多季 + 分段 + 数字跳集三层导航、秒播三态。这样后续换版式只需挪容器，不用重写单集组件。</p>
+
+    <h4>1. 缩略图三档兜底 <span>优先级从高到低，永远不留空框</span></h4>
+    <div class="fallback-grid">
+      <div class="fcard">
+        <div class="shot">
+          <img src="assets/cinema/threebody/stills/2.jpg" alt="">
+          <div class="scrim"></div>
+          <span class="no">EP04</span>
+          <span class="name">宇宙闪烁</span>
+          <span class="hint">TMDB 剧照</span>
+        </div>
+        <b>① 单集剧照（首选）</b>
+        <p>TMDB <code>still_path</code> 直接落盘；按集号索引，缺失的单集只补请求一次，失败静默降级。</p>
+      </div>
+      <div class="fcard">
+        <div class="shot">
+          <img class="posterfill" src="assets/cinema/threebody/poster.jpg" alt="">
+          <div class="scrim"></div>
+          <span class="no">EP05</span>
+          <span class="ghostno">05</span>
+          <span class="name">人列计算机</span>
+          <span class="hint">海报兜底</span>
+        </div>
+        <b>② 海报虚化 + 大集号</b>
+        <p>取剧集竖版海报裁成 16:9，高斯模糊 + 压暗，左下压 EP 大字与源站集名；比纯色块有片感，也不需要额外请求。</p>
+      </div>
+      <div class="fcard">
+        <div class="shot" style="background:linear-gradient(135deg,#233248,#101720)">
+          <div class="scrim"></div>
+          <span class="no">EP06</span>
+          <span class="ghostno">06</span>
+          <span class="name">红岸基地</span>
+          <span class="hint">无图兜底</span>
+        </div>
+        <b>③ 确定性渐变 + 集号</b>
+        <p>连海报都没有时，用「集号哈希 → 色相」生成固定渐变，同一集每次渲染一致；集名取源站标题，认不出就只留集号。</p>
+      </div>
+    </div>
+
+    <h4>2. 单集卡六种状态 <span>焦点是唯一的高亮来源，不靠 hover</span></h4>
+    <div class="state-grid">
+      <div class="scard">
+        <div class="shot">
+          <img src="assets/cinema/threebody/stills/1.jpg" alt="">
+          <div class="scrim"></div><span class="epno">EP07</span><span class="epname">幽灵倒计时</span>
+        </div>
+        <b>默认</b>
+        <p>剧照 + EP 角标 + 集名，右上角时长。信息只到「能认出来」为止。</p>
+      </div>
+      <div class="scard">
+        <div class="shot" style="box-shadow:0 0 0 3px var(--accent),0 0 0 8px var(--accent-soft)">
+          <img src="assets/cinema/threebody/stills/2.jpg" alt="">
+          <div class="scrim"></div><span class="epno">EP04</span><span class="epname">宇宙闪烁</span>
+          <div style="position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:30px;height:30px;border-radius:50%;background:rgba(255,255,255,.94);color:#0b0c10;display:grid;place-items:center;font-size:11px">▶</div>
+        </div>
+        <b>焦点</b>
+        <p>3px 强调环 + 8px 柔光 + 1.05 放大，中间浮出播放键；右侧栏位自动滚到可视区。</p>
+      </div>
+      <div class="scard">
+        <div class="shot">
+          <img src="assets/cinema/threebody/stills/3.jpg" alt="" style="filter:grayscale(.4) brightness(.8)">
+          <div class="scrim"></div><span class="epno">EP03</span><span class="epname">三体游戏</span>
+          <div style="position:absolute;right:9px;top:9px;font-size:9.5px;color:#fff;background:rgba(0,0,0,.5);border:1px solid rgba(255,255,255,.2);border-radius:999px;padding:1px 6px">✓ 已看完</div>
+          <div class="pbar"><i style="width:100%;opacity:.55"></i></div>
+        </div>
+        <b>已看完</b>
+        <p>集名降到 62% 白，进度条走满并降透明；不隐藏、不排序，保持集号连续。</p>
+      </div>
+      <div class="scard">
+        <div class="shot">
+          <img src="assets/cinema/threebody/stills/4.jpg" alt="">
+          <div class="scrim"></div><span class="epno">EP04</span><span class="epname">宇宙闪烁</span>
+          <div style="position:absolute;right:9px;top:9px;font-size:9.5px;color:#fff;background:rgba(0,0,0,.5);border:1px solid rgba(255,255,255,.2);border-radius:999px;padding:1px 6px">看到 43%</div>
+          <div class="pbar"><i></i></div>
+        </div>
+        <b>进行中</b>
+        <p>强调色进度条 + 百分比角标；「继续播放」按钮直接指向这一集，不用先选。</p>
+      </div>
+      <div class="scard">
+        <div class="shot">
+          <img src="assets/cinema/threebody/stills/2.jpg" alt="">
+          <div class="scrim"></div><span class="epno">EP04</span>
+          <div style="position:absolute;left:10px;bottom:9px;display:flex;gap:2px;align-items:flex-end">
+            <i style="display:block;width:3px;height:6px;background:var(--accent)"></i>
+            <i style="display:block;width:3px;height:11px;background:var(--accent)"></i>
+            <i style="display:block;width:3px;height:8px;background:var(--accent)"></i>
+          </div>
+          <div style="position:absolute;right:9px;top:9px;font-size:9.5px;color:#fff;background:rgba(0,0,0,.5);border:1px solid rgba(255,255,255,.2);border-radius:999px;padding:1px 6px">正在播</div>
+          <div class="pbar"><i></i></div>
+        </div>
+        <b>本机正在播</b>
+        <p>均衡器动效 + 「正在播」角标；从播放器返回详情时，焦点直接落回这一集。</p>
+      </div>
+      <div class="scard">
+        <div class="shot">
+          <div class="skel"></div>
+          <div style="position:absolute;inset:0;display:grid;place-items:center;text-align:center;font-size:10.5px;color:var(--text2);line-height:1.6">解析中 · 可先播<br><span style="color:var(--accent);font-size:9.5px">EP04 已排队</span></div>
+          <div class="pbar" style="background:var(--line)"><i style="width:30%;opacity:.7"></i></div>
+        </div>
+        <b>解析中 / 秒播排队</b>
+        <p>详情没回来时也给可点的卡：按下即排队，拿到集数自动起播；失败才提示换源，不静默。</p>
+      </div>
+    </div>
+
+    <h4>3. 多季与海量集数 <span>季胶囊 → 50 集分段 → 数字直跳</span></h4>
+    <div class="control-demo">
+      <div class="control-row">
+        <span class="label">季</span>
+        <span class="bigpill on">第 1 季<b>30 集</b></span>
+        <span class="bigpill">第 2 季<b>30 集</b></span>
+        <span class="bigpill">第 3 季<b>30 集</b></span>
+        <span class="bigpill">全 90 集</span>
+      </div>
+      <div class="control-row">
+        <span class="label">分段</span>
+        <span class="bigpill on">1–50</span>
+        <span class="bigpill">51–100</span>
+        <span class="bigpill">101–150</span>
+        <span class="bigpill foc">跳集</span>
+      </div>
+      <div class="control-row">
+        <span class="label">规则</span>
+        <span style="font-size:11px;color:var(--text3);line-height:1.8">切季保留「该季上次看到」；换季不改变当前段；焦点跨段时自动换段并记住段内位置。季号只从集名里的 S01E02 / 第 2 季 识别，过半集数带季号才分层，单季不出现这一排。</span>
+      </div>
+      <div class="jump-osd">
+        <div class="t">跳到第几集 · 共 90 集</div>
+        <div class="in">
+          <span class="d">0</span><span class="d on">4</span>
+          <span class="tl">遥控器数字键直接输入</span>
+        </div>
+        <div class="h">OK 确认起播 · 返回取消 · 4 位以内</div>
+      </div>
+    </div>
+
+    <h4>4. 秒播三态 <span>按钮永远可点，状态写在按钮上</span></h4>
+    <div class="play-states">
+      <div class="pstate">
+        <span class="b wait"><span class="pulse"></span>立即播放 · 先排队</span>
+        <b class="h">详情未回</b>
+        <p>集数为 0 时按钮不是灰的。按下记下意图，按钮变成「准备中 · EP04」，页面继续展示骨架与来源。</p>
+      </div>
+      <div class="pstate">
+        <span class="b wait"><span class="pulse"></span>解析中 · 已选第 4 集</span>
+        <b class="h">解析中</b>
+        <p>来源栏显示「正在解析」呼吸点；仍可左右换源，换源后重新排队，不丢已选集号。</p>
+      </div>
+      <div class="pstate">
+        <span class="b ready"><span>▶</span>继续播放 · S01E04 · 43%</span>
+        <b class="h">就绪</b>
+        <p>拿到集数立刻起播；返回时焦点回到这一集，按钮文案带进度，避免「重头播」的误判。</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= 对照与选择 ================= -->
+  <section class="spec" id="pick">
+    <h2>十项重点落位对照</h2>
+    <p class="lead">你列的设计项在三套方案里的落点。差异主要在「本集信息」和「资料」的位置，功能覆盖是一致的。</p>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr><th>重点项</th><th>方案 A 沉浸剧场</th><th>方案 B 档案双栏</th><th>方案 C 剧集时间轴</th></tr>
+        </thead>
+        <tbody>
+          <tr><td>分类</td><td>片名下与来源、规格同排的 chips</td><td>左栏独立分类区（含画质）</td><td>评分右侧 chips</td></tr>
+          <tr><td>当前观看进度</td><td>主按钮文案 + 进度条 + 卡片角标</td><td>主按钮 + 剧照带角标 + 本集预览</td><td>主按钮 + 舞台底部 + 选中集</td></tr>
+          <tr><td>横竖海报</td><td>横版铺满 + 92×138 竖版</td><td>128×192 竖版 + 250 高横版带</td><td>横版本集舞台 + 70×105 竖版</td></tr>
+          <tr><td>演职员</td><td>左下 5 人圆头像 + 全部入口</td><td>基础信息里主演一行（头像收进「全部」）</td><td>底部 4 个小头像 + 全部入口</td></tr>
+          <tr><td>TMDB / 豆瓣评分人数</td><td>两枚并列评分胶囊，带人数</td><td>左栏两栏大数字，各带人数</td><td>两枚并列胶囊</td></tr>
+          <tr><td>预告片</td><td>按钮带第二项</td><td>剧照带右上角悬浮按钮</td><td>舞台右上角 + 操作条</td></tr>
+          <tr><td>基础信息</td><td>片名下一行（导演/编剧/主演/地区/首播）</td><td>左栏六行 spec 表（最完整）</td><td>片名下两行 + 底栏速览</td></tr>
+          <tr><td>来源</td><td>操作条下 4 条带延迟，标最快/最全</td><td>左栏 2×2 chips</td><td>底栏右侧紧凑 chips</td></tr>
+          <tr><td>剧集列表</td><td>右下 5×2 选集墙，可纵向滚</td><td>右下 5×2 选集墙 + 焦点联动预览</td><td>底部胶片带，左右逐集</td></tr>
+          <tr><td>操作项</td><td>播放/预告/收藏/跳集，播放为主</td><td>播放/收藏/预告/跳集/换源，五键</td><td>播放/预告/收藏/跳集，播放为主</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <div class="pick">
+      <div class="pickcard">
+        <div class="k"><span class="n">A</span>沉浸剧场</div>
+        <p>最快落地，几乎只动版式不动逻辑；适合把「点进去就能播」放在第一位。</p>
+        <div class="best">推荐给：<b>想让首屏更像影院首页</b></div>
+      </div>
+      <div class="pickcard">
+        <div class="k"><span class="n">B</span>档案双栏</div>
+        <p>信息最完整，本集标题 / 简介有独立位置；长剧、多季、爱看资料的用户最舒服。</p>
+        <div class="best">推荐给：<b>把详情页当「影片档案」</b></div>
+      </div>
+      <div class="pickcard">
+        <div class="k"><span class="n">C</span>剧集时间轴</div>
+        <p>电视手感最好，横向翻集几乎没有学习成本；大集数、多季的定位感最强。</p>
+        <div class="best">推荐给：<b>追剧为主、集数很多</b></div>
+      </div>
+    </div>
+
+    <div class="note">
+      <b>我的建议：B 的档案栏 + C 的胶片带。</b>左栏常驻档案保证「饱满」和信息完整，右侧上半用剧照带 + 操作，下半把 5×2 选集墙换成 C 的胶片带（同一套单集卡，容器不同）。这样首屏同时有横竖海报、双评分人数、本集舞台和可秒播的主按钮，且大集数翻集最顺。你选定后我按其中一套（或这个组合）改 <b>TvCinemaDetail.kt</b>：先拆 `DetailHero / DetailDossier / EpisodeStrip`，缩略图兜底接现有 `TvFrameCache` 首帧，豆瓣评分先留位、无数据时只显示 TMDB 单评分，不做假数据。
+    </div>
+
+    <div class="kv" style="margin-top:18px">
+      <span>回复「A」「B」「C」或「B+C 组合」即可</span>
+      <span>也可单独指定：选集用墙 / 用胶片带</span>
+      <span>深浅主题都按 TvPalette 走</span>
+    </div>
+  </section>
+</main>
+
+<footer>拾光 Luma · Android TV 影院详情页设计选项 · 2026-12-07 · 版式演示，不含真实接口数据</footer>
+
+<script>
+  function fitFrames() {
+    document.querySelectorAll('.frame-wrap').forEach(function (wrap) {
+      var frame = wrap.querySelector('.frame');
+      if (!frame) return;
+      var scale = wrap.clientWidth / 1280;
+      frame.style.transform = 'scale(' + scale + ')';
+      wrap.style.height = (720 * scale) + 'px';
+    });
+  }
+  window.addEventListener('resize', fitFrames);
+  window.addEventListener('load', fitFrames);
+  fitFrames();
+
+  document.getElementById('themeBtn').addEventListener('click', function () {
+    var html = document.documentElement;
+    var next = html.getAttribute('data-theme') === 'light' ? 'dark' : 'light';
+    html.setAttribute('data-theme', next);
+    this.textContent = next === 'light' ? '切换深色' : '切换浅色';
+  });
+</script>
+</body>
+</html>

@@ -143,6 +143,61 @@ struct LumaLoadingState: View {
     }
 }
 
+// MARK: - 列表加载阶段
+
+/// 列表页统一的加载阶段：请求中 / 空页自动重试中 / 真空 / 失败。
+///
+/// 以前站点限流回一个「正常但空」的页面时，会直接落成空态，看起来像真的没内容。
+/// 现在空结果先进 `retrying`，界面上一直是「正在加载 / 正在重试」，
+/// 两次重试仍空才显示空态。
+enum LumaListPhase: Equatable {
+    case loading
+    case retrying(attempt: Int, total: Int)
+    case empty
+    case failed(String)
+
+    var isLoading: Bool {
+        switch self {
+        case .loading, .retrying: return true
+        case .empty, .failed: return false
+        }
+    }
+
+    var note: String? {
+        switch self {
+        case .loading:
+            return "正在加载…"
+        case .retrying(let attempt, let total):
+            return "站点响应慢，正在重试（\(attempt)/\(total)）…"
+        case .empty, .failed:
+            return nil
+        }
+    }
+}
+
+/// 统一「加载中 / 重试中」：骨架 + 一行进度说明。
+/// 骨架由各页传入（海报墙、列表行都行），文案与节奏统一在这里，不再各页各写一句。
+struct LumaListLoadingState<Skeleton: View>: View {
+    let phase: LumaListPhase
+    @ViewBuilder var skeleton: () -> Skeleton
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            if let note = phase.note {
+                HStack(spacing: 6) {
+                    ProgressView()
+                        .controlSize(.small)
+                    Text(note)
+                        .font(.system(size: 11))
+                        .foregroundStyle(.secondary)
+                }
+                .padding(.leading, 2)
+            }
+            skeleton()
+        }
+    }
+}
+
 // MARK: - 骨架
 
 /// 占位流光：加载中不显示一块死灰，而是缓慢扫过一道高光。

@@ -683,6 +683,12 @@ struct SettingsView: View {
         .init(title: "画面与解码", keywords: "HDR 硬解 帧率 画面 填充 适应 杜比 16:9 4:3 2.35 1:1 比例 24p 30p 60p 转码 H.264 HEVC", tab: .playback),
         .init(title: "音频", keywords: "声道 音轨 音调 立体声 语言", tab: .playback),
         .init(title: "网络与缓存", keywords: "缓冲 快进 步长 控制条 画中画 媒体键 缓存 GB 1 5 10 20 50 秒", tab: .playback),
+        .init(title: "边下边播", keywords: "磁力 种子 BT torrent 边下边播 起播 并发 暂停 离开播放页 清理", tab: .download),
+        .init(title: "保存位置", keywords: "下载目录 图库 磁盘 自定义 文件夹 路径 保存到 移动到", tab: .download),
+        .init(title: "完成后上传到网盘", keywords: "网盘 WebDAV 上传 自动 传输 远程文件夹", tab: .download),
+        .init(title: "空间与清理", keywords: "下载目录 上限 闲置 清理 缓存 磁盘 占用 已下载", tab: .download),
+        .init(title: "搜索与排序", keywords: "种子搜索 排序 画质 速度 体积 中字优先 筛选", tab: .download),
+        .init(title: "搜索源", keywords: "搜索源 JSON 自定义 Internet Archive magnet 磁力", tab: .download),
         .init(title: "刮削源", keywords: "TMDB 豆瓣 TVDB 刮削 并发 顺序 代理", tab: .cinema),
         .init(title: "字幕", keywords: "字幕 字号 颜色 位置 挂载 OpenSubtitles 伪射手 Assrt", tab: .cinema),
         .init(title: "影院界面", keywords: "海报墙 列表 卡片 评分 背景", tab: .cinema),
@@ -690,7 +696,7 @@ struct SettingsView: View {
         .init(title: "家长控制", keywords: "分级 PIN 锁定 儿童", tab: .cinema),
         .init(title: "影院高级", keywords: "超时 日志 镜像 重建 清理", tab: .cinema),
         .init(title: "节目单与回看", keywords: "节目单 时间轴 频道表 提醒 录制 追剧", tab: .television),
-        .init(title: "电视播放", keywords: "换台 数字键 时移 暂停 顺延 最优源 画质", tab: .television),
+        .init(title: "电视播放", keywords: "换台 数字键 暂停 顺延 最优源 画质", tab: .television),
         .init(title: "直播缓存", keywords: "台标 截帧 节目单 缓存 清理 100 200 500 MB 3 7 30 天", tab: .television),
         .init(title: "已连接", keywords: "网盘 NAS WebDAV 资源站 电视源 来源", tab: .storage),
         .init(title: "添加来源", keywords: "添加 网盘 NAS 资源站 电视源", tab: .storage),
@@ -737,6 +743,12 @@ struct SettingsView: View {
         }
     }
 
+    /// 「资源下载」：磁力搜索、边下边播、引擎与缓存；以后「一个入口搜所有资源」也落在这里。
+    @ViewBuilder
+    var downloadPage: some View {
+        DownloadSettingsSection()
+    }
+
     @ViewBuilder
     var pageContent: some View {
         page(for: selectedTab)
@@ -750,6 +762,7 @@ struct SettingsView: View {
         case .appearance: appearancePage
         case .browsing: browsingPage
         case .playback: playbackPage
+        case .download: downloadPage
         case .cinema: CinemaSettingsSection()
         case .television: televisionPage
         case .storage: storagePage

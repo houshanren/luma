@@ -1,0 +1,234 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>节目指南 · 重设计选型（2026-12）</title>
+<style>
+  :root{
+    --bg:#0d0f12; --panel:#15181d; --panel2:#1b1f26; --line:#262c35;
+    --text:#eef2f7; --text2:#a7b1bf; --text3:#6d7683;
+    --accent:#68d3a8; --accent2:#2f6b57; --warn:#f0b25a; --danger:#e8735f;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:radial-gradient(1200px 600px at 20% -10%,#182029,#0b0d10 60%);
+       color:var(--text);font-family:-apple-system,"PingFang SC","Noto Sans CJK SC",sans-serif;padding:40px 36px 80px}
+  h1{font-size:26px;margin:0 0 6px}
+  .sub{color:var(--text3);font-size:13px;margin-bottom:36px}
+  .plans{display:flex;flex-direction:column;gap:56px}
+  .plan h2{font-size:19px;margin:0 0 4px}
+  .plan .lead{color:var(--text2);font-size:13px;margin:0 0 16px}
+  .stage{display:flex;align-items:flex-start;gap:28px;flex-wrap:wrap}
+
+  /* 电视面板外壳：620dp 宽 */
+  .tv{width:620px;height:560px;background:var(--panel);border:1px solid var(--line);
+      border-radius:18px;overflow:hidden;display:flex;box-shadow:0 24px 60px rgba(0,0,0,.55)}
+  .rail{width:196px;flex:0 0 196px;background:var(--panel2);border-right:1px solid var(--line);
+        display:flex;flex-direction:column;padding:14px 10px 10px}
+  .body{flex:1;padding:16px 16px 12px;display:flex;flex-direction:column;min-width:0}
+  .head{display:flex;align-items:center;justify-content:space-between;margin-bottom:12px}
+  .head .t{font-size:15px;font-weight:600}
+  .head .d{font-size:11px;color:var(--text3)}
+  .rail .g{font-size:10px;color:var(--text3);letter-spacing:.14em;margin:12px 6px 6px}
+  .tab{display:flex;align-items:center;gap:9px;height:38px;border-radius:10px;padding:0 9px;
+       color:var(--text2);font-size:13px;border:1px solid transparent}
+  .tab .n{margin-left:auto;font-size:10px;color:var(--text3);font-variant-numeric:tabular-nums}
+  .tab.on{background:#22332c;color:#eafff5;border-color:#2f5a49}
+  .tab.on .n{color:var(--accent)}
+  .ico{width:20px;height:20px;border-radius:6px;background:#2a3038;display:grid;place-items:center;
+       font-size:11px;color:#cfd8e3;flex:0 0 20px}
+  .tab.on .ico{background:var(--accent);color:#08221a;font-weight:700}
+  .subtab{margin-left:24px;font-size:12px;color:var(--text2);height:30px;display:flex;align-items:center;
+          border-left:2px solid #2c343e;padding-left:10px}
+  .subtab.on{color:var(--accent);border-left-color:var(--accent)}
+  .foot{margin-top:auto;font-size:10px;color:var(--text3);line-height:1.7}
+
+  /* A：卡片墙 */
+  .pills{display:flex;gap:6px;margin-bottom:10px;flex-wrap:wrap}
+  .pill{font-size:11px;padding:5px 9px;border-radius:999px;background:#20262e;color:var(--text2)}
+  .pill.on{background:var(--accent);color:#08221a;font-weight:600}
+  .wall{display:grid;grid-template-columns:1fr 1fr;gap:8px;overflow:hidden}
+  .card{background:#1b2028;border:1px solid #232a33;border-radius:12px;padding:9px 10px;min-height:64px}
+  .card .tm{font-size:10px;color:var(--text3);font-variant-numeric:tabular-nums}
+  .card .ch{font-size:10px;color:var(--text2);margin-top:2px}
+  .card .pg{font-size:12.5px;font-weight:600;margin-top:4px;line-height:1.3}
+  .card .pg span{font-size:9px;color:var(--warn);margin-left:6px}
+  .bar{height:2px;background:#242b34;border-radius:2px;margin-top:8px;overflow:hidden}
+  .bar i{display:block;height:100%;background:var(--accent)}
+  .card.big{grid-column:span 2;background:linear-gradient(120deg,#1d2a26,#1a1f26);border-color:#2c4a3e}
+  .card.big .pg{font-size:15px}
+
+  /* B：拟物时间轴 */
+  .paper{flex:1;background:#12151a;border:1px solid #242a32;border-radius:12px;overflow:hidden;
+         position:relative;background-image:repeating-linear-gradient(0deg,#171b21 0 54px,#12151a 54px 55px)}
+  .row{display:flex;height:55px;align-items:center;gap:10px;padding:0 12px;font-size:12px}
+  .row .hh{width:46px;color:var(--text3);font-size:10px;font-variant-numeric:tabular-nums}
+  .row .ch{width:74px;color:var(--text2);font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .row .pg{flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .row.now{background:linear-gradient(90deg,rgba(232,115,95,.10),transparent)}
+  .row.now .pg{color:#ffd8cf}
+  .nowline{position:absolute;left:0;right:0;height:1px;background:var(--danger);box-shadow:0 0 8px rgba(232,115,95,.6)}
+  .nowline b{position:absolute;left:8px;top:-9px;font-size:9px;color:#ffb3a3;background:#251716;padding:1px 5px;border-radius:4px}
+
+  /* C：杂志 */
+  .cover{height:150px;border-radius:14px;background:
+      radial-gradient(120% 140% at 0% 0%,#2b3f68 0%,#1a2030 55%,#141820 100%);
+      border:1px solid #26303c;padding:14px 16px;display:flex;flex-direction:column;justify-content:flex-end}
+  .cover .k{font-size:10px;color:#9fc4ff;letter-spacing:.16em}
+  .cover .h{font-size:21px;font-weight:700;margin-top:6px}
+  .cover .m{font-size:11px;color:var(--text2);margin-top:6px}
+  .strip{display:flex;gap:8px;margin-top:12px}
+  .mini{flex:1;background:#1b2028;border:1px solid #232a33;border-radius:10px;padding:8px 9px}
+  .mini .k{font-size:9px;color:var(--text3);letter-spacing:.12em}
+  .mini .v{font-size:12px;font-weight:600;margin-top:5px;line-height:1.3}
+  .mini .s{font-size:10px;color:var(--text2);margin-top:4px}
+
+  .note{max-width:620px;color:var(--text2);font-size:12.5px;line-height:1.8;margin:14px 0 0}
+  .note b{color:var(--text)}
+  .tagline{display:flex;gap:8px;margin-top:10px;flex-wrap:wrap}
+  .tag{font-size:11px;color:#bfe8d8;background:#1c2b25;border:1px solid #2c4a3e;border-radius:999px;padding:3px 9px}
+  .tag.warn{color:#f6d9a8;background:#2a2419;border-color:#4a3c25}
+</style>
+</head>
+<body>
+
+<h1>节目指南 · 重设计选型</h1>
+<div class="sub">三条方向都按「窄面板 + 左侧层级 + 右侧不全用文字罗列」重画；统一去掉副标题、去掉「全部」、空分类隐藏。</div>
+
+<div class="plans">
+
+  <!-- ============ A ============ -->
+  <section class="plan">
+    <h2>方案 A · 图标胶囊 + 节目墙</h2>
+    <p class="lead">左侧一列图标胶囊，二级缩进挂在下面；右侧按分类铺卡片，正在播占一张大卡。信息密度高，像「流媒体首页」。</p>
+    <div class="stage">
+      <div class="tv">
+        <aside class="rail">
+          <div class="g">今晚</div>
+          <div class="tab on"><span class="ico">▶</span>正在播<span class="n">128</span></div>
+          <div class="g">赛事</div>
+          <div class="tab"><span class="ico">⚽</span>足球<span class="n">12</span></div>
+          <div class="tab"><span class="ico">🏀</span>篮球<span class="n">7</span></div>
+          <div class="tab"><span class="ico">🎾</span>乒羽<span class="n">6</span></div>
+          <div class="tab"><span class="ico">🏎</span>赛车<span class="n">3</span></div>
+          <div class="g">剧集</div>
+          <div class="tab"><span class="ico">TV</span>电视剧<span class="n">46</span></div>
+          <div class="tab"><span class="ico">🎬</span>电影<span class="n">35</span></div>
+          <div class="tab"><span class="ico">🎤</span>综艺<span class="n">18</span></div>
+          <div class="foot">↑↓ 选分类 · → 进节目<br>OK 播放 · 长按 OK 关注</div>
+        </aside>
+        <main class="body">
+          <div class="head"><div class="t">正在播 · 今晚</div><div class="d">12/14 周一 22:40</div></div>
+          <div class="pills"><span class="pill on">正在播 60</span><span class="pill">稍后 38</span><span class="pill">可回看 44</span><span class="pill">明天</span></div>
+          <div class="wall">
+            <div class="card big">
+              <div class="tm">22:00 – 23:45 · 央视五套</div>
+              <div class="pg">英超第 15 轮：阿森纳 – 伯恩茅斯 <span>足球</span></div>
+              <div class="bar"><i style="width:42%"></i></div>
+            </div>
+            <div class="card"><div class="tm">22:30 – 23:00</div><div class="ch">CGTN 西语</div><div class="pg">动画城</div></div>
+            <div class="card"><div class="tm">22:35 – 00:10</div><div class="ch">浙江卫视</div><div class="pg">奔跑吧</div></div>
+            <div class="card"><div class="tm">22:40 – 00:30</div><div class="ch">CHC 家庭影院</div><div class="pg">至暗时刻</div></div>
+            <div class="card"><div class="tm">22:45 – 23:30</div><div class="ch">央视四套</div><div class="pg">中国新闻</div></div>
+          </div>
+        </main>
+      </div>
+      <div class="note">
+        <b>左侧：</b>图标 + 名称 + 数量，二级分类缩进成短行（赛事 → 足球/篮球/乒羽/赛车）。<br>
+        <b>右侧：</b>顶部三段胶囊（正在播/稍后/可回看）+ 日期，下面卡片墙；正在播那张横跨两列、带进度条。<br>
+        <b>拟物程度：</b>低（干净、信息多）。
+        <div class="tagline"><span class="tag">620 宽</span><span class="tag">二级缩进</span><span class="tag">卡片墙</span></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ B ============ -->
+  <section class="plan">
+    <h2>方案 B · 纸质目录 + 拟物时间轴</h2>
+    <p class="lead">左侧像旧电视报的目录页签，右侧是一条真的「节目单」：时间刻度、节目块、当前时间红线。最拟物、最像节目单。</p>
+    <div class="stage">
+      <div class="tv">
+        <aside class="rail" style="background:#1a1c1f">
+          <div class="g" style="color:#8b8272">目 录</div>
+          <div class="tab on" style="background:#26221a;border-color:#5a4a2e;color:#ffe8bd"><span class="ico" style="background:#5a4a2e;color:#ffe8bd">01</span>正在播<span class="n" style="color:#ffcf85">128</span></div>
+          <div class="tab"><span class="ico" style="background:#23262b">02</span>赛事<span class="n">28</span></div>
+          <div class="subtab on">足球 12</div>
+          <div class="subtab">篮球 7</div>
+          <div class="subtab">乒羽 6</div>
+          <div class="tab"><span class="ico" style="background:#23262b">03</span>电视剧<span class="n">46</span></div>
+          <div class="subtab">都市 14</div>
+          <div class="subtab">悬疑 9</div>
+          <div class="tab"><span class="ico" style="background:#23262b">04</span>电影<span class="n">35</span></div>
+          <div class="tab"><span class="ico" style="background:#23262b">05</span>综艺<span class="n">18</span></div>
+          <div class="foot">←→ 层级 · OK 进<br>Info 换天 · 返回 收起</div>
+        </aside>
+        <main class="body">
+          <div class="head"><div class="t">足球 · 今天</div><div class="d">12/14 周一</div></div>
+          <div class="pills" style="margin-bottom:8px">
+            <span class="pill">昨天</span><span class="pill on">今天</span><span class="pill">明天</span><span class="pill">周二</span><span class="pill">周三</span>
+          </div>
+          <div class="paper">
+            <div class="row"><span class="hh">21:00</span><span class="ch">广东体育</span><span class="pg">重播出奇智胜</span></div>
+            <div class="row"><span class="hh">21:30</span><span class="ch">央视五套</span><span class="pg">WTT 总决赛 · 单打半决赛</span></div>
+            <div class="row now"><span class="hh">22:00</span><span class="ch">央视五套</span><span class="pg">英超第 15 轮：阿森纳 – 伯恩茅斯</span></div>
+            <div class="row"><span class="hh">23:45</span><span class="ch">央视五套+</span><span class="pg">短道速滑世界巡回赛</span></div>
+            <div class="row"><span class="hh">00:30</span><span class="ch">广东体育</span><span class="pg">NBA 常规赛集锦</span></div>
+            <div class="row"><span class="hh">01:20</span><span class="ch">央视五套</span><span class="pg">体育世界</span></div>
+            <div class="nowline" style="top:176px"><b>现在 22:40</b></div>
+          </div>
+        </main>
+      </div>
+      <div class="note">
+        <b>左侧：</b>编号目录 + 竖线层级，二级直接用短行列出，选中项像「纸页签」凸出。<br>
+        <b>右侧：</b>真时间轴：时间列 + 台名 + 节目块，红线和「现在」标出你正处在哪一档；换天用顶部日期 pill，跨天连续。<br>
+        <b>拟物程度：</b>高（旧电视报 / 电台节目表）。
+        <div class="tagline"><span class="tag">620 宽</span><span class="tag">编号目录</span><span class="tag">时间轴</span><span class="tag">全 7 天</span></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ C ============ -->
+  <section class="plan">
+    <h2>方案 C · 彩色图标墙 + 杂志焦点</h2>
+    <p class="lead">左侧是两列彩色图标格（只留图标 + 短名，分类多了也不挤），右侧像杂志：一张大封面讲「现在最值得看」，下面三栏小卡。</p>
+    <div class="stage">
+      <div class="tv">
+        <aside class="rail" style="width:150px;flex:0 0 150px;padding:12px 8px">
+          <div class="g">今晚</div>
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px">
+            <div class="tab on" style="height:52px;flex-direction:column;gap:4px;justify-content:center;padding:0"><span class="ico" style="width:22px;height:22px">▶</span><span style="font-size:11px">正在播</span></div>
+            <div class="tab" style="height:52px;flex-direction:column;gap:4px;justify-content:center;padding:0"><span class="ico" style="width:22px;height:22px">⚽</span><span style="font-size:11px">足球</span></div>
+            <div class="tab" style="height:52px;flex-direction:column;gap:4px;justify-content:center;padding:0"><span class="ico" style="width:22px;height:22px">🏀</span><span style="font-size:11px">篮球</span></div>
+            <div class="tab" style="height:52px;flex-direction:column;gap:4px;justify-content:center;padding:0"><span class="ico" style="width:22px;height:22px">🎾</span><span style="font-size:11px">乒羽</span></div>
+            <div class="tab" style="height:52px;flex-direction:column;gap:4px;justify-content:center;padding:0"><span class="ico" style="width:22px;height:22px">TV</span><span style="font-size:11px">电视剧</span></div>
+            <div class="tab" style="height:52px;flex-direction:column;gap:4px;justify-content:center;padding:0"><span class="ico" style="width:22px;height:22px">🎬</span><span style="font-size:11px">电影</span></div>
+            <div class="tab" style="height:52px;flex-direction:column;gap:4px;justify-content:center;padding:0"><span class="ico" style="width:22px;height:22px">🎤</span><span style="font-size:11px">综艺</span></div>
+            <div class="tab" style="height:52px;flex-direction:column;gap:4px;justify-content:center;padding:0"><span class="ico" style="width:22px;height:22px">🌏</span><span style="font-size:11px">纪实</span></div>
+          </div>
+          <div class="foot" style="font-size:9.5px">↑↓←→ 选 · OK 进</div>
+        </aside>
+        <main class="body">
+          <div class="head"><div class="t">今晚 22:40 · 为你挑</div><div class="d">3 天后可回看</div></div>
+          <div class="cover">
+            <div class="k">正在播 · 足球 · 还有 65 分钟</div>
+            <div class="h">英超第 15 轮<br>阿森纳 – 伯恩茅斯</div>
+            <div class="m">央视五套 · 1080P · 已播 42%</div>
+          </div>
+          <div class="strip">
+            <div class="mini"><div class="k">接下来</div><div class="v">短道速滑</div><div class="s">23:45 央视五套+</div></div>
+            <div class="mini"><div class="k">稍后预约</div><div class="v">WTT 决赛</div><div class="s">02:05 央视五套</div></div>
+            <div class="mini"><div class="k">可回看</div><div class="v">斯诺克 147</div><div class="s">今天 20:15</div></div>
+          </div>
+        </main>
+      </div>
+      <div class="note">
+        <b>左侧：</b>两列图标格，分类多了也放得下；二级不进左栏，改成右侧顶部一排横向 pill（足球/篮球/乒羽…）。<br>
+        <b>右侧：</b>一张大封面告诉你「现在最该看什么」，下面三张小卡分别是接下来 / 稍后预约 / 可回看。<br>
+        <b>拟物程度：</b>中（杂志封面感，不是表格）。
+        <div class="tagline"><span class="tag">560 宽</span><span class="tag">图标网格</span><span class="tag warn">二级在右侧</span></div>
+      </div>
+    </div>
+  </section>
+
+</div>
+</body>
+</html>

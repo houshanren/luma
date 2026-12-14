@@ -5,6 +5,7 @@ import ai.luma.android.tv.TvProjectorLoading
 import ai.luma.android.tv.data.*
 import ai.luma.android.tv.theme.*
 import androidx.activity.compose.BackHandler
+import android.content.Context
 import android.view.ViewGroup
 import androidx.annotation.OptIn
 import androidx.compose.animation.AnimatedVisibility
@@ -72,6 +73,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -116,7 +118,10 @@ import androidx.media3.exoplayer.source.ProgressiveMediaSource
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
 
@@ -140,6 +145,13 @@ data class TvPlayerSource(
     val weak: Boolean get() = attempts >= 3 && failures >= 2 && failures * 2 >= attempts
 }
 
+/// 硬解额度用尽后的收尾说明。
+/// 索尼这台（MTK）一个进程只给两只 AVC 硬解实例，第三只无论怎么等、怎么释放旧实例都返回
+/// -12（NO_MEMORY），也不会自己恢复；而 4K 台（3840×2160）一只就吃掉整个额度。
+/// 曾经试过用闹钟把自己重新拉起来再杀进程，但这台系统会拦后台拉活：进程死了没回来，
+/// 用户直接掉到桌面。所以现在不做自杀式重启，只把话说清楚、让用户退出重开。
+private const val DECODER_EXHAUSTED_HINT = "解码器被占满了 · 请退出应用后重新打开"
+
 /// TV 播放层：黑底出画面，自绘控制条。
 /// 直播：上下换台；返回先收控制条再退出。
 /// 点播：上下呼出 OSD（进度条 + 组合按钮），左右快进快退（按住步长递增，带帧预览）；
@@ -162,9 +174,9 @@ fun TvPlayerSurface(
     /// 长按上键 / 遥控器上的「上一频道」键：回到换台之前那一个台。
     onLastChannel: (() -> Unit)? = null,
     onShowEPG: (() -> Unit)? = null,
+    /// 右键单击：节目指南（夜航）；按住右键：信号源。
+    onShowTonight: (() -> Unit)? = null,
     onShowSignal: (() -> Unit)? = null,
-    /// 直播画面连按两下右键：直接换下一条线路，不弹信号源面板。
-    onNextLine: (() -> Unit)? = null,
     onShowChannels: (() -> Unit)? = null,
     onPreviousProgram: (() -> Unit)? = null,
     onSearch: (() -> Unit)? = null,
@@ -250,8 +262,19 @@ fun TvPlayerSurface(
     // 当前画面分辨率：信号源面板显示用，只在尺寸变化时回调。
     var videoWidth by remember { mutableIntStateOf(0) }
     var videoHeight by remember { mutableIntStateOf(0) }
-    // 右键连按判定：只记时间，不参与重组。
-    var lastRightAt by remember { mutableLongStateOf(0L) }
+    // 右键判定：单击 = 节目指南，按住 ≥550ms = 信号源。
+    // 不在按下时立刻动作，否则「按住」还没发生面板就已经开了。
+    var rightHoldAt by remember { mutableLongStateOf(0L) }
+    var rightHoldFired by remember { mutableStateOf(false) }
+    // 计时兜底：有的遥控长按不发重复键（只发一次 FLAG_LONG_PRESS），只靠 repeatCount 会永远判不出长按。
+    val keyScope = rememberCoroutineScope()
+    var rightHoldJob by remember { mutableStateOf<Job?>(null) }
+    fun fireSignalSource() {
+        rightHoldFired = true
+        rightHoldJob?.cancel()
+        rightHoldJob = null
+        (onShowSignal ?: onShowEPG)?.invoke() ?: onShowChannels?.invoke() ?: run { controls = true }
+    }
     // 点播 OSD：0 = 进度条（激活态），1 = 组合按钮；悬浮面板打开时 OSD 让位。
     var osdZone by remember { mutableIntStateOf(0) }
     var osdIndex by remember { mutableIntStateOf(0) }
@@ -269,6 +292,8 @@ fun TvPlayerSurface(
     var previewDelta by remember { mutableLongStateOf(0L) }
     var previewFrame by remember { mutableStateOf<android.graphics.Bitmap?>(null) }
     val playerFocus = remember { FocusRequester() }
+    // 焦点自愈用：播放层当前有没有拿到焦点。
+    var playerHasFocus by remember { mutableStateOf(false) }
     val prefs = remember { TvPrefs(context) }
     // 回调用 rememberUpdatedState 持有：播放器监听器只建一次，不能捕获旧 lambda。
     val progressCb by rememberUpdatedState(onProgress)
@@ -315,6 +340,9 @@ fun TvPlayerSurface(
     // 解码器起不来的重试额度：这台 Realtek 固件偶发「Surface 连接失败 -22」，
     // 换线没用（换的只是 MediaSource），必须清掉 Surface 再整只重建播放器。
     var decoderRetry by remember(url) { mutableIntStateOf(0) }
+    // 额度真的用完了（这是设备侧问题，不是这个台的问题）：只提示、不判台失效，
+    // 用户按 OK 时重建播放器再试一次，而不是复用同一只已经拿不到解码器的播放器。
+    var decoderStuck by remember { mutableStateOf(false) }
     var rebuildTick by remember { mutableIntStateOf(0) }
     LaunchedEffect(rebuildTick) {
         if (rebuildTick == 0) return@LaunchedEffect
@@ -354,8 +382,39 @@ fun TvPlayerSurface(
         }
     }
     val player = remember(playerGen, soundMode, isLive, forceHLS, pictureMode) {
-        previousPlayer[0]?.let { old -> releaser.execute { runCatching { old.release() } } }
-        previousPlayer[0] = null
+        // 旧播放器必须先彻底 release，再建新的：Sony 这颗 MTK AVC 硬解只给一个实例，
+        // 以前是「先建新的、后台再释放旧的」，新实例必然拿到 -12（NO_MEMORY）起不来，
+        // 随后自动重建越试越死，只能杀进程。这里等 release 真正返回再往下走。
+        previousPlayer[0]?.let { old ->
+            previousPlayer[0] = null
+            val oldId = System.identityHashCode(old)
+            runCatching { old.pause() }
+            // 顺手把画面解绑：SurfaceView 还挂着引用时，MTK 的硬件解码器不会真正归还。
+            runCatching { old.clearVideoSurface() }
+            val startedAt = android.os.SystemClock.elapsedRealtime()
+            val released = java.util.concurrent.CountDownLatch(1)
+            releaser.execute {
+                runCatching { old.release() }
+                released.countDown()
+            }
+            // 播放线程真僵死时不能陪着一起卡，但 900ms 对这颗 MTK 太短：release() 没返回就
+            // 建新的，会变成两只 AVC 实例同时活着（额度只有 2），之后所有台都起不来。
+            // 放宽到 2.5 秒；仍没返回才记一笔日志、按最坏情况继续（下次一定提示用户退出重开）。
+            val ok = runCatching {
+                released.await(2_500, java.util.concurrent.TimeUnit.MILLISECONDS)
+            }.getOrDefault(false)
+            if (ok) {
+                // release() 返回不代表硬件已经还回去：这颗 MTK 解码器实测还要缓一拍才肯给新实例，
+                // 紧接着建会拿到 -12。留 400ms 给它收尾（只在换音效/画质时发生一次）。
+                runCatching { Thread.sleep(400) }
+            } else {
+                TvDiag.add("重连", "旧播放器 release 2.5s 没返回，可能多占一只解码器")
+            }
+            android.util.Log.i(
+                "LumaPlay",
+                "重建前释放旧播放器 id=$oldId 用时=${android.os.SystemClock.elapsedRealtime() - startedAt}ms 完成=$ok",
+            )
+        } ?: android.util.Log.i("LumaPlay", "重建前没有待释放的旧播放器")
         val loadControl = DefaultLoadControl.Builder()
             .setBufferDurationsMs(
                 // 直播：出画只要 200ms，起播不等缓冲；但持续缓冲留 30 秒（这些源分片 8~17 秒，
@@ -425,14 +484,26 @@ fun TvPlayerSurface(
     // 没有它的话，播到 12:33 卡一次就会被同线重连打回 0:56。
     var resumeTarget by remember(url) { mutableLongStateOf(startPositionMs) }
     var resumeApplied by remember(url) { mutableStateOf(false) }
-    // 点播并行预取：同一时刻只有一条点播，用单槽位持有，换流 / 退出时停掉。
-    val prefetchRelay = remember { arrayOfNulls<VodPrefetchRelay>(1) }
+    // 本机 relay 统一登记：切台 / 换线 / 退出按注册表停干净。
+    // 原来只 stop 单槽位、且 stop() 在「启动中」会直接返回，快速切台实测漏了 25 个 relay。
+    val relays = remember { mutableSetOf<Relay>() }
+    val currentRelay = remember { arrayOfNulls<Relay>(1) }
+    val currentRelayKey = remember { arrayOfNulls<String>(1) }
     val prefetchCache = remember(context) { File(context.cacheDir, "vod") }
-    DisposableEffect(Unit) {
-        onDispose {
-            prefetchRelay[0]?.stop()
-            prefetchRelay[0] = null
+    fun dropRelays(keep: Relay? = null) {
+        relays.toList().forEach { relay ->
+            if (relay !== keep) {
+                runCatching { relay.stop() }
+                relays.remove(relay)
+            }
         }
+        if (keep == null) {
+            currentRelay[0] = null
+            currentRelayKey[0] = null
+        }
+    }
+    DisposableEffect(Unit) {
+        onDispose { dropRelays(null) }
     }
     // 一条台的所有线路试完算一轮；只允许再来一轮，避免「无限自动重连」把遥控器锁死。
     var cycle by remember(url) { mutableIntStateOf(0) }
@@ -478,6 +549,10 @@ fun TvPlayerSurface(
     var frozenRescues by remember(url) { mutableIntStateOf(0) }
     // 同一次故障只允许一个入口推进线路：看门狗与 onPlayerError 可能同时命中。
     val lastAdvanceAt = remember(url) { mutableLongStateOf(0L) }
+    // 本机 relay 连续取不到分片（502）：同一线路撞满 3 次直接判失效，不再跑满三轮。
+    val relayFails = remember { java.util.concurrent.atomic.AtomicInteger(0) }
+    // 当前播放的是不是本机 relay 地址（onPlayerError 里判断要不要算 relay 失败）。
+    var usingRelay by remember { mutableStateOf(false) }
 
     fun recoveryStart() {
         if (recoverySince == 0L) recoverySince = android.os.SystemClock.elapsedRealtime()
@@ -485,7 +560,7 @@ fun TvPlayerSurface(
 
     /// 换线 / 整轮重试的唯一出口：位置冻结、起播看门狗、播放器报错都走这里。
     /// 800ms 内重复命中直接忽略，避免两个入口各推进一次、把好线路跳过去。
-    fun advanceLine(reason: String) {
+    fun advanceLine(reason: String, dead: Boolean = false) {
         val now = android.os.SystemClock.elapsedRealtime()
         if (now - lastAdvanceAt.longValue < 800L) return
         lastAdvanceAt.longValue = now
@@ -497,6 +572,8 @@ fun TvPlayerSurface(
             "换线 $lineIndex→$target ($reason, ${now - channelStartedAt}ms since channel)",
         )
         TvDiag.add("换线", "$reason $lineIndex→$target (${now - channelStartedAt}ms)")
+        // 判死的线路（例如 relay 连续 502 / 源已失效）不再跑整轮重试，直接交给外层换源。
+        if (dead) cycle = 3
         when {
             lineIndex < lineUrls.lastIndex -> lineIndex += 1
             // 这一轮救火最多再来三轮、60 秒内都算还在救。
@@ -520,7 +597,9 @@ fun TvPlayerSurface(
     fun retry(keepLine: Boolean = false) {
         // 走到这里通常已经「全线路不通」：播放器有可能被卡死的播放线程拖着，
         // 同一只播放器再 prepare 很可能还是不出请求，直接换一只最稳。
-        if (stalled) playerGen += 1
+        // 解码器额度耗尽也一样：同一只播放器已经拿不到硬解，必须整只换掉再试。
+        if (stalled || decoderStuck) playerGen += 1
+        decoderStuck = false
         error = null
         stalled = false
         autoRetrying = false
@@ -549,6 +628,7 @@ fun TvPlayerSurface(
         fatalReported = false
         firstFrameFlag[0] = false
         stallStreak = 0
+        relayFails.set(0)
         // 上一台「全线路不通」留下的提示是全局状态（没跟着 url 重建），
         // 不清就会在下一台上一直挂着「播放失败 / 正在重连」，看起来像所有台都坏了。
         stalled = false
@@ -642,35 +722,99 @@ fun TvPlayerSurface(
         frozenRescues = 0
         // 换到别的源的镜像时，UA / Referer 要跟着这条线路走。
         val lineHeaders = headersByLine[line] ?: headers
-        // 点播 HLS 先起本机并行预取：源站对单连接限速约 2Mbps，而片源码率 1.82Mbps，
-        // 顺序拉分片永远在欠载边缘（实测每片 1.7~3.7 秒，反复卡）。预取起不来就按原地址直连。
-        val playUri = if (!isLive && line.contains(".m3u8", ignoreCase = true)) {
-            prefetchRelay[0]?.stop()
-            val relay = VodPrefetchRelay(prefetchCache, line, lineHeaders)
-            prefetchRelay[0] = relay
-            val local = try {
-                withContext(Dispatchers.IO) { relay.start() }
+        // 非 .m3u8 的直播线（大量 IPTV 是 live.php?id=xx，会 302 到 HLS）：先探一次
+        // 重定向与 Content-Type，是 HLS 就按 HLS 走（否则 Progressive 会报
+        // `None of the available extractors`，整条线白试）。
+        var liveUrl = line
+        var liveIsHls = isLive && line.contains(".m3u8", ignoreCase = true)
+        if (isLive && !liveIsHls && line.contains(".php", ignoreCase = true)) {
+            val probe = try {
+                withContext(Dispatchers.IO) { probeLiveStream(line, lineHeaders) }
             } catch (cancel: kotlinx.coroutines.CancellationException) {
                 throw cancel
             } catch (t: Throwable) {
-                android.util.Log.w("LumaPlay", "预取启动失败：${t.javaClass.simpleName}: ${t.message}")
                 null
             }
-            if (local != null) {
-                // 续播 / 换源续接：预取直接从这一秒开始，不白下前面几十片。
-                relay.startAt(resumeTarget)
-                local
-            } else {
-                prefetchRelay[0] = null
-                line
+            if (probe != null) {
+                liveUrl = probe.first
+                liveIsHls = probe.second
+                if (liveIsHls) android.util.Log.i("LumaPlay", "直播线嗅探=HLS ${probe.first.take(80)}")
             }
-        } else {
-            // 直播 / 非 HLS：把可能还活着的预取停掉。回看（isLive=false）被 relay 接管后，
-            // 同一个播放层切回直播时不会重进上面那个分支，不停就会一直占着本机端口和缓存目录。
-            prefetchRelay[0]?.stop()
-            prefetchRelay[0] = null
-            line
         }
+        // 点播 HLS 先起本机并行预取：源站对单连接限速约 2Mbps，而片源码率 1.82Mbps，
+        // 顺序拉分片永远在欠载边缘（实测每片 1.7~3.7 秒，反复卡）。预取起不来就按原地址直连。
+        // 起 relay 的唯一入口：登记 → 起 → 取消/失败时自清理。
+        // 原来在 effect 里裸起，切台把协程取消在 start() 中途时没人 stop，socket 和线程都留下。
+        suspend fun startRelay(relay: Relay, key: String, start: suspend () -> String?): String? {
+            relays.add(relay)
+            currentRelay[0] = relay
+            currentRelayKey[0] = key
+            val local = try {
+                withContext(Dispatchers.IO) { start() }
+            } catch (cancel: kotlinx.coroutines.CancellationException) {
+                runCatching { relay.stop() }
+                relays.remove(relay)
+                if (currentRelay[0] === relay) {
+                    currentRelay[0] = null
+                    currentRelayKey[0] = null
+                }
+                throw cancel
+            } catch (t: Throwable) {
+                android.util.Log.w("LumaPlay", "relay 启动失败：${t.javaClass.simpleName}: ${t.message}")
+                null
+            }
+            if (local == null) {
+                runCatching { relay.stop() }
+                relays.remove(relay)
+                if (currentRelay[0] === relay) {
+                    currentRelay[0] = null
+                    currentRelayKey[0] = null
+                }
+                return null
+            }
+            if (!kotlinx.coroutines.currentCoroutineContext().isActive) {
+                runCatching { relay.stop() }
+                relays.remove(relay)
+                throw kotlinx.coroutines.CancellationException("relay 启动后已切台")
+            }
+            return local
+        }
+        val relayKey = "$isLive|$lineIndex|$forceHLS|$liveUrl"
+        val reuse = currentRelay[0]?.takeIf { it.localUrl != null && currentRelayKey[0] == relayKey }
+        val (playUri, playIsHls) = when {
+            reuse != null -> {
+                // 同一条线路重试：复用已经起来的 relay，不重建（重建会白丢已下分片）。
+                (reuse as? VodPrefetchRelay)?.startAt(resumeTarget)
+                reuse.localUrl!! to true
+            }
+
+            !isLive && line.contains(".m3u8", ignoreCase = true) -> {
+                dropRelays(null)
+                val relay = VodPrefetchRelay(prefetchCache, line, lineHeaders)
+                val local = startRelay(relay, relayKey) { relay.start() }
+                if (local != null) {
+                    relay.startAt(resumeTarget)
+                    local to true
+                } else {
+                    line to true
+                }
+            }
+
+            isLive && liveIsHls -> {
+                // 直播 HLS：这条 IPTV 线是 5 秒 / 5.5MB（≈8.8Mbps），单连接只有 0.9~1.4MB/s，
+                // 刚好卡在码率上下，缓冲攒不起来。交给本机 relay 把每片拆 3 段并发下。
+                dropRelays(null)
+                val relay = LiveHlsRelay(prefetchCache, liveUrl, lineHeaders)
+                val local = startRelay(relay, relayKey) { relay.start() }
+                if (local != null) local to true else liveUrl to true
+            }
+
+            else -> {
+                dropRelays(null)
+                liveUrl to liveIsHls
+            }
+        }
+        usingRelay = playUri.startsWith("http://127.0.0.1")
         val http = dataSourceFactory ?: DefaultHttpDataSource.Factory()
             .setDefaultRequestProperties(lineHeaders)
             .setAllowCrossProtocolRedirects(true)
@@ -678,7 +822,14 @@ fun TvPlayerSurface(
             .setConnectTimeoutMs(if (isLive) 3_000 else 5_000)
             // 直播连续流：6 秒没有新数据就是断了，立刻交给看门狗换线。
             // 点播的分片常在免费 CDN 上现拉，等待要宽松些，否则清单刚下来就被掐。
-            .setReadTimeoutMs(if (isLive) 6_000 else 15_000)
+            // 走本机 relay 时进度由 relay 保证（直播分片要拆 3 段下，本机可以多等一会儿）。
+            .setReadTimeoutMs(
+                when {
+                    playUri.startsWith("http://127.0.0.1") -> 20_000
+                    isLive -> 6_000
+                    else -> 15_000
+                },
+            )
         // 直播分片服务器经常 503 / 掐连接：同一条线路最多补 2 次、每次只等 300ms，
         // 3 秒内还起不来就让看门狗换线——不再用指数退避把用户按在黑屏上 20 秒。
         // 点播走本机 relay 时 502 只代表上游抖了一下：连撞三次没有意义，只补 1 次、退避 800ms。
@@ -704,7 +855,7 @@ fun TvPlayerSurface(
         } else {
             MediaItem.fromUri(playUri)
         }
-        val source = if (forceHLS || playUri.contains(".m3u8", ignoreCase = true)) {
+        val source = if (forceHLS || playIsHls || playUri.contains(".m3u8", ignoreCase = true)) {
             HlsMediaSource.Factory(http)
                 .setLoadErrorHandlingPolicy(loadPolicy)
                 .createMediaSource(item)
@@ -971,6 +1122,7 @@ fun TvPlayerSurface(
                 if (firstFrameShown) return
                 firstFrameShown = true
                 decoderRetry = 0
+                decoderStuck = false
                 // 出画了：这一轮救火结束，下一次卡死重新拿一份 60 秒额度与三轮机会。
                 recoverySince = 0L
                 cycle = 0
@@ -1118,12 +1270,40 @@ fun TvPlayerSurface(
             override fun onPlayerError(failure: androidx.media3.common.PlaybackException) {
                 // 旧线路的迟到回调：当前尝试已经换过，忽略，避免看门狗与报错各推进一次。
                 if (lineIndex != attemptLine) return
+                // 本机 relay 连续取不到分片（多为源已失效 / CDN 404）：撞满 3 次直接判这条线失效。
+                // 之前会老老实实跑满三轮重试，每轮还顺手新建一个 relay——快速切台时越试越乱。
+                if (isLive && usingRelay) {
+                    val chain = generateSequence<Throwable>(failure) { it.cause }
+                        .joinToString(" ") { it.message.orEmpty() }
+                    if (chain.contains("502") || chain.contains("Response code: 5")) {
+                        if (relayFails.incrementAndGet() >= 3) {
+                            relayFails.set(0)
+                            TvDiag.add("换线", "本机 relay 连续取不到分片 · 判这条线失效")
+                            advanceLine("本机 relay 连续 502", dead = true)
+                            return
+                        }
+                    }
+                }
                 // 解码器起不来 / 解码器查询失败：这台 Realtek 固件的 Surface 偶发失效
                 // （`nativeWindowConnect returned an error: Invalid argument (-22)`）。
                 // 换线只会再拿一次坏解码器，越换越坏——清掉 Surface、整只播放器重建才是解法。
+                // 解码器起不来 / 解码器查询失败 / 解码器运行中报错（MTK 的 AVC 解码器拿到无效
+                // Surface 时会在首帧输出阶段报 `Codec reported err 0x80001000`，落到
+                // ERROR_CODE_DECODING_FAILED）：这三类都是设备侧问题，换线只会再拿一次坏解码器。
+                // 清掉 Surface、整只播放器重建才是解法；两次仍不行再换进程（见下）。
                 if (failure.errorCode == androidx.media3.common.PlaybackException.ERROR_CODE_DECODER_INIT_FAILED ||
-                    failure.errorCode == androidx.media3.common.PlaybackException.ERROR_CODE_DECODER_QUERY_FAILED
+                    failure.errorCode == androidx.media3.common.PlaybackException.ERROR_CODE_DECODER_QUERY_FAILED ||
+                    failure.errorCode == androidx.media3.common.PlaybackException.ERROR_CODE_DECODING_FAILED
                 ) {
+                    // 已经确认额度用尽：再重建也只会又报一次 -12（还白白多试两轮 1.2 秒），
+                    // 停在提示上等用户按 OK（重建一次）或退出重开。
+                    if (decoderStuck) {
+                        error = DECODER_EXHAUSTED_HINT
+                        buffering = false
+                        stalled = false
+                        autoRetrying = false
+                        return
+                    }
                     if (decoderRetry < 2) {
                         decoderRetry += 1
                         android.util.Log.w(
@@ -1138,6 +1318,20 @@ fun TvPlayerSurface(
                         rebuildTick += 1
                         return
                     }
+                    // 两次重建都起不来：这台设备的硬解额度已经用完（Sony 一个进程只给两只 AVC 实例，
+                    // 4K 台一只就吃满）。继续换线 / 重建只会无限循环，每试一次再占一个句柄。
+                    // 系统不让后台拉活，就不自杀进程：留在这一页说清楚，退出重开一次额度就回来了。
+                    android.util.Log.e("LumaPlay", "解码器连续起不来")
+                    TvDiag.add("重连", "解码器连续起不来，等用户重新打开应用")
+                    error = DECODER_EXHAUSTED_HINT
+                    buffering = false
+                    stalled = false
+                    autoRetrying = false
+                    // 这是整台设备的硬解额度和进程状态问题，跟这个台、这条线都无关：
+                    // 绝不能报 onFatalFailure（那会让直播侧 recordFailure，连续删掉好几个台）。
+                    decoderStuck = true
+                    fatalReported = true
+                    return
                 }
                 // 直播缓冲落到窗口外：先回直播边缘；短时间连续三次说明这条线路追不上，换源。
                 if (failure.errorCode == androidx.media3.common.PlaybackException.ERROR_CODE_BEHIND_LIVE_WINDOW) {
@@ -1241,10 +1435,11 @@ fun TvPlayerSurface(
     }
 
     // 播放器的生命周期只跟 player 走：换台只是换监听器，绝不能把播放器本身释放掉。
+    // 释放统一由重建块（先 release 旧的再建新的）和离开播放层的 DisposableEffect 负责，
+    // 这里只记一笔：同一只播放器被 release 两次会让 MTK 的解码器状态变脏。
     DisposableEffect(player) {
         onDispose {
-            android.util.Log.i("LumaPlay", "释放播放器 id=${System.identityHashCode(player)}")
-            releaser.execute { runCatching { player.release() } }
+            android.util.Log.i("LumaPlay", "播放器退出使用 id=${System.identityHashCode(player)}")
         }
     }
 
@@ -1349,12 +1544,17 @@ fun TvPlayerSurface(
         if (inputEnabled && !showAudio) runCatching { playerFocus.requestFocus() }
     }
 
-    // 面板收起时还有约 300ms 的滑出动画：等它彻底移出再要一次焦点，
-    // 否则「关面板后的第一下方向键」会丢在离场中的焦点节点上。
-    LaunchedEffect(inputEnabled) {
-        if (!inputEnabled) return@LaunchedEffect
-        delay(340)
-        if (!showAudio) runCatching { playerFocus.requestFocus() }
+    // 焦点自愈：面板关掉、换台重建播放器、退出音效面板之后，播放层都可能没拿回焦点，
+    // 用户看到的就是「返回不好使、按键全丢」。盯着 hasFocus，没有就反复要，拿到为止。
+    LaunchedEffect(inputEnabled, playerHasFocus, showAudio, showSubtitle, panel) {
+        if (!inputEnabled || showAudio || showSubtitle || panel != null || playerHasFocus) {
+            return@LaunchedEffect
+        }
+        repeat(12) {
+            if (playerHasFocus) return@LaunchedEffect
+            runCatching { playerFocus.requestFocus() }
+            delay(120)
+        }
     }
 
     // 音效面板优先吃掉返回键。
@@ -1673,10 +1873,23 @@ fun TvPlayerSurface(
             .fillMaxSize()
             .background(Color.Black)
             .focusRequester(playerFocus)
+            .onFocusChanged { playerHasFocus = it.isFocused }
             .onPreviewKeyEvent { event ->
                 if (!inputEnabled) return@onPreviewKeyEvent false
                 if (showAudio) return@onPreviewKeyEvent false
                 if (showSubtitle) return@onPreviewKeyEvent false
+                // 右键松手：没按满 550ms 就当单击 → 节目指南（按住已经在 KeyDown 里先开了信号源）。
+                if (isLive && event.type == KeyEventType.KeyUp && event.key == Key.DirectionRight) {
+                    val held = if (rightHoldAt > 0L) System.currentTimeMillis() - rightHoldAt else 0L
+                    rightHoldAt = 0L
+                    rightHoldJob?.cancel()
+                    rightHoldJob = null
+                    if (!rightHoldFired && held < LONG_PRESS_MS) {
+                        (onShowTonight ?: onShowSignal ?: onShowEPG)?.invoke() ?: run { controls = true }
+                    }
+                    rightHoldFired = false
+                    return@onPreviewKeyEvent true
+                }
                 if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
                 interactionTick++
                 // 下一集倒计时：OK 立刻播、返回取消，其它键先取消倒计时再照常执行。
@@ -1909,15 +2122,23 @@ fun TvPlayerSurface(
                         }
 
                         Key.DirectionRight -> {
-                            // 连按两下右键 = 直接换下一条线路；只按一下才开信号源面板。
-                            val stamp = System.currentTimeMillis()
-                            if (onNextLine != null && stamp - lastRightAt in 1..RIGHT_DOUBLE_MS) {
-                                lastRightAt = 0L
-                                onNextLine()
-                            } else {
-                                lastRightAt = stamp
-                                (onShowSignal ?: onShowEPG)?.invoke() ?: onShowChannels?.invoke()
-                                    ?: run { controls = true }
+                            // 右键：单击 = 节目指南，按住 ≥550ms = 信号源。
+                            // 三条判据取最先到的那条：系统重复键、系统的长按标记、以及自己起的计时器。
+                            val repeat = event.nativeKeyEvent.repeatCount
+                            val longFlag =
+                                event.nativeKeyEvent.flags and android.view.KeyEvent.FLAG_LONG_PRESS != 0
+                            if (repeat == 0 && !longFlag) {
+                                rightHoldAt = System.currentTimeMillis()
+                                rightHoldFired = false
+                                rightHoldJob?.cancel()
+                                rightHoldJob = keyScope.launch {
+                                    delay(LONG_PRESS_MS)
+                                    if (!rightHoldFired && rightHoldAt > 0L) fireSignalSource()
+                                }
+                            } else if (!rightHoldFired &&
+                                (longFlag || System.currentTimeMillis() - rightHoldAt >= LONG_PRESS_MS)
+                            ) {
+                                fireSignalSource()
                             }
                             true
                         }
@@ -1952,10 +2173,18 @@ fun TvPlayerSurface(
             },
             update = { view ->
                 view.player = player
-                // 显式把 SurfaceView 交给播放器：这台固件上 PlayerView 偶发没绑定 surface，
-                // 视频解码器会一直等 surface，状态停在 BUFFERING（黑屏但不报错）。
+                // 只在 Surface 真正可用时才显式交给播放器：SurfaceView 刚挂进 Compose 时
+                // holder 还没 surfaceCreated，这时把 Surface 塞给 MediaCodec，MTK 会在
+                // 配置输出端口时报 `setPortMode ... DynamicANWBuffer failed(-1010)`，
+                // 随后整只 AVC 解码器报 0x80001000（索尼这台实测每次必挂）。
+                // 正常时序由 PlayerView 的 surfaceCreated 回调负责绑定。
                 (view.videoSurfaceView as? android.view.SurfaceView)?.let { surface ->
-                    runCatching { player.setVideoSurfaceView(surface) }
+                    val valid = runCatching { surface.holder.surface.isValid }.getOrDefault(false)
+                    if (valid) {
+                        runCatching { player.setVideoSurfaceView(surface) }
+                    } else {
+                        android.util.Log.i("LumaPlay", "surface 未就绪 · 交给 PlayerView 绑定")
+                    }
                 }
                 view.resizeMode = resizeMode
                 view.scaleX = overscan
@@ -2024,7 +2253,7 @@ fun TvPlayerSurface(
                     color = Color.White,
                 )
                 Text(
-                    "OK 重试 · → 信号源 · ← 频道 · ↑↓ 换台",
+                    "OK 重试 · 长按 → 信号源 · ← 频道 · ↑↓ 换台",
                     fontSize = 11.sp,
                     color = Color(0xB3FFFFFF),
                     modifier = Modifier.padding(top = 8.dp),
@@ -2040,7 +2269,7 @@ fun TvPlayerSurface(
                 Text("播放失败", fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = Color.White)
                 Text(message, fontSize = 12.sp, color = Color(0x99FFFFFF), modifier = Modifier.padding(top = 8.dp))
                 Text(
-                    "OK 重试 · → 信号源换线路 · ↑↓ 换台",
+                    "OK 重试 · 长按 → 信号源换线路 · ↑↓ 换台",
                     fontSize = 11.sp,
                     color = Color(0x66FFFFFF),
                     modifier = Modifier.padding(top = 14.dp),
@@ -2200,12 +2429,59 @@ fun TvPlayerSurface(
     }
 }
 
-/// 右键连按的判定窗口（毫秒）。
-private const val RIGHT_DOUBLE_MS = 700L
+/// 右键长按判定窗口：按住超过它算「信号源」，否则松手算「节目指南」。
+private const val LONG_PRESS_MS = 550L
 
 private tailrec fun android.content.Context.findPlayerActivity(): android.app.Activity? = when (this) {
     is android.app.Activity -> this
     is android.content.ContextWrapper -> baseContext.findPlayerActivity()
     else -> null
+}
+
+/// 直播线嗅探：跟随 302，看最终地址 / Content-Type / 首段字节，判断是不是 HLS。
+/// 只给 `.php` 这类后缀不可信的线路用；`.ts` / `.flv` 连续流不去碰，避免多连一次。
+/// 返回（最终地址, 是否 HLS）；失败返回 null，调用方按原地址走旧逻辑。
+private fun probeLiveStream(url: String, headers: Map<String, String>): Pair<String, Boolean>? {
+    var current = url
+    repeat(4) {
+        val connection = runCatching {
+            (java.net.URL(current).openConnection() as java.net.HttpURLConnection)
+        }.getOrNull() ?: return null
+        try {
+            connection.connectTimeout = 2_500
+            connection.readTimeout = 2_500
+            connection.instanceFollowRedirects = false
+            connection.setRequestProperty("Accept-Encoding", "identity")
+            headers.forEach { (key, value) ->
+                if (!key.equals("Host", true) && !key.equals("Range", true)) {
+                    runCatching { connection.setRequestProperty(key, value) }
+                }
+            }
+            val code = runCatching { connection.responseCode }.getOrNull() ?: return null
+            if (code in 300..399) {
+                val location = connection.getHeaderField("Location") ?: return null
+                current = runCatching {
+                    java.net.URL(java.net.URL(current), location).toString()
+                }.getOrNull() ?: return null
+                return@repeat
+            }
+            if (code !in 200..299) return null
+            val type = connection.contentType.orEmpty().lowercase()
+            val head = ByteArray(512)
+            val read = runCatching { connection.inputStream.use { it.read(head) } }.getOrDefault(0)
+            val text = if (read > 0) {
+                String(head, 0, read, Charsets.UTF_8).trimStart('\uFEFF', ' ', '\n', '\r')
+            } else {
+                ""
+            }
+            val hls = current.contains(".m3u8", ignoreCase = true) ||
+                type.contains("mpegurl") ||
+                text.startsWith("#EXTM3U")
+            return current to hls
+        } finally {
+            runCatching { connection.disconnect() }
+        }
+    }
+    return null
 }
 

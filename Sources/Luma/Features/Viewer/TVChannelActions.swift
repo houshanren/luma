@@ -2,7 +2,7 @@ import SwiftUI
 import LumaContentCore
 
 /// 电视频道动作的唯一实现：窗口工具栏与画面 OSD 共用同一套按钮、同一顺序。
-/// 顺序固定：回到直播（时移中）/ 时移 / 线路 / 睡眠 / 录制 / 截帧 / 节目单 / 收藏。
+/// 顺序固定：线路 / 睡眠 / 录制 / 截帧 / 字幕 / 节目单 / 收藏。
 struct TVChannelActionCluster: View {
     /// 放的位置不同，视觉不同，但动作与顺序完全一致。
     enum Style {
@@ -17,12 +17,8 @@ struct TVChannelActionCluster: View {
     let channel: TVChannel
     let photoID: UUID
     let isLive: Bool
-    @Binding var timeshiftActive: Bool
     @Binding var showGuide: Bool
     var style: Style = .toolbar
-    /// 时移中「回到直播」的出口：OSD 用它播收束动画，工具栏直接跳回直播边缘。
-    var onReturnToLive: (() -> Void)?
-    var onToggleTimeshift: () -> Void
     var onCapture: () -> Void
 
     private var lineIndex: Int { store.tvLineIndex(for: photoID) }
@@ -31,16 +27,6 @@ struct TVChannelActionCluster: View {
 
     var body: some View {
         HStack(spacing: style == .overlay ? 4 : 1) {
-            if isLive, timeshiftActive, let onReturnToLive {
-                button("play.circle.fill", help: "回到直播 (L)", active: true, action: onReturnToLive)
-                if style == .overlay { keyHint("L") }
-            }
-            if isLive {
-                button("clock.arrow.circlepath",
-                       help: timeshiftActive ? "收起时间河" : "时移：暂停直播，回看刚过去的画面",
-                       active: timeshiftActive,
-                       action: onToggleTimeshift)
-            }
             if isLive, lineCount > 1 { lineMenu }
             if isLive {
                 sleepMenu
@@ -51,6 +37,30 @@ struct TVChannelActionCluster: View {
                 }
             }
             button("camera", help: "截帧保存（连同频道 / 节目信息）", action: onCapture)
+            if isLive {
+                // 自动字幕：本机识别；英文频道再译成中文，中文频道直接出字幕。
+                // 按钮始终显示：模型没装时点一下会弹「需要下载」，下载完自动开播字幕。
+                let live = store.liveSubtitle
+                let ready = LiveSubtitleAssets.isReady
+                button(live.isOn ? "captions.bubble.fill" : "captions.bubble",
+                       help: live.isOn
+                             ? "关闭自动字幕 (C)"
+                             : (ready ? "自动字幕：识别 + 英译中 · 本机离线 (C)"
+                                      : "自动字幕：首次使用会下载识别与翻译模型 (C)"),
+                       active: live.isOn) {
+                    if live.isOn {
+                        live.stop()
+                        return
+                    }
+                    let playing = store.tvPlaybackChannel(for: photoID)?.streamURL ?? channel.streamURL
+                    guard let url = URL(string: playing) else { return }
+                    store.dependencyGate.ensure(.subtitles) {
+                        ModelRegistry.setEnabled(true, for: .liveSubtitle)
+                        store.showToast("自动字幕准备中…")
+                        live.start(channel, streamURL: url)
+                    }
+                }
+            }
             button(showGuide ? "sidebar.right" : "list.bullet.rectangle",
                    help: "节目单 (E)",
                    active: showGuide) {
@@ -160,19 +170,5 @@ struct TVChannelActionCluster: View {
                             in: RoundedRectangle(cornerRadius: 6, style: .continuous))
                 .contentShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
         }
-    }
-
-    private func keyHint(_ key: String) -> some View {
-        Text(key)
-            .font(.system(size: 9.5, weight: .semibold, design: .monospaced))
-            .foregroundStyle(Color.white.opacity(0.62))
-            .frame(width: 22, height: 22)
-            .background(Color.white.opacity(0.08),
-                        in: RoundedRectangle(cornerRadius: 5, style: .continuous))
-            .overlay {
-                RoundedRectangle(cornerRadius: 5, style: .continuous)
-                    .strokeBorder(Color.white.opacity(0.10), lineWidth: 0.6)
-            }
-            .help("\(key) 回到直播")
     }
 }

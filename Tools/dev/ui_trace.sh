@@ -18,7 +18,7 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
-APP="${ROOT}/Luma.app"
+APP="${ROOT}/build/Luma.app"
 BINARY="${APP}/Contents/MacOS/Luma"
 TEMPLATE="Animation Hitches"
 SCENES="grid-square,grid-actual,grid-masonry,cinema-wall,catalog-channel"

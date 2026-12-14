@@ -24,6 +24,8 @@ data class M3UEntry(
     /// `tvg-shift`（单位：分钟）：源里的节目单与频道实际播出时间有时区差时，
     /// 解析节目单要按这个偏移落时间，否则整列节目都会错几个小时。
     val epgShiftMinutes: Int = 0,
+    /// 清单里写死的台号（`tvg-chno`）：有就按它显示 / 直选，不再按列表顺序算。
+    val number: String? = null,
 )
 
 data class M3UCandidate(
@@ -34,6 +36,7 @@ data class M3UCandidate(
     val alternateEntries: List<M3UEntry>,
     val qualityLabel: String?,
     val lineCount: Int,
+    val number: String? = null,
 )
 
 /// M3U 解析：只做「读到能播」这件事，解码 / 并线 / 分组在下面各自的方法里。
@@ -145,6 +148,9 @@ object M3UPlaylist {
                             epgShiftMinutes = attrs["tvg-shift"]?.trim()?.toDoubleOrNull()
                                 ?.let { kotlin.math.round(it * 60).toInt() }
                                 ?: 0,
+                            // 台号写死在清单里（tvg-chno）：文档、App、台标文件名都用这一个号。
+                            number = (attrs["tvg-chno"] ?: attrs["channel-number"])
+                                ?.trim()?.takeIf { it.isNotEmpty() },
                         )
                     }
                     pending = null
@@ -287,6 +293,8 @@ object M3UPlaylist {
                 alternateEntries = sorted.drop(1),
                 qualityLabel = quality(best.name),
                 lineCount = list.size,
+                // 清单写死的台号：同一台的多行里取第一条有值的。
+                number = sorted.firstNotNullOfOrNull { it.number?.takeIf { n -> n.isNotBlank() } },
             )
         }
     }
@@ -334,6 +342,8 @@ object M3UPlaylist {
         group.contains("台湾") -> 4
         group.contains("日本") -> 5
         group.contains("韩国") -> 6
+        // 清单里把日韩合成一个分组（「日韩」），不能落到最后的「其他」。
+        group.contains("日韩") -> 6
         group.contains("欧美") || group.contains("美国") || group.contains("欧洲") -> 7
         group.contains("新加坡") -> 8
         group.contains("泰国") -> 9
@@ -392,6 +402,9 @@ data class TVChannelInfo(
     val preferred: Boolean = false,
     /// `tvg-shift` 换算出的节目单偏移（分钟）：解析 EPG 时按它平移节目时间。
     val epgShiftMinutes: Int = 0,
+    /// 清单里写死的台号（`tvg-chno`）：有就按它显示 / 直选，不再按列表顺序算。
+    /// 这样「加台只追加号」，老台号不会因为合并 / 排序变化整体漂移。
+    val number: String? = null,
 ) {
     val subtitle: String
         get() = buildList {
@@ -481,6 +494,7 @@ object IPTVClient {
                 epgShiftMinutes = listOf(candidate.entry, *candidate.alternateEntries.toTypedArray())
                     .firstNotNullOfOrNull { it.epgShiftMinutes.takeIf { shift -> shift != 0 } }
                     ?: 0,
+                number = candidate.number,
             )
         }
     }
@@ -601,6 +615,7 @@ object IPTVClient {
                 epgShiftMinutes = display.epgShiftMinutes.takeIf { it != 0 }
                     ?: list.firstNotNullOfOrNull { it.epgShiftMinutes.takeIf { shift -> shift != 0 } }
                     ?: 0,
+                number = display.number ?: best.number,
             )
         // 排序：先按栏目（央视 → 卫视 → 地方 → …），再按「优选源」里的声明顺序——
         // 央视 01→17、05+ 紧跟 05、4K 在 1~17 之后；卫视热度、地方省市与省台在前

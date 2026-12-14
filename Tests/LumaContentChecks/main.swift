@@ -1,5 +1,7 @@
 import TestSupport
 
+await runNetworkSourceAuditIfRequested()
+
 runSourceChecks()
 runCatalogRoutingChecks()
 await runTransportChecks()

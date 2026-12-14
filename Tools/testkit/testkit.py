@@ -55,7 +55,7 @@ FFMPEG_FULL = ROOT / "Vendor/ffmpeg-dv/bin/ffmpeg"
 FFPROBE_FULL = ROOT / "Vendor/ffmpeg-dv/bin/ffprobe"
 FFMPEG_STATIC = ROOT / "Vendor/ffmpeg/ffmpeg"
 FFPROBE_STATIC = ROOT / "Vendor/ffmpeg/ffprobe"
-APP_BIN = ROOT / "Luma.app/Contents/MacOS/Luma"
+APP_BIN = ROOT / "build/Luma.app/Contents/MacOS/Luma"
 
 VIDEO_EXTENSIONS = {".mp4", ".mov", ".m4v", ".mkv", ".avi", ".ts", ".webm"}
 IMAGE_EXTENSIONS = {".jpg", ".jpeg", ".png", ".heic", ".tiff"}
@@ -1796,7 +1796,7 @@ def main() -> int:
     screens.add_argument("--no-modules", action="store_true", help="不接入 mock 网盘 / 影院 / 电视")
     screens.add_argument("--port", type=int, default=0)
     screens.add_argument("--app", default=str(APP_BIN),
-                         help="指定 Luma 可执行文件（默认仓库内 Luma.app）")
+                         help="指定 Luma 可执行文件（默认 build/Luma.app）")
     screens.add_argument("--force", action="store_true",
                          help="跳过「已有 Luma 在运行」检查，用于独立的测试副本")
     screens.add_argument("--keep-library", action="store_true",
@@ -1823,7 +1823,7 @@ def main() -> int:
     ai_audit.add_argument("--build", action="store_true", help="先执行 ./build.sh debug")
     ai_audit.add_argument("--port", type=int, default=0)
     ai_audit.add_argument("--app", default=str(APP_BIN),
-                          help="指定 Luma 可执行文件（默认仓库内 Luma.app）")
+                          help="指定 Luma 可执行文件（默认 build/Luma.app）")
     ai_audit.add_argument("--import-limit", type=int, default=200,
                           help="演示库最多导入 N 个媒体（默认 200）")
     ai_audit.add_argument("--keep-library", action="store_true",

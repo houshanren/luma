@@ -742,6 +742,8 @@ package enum SidebarItem: Hashable, Codable {
     case catalogSources
     /// 网络影院：聚合网络影视源（苹果CMS）的电影 / 电视剧，与网络存储的影院相互独立。
     case networkCinema
+    /// 磁力任务：本机种子下载与在播任务的独立页面（不依赖「多端访问」）。
+    case torrents
     case systemAlbum(Int64)
     case systemFolder(Int64)
     case systemFavorites

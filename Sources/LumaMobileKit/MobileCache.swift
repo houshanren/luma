@@ -377,6 +377,9 @@ package enum MobileCatalogCache {
     }
 
     package static func storePage(_ page: CatalogPage, key: String) {
+        // 空页不进缓存：站点偶发限流 / Cloudflare 挑战页会返回 200 但 0 条，
+        // 缓存下来会让接下来几次打开都直接显示「还没有内容」。
+        guard !page.items.isEmpty else { return }
         let payload = CachedPage(items: page.items, page: page.page, hasMore: page.hasMore, savedAt: Date())
         guard let data = try? JSONEncoder().encode(payload) else { return }
         MobileCache.writeSoon(.catalog, key: key, data: data)

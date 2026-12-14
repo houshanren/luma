@@ -390,7 +390,7 @@ make smoke-ios
 
 1. 共享包 import 白名单不通过则拒绝合入。
 2. 新文件必须写明“第二个链接它的 target”。
-3. 改动 `Sources/LumaDomain/RemoteContract/` 必须跑 `make verify-contract`。
+3. 改动 `Sources/LumaDomain/RemoteContract/` 必须跑 `make gates`（含契约生成物 `--check`）。
 4. 每个阶段结束记录一次“解锁的 target 数”，作为复用率的唯一进度指标。
 
 ---

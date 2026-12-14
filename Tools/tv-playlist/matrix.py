@@ -10,6 +10,8 @@
 - data/epg_cover.json                           EPG 覆盖（epg_cov 实测结果）
 """
 import json, os, re, csv
+
+import ident
 from collections import Counter, OrderedDict
 from urllib.parse import urlparse
 
@@ -51,68 +53,35 @@ stream_kind = load_json(D('stream_kind.json'), {})
 # ---------- 解析清单 ----------
 doc = json.load(open(ASSET))
 lines = [l for l in doc['items'][0]['inlinePlaylist'].splitlines() if l.strip()]
-channels = []
+entries = []
+order = 0
 for i, line in enumerate(lines):
     if not line.startswith('#EXTINF'):
         continue
     if i + 1 >= len(lines) or not lines[i + 1].startswith('http'):
         continue
-    url = lines[i + 1]
     name = re.search(r'tvg-name="([^"]*)"', line)
     group = re.search(r'group-title="([^"]*)"', line)
     tvg = re.search(r'tvg-id="([^"]*)"', line)
     cap = re.search(r'catchup-source="([^"]*)"', line)
-    item = dict(
+    chno = re.search(r'tvg-chno="([^"]*)"', line)
+    entries.append(dict(
         name=name.group(1) if name else '?',
         group=group.group(1) if group else '',
         tvg=tvg.group(1) if tvg else '',
-        url=url,
+        url=lines[i + 1],
         catchup=cap.group(1) if cap else None,
-    )
-    if channels and channels[-1]['name'] == item['name'] and channels[-1]['group'] == item['group']:
-        channels[-1]['lines'].append(item)
-    else:
-        channels.append(dict(name=item['name'], group=item['group'], tvg=item['tvg'], lines=[item]))
+        chno=chno.group(1).strip() if chno else '',
+        order=order,
+    ))
+    order += 1
 
-# ---------- 台号：与 TvLive.numberById 同一套规则 ----------
-def cctv_no(tvg, name):
-    s = f'{tvg} {name}'
-    if re.search(r'CCTV[-_ ]?(4K|8K)', s, re.I):
-        return None
-    m = re.search(r'CCTV[-_ ]?(\d{1,2})(?!\d)', s, re.I)
-    return int(m.group(1)) if m and 1 <= int(m.group(1)) <= 17 else None
-
-
-def is_plus(ch):
-    return bool(re.search(r'CCTV[-_ ]?5\+|5PLUS|体育赛事', f"{ch['tvg']} {ch['name']}", re.I))
-
-
-def is_cctv_family(ch):
-    return ch['group'] == '央视' or 'CCTV' in (ch['tvg'] + ch['name']).upper() or ch['name'].startswith('央视')
-
-
-taken, next_extra, next_free = set(), 18, 100
-for ch in channels:
-    n = cctv_no(ch['tvg'], ch['name'])
-    if n is not None:
-        if n in taken and not is_plus(ch):
-            ch['no'] = None
-        else:
-            taken.add(n)
-            ch['no'] = f'{n:02d}+' if is_plus(ch) else f'{n:02d}'
-    elif is_cctv_family(ch):
-        while next_extra in taken:
-            next_extra += 1
-        taken.add(next_extra)
-        ch['no'] = str(next_extra)
-        next_extra += 1
-    else:
-        while next_free in taken:
-            next_free += 1
-        taken.add(next_free)
-        ch['no'] = str(next_free)
-        next_free += 1
-
+# ---------- 并台 + 排序 + 台号：规则在 ident.py（App / 定稿脚本共用同一份） ----------
+channels = ident.merge_entries(entries)
+fallback = ident.assign_numbers(channels)
+for ch, no in zip(channels, fallback):
+    # 清单里已经写死 tvg-chno：直接用它，文档与电视不会各算一套。
+    ch['no'] = ch['lines'][0].get('chno') or no
 
 # ---------- 回看口径 ----------
 def cntv_supported(ch):
@@ -126,7 +95,7 @@ def cntv_supported(ch):
 
 
 def catchup_kind(ch):
-    if ch['lines'][0]['catchup']:
+    if any(l['catchup'] for l in ch['lines']):
         return '是 · 显式模板 3 天'
     if cntv_supported(ch):
         return '是 · 央视官方 VOD'
@@ -205,8 +174,9 @@ md.append('# 频道线路矩阵 · 2026-12-12\n')
 md.append(f'`luma_tv.json` 当前内置直播源的完整对照表：**{len(channels)} 个频道 / {total_lines} 条线路 / '
           f'{len(hosts)} 个源主机**。数字与排序都直接从清单和实测文件算出来，不是手抄。\n')
 md.append('## 怎么读\n')
-md.append('- **台号**：与 App 里一致。央视 17 套按台号（`05+` 与 05 共用），央视系无台号的从 18 起，'
-          '卫视 / 地方 / 其它从 100 起按清单顺序排。')
+md.append('- **台号**：清单里写死的 `tvg-chno`，电视、文档、台标文件名共用同一个号。'
+          '并台、排序规则在 `ident.py`，地方台按「省台 → 省会 → 地市 → 区县」排；'
+          '清单定稿由 `normalize.py` 写回（跨省重名台合并、同一路流只留一条）。')
 md.append('- **排序**：`#1` 即默认首选，换线按顺序回退（`#1` 也是信号源面板里的第一条）。')
 md.append('- **质量**：`优秀` = ≥1080p 且 ≥2500kbps；`好` = ≥1080p 或（≥720p 且 ≥1200kbps）；'
           '`一般` = ≥720p；`偏低` = <720p；`未测` = 没有实测记录。')

@@ -25,6 +25,7 @@ package struct MobileChannel: Identifiable, Hashable {
         if let quality = tv.qualityLabel, !quality.isEmpty { parts.append(quality) }
         if tv.lineCount > 1 { parts.append("\(tv.lineCount) 条线路") }
         if tv.catchUpSource?.isEmpty == false { parts.append("可回看 \(tv.effectiveCatchUpDays) 天") }
+        else if TVCNTVCatchUp.supports(tv) { parts.append("央视官方回看") }
         return parts.joined(separator: " · ")
     }
 }
@@ -265,11 +266,16 @@ package enum MobileEPG {
     /// 一次要拉的节目单：每个源声明的 XMLTV + 公共补充节目单。
     /// 源里常见的 `epg.aptv.app` 之类只覆盖部分频道，或地址本身失效（.gz / 403），
     /// 只拉一份就会出现「明明有节目单却排不出来」；两份合并后按频道各取所长。
+    /// `epgURLString` 可能用逗号并列多份 XMLTV，必须拆开逐条请求（与 Android TV 一致）。
     package static func feedURLs(for playlists: [TVPlaylist]) -> [String] {
         var result: [String] = []
         for playlist in playlists {
-            guard let url = epgURL(for: playlist), !result.contains(url) else { continue }
-            result.append(url)
+            guard let raw = epgURL(for: playlist) else { continue }
+            for piece in raw.split(separator: ",") {
+                let url = piece.trimmingCharacters(in: .whitespaces)
+                guard !url.isEmpty, !result.contains(url) else { continue }
+                result.append(url)
+            }
         }
         let supplement = TVPlaylist.supplementEPGURLString
         if !result.contains(supplement) { result.append(supplement) }

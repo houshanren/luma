@@ -12,7 +12,12 @@ package ai.luma.android.tv.live
 import ai.luma.android.tv.data.TvKeyAction
 import ai.luma.android.tv.data.TvKeymap
 import ai.luma.android.tv.theme.*
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -206,8 +211,11 @@ private fun TvGuidePanel(
         if (liveIndex >= 0) liveIndex else notStartedIndex.takeIf { it >= 0 } ?: timeline.lastIndex.coerceAtLeast(0)
 
     LaunchedEffect(Unit) {
-        delay(24)
-        runCatching { panelFocus.requestFocus() }
+        // 节点没挂好时请求焦点会失败，失败后必须重试，否则这个抽屉会变成「按什么都没反应」。
+        for (attempt in 0 until 3) {
+            delay(if (attempt == 0) 24L else 60L)
+            if (runCatching { panelFocus.requestFocus() }.isSuccess) break
+        }
     }
     // 换天：光标回到那一天的第一档 / 直播中，并把列表拉回视野。
     LaunchedEffect(dayIndex) {
@@ -363,16 +371,17 @@ private fun TvGuidePanel(
 
         Box(Modifier.fillMaxWidth().weight(1f)) {
             if (timeline.isEmpty()) {
-                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    Text(
-                        when {
-                            loading -> "正在拉取节目单…"
-                            isToday -> "暂无节目单 · 信息键刷新"
-                            else -> "这一天还没有节目"
-                        },
-                        fontSize = (11 * fs).sp,
-                        color = palette.text3,
-                    )
+                if (loading) {
+                    // 节目单还在路上：几条会呼吸的骨架，比一行「正在拉取」更不像卡住。
+                    GuideSkeleton(palette, fs)
+                } else {
+                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                        Text(
+                            if (isToday) "暂无节目单 · 信息键刷新" else "这一天还没有节目",
+                            fontSize = (11 * fs).sp,
+                            color = palette.text3,
+                        )
+                    }
                 }
             } else {
                 LazyColumn(Modifier.fillMaxSize(), state = listState) {
@@ -782,3 +791,57 @@ internal fun lineKind(url: String): String = when {
 /// 「现在」与时间线都用它，一个 formatter 复用到底（每行新建会拖慢打开速度）。
 internal fun clockText(ms: Long): String =
     Instant.ofEpochMilli(ms).atZone(ZoneId.systemDefault()).format(clockFormatter)
+/// 节目单加载骨架：左边时间轨 + 两行占位条，呼吸式渐显。
+@Composable
+private fun GuideSkeleton(palette: TvPalette, fs: Float) {
+    val transition = rememberInfiniteTransition(label = "guideSkeleton")
+    val alpha by transition.animateFloat(
+        initialValue = 0.22f,
+        targetValue = 0.6f,
+        animationSpec = infiniteRepeatable(tween(900, easing = LinearEasing), RepeatMode.Reverse),
+        label = "alpha",
+    )
+    Column(
+        Modifier
+            .fillMaxSize()
+            .padding(top = 4.dp),
+    ) {
+        Text(
+            "正在翻这台的节目单…",
+            fontSize = (10.5f * fs).sp,
+            color = palette.text3,
+            modifier = Modifier.padding(bottom = 8.dp),
+        )
+        repeat(6) { index ->
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .height(38.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Box(
+                    Modifier
+                        .size(6.dp)
+                        .background(palette.surface3.copy(alpha = alpha), CircleShape),
+                )
+                Spacer(Modifier.width(8.dp))
+                Box(
+                    Modifier
+                        .width(34.dp)
+                        .height(8.dp)
+                        .background(palette.surface3.copy(alpha = alpha), RoundedCornerShape(3.dp)),
+                )
+                Spacer(Modifier.width(10.dp))
+                Box(
+                    Modifier
+                        .weight(1f)
+                        .height(8.dp)
+                        .background(
+                            palette.surface3.copy(alpha = alpha * (1f - index * 0.06f)),
+                            RoundedCornerShape(3.dp),
+                        ),
+                )
+            }
+        }
+    }
+}

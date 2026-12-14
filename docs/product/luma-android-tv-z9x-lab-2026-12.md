@@ -329,7 +329,7 @@ cd Luma.Android && ./gradlew :tv:assembleDebug
   - 顶部 10 项 D-pad 焦点菜单
   - 7 列图库网格（只读）
   - 配对对话框
-- 契约：`:core` 直接编译 `Contract/kotlin` 生成物
+- 契约：`:core` 直接编译 `Generated/Contract/kotlin` 生成物
 - 构建入口：`make android`
 
 ### 6.2 缺口
@@ -2126,18 +2126,18 @@ v2.2 的右侧面板把「信号源 / 节目单 / 回看 / 预约」做成四个
 
 ### 28.2 TV 端现状差距
 
-- [TvCinemaShelf.kt](file:///Users/lijialong/Documents/gitlab/photos/Luma.Android/tv/src/main/kotlin/ai/luma/android/tv/TvCinemaShelf.kt) 只是骨架：3 排写死「待接入 N」，只有一个 `focusable` 锚点，`PosterSlot` 无点击、无焦点态。
-- [TvApp.kt](file:///Users/lijialong/Documents/gitlab/photos/Luma.Android/tv/src/main/kotlin/ai/luma/android/tv/TvApp.kt#L123-L142) 已有 8 个影视分类（Movies/Series/Variety/Documentary/Concert/Anime/Animation），但全部落到同一个 `TvCinemaShelf`，没有频道配方。
-- 播放侧已具备点播能力：[TvPlayer.kt](file:///Users/lijialong/Documents/gitlab/photos/Luma.Android/tv/src/main/kotlin/ai/luma/android/tv/player/TvPlayer.kt) 的 `isLive=false` 已支持左右 ±10s、进度、字幕、倍速、换线。
+- [TvCinemaShelf.kt](../../Luma.Android/tv/src/main/kotlin/ai/luma/android/tv/TvCinemaShelf.kt) 只是骨架：3 排写死「待接入 N」，只有一个 `focusable` 锚点，`PosterSlot` 无点击、无焦点态。
+- [TvApp.kt](../../Luma.Android/tv/src/main/kotlin/ai/luma/android/tv/TvApp.kt#L123-L142) 已有 8 个影视分类（Movies/Series/Variety/Documentary/Concert/Anime/Animation），但全部落到同一个 `TvCinemaShelf`，没有频道配方。
+- 播放侧已具备点播能力：[TvPlayer.kt](../../Luma.Android/tv/src/main/kotlin/ai/luma/android/tv/player/TvPlayer.kt) 的 `isLive=false` 已支持左右 ±10s、进度、字幕、倍速、换线。
 - 遥控器约束仍在：Z9X 的 OK 不进 `clickable`，影院卡片必须走 `Modifier.meClickable`。
 
 ### 28.3 可直接复用的 core 能力（不用重写）
 
 | 能力 | 落点 |
 | --- | --- |
-| 源模型（UA/Referer/Cookie/海报比例/headers） | [Catalog.kt](file:///Users/lijialong/Documents/gitlab/photos/Luma.Android/core/src/main/kotlin/ai/luma/android/core/Catalog.kt#L61-L97) `CatalogSource.fromHost` |
-| 苹果 CMS V10 适配（分类/列表/搜索/详情/选集） | [Catalog.kt](file:///Users/lijialong/Documents/gitlab/photos/Luma.Android/core/src/main/kotlin/ai/luma/android/core/Catalog.kt#L127-L180) `MaccmsProvider` |
-| 局域网下发的影院源清单 | [LocalSourceStore.kt](file:///Users/lijialong/Documents/gitlab/photos/Luma.Android/core/src/main/kotlin/ai/luma/android/core/LocalSourceStore.kt#L12) `cinema` |
+| 源模型（UA/Referer/Cookie/海报比例/headers） | [Catalog.kt](../../Luma.Android/core/src/main/kotlin/ai/luma/android/core/Catalog.kt#L61-L97) `CatalogSource.fromHost` |
+| 苹果 CMS V10 适配（分类/列表/搜索/详情/选集） | [Catalog.kt](../../Luma.Android/core/src/main/kotlin/ai/luma/android/core/Catalog.kt#L127-L180) `MaccmsProvider` |
+| 局域网下发的影院源清单 | [LocalSourceStore.kt](../../Luma.Android/core/src/main/kotlin/ai/luma/android/core/LocalSourceStore.kt#L12) `cinema` |
 | 播放器（点播/直播双模、换线、看门狗、埋点） | `TvPlayerSurface(isLive=false)` |
 | 诊断日志 | `data/TvDiag.kt`（本轮已接起播/卡顿/换线/请求失败） |
 
@@ -2173,13 +2173,13 @@ v2.2 的右侧面板把「信号源 / 节目单 / 回看 / 预约」做成四个
 **阶段 1：能出片单（数据打通）**
 
 1. `Luma.Android/tv/src/main/assets/luma_cinema.json` ← 复制 `StreamSource/Luma-网络影院.json`（10 项，scope=networkCinema）。
-2. `tv/data/TvBundledCinema.kt`：仿 [TvBundledSources.kt](file:///Users/lijialong/Documents/gitlab/photos/Luma.Android/tv/src/main/kotlin/ai/luma/android/tv/data/TvBundledSources.kt) 用 org.json 读出 `HostCatalogSource` 列表（`kind` 保留 maccms/fofo/ikanpp/iyf）。
+2. `tv/data/TvBundledCinema.kt`：仿 [TvBundledSources.kt](../../Luma.Android/tv/src/main/kotlin/ai/luma/android/tv/data/TvBundledSources.kt) 用 org.json 读出 `HostCatalogSource` 列表（`kind` 保留 maccms/fofo/ikanpp/iyf）。
 3. `core` 补三个适配器：把 iOS 的 `FoFoCatalogProvider` / `IKanPPCatalogProvider` / `IYFCatalogProvider` 按 `MaccmsProvider` 的接口移植到 `core/catalog/`。
 4. `tv/cinema/TvCinemaRepository.kt`：合并顺序 = 主机下发源 > 内置源 + 本机导入源，按 baseURL 去重；`ProviderRegistry` 按 `kind` 分发；统一超时与失败降级（单源失败不影响整页）。
 
 **阶段 2：能看（版面与详情）**
 
-5. 重写 [TvCinemaShelf.kt](file:///Users/lijialong/Documents/gitlab/photos/Luma.Android/tv/src/main/kotlin/ai/luma/android/tv/TvCinemaShelf.kt)：Hero 轮播 + 横排海报，`Modifier.meClickable` 处理 OK 键；列表页按 §30.1 / §30.2 的海报网格实现（角标 + 激活圈 + 可设列数）。
+5. 重写 [TvCinemaShelf.kt](../../Luma.Android/tv/src/main/kotlin/ai/luma/android/tv/TvCinemaShelf.kt)：Hero 轮播 + 横排海报，`Modifier.meClickable` 处理 OK 键；列表页按 §30.1 / §30.2 的海报网格实现（角标 + 激活圈 + 可设列数）。
 6. 栏目：不照搬手机 9 栏，TV 端收敛为「继续观看 / 多源精选 / 热播 / 最新 / 高分 / 收藏 / 按频道」；打分沿用手机公式 `(源数-1)×30 + 排名加成 + 新鲜度`。
 7. 详情页：按 §30.3 的「图2 + 图3 整合」布局实现（左海报与进度、中信息与演职员、右选集与选中集详情卡、来源卡带最全/最快）。
 8. 筛选抽屉 + 搜索页：地区/年份/类型/排序（客户端过滤），跨源搜索按片名归并。

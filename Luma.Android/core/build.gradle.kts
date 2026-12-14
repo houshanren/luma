@@ -26,7 +26,7 @@ android {
         getByName("main") {
             // 契约真源在 Sources/LumaDomain/RemoteContract，生成物直接编进 :core，
             // 不再维护第三份手写 DTO。
-            kotlin.srcDir("../../Contract/kotlin")
+            kotlin.srcDir("../../Generated/Contract/kotlin")
         }
     }
 }

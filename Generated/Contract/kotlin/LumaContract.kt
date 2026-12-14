@@ -153,6 +153,7 @@ data class FeedSignal(
     @SerialName("sourceID") val sourceID: String,
     @SerialName("kind") val kind: FeedSignalKind,
     @SerialName("watchedSeconds") val watchedSeconds: Double,
+    @SerialName("clipDuration") val clipDuration: Double? = null,
     @SerialName("atEpoch") val atEpoch: Int
 )
 

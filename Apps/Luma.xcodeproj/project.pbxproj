@@ -7,23 +7,23 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
-		26A8BCB7763A9D137301C992 /* WidgetMain.swift in Sources */ = {isa = PBXBuildFile; fileRef = 147F2FBCB9AACA0F2BDB5908 /* WidgetMain.swift */; };
+		0068EAE93729425435D87260 /* WidgetMain.swift in Sources */ = {isa = PBXBuildFile; fileRef = C59B44344173212A5E5518D5 /* WidgetMain.swift */; };
 		28EEA67D2BCF8A2733419B52 /* LumaMobileUI in Frameworks */ = {isa = PBXBuildFile; productRef = 84438ADAF4C96C5E43CAA78C /* LumaMobileUI */; };
 		2BFFAA0949821BB8B3AEA3C6 /* LumaDomain in Frameworks */ = {isa = PBXBuildFile; productRef = 4471B1D9F7172984C3E851BE /* LumaDomain */; };
-		3DD785C6F6642784D74878F4 /* LumaPadApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 65C2FD31123894ACA9B2BC5F /* LumaPadApp.swift */; };
 		49DFA8B2F35EBFC54C5B67BD /* LumaMobileUI in Frameworks */ = {isa = PBXBuildFile; productRef = 54513E48B42482CF8C48D039 /* LumaMobileUI */; };
 		551F74A1BCB4E84929C903D6 /* LumaDomain in Frameworks */ = {isa = PBXBuildFile; productRef = 832905E89618B6F5482733A4 /* LumaDomain */; };
+		60B0159C7AB4148A56DAAF1C /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = F942A4BCFDB880AF25E15634 /* Assets.xcassets */; };
 		7734A7B65FDEB616610FE5DD /* LumaMobileKit in Frameworks */ = {isa = PBXBuildFile; productRef = 647A6A04D14B9D6C85C70937 /* LumaMobileKit */; };
 		77C185B79ADAF279EB7BE7B2 /* LumaRemoteClient in Frameworks */ = {isa = PBXBuildFile; productRef = C3FF628616BA6A11A90FD08D /* LumaRemoteClient */; };
 		8243AD9C8A23FE8186337CCB /* LumaPadWidgets.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 4E49DD0F88811A471BC8B526 /* LumaPadWidgets.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		99C7DDA039C6403F108CE790 /* LumaRemoteClient in Frameworks */ = {isa = PBXBuildFile; productRef = FDA6A7587374042BB5B6B3F4 /* LumaRemoteClient */; };
 		AB511CB0E1A403033A60C4D6 /* LumaMobileKit in Frameworks */ = {isa = PBXBuildFile; productRef = 869005569F5130E70DC42B3E /* LumaMobileKit */; };
+		B3E0F626DE285B916715BB56 /* LumaPadApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8F7E880CAC83301FC43BAAD5 /* LumaPadApp.swift */; };
 		BAA489B4E558BE5C3CE264B4 /* LumaMobileWidgets.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = A120AEFD079FA8BC814D8EE1 /* LumaMobileWidgets.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		BC25273757B2977FC04F949E /* LumaWidgetUI in Frameworks */ = {isa = PBXBuildFile; productRef = 96A2FFE7EFF3B5369F600EFD /* LumaWidgetUI */; };
-		C763B3B357EB3CFE8F847054 /* WidgetMain.swift in Sources */ = {isa = PBXBuildFile; fileRef = 147F2FBCB9AACA0F2BDB5908 /* WidgetMain.swift */; };
-		E915A9F4C93DEDC14FE66917 /* LumaMobileApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 51587866763201E768246819 /* LumaMobileApp.swift */; };
+		E8EAEF8D4FDC1AA104B9D036 /* WidgetMain.swift in Sources */ = {isa = PBXBuildFile; fileRef = C59B44344173212A5E5518D5 /* WidgetMain.swift */; };
 		EB3EC44BBB4B8C1C1BC9A684 /* LumaWidgetUI in Frameworks */ = {isa = PBXBuildFile; productRef = CB2E217AAE7AB7C4C68CB3AF /* LumaWidgetUI */; };
-		F3A4E66802E36BFA03CE8F86 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = A7E44CB4642C8C5F33BE22BD /* Assets.xcassets */; };
+		F19BA0720411CFD9FF243786 /* LumaMobileApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 34CAEAA50848481BED1FA5EF /* LumaMobileApp.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -70,16 +70,16 @@
 
 /* Begin PBXFileReference section */
 		0ED0DCD73E26CB6DCC61EB58 /* LumaMobile.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = LumaMobile.app; sourceTree = BUILT_PRODUCTS_DIR; };
-		147F2FBCB9AACA0F2BDB5908 /* WidgetMain.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WidgetMain.swift; sourceTree = "<group>"; };
+		34CAEAA50848481BED1FA5EF /* LumaMobileApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LumaMobileApp.swift; sourceTree = "<group>"; };
 		4E49DD0F88811A471BC8B526 /* LumaPadWidgets.appex */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = "wrapper.app-extension"; path = LumaPadWidgets.appex; sourceTree = BUILT_PRODUCTS_DIR; };
-		51587866763201E768246819 /* LumaMobileApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LumaMobileApp.swift; sourceTree = "<group>"; };
-		65C2FD31123894ACA9B2BC5F /* LumaPadApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LumaPadApp.swift; sourceTree = "<group>"; };
+		8F7E880CAC83301FC43BAAD5 /* LumaPadApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LumaPadApp.swift; sourceTree = "<group>"; };
+		9250FFB62873979B6D3C0DD0 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
 		A120AEFD079FA8BC814D8EE1 /* LumaMobileWidgets.appex */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = "wrapper.app-extension"; path = LumaMobileWidgets.appex; sourceTree = BUILT_PRODUCTS_DIR; };
-		A745DC083F06E22E8BE08AD3 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
-		A7E44CB4642C8C5F33BE22BD /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
-		B32FFBA7F5B83A52EC11FA15 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
-		B42EC4ED4C763C81FE8BB35B /* photos */ = {isa = PBXFileReference; lastKnownFileType = folder; name = photos; path = ..; sourceTree = SOURCE_ROOT; };
+		BA7F7C3267CAC093B7042A39 /* luma */ = {isa = PBXFileReference; lastKnownFileType = folder; name = luma; path = ..; sourceTree = SOURCE_ROOT; };
+		C149A1402721E081FEF06D6B /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
+		C59B44344173212A5E5518D5 /* WidgetMain.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WidgetMain.swift; sourceTree = "<group>"; };
 		F64EE3D63DF2701E9B2B3DA2 /* LumaPad.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = LumaPad.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		F942A4BCFDB880AF25E15634 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -124,49 +124,57 @@
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
-		0D4986632959429970F516F8 /* LumaMobile */ = {
+		09A2C26E72B840AA7BA3ACEC /* LumaPad */ = {
 			isa = PBXGroup;
 			children = (
-				A7E44CB4642C8C5F33BE22BD /* Assets.xcassets */,
-				B32FFBA7F5B83A52EC11FA15 /* Info.plist */,
-				6B3F25AA94D3F870CB3E800B /* App */,
+				C149A1402721E081FEF06D6B /* Info.plist */,
+				8C0C94460C5243D979B5C406 /* App */,
 			);
-			path = LumaMobile;
+			path = LumaPad;
 			sourceTree = "<group>";
 		};
-		21B3C1B72253E19BB6885C67 /* Sources */ = {
+		322BEA4750438DAEFD672030 /* App */ = {
 			isa = PBXGroup;
 			children = (
-				0D4986632959429970F516F8 /* LumaMobile */,
-				E2302F17E9D34B22523D100C /* LumaPad */,
-				5E3F88A4B9CD6AF2F9EE8AF6 /* LumaWidgetIOS */,
-			);
-			path = Sources;
-			sourceTree = "<group>";
-		};
-		5E3F88A4B9CD6AF2F9EE8AF6 /* LumaWidgetIOS */ = {
-			isa = PBXGroup;
-			children = (
-				147F2FBCB9AACA0F2BDB5908 /* WidgetMain.swift */,
-			);
-			path = LumaWidgetIOS;
-			sourceTree = "<group>";
-		};
-		6B3F25AA94D3F870CB3E800B /* App */ = {
-			isa = PBXGroup;
-			children = (
-				51587866763201E768246819 /* LumaMobileApp.swift */,
+				34CAEAA50848481BED1FA5EF /* LumaMobileApp.swift */,
 			);
 			path = App;
+			sourceTree = "<group>";
+		};
+		460EEBA827578592DA8F949E /* luma */ = {
+			isa = PBXGroup;
+			children = (
+				AC597E98CDD00E4816E94130 /* Sources */,
+			);
+			name = luma;
+			path = ..;
 			sourceTree = "<group>";
 		};
 		751CBF99010567D043B5DA42 = {
 			isa = PBXGroup;
 			children = (
+				460EEBA827578592DA8F949E /* luma */,
 				FFFA7B7564720060678770FC /* Packages */,
-				E3FDF6DABF90139F96519256 /* photos */,
 				90CFB4B53B5F9EF91D718FC2 /* Products */,
 			);
+			sourceTree = "<group>";
+		};
+		798DC094C97D146390C2F6D5 /* LumaMobile */ = {
+			isa = PBXGroup;
+			children = (
+				F942A4BCFDB880AF25E15634 /* Assets.xcassets */,
+				9250FFB62873979B6D3C0DD0 /* Info.plist */,
+				322BEA4750438DAEFD672030 /* App */,
+			);
+			path = LumaMobile;
+			sourceTree = "<group>";
+		};
+		8C0C94460C5243D979B5C406 /* App */ = {
+			isa = PBXGroup;
+			children = (
+				8F7E880CAC83301FC43BAAD5 /* LumaPadApp.swift */,
+			);
+			path = App;
 			sourceTree = "<group>";
 		};
 		90CFB4B53B5F9EF91D718FC2 /* Products */ = {
@@ -180,36 +188,28 @@
 			name = Products;
 			sourceTree = "<group>";
 		};
-		983631F2347AA29B923BD403 /* App */ = {
+		A3811DB136D1CA49707EC791 /* LumaWidgetIOS */ = {
 			isa = PBXGroup;
 			children = (
-				65C2FD31123894ACA9B2BC5F /* LumaPadApp.swift */,
+				C59B44344173212A5E5518D5 /* WidgetMain.swift */,
 			);
-			path = App;
+			path = LumaWidgetIOS;
 			sourceTree = "<group>";
 		};
-		E2302F17E9D34B22523D100C /* LumaPad */ = {
+		AC597E98CDD00E4816E94130 /* Sources */ = {
 			isa = PBXGroup;
 			children = (
-				A745DC083F06E22E8BE08AD3 /* Info.plist */,
-				983631F2347AA29B923BD403 /* App */,
+				798DC094C97D146390C2F6D5 /* LumaMobile */,
+				09A2C26E72B840AA7BA3ACEC /* LumaPad */,
+				A3811DB136D1CA49707EC791 /* LumaWidgetIOS */,
 			);
-			path = LumaPad;
-			sourceTree = "<group>";
-		};
-		E3FDF6DABF90139F96519256 /* photos */ = {
-			isa = PBXGroup;
-			children = (
-				21B3C1B72253E19BB6885C67 /* Sources */,
-			);
-			name = photos;
-			path = ..;
+			path = Sources;
 			sourceTree = "<group>";
 		};
 		FFFA7B7564720060678770FC /* Packages */ = {
 			isa = PBXGroup;
 			children = (
-				B42EC4ED4C763C81FE8BB35B /* photos */,
+				BA7F7C3267CAC093B7042A39 /* luma */,
 			);
 			name = Packages;
 			sourceTree = "<group>";
@@ -357,7 +357,7 @@
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
-				F3A4E66802E36BFA03CE8F86 /* Assets.xcassets in Resources */,
+				60B0159C7AB4148A56DAAF1C /* Assets.xcassets in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -368,7 +368,7 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
-				E915A9F4C93DEDC14FE66917 /* LumaMobileApp.swift in Sources */,
+				F19BA0720411CFD9FF243786 /* LumaMobileApp.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -376,7 +376,7 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
-				3DD785C6F6642784D74878F4 /* LumaPadApp.swift in Sources */,
+				B3E0F626DE285B916715BB56 /* LumaPadApp.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -384,7 +384,7 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
-				26A8BCB7763A9D137301C992 /* WidgetMain.swift in Sources */,
+				0068EAE93729425435D87260 /* WidgetMain.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -392,7 +392,7 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
-				C763B3B357EB3CFE8F847054 /* WidgetMain.swift in Sources */,
+				E8EAEF8D4FDC1AA104B9D036 /* WidgetMain.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

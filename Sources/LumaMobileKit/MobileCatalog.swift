@@ -49,8 +49,10 @@ package enum MobileCatalogClient {
         guard let provider = provider(for: source) else { throw SourceError.unavailable("这个站点类型还没有适配") }
         let key = MobileCatalogCache.pageKey(source, route: "home", page: page)
         do {
-            let result = newestFirst(try await withLoginRetry(source) {
-                try await provider.home(source: enriched($0), page: page)
+            let result = newestFirst(try await withLoginRetry(source) { src in
+                try await retryingEmpty(page: page) {
+                    try await provider.home(source: enriched(src), page: page)
+                }
             })
             MobileCatalogCache.storePage(result, key: key)
             return result
@@ -73,11 +75,13 @@ package enum MobileCatalogClient {
                                             route: "category|\(category.id)|\(sort.rawValue)",
                                             page: page)
         do {
-            let raw = try await withLoginRetry(source) {
-                try await provider.category(source: enriched($0),
-                                            category: category,
-                                            sort: sort,
-                                            page: page)
+            let raw = try await withLoginRetry(source) { src in
+                try await retryingEmpty(page: page) {
+                    try await provider.category(source: enriched(src),
+                                                category: category,
+                                                sort: sort,
+                                                page: page)
+                }
             }
             // 「最新」由本端兜底排序；「最热」保留站点自己的推荐顺序。
             let result = sort == .latest ? newestFirst(raw) : raw
@@ -139,6 +143,28 @@ package enum MobileCatalogClient {
         return try await withLoginRetry(source) {
             try await provider.stream(source: enriched($0), episode: episode)
         }
+    }
+
+    // MARK: - 空页自动重取
+
+    /// 首屏拿到空页时自动重取两次（400ms / 1.2s 退避）。
+    ///
+    /// 站点限流或 Cloudflare 挑战页被当成正常响应时，URLSession 侧看不到异常，
+    /// 解析出来就是 0 条，界面会直接落成「还没有内容」。重取期间调用方一直在加载态，
+    /// 用户看到的是「正在加载 / 正在拾光」，而不是先闪一下空态。
+    /// 返回空页时也会被 `MobileCatalogCache.storePage` 挡掉，不会污染缓存。
+    private static func retryingEmpty(page: Int,
+                                      _ fetch: () async throws -> CatalogPage) async throws -> CatalogPage {
+        var result = try await fetch()
+        guard page == 1 else { return result }
+        var attempt = 0
+        while result.items.isEmpty, attempt < 2, !Task.isCancelled {
+            attempt += 1
+            try? await Task.sleep(nanoseconds: attempt == 1 ? 400_000_000 : 1_200_000_000)
+            guard !Task.isCancelled else { break }
+            result = try await fetch()
+        }
+        return result
     }
 
     // MARK: - 登录态自动续期
@@ -451,6 +477,8 @@ package final class MobileArtworkCache {
     /// 台标大多是 http 外链，部分站还会拦热链：带一个同源 Referer 再取一次；
     /// 仍失败就把 http 换成 https 再试，别让一张图空着。
     private static func loadLogoData(_ urlString: String) async -> Data? {
+        // 旧台标站（live.fanmingming.com / .cn）已下线，统一换到 jsDelivr 镜像。
+        let urlString = TVLogoURL.normalized(urlString)
         let trimmed = urlString.trimmingCharacters(in: .whitespacesAndNewlines)
         let encoded = trimmed.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? trimmed
         guard let url = URL(string: trimmed) ?? URL(string: encoded) else { return nil }

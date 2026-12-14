@@ -4,7 +4,7 @@
 set -eu
 cd "$(dirname "$0")/../.."
 
-APP="Luma.app"
+APP="build/Luma.app"
 IDENTITY="Luma Local Dev"
 
 if [ ! -f "$APP/Contents/Info.plist" ] || [ ! -d "$APP/Contents/Resources" ]; then

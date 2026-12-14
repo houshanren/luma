@@ -405,11 +405,11 @@ struct ShortcutSettingsView: View {
                     FixedRow(title: "频道号", keys: ["0", "…", "9"]),
                     FixedRow(title: "节目单", keys: ["E"]),
                     FixedRow(title: "收藏频道", keys: ["S"]),
-                    FixedRow(title: "回到直播", keys: ["L"]),
-                    FixedRow(title: "时移步进 / 切换线路", keys: ["←", "→"]),
+                    FixedRow(title: "自动字幕", keys: ["C"]),
+                    FixedRow(title: "切换线路", keys: ["←", "→"]),
                     FixedRow(title: "逐层退出", keys: ["Esc"])
                 ])
-            ], hint: "直播沿用遥控语义：S 是收藏，不是字幕；数字键连续输入会在设定时长后跳台。")
+            ], hint: "直播沿用遥控语义：S 是收藏，C 开关自动字幕；数字键连续输入会在设定时长后跳台。")
 
             readonlyCard(title: "影院与资源", note: "固定 · 只读", blocks: [
                 FixedBlock(title: nil, rows: [

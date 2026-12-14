@@ -27,10 +27,14 @@ class VodPrefetchRelay(
     private val cacheRoot: File,
     private val sourceUrl: String,
     private val headers: Map<String, String>,
-) {
+) : Relay {
 
     private val lock = Any()
     private val running = java.util.concurrent.atomic.AtomicBoolean(false)
+    /// 启动途中就被切台 / 换线停掉：start() 在开端口后再自检一次，避免留下孤儿 socket。
+    private val stopped = java.util.concurrent.atomic.AtomicBoolean(false)
+    override var localUrl: String? = null
+        private set
     private val jobs = HashMap<Int, CountDownLatch>()
     private val files = HashMap<Int, File>()
     private val failed = HashSet<Int>()
@@ -71,11 +75,23 @@ class VodPrefetchRelay(
         encrypted = media.encrypted
         runCatching {
             dir.mkdirs()
-            // 顺手清掉以前崩溃 / 强杀留下的目录（只留当前这条流的）。
-            cacheRoot.listFiles()?.forEach { old -> if (old != dir) old.deleteRecursively() }
+            // 只清超过 30 分钟的老目录：正在播的 relay 目录不能被别人顺手删掉。
+            cacheRoot.listFiles()?.forEach { old ->
+                val born = old.name.substringAfter('-').toLongOrNull() ?: 0L
+                if (old != dir && System.nanoTime() - born > 30L * 60 * 1_000_000_000L) {
+                    old.deleteRecursively()
+                }
+            }
         }
+        if (stopped.get()) return null
         val socket = runCatching { ServerSocket(0, 16, InetAddress.getByName("127.0.0.1")) }.getOrNull() ?: return null
         server = socket
+        // 开端口期间被 stop 了：直接关掉，别留孤儿线程。
+        if (stopped.get()) {
+            runCatching { socket.close() }
+            server = null
+            return null
+        }
         playlistBytes = buildPlaylist(media, "http://127.0.0.1:${socket.localPort}").toByteArray(Charsets.UTF_8)
         running.set(true)
         demand(0)
@@ -90,7 +106,8 @@ class VodPrefetchRelay(
             if (encrypted) add("AES-128")
         }.joinToString("/").ifEmpty { "单码率" }
         TvDiag.add("预取", "接管 ${segments.size} 片 · $profile · 并发 $PARALLEL · port=${socket.localPort}")
-        return "http://127.0.0.1:${socket.localPort}/p.m3u8"
+        localUrl = "http://127.0.0.1:${socket.localPort}/p.m3u8"
+        return localUrl
     }
 
     /// 从指定播放位置开始预取：续播 / 换源续接时不能从第 0 片白下几十片，
@@ -115,8 +132,11 @@ class VodPrefetchRelay(
         }
     }
 
-    fun stop() {
-        if (!running.getAndSet(false)) return
+    override fun stop() {
+        // 不管 running 与否都要标记：启动中的实例会在 start() 里自检 stopped 后自己退出。
+        stopped.set(true)
+        running.set(false)
+        localUrl = null
         runCatching { server?.close() }
         server = null
         synchronized(lock) {

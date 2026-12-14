@@ -1,3 +1,4 @@
+import Compression
 import Foundation
 import LumaContentCore
 
@@ -36,7 +37,10 @@ enum TVEPGService {
             profile: .luma,
             retryPolicy: HTTPRetryPolicy(maxRetries: 1, baseDelay: 0.6)
         )
-        guard let text = response.text else {
+        // `.xml.gz` 是 gzip 文件本身（Content-Type: application/gzip），URLSession 不会替我们解，
+        // 直接按 UTF-8 解码会得到乱码；先按魔数判断再解压。
+        let payload = gunzipIfNeeded(response.data)
+        guard let text = String(data: payload, encoding: .utf8) else {
             throw SourceError.parse("EPG 不是文本格式")
         }
         let data = try await Task.detached(priority: .utility) {
@@ -153,5 +157,31 @@ enum TVEPGService {
             throw SourceError.parse("EPG 解析失败")
         }
         return XMLTVParser.filtered(parsed, days: windowDays, bufferDays: windowBufferDays)
+    }
+
+    /// gzip 魔数开头就解压，其余原样返回。
+    /// gzip 头 10 字节、尾 8 字节（CRC32 + 原始长度），中间是一段 raw deflate，
+    /// 正好可以用 `COMPRESSION_ZLIB` 解。
+    static func gunzipIfNeeded(_ data: Data) -> Data {
+        guard data.count > 18,
+              data[data.startIndex] == 0x1f,
+              data[data.startIndex + 1] == 0x8b else { return data }
+        let body = data.dropFirst(10).dropLast(8)
+        var capacity = max(body.count * 6, 1 << 20)
+        for _ in 0..<6 {
+            var output = Data(count: capacity)
+            let written = output.withUnsafeMutableBytes { destination -> Int in
+                body.withUnsafeBytes { source -> Int in
+                    guard let dst = destination.bindMemory(to: UInt8.self).baseAddress,
+                          let src = source.bindMemory(to: UInt8.self).baseAddress else { return 0 }
+                    return compression_decode_buffer(dst, capacity, src, body.count,
+                                                     nil, COMPRESSION_ZLIB)
+                }
+            }
+            // 写满说明缓冲不够（也可能是刚好写满），两种都再放大一次。
+            if written > 0 && written < capacity { return output.prefix(written) }
+            capacity *= 2
+        }
+        return data
     }
 }

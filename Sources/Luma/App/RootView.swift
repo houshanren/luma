@@ -154,6 +154,17 @@ struct RootView: View {
         .sheet(isPresented: $store.showShortcutHelp) {
             ShortcutHelpView(showsCloseButton: true)
         }
+        // 「打开磁力链接…」：应用内的小卡片，不弹系统告警。
+        .sheet(isPresented: $store.showMagnetPrompt) {
+            MagnetPromptSheet()
+                .environment(store)
+        }
+        // 功能缺运行时 / 模型：统一确认卡，确认后下载进左下角任务中心。
+        .sheet(item: Binding(get: { store.dependencyGate.pending },
+                             set: { if $0 == nil { store.dependencyGate.cancel() } })) { requirement in
+            DependencyPromptSheet(requirement: requirement)
+                .environment(store)
+        }
         // 六个一次性 AI 辅助里从查看器发起的两个：分享文案 / 关键词补全。
         .sheet(isPresented: $aiAssist.showShareSheet) {
             AIShareCopySheet()
@@ -427,7 +438,7 @@ struct RootView: View {
     /// 这些页面整体换掉工具栏中区，SwiftUI 重建工具栏时偶尔不再给侧边栏铺内容，需要触发一次侧边栏重建。
     private static func isModuleHubItem(_ item: SidebarItem) -> Bool {
         switch item {
-        case .cloudStorages, .localStorages, .catalogSources, .networkCinema, .iptv, .systemLibraries, .atlas:
+        case .cloudStorages, .localStorages, .catalogSources, .networkCinema, .torrents, .iptv, .systemLibraries, .atlas:
             return true
         default:
             return false

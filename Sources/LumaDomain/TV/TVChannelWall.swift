@@ -31,14 +31,33 @@ package enum TVChannelWall {
             let name = TVGrouping.display(refined.isEmpty ? channel.group : refined)
             buckets[name, default: []].append(channel)
         }
-        return buckets.keys
-            .sorted { lhs, rhs in
-                let left = TVGrouping.rank(lhs), right = TVGrouping.rank(rhs)
-                return left == right ? lhs < rhs : left < right
-            }
+        return groupOrder(buckets)
             .map { name in
                 Section(name: name, channels: sorted(buckets[name] ?? []))
             }
+    }
+
+    /// 分组标题的展示顺序。
+    ///
+    /// 清单里写死了台号时，组内最小台号就是 TV 端的栏目顺序（央视 → 卫视 → 地方·省份 → 港澳台），
+    /// 不再靠类型表的固定顺序猜——「地方·浙江」这类分组名在类型表里查不到，猜出来的顺序是乱的。
+    package static func groupOrder(_ groups: [String: [TVChannel]]) -> [String] {
+        groups.keys.sorted { lhs, rhs in
+            let left = groups[lhs]?.compactMap(\.channelNumberValue).min()
+            let right = groups[rhs]?.compactMap(\.channelNumberValue).min()
+            switch (left, right) {
+            case let (left?, right?):
+                if left != right { return left < right }
+            case (.some, .none):
+                return true
+            case (.none, .some):
+                return false
+            case (.none, .none):
+                break
+            }
+            let leftRank = TVGrouping.rank(lhs), rightRank = TVGrouping.rank(rhs)
+            return leftRank == rightRank ? lhs < rhs : leftRank < rightRank
+        }
     }
 
     /// 同名频道并线。

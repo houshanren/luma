@@ -153,7 +153,9 @@ enum LumaKeychainVault {
     /// 这条路径由 `LUMA_TESTKIT_DATASET` 显式开启，正常启动不受影响；
     /// 截图与演示库不应依赖用户凭据，也不该被系统授权框打断。
     private static var isTestKitRun: Bool {
-        ProcessInfo.processInfo.environment["LUMA_TESTKIT_DATASET"] != nil
+        let env = ProcessInfo.processInfo.environment
+        // 源批量体检同样不需要凭据：它只读站点公开页面，碰钥匙串只会被授权框卡住。
+        return env["LUMA_TESTKIT_DATASET"] != nil || env["LUMA_SOURCE_AUDIT"] != nil
     }
 
     /// 调用方必须持有锁。

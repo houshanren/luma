@@ -51,7 +51,7 @@ package struct FoFoCatalogProvider: CatalogProvider {
     }
 
     package func home(source: CatalogSource) async throws -> CatalogPage {
-        let html = try await Self.fetchHTML(path: "/", source: source)
+        let html = try await Self.fetchHTML(path: "/", source: source, expectsList: true)
         let items = Self.parseList(html, source: source)
         return CatalogPage(items: items, page: 1, hasMore: false)
     }
@@ -60,7 +60,7 @@ package struct FoFoCatalogProvider: CatalogProvider {
                   sort: CatalogSort, page: Int) async throws -> CatalogPage {
         var path = "/" + category.path
         if page > 1 { path += "?page=\(page)" }
-        let html = try await Self.fetchHTML(path: path, source: source)
+        let html = try await Self.fetchHTML(path: path, source: source, expectsList: true)
         let items = Self.parseList(html, source: source)
         let hasMore = !items.isEmpty && html.range(of: "page=\(page + 1)") != nil
         return CatalogPage(items: items, page: page, hasMore: hasMore)
@@ -72,7 +72,7 @@ package struct FoFoCatalogProvider: CatalogProvider {
         }
         var path = "/search?q=" + query
         if page > 1 { path += "&page=\(page)" }
-        let html = try await Self.fetchHTML(path: path, source: source)
+        let html = try await Self.fetchHTML(path: path, source: source, expectsList: true)
         let items = Self.parseList(html, source: source)
         let hasMore = !items.isEmpty && html.range(of: "page=\(page + 1)") != nil
         return CatalogPage(items: items, page: page, hasMore: hasMore)
@@ -149,9 +149,27 @@ package struct FoFoCatalogProvider: CatalogProvider {
 
     // MARK: - 带 Cloudflare 验证的请求
 
-    private static func fetchHTML(path: String, source: CatalogSource) async throws -> String {
+    private static func fetchHTML(path: String, source: CatalogSource,
+                                  expectsList: Bool = false) async throws -> String {
         let data = try await request(path: path, method: "GET", body: nil, source: source)
-        return String(decoding: data, as: UTF8.self)
+        let html = String(decoding: data, as: UTF8.self)
+        // Cloudflare 有时把验证页以 200 返回：URLSession 侧看不出异常，解析出来就是 0 条，
+        // 界面会显示「这一页没有内容」。这种情况要让 clearance 失效重验，而不是当成空列表。
+        if expectsList, !html.contains("a.thumbnail"), Self.looksLikeChallenge(html) {
+            await FoFoCloudflareGate.shared.invalidate(host: source.host)
+            throw CatalogError.http(403)
+        }
+        return html
+    }
+
+    /// 页面是不是 Cloudflare 的人机验证 / 挑战页。
+    private static func looksLikeChallenge(_ html: String) -> Bool {
+        let low = html.lowercased()
+        return low.contains("just a moment")
+            || low.contains("challenge-platform")
+            || low.contains("cf-challenge")
+            || html.contains("请稍候")
+            || html.contains("安全验证")
     }
 
     private static func postForm(path: String, body: String,

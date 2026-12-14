@@ -26,6 +26,8 @@ final class FeedPlayerPool {
         var loader: CloudAssetResourceLoader?
         var startSeconds: Double = 0
         var endSeconds: Double?
+        /// item 就绪的观察：就绪后给「非当前卡」补一次 preroll。
+        var readyObservation: NSKeyValueObservation?
     }
 
     private(set) var slots: [Slot] = [Slot(), Slot(), Slot()]
@@ -95,6 +97,15 @@ final class FeedPlayerPool {
         // 否则翻到下一张后耳朵里还是上一条的声音。
         for slot in slots where slot.itemID != activeID {
             slot.player.pause()
+            // 预备播放：只把数据拉进缓冲，不出声、不占当前卡的码率优先级。
+            // 不 preroll 的话下一张只剩元数据，滑过去还要重新等分片。
+            //
+            // 只有在 readyToPlay 之后才能 preroll：AVPlayer 的 item 还没就绪时
+            // 调它会抛 NSInvalidArgumentException（真机直接闪退，不是返回错误）。
+            // 还没就绪的那张，等 item 就绪后再由 prepare 里的观察补上。
+            if slot.player.status == .readyToPlay {
+                slot.player.preroll(atRate: 1.0, completionHandler: nil)
+            }
         }
         bindTicker()
         if autoplay { play(activeID) } else { pauseAll() }
@@ -203,6 +214,15 @@ final class FeedPlayerPool {
             slot.endSeconds = playback.endSeconds
             slot.player.replaceCurrentItem(with: playerItem)
             slot.player.isMuted = self.muted
+            // 预备卡就绪后再 preroll：此时才允许调，提前调会抛异常。
+            // 当前卡不走 preroll，直接 playImmediately 起播。
+            slot.readyObservation = playerItem.observe(\.status, options: [.new]) { [weak self, weak slot] observed, _ in
+                guard observed.status == .readyToPlay else { return }
+                DispatchQueue.main.async {
+                    guard let self, let slot, slot.itemID == item.id, self.activeID != item.id else { return }
+                    slot.player.preroll(atRate: 1.0, completionHandler: nil)
+                }
+            }
             // 跳片头不等 seek 回来：先起播再跳，首帧不会被一次远距离 seek 拖住。
             if playback.startSeconds > 0.05 {
                 playerItem.seek(to: CMTime(seconds: playback.startSeconds, preferredTimescale: 600),
@@ -229,8 +249,9 @@ final class FeedPlayerPool {
     }
 
     private static func makeAsset(_ playback: MobileFeedPlayback, slot: Slot) -> AVURLAsset {
-        // HLS 带请求头只能走本机中转；直链（mp4）用资源读取器补头与自签证书。
-        if playback.isHLS, !playback.headers.isEmpty {
+        // HLS 一律走本机中转：补请求头，也让中转并行预取分片。
+        // 回环地址（主机 /v1）不能再套一层。
+        if playback.isHLS, !MobileRelayPolicy.isLoopback(playback.url) {
             let relay = HLSRelay(headers: playback.headers)
             if let local = try? relay.localURL(for: playback.url) {
                 slot.relay = relay
@@ -255,7 +276,9 @@ final class FeedPlayerPool {
             other.player.pause()
         }
         slot.player.isMuted = muted
-        slot.player.play()
+        // 抖音式翻页要「抬手即播」：预备卡已经 preroll 过，直接起播，
+        // 不再等 AVPlayer 自己判断缓冲是否足够。
+        slot.player.playImmediately(atRate: 1)
         isPlaying = true
         if !muted { activateAudioSession() }
     }
@@ -272,6 +295,8 @@ final class FeedPlayerPool {
     }
 
     private func releaseResources(_ slot: Slot) {
+        slot.readyObservation?.invalidate()
+        slot.readyObservation = nil
         slot.relay?.stop()
         slot.relay = nil
         slot.loader?.invalidate()

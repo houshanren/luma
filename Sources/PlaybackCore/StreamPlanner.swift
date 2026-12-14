@@ -284,9 +284,16 @@ public enum StreamPlanner {
                 arguments += ["-headers", extraHeaders]
             }
         }
+        // 网络输入统一加读超时：源站突然不推数据时 ffmpeg 会一直阻塞，
+        // 表现就是直播画面定格、回看进度不走，而且永远不会自己报错。
+        if request.isLive || request.directRemoteInput {
+            arguments += ["-rw_timeout", "15000000"]
+        }
         // 只有直播才自动重连：回看是有限的窗口源，重连反而会把窗口外的地址拉回来。
         if request.isLive {
-            arguments += ["-reconnect", "1", "-reconnect_streamed", "1", "-reconnect_delay_max", "5"]
+            // reconnect_at_eof：直播服务端常在分片边界主动断开，不重连就会「播完一集」。
+            arguments += ["-reconnect", "1", "-reconnect_streamed", "1",
+                          "-reconnect_at_eof", "1", "-reconnect_delay_max", "5"]
         }
         arguments += ["-i", request.input]
         if seeking {

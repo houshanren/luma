@@ -140,6 +140,13 @@ fun TvLive(
     // 直播相关的三类小状态：收藏/最近、台号记忆、回看续看进度。
     val marks = remember { TvChannelMarks(context) }
     val numberStore = remember { TvChannelNumbers(context) }
+    // 清单指纹：换版后必须重排台号，否则电视上的号会沿用旧清单，和文档对不上。
+    val playlistSig = remember { TvChannelCache.signature(bundledTvPlaylists(context)) }
+    // 所在地：地方台里把它排第一。先读缓存，再后台按出口 IP 更新。
+    var localProvince by remember { mutableStateOf(TvRegion.cached(context)) }
+    LaunchedEffect(Unit) {
+        TvRegion.detect(context)?.let { localProvince = it }
+    }
     val catchUpProgress = remember { TvCatchUpProgress(context) }
     var favoriteIds by remember { mutableStateOf(marks.favorites()) }
     var recentIds by remember { mutableStateOf(marks.recents()) }
@@ -277,6 +284,43 @@ fun TvLive(
     fun catchUpHoursOf(info: TVChannelInfo?): Long =
         ((info?.catchUpDays ?: 0).coerceIn(0, 3) * 24L).takeIf { it > 0 } ?: 72L
 
+    // 「节目指南」的数据源：天数先算好（几十毫秒），某一天的分类等翻到那天再在后台算。
+    // 以前一次性把三万多档全分类，主线程/后台都要好几秒，打开面板就是空的。
+    var followedChannels by remember {
+        mutableStateOf(ai.luma.android.tv.data.TonightFavorites.load(context))
+    }
+    var tonightSource by remember { mutableStateOf(ai.luma.android.tv.data.TonightSource.Empty) }
+    val tonightOpen = leftPanel == LivePanel.Tonight
+    // 数据源在节目单到达后就先算好（几百毫秒的后台活），打开面板不再等；
+    // 换台 / 改关注 / 每 5 分钟各重建一次。
+    LaunchedEffect(channels, epg, now / 300_000, followedChannels, channel?.id) {
+        if (epg == null) return@LaunchedEffect
+        val snapshotChannels = channels
+        val snapshotEpg = epg
+        val snapshotNow = now
+        // 当前台和关注台先扫：第一批就能看到用户最关心的内容。
+        val priority = buildList {
+            channel?.let { add(it.id) }
+            addAll(followedChannels)
+        }
+        tonightSource = withContext(Dispatchers.Default) {
+            android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_BACKGROUND)
+            val started = System.currentTimeMillis()
+            val source = ai.luma.android.tv.data.TvTonight.source(
+                snapshotChannels,
+                snapshotEpg,
+                snapshotNow,
+                { info -> catchable(info) },
+                priority,
+            )
+            android.util.Log.i(
+                "LumaTonight",
+                "source ${System.currentTimeMillis() - started}ms days=${source.days.size} programs=${snapshotEpg?.programs?.size}",
+            )
+            source
+        }
+    }
+
     // 台号按「频道自己的号」显示：CCTV-7 就是 07，不再跟着列表位置漂（合并多源后位置会变），
     // 「CCTV-5 / 5+ / 6 找不到」的问题也从根上消失。数字键走同一张表，按 7 直接到 CCTV-7。
     // 央视直属台号只到 17：CCTV-女性时尚 / 央视台球这类没有台号的，接着 18 往下排；
@@ -284,11 +328,19 @@ fun TvLive(
     val numberById = remember(channels) {
         val taken = mutableSetOf<Int>()
         val result = linkedMapOf<String, String>()
-        val assigned = numberStore.load().toMutableMap()
+        val assigned = numberStore.loadFor(playlistSig).toMutableMap()
         val used = assigned.values.toMutableSet()
         var nextCctvExtra = CCTV_EXTRA_FIRST
         var nextFree = 100
         channels.forEach { item ->
+            // 清单里写死了 tvg-chno：直接用它。这样加台 / 合并 / 改排序都不会让老台号漂移，
+            // 文档、台标文件名、数字键直选用的是同一个号。
+            val fixed = item.number?.trim()?.takeIf { it.isNotEmpty() }
+            if (fixed != null) {
+                fixed.takeWhile { it.isDigit() }.toIntOrNull()?.let { taken += it }
+                result[item.id] = fixed
+                return@forEach
+            }
             // 4K / 8K 是独立频道，不占台号：否则 CCTV4K 会抢走 CCTV-4 的「04」，
             // 按 14 反而跳到 CCTV-4（用户看到的「匹配错台」）。
             val variant = isCctvHighVariant(item)
@@ -881,6 +933,24 @@ fun TvLive(
         android.util.Log.i("LumaPlay", "央视回看标记 ${merged.size} 档 · ${info.name}")
     }
 
+    // 从「节目指南」点别的台的回看：先切台，等台就绪后再进回看。
+    var pendingCatchUp by remember { mutableStateOf<Pair<String, EPGProgram>?>(null) }
+    fun enterCatchUpOn(info: TVChannelInfo, program: EPGProgram) {
+        if (info.id == playingId) {
+            enterCatchUp(program)
+        } else {
+            pendingCatchUp = info.id to program
+            catchUp = null
+            playingId = info.id
+        }
+    }
+    LaunchedEffect(playingId, channel?.id) {
+        val pending = pendingCatchUp ?: return@LaunchedEffect
+        if (channel?.id != pending.first) return@LaunchedEffect
+        pendingCatchUp = null
+        enterCatchUp(pending.second)
+    }
+
     // 打开「我的」时先收起左侧面板：左右两块同时铺满会挤掉画面。
     fun openSettings() {
         signalOpenJob?.cancel()
@@ -1243,10 +1313,10 @@ fun TvLive(
                         }
                     },
                     onShowEPG = { openEpg() },
+                    onShowTonight = { leftPanel = LivePanel.Tonight },
                     onShowSignal = {
                         requestSignalPanel()
                     },
-                    onNextLine = { nextLine() },
                     onShowChannels = {
                         hiddenCount = health.hiddenCount()
                         leftPanel = LivePanel.Channels
@@ -1359,15 +1429,6 @@ fun TvLive(
                     TvKeyCoachBar()
                 }
 
-                // 右上角「我的」：鼠标可点，遥控器用菜单键。
-                TvMeChip(
-                    onOpen = { openSettings() },
-                    focusable = inputEnabled,
-                    modifier = Modifier
-                        .align(Alignment.TopEnd)
-                        .padding(top = 14.dp, end = 18.dp),
-                )
-
                 if (digits.isNotEmpty()) {
                     Text(
                         "换台 $digits",
@@ -1390,6 +1451,7 @@ fun TvLive(
                     numberById = numberById,
                     epg = epg,
                     now = now,
+                    localProvince = localProvince,
                     favoriteIds = favoriteIds,
                     recentIds = recentIds,
                     lineCountFor = { info -> linesOf(info).size },
@@ -1467,9 +1529,6 @@ fun TvLive(
                         Toast.makeText(context, "已切换线路 · 下次进台还用这条", Toast.LENGTH_SHORT).show()
                     },
                     onProbe = { probeLines(channel, force = true) },
-                    onNextLine = {
-                        if (nextLine()) leftPanel = null
-                    },
                     onSettings = {
                         leftPanel = null
                         onOpenSettings()
@@ -1526,6 +1585,51 @@ fun TvLive(
                     onSettings = {
                         leftPanel = null
                         onOpenSettings()
+                    },
+                    onClose = { leftPanel = null },
+                )
+
+                TvTonightPanelHost(
+                    visible = leftPanel == LivePanel.Tonight,
+                    source = tonightSource,
+                    channel = channel,
+                    followed = followedChannels,
+                    now = now,
+                    numberLabel = { info -> numberById[info.id] ?: "--" },
+                    reminders = reminders,
+                    // 节目单还没到也算加载中：只要以前同步成功过（lastSync > 0），就别显示成「没有节目单」。
+                    loading = epgLoading || (epg == null &&
+                        remember(epg) { ai.luma.android.tv.data.TvEpgCache.lastSync(context) > 0L }),
+                    onPlayChannel = { info ->
+                        leftPanel = null
+                        if (playingId != info.id) {
+                            catchUp = null
+                            playingId = info.id
+                        }
+                    },
+                    onBookProgram = { _, program ->
+                        if (bookProgram(program)) {
+                            Toast.makeText(context, "已预约《${program.title}》", Toast.LENGTH_SHORT).show()
+                        } else {
+                            Toast.makeText(context, "《${program.title}》已在预约里", Toast.LENGTH_SHORT).show()
+                        }
+                    },
+                    onCancelBooking = { _, program ->
+                        unbook(program)
+                        Toast.makeText(context, "已取消《${program.title}》的预约", Toast.LENGTH_SHORT).show()
+                    },
+                    onCatchUp = { info, program ->
+                        leftPanel = null
+                        enterCatchUpOn(info, program)
+                    },
+                    onToggleFollow = { info ->
+                        val added = ai.luma.android.tv.data.TonightFavorites.toggle(context, info.id)
+                        followedChannels = ai.luma.android.tv.data.TonightFavorites.load(context)
+                        Toast.makeText(
+                            context,
+                            if (added) "已关注「${info.name}」" else "已取消关注「${info.name}」",
+                            Toast.LENGTH_SHORT,
+                        ).show()
                     },
                     onClose = { leftPanel = null },
                 )

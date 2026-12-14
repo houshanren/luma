@@ -1,0 +1,1896 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="dark">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>拾光 TV · 影院详情页统一版（方案 A 深化）</title>
+<style>
+  :root {
+    color-scheme: dark;
+    --page: #08090c;
+    --card: #101218;
+    --bg: #0b0c10;
+    --surface: #14161c;
+    --surface2: #1c1f27;
+    --surface3: #252932;
+    --text: #f3efe6;
+    --text2: rgba(243, 239, 230, .70);
+    --text3: rgba(243, 239, 230, .50);
+    --line: rgba(255, 255, 255, .08);
+    --line-strong: rgba(255, 255, 255, .16);
+    --accent: #7eb0ff;
+    --accent-soft: rgba(126, 176, 255, .16);
+    --accent-ink: #17181d;
+    --tmdb: #45b9dd;
+    --douban: #4aa96a;
+    --sk-base: rgba(255, 255, 255, .065);
+    --sk-hi: rgba(255, 255, 255, .16);
+    --sk-line: rgba(255, 255, 255, .10);
+  }
+  html[data-theme="light"] {
+    color-scheme: light;
+    --page: #f4f5f7;
+    --card: #ffffff;
+    --bg: #ffffff;
+    --surface: #ffffff;
+    --surface2: #f2f3f5;
+    --surface3: #e6e8ec;
+    --text: #18181a;
+    --text2: #5c5c60;
+    --text3: #8a8a90;
+    --line: rgba(0, 0, 0, .09);
+    --line-strong: rgba(0, 0, 0, .16);
+    --accent: #2f6fd0;
+    --accent-soft: rgba(47, 111, 208, .12);
+    --accent-ink: #ffffff;
+    --tmdb: #0a92b8;
+    --douban: #2a8547;
+    --sk-base: rgba(0, 0, 0, .055);
+    --sk-hi: rgba(0, 0, 0, .10);
+    --sk-line: rgba(0, 0, 0, .09);
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    padding: 40px 32px 80px;
+    background: var(--page);
+    color: var(--text);
+    font-family: -apple-system, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+  header.page { max-width: 1320px; margin: 0 auto 22px; display: flex; align-items: flex-end; gap: 20px; flex-wrap: wrap; }
+  header.page h1 { margin: 0; font-size: 22px; letter-spacing: .4px; }
+  header.page p { margin: 8px 0 0; color: var(--text3); font-size: 13px; line-height: 1.8; max-width: 960px; }
+  .spacer { flex: 1; }
+  button.theme {
+    border: 1px solid var(--line-strong); background: var(--card); color: var(--text2);
+    padding: 8px 16px; border-radius: 999px; font-size: 12px; cursor: pointer; font-family: inherit;
+  }
+  main { max-width: 1320px; margin: 0 auto; }
+  .callout {
+    display: flex; gap: 10px; align-items: flex-start;
+    margin: 18px 0 0; padding: 13px 16px; border-radius: 12px;
+    background: var(--accent-soft); color: var(--text2); font-size: 12.5px; line-height: 1.8;
+    border: 1px solid var(--accent);
+  }
+  .callout b { color: var(--text); }
+  .callout .dot { flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--accent); margin-top: 7px; }
+
+  /* ---------- 模板骨架图 ---------- */
+  .wire-wrap {
+    margin-top: 26px; background: var(--card); border: 1px solid var(--line);
+    border-radius: 16px; padding: 18px;
+  }
+  .wire-head { display: flex; align-items: baseline; gap: 10px; margin-bottom: 12px; }
+  .wire-head b { font-size: 13px; }
+  .wire-head span { font-size: 11px; color: var(--text3); }
+  .wire { position: relative; aspect-ratio: 16 / 9; width: 100%; border-radius: 12px; background: var(--surface2); overflow: hidden; }
+  .wire .region {
+    position: absolute; border: 1px dashed var(--line-strong); border-radius: 8px;
+    font-size: 11.5px; color: var(--text3); padding: 10px 12px; line-height: 1.65;
+    background: var(--card);
+  }
+  .wire .region b { display: block; color: var(--text2); font-size: 12px; font-weight: 600; margin-bottom: 3px; }
+  .wire .r-hero { left: 3.2%; right: 3.2%; top: 3.4%; height: 58%; }
+  .wire .r-strip { left: 3.2%; right: 3.2%; top: 62.6%; height: 8.4%; border-style: solid; border-color: var(--accent); }
+  .wire .r-left { left: 3.2%; bottom: 3.4%; width: 25.5%; top: 73%; }
+  .wire .r-right { left: 31%; right: 3.2%; bottom: 3.4%; top: 73%; }
+  .wire .r-right::after {
+    content: "剧集 → 选集墙（5×2）　·　电影 → 相似推荐（5 竖版）";
+    position: absolute; right: 12px; bottom: 10px; font-size: 10px; color: var(--accent);
+  }
+  .wire-notes { display: flex; gap: 18px; flex-wrap: wrap; margin-top: 10px; font-size: 11px; color: var(--text3); }
+  .wire-notes span { border-left: 2px solid var(--accent); padding-left: 8px; }
+
+  /* ---------- 方案块 ---------- */
+  .option { margin: 40px 0 0; }
+  .opt-head { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; margin-bottom: 6px; }
+  .opt-no { font-size: 12px; font-weight: 700; letter-spacing: 1px; color: var(--accent); background: var(--accent-soft); border-radius: 999px; padding: 3px 10px; }
+  .opt-head h2 { margin: 0; font-size: 19px; letter-spacing: .3px; }
+  .opt-head .tag { font-size: 11px; color: var(--text3); border: 1px solid var(--line-strong); border-radius: 999px; padding: 2px 9px; }
+  .opt-desc { margin: 0 0 14px; font-size: 13px; line-height: 1.8; color: var(--text2); max-width: 1000px; }
+  .meta-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin: 0 0 18px; }
+  .meta-grid > div { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; }
+  .meta-grid b { display: block; font-size: 11px; color: var(--text3); font-weight: 600; margin-bottom: 5px; letter-spacing: .3px; }
+  .meta-grid span { font-size: 12px; color: var(--text2); line-height: 1.7; }
+
+  .frame-wrap { position: relative; width: 100%; overflow: hidden; border-radius: 18px; border: 1px solid var(--line-strong); background: var(--bg); box-shadow: 0 30px 70px rgba(0, 0, 0, .28); }
+  .frame { position: absolute; left: 0; top: 0; width: 1280px; height: 720px; transform-origin: top left; background: var(--bg); color: var(--text); overflow: hidden; }
+  .cap { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: 10px 2px 0; font-size: 11.5px; color: var(--text3); }
+  .cap .foc-dot { width: 9px; height: 9px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 4px var(--accent-soft); }
+  .demo-tag { position: absolute; right: 14px; bottom: 10px; font-size: 10px; letter-spacing: .5px; color: rgba(255, 255, 255, .38); border: 1px solid rgba(255, 255, 255, .14); border-radius: 999px; padding: 2px 8px; }
+  html[data-theme="light"] .demo-tag { color: rgba(0, 0, 0, .3); border-color: rgba(0, 0, 0, .12); }
+
+  /* ---------- 通用件 ---------- */
+  .btn { height: 44px; border-radius: 12px; padding: 0 18px; display: inline-flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 600; border: 1px solid transparent; background: none; color: inherit; font-family: inherit; white-space: nowrap; }
+  .btn .ic { font-size: 13px; line-height: 1; }
+  .btn.primary { background: var(--accent); color: var(--accent-ink); }
+  .btn.ghost { background: rgba(255, 255, 255, .10); color: #fff; border-color: rgba(255, 255, 255, .18); }
+  .btn.solid { background: var(--surface2); color: var(--text); border-color: var(--line); }
+  .btn.wait { background: var(--accent-soft); color: var(--accent); border: 1px dashed var(--accent); }
+  .btn.foc { box-shadow: 0 0 0 3px rgba(8, 9, 12, .88), 0 0 0 6px var(--accent), 0 0 34px rgba(126, 176, 255, .42); transform: scale(1.02); }
+  html[data-theme="light"] .btn.foc { box-shadow: 0 0 0 3px #fff, 0 0 0 6px var(--accent), 0 12px 26px rgba(47, 111, 208, .28); }
+  .pulse { width: 7px; height: 7px; border-radius: 50%; background: currentColor; animation: pl 1.4s ease-in-out infinite; }
+  @keyframes pl { 0%, 100% { opacity: .28; transform: scale(.8); } 50% { opacity: 1; transform: scale(1); } }
+
+  .chip { display: inline-flex; align-items: center; gap: 5px; font-size: 11px; color: rgba(255, 255, 255, .80); background: rgba(255, 255, 255, .10); border: 1px solid rgba(255, 255, 255, .16); border-radius: 999px; padding: 3px 9px; white-space: nowrap; }
+  .rate { display: inline-flex; align-items: baseline; gap: 5px; background: rgba(8, 9, 12, .42); border: 1px solid rgba(255, 255, 255, .16); border-radius: 999px; padding: 4px 11px; }
+  .rate b { font-size: 17px; font-weight: 700; color: #fff; letter-spacing: -.3px; }
+  .rate em { font-style: normal; font-size: 10px; color: rgba(255, 255, 255, .62); }
+  .rate small { font-size: 10px; color: rgba(255, 255, 255, .42); }
+  .dot { width: 6px; height: 6px; border-radius: 50%; display: inline-block; }
+  .dot.tmdb { background: var(--tmdb); }
+  .dot.douban { background: var(--douban); }
+  .avatar { width: 56px; height: 56px; border-radius: 50%; object-fit: cover; border: 1px solid rgba(255, 255, 255, .18); }
+  .cast-item { width: 56px; text-align: center; flex: none; }
+  .cast-item b { display: block; font-size: 10px; font-weight: 500; color: rgba(255, 255, 255, .82); margin-top: 4px; white-space: nowrap; }
+  .cast-item span { display: block; font-size: 8.5px; color: rgba(255, 255, 255, .40); white-space: nowrap; }
+  .src { display: inline-flex; align-items: center; gap: 6px; font-size: 10.5px; color: var(--text2); background: rgba(255, 255, 255, .06); border: 1px solid rgba(255, 255, 255, .14); border-radius: 8px; padding: 4px 8px; white-space: nowrap; }
+  .src.on { color: #fff; border-color: var(--accent); background: var(--accent-soft); }
+  .src i { font-style: normal; font-size: 8.5px; color: var(--accent); }
+  .src .ms { font-size: 9px; color: rgba(255, 255, 255, .38); }
+
+  /* ---------- 顶部 hero（三屏共用） ---------- */
+  .hero-img { position: absolute; left: 0; top: 0; width: 1280px; height: 446px; object-fit: cover; object-position: center 28%; }
+  .hero-scrim { position: absolute; inset: 0 0 auto 0; height: 446px; background: linear-gradient(90deg, rgba(6, 7, 10, .94) 0%, rgba(6, 7, 10, .80) 36%, rgba(6, 7, 10, .16) 70%, rgba(6, 7, 10, .34) 100%), linear-gradient(180deg, rgba(6, 7, 10, .30) 0%, rgba(6, 7, 10, 0) 32%, rgba(6, 7, 10, .58) 80%, var(--bg) 100%); }
+  .hero-copy { position: absolute; left: 48px; top: 28px; width: 700px; color: #fff; }
+  .crumb { font-size: 11px; color: rgba(255, 255, 255, .50); letter-spacing: .2px; }
+  .hero-top { display: flex; gap: 16px; margin-top: 8px; }
+  .hero-poster { width: 92px; height: 138px; border-radius: 9px; object-fit: cover; flex: none; border: 1px solid rgba(255, 255, 255, .22); box-shadow: 0 16px 34px rgba(0, 0, 0, .45); }
+  .hero-title { font-size: 40px; line-height: 1.05; font-weight: 700; letter-spacing: -1px; margin: 0; }
+  .hero-orig { margin-top: 7px; font-size: 11.5px; color: rgba(255, 255, 255, .56); }
+  .hero-orig b { color: rgba(255, 255, 255, .78); font-weight: 500; }
+  .hero-rates { display: flex; gap: 8px; margin-top: 11px; flex-wrap: wrap; align-items: center; }
+  .hero-syn { margin: 11px 0 0; font-size: 12px; line-height: 1.75; color: rgba(255, 255, 255, .62); max-width: 600px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  .hero-facts { margin-top: 7px; font-size: 10.5px; color: rgba(255, 255, 255, .44); }
+  .hero-actions { display: flex; gap: 9px; margin-top: 14px; align-items: center; }
+  .hero-prog { display: flex; align-items: center; gap: 10px; margin-top: 13px; width: 520px; }
+  .hero-prog .txt { font-size: 10.5px; color: rgba(255, 255, 255, .56); white-space: nowrap; }
+  .hero-prog .txt b { color: rgba(255, 255, 255, .88); font-weight: 600; }
+  .hero-prog .bar { flex: 1; height: 4px; border-radius: 2px; background: rgba(255, 255, 255, .20); overflow: hidden; }
+  .hero-prog .bar i { display: block; height: 100%; background: var(--accent); border-radius: 2px; }
+  .hero-prog .rest { font-size: 10.5px; color: rgba(255, 255, 255, .44); white-space: nowrap; }
+  .hero-srcrow { display: flex; align-items: center; gap: 6px; margin-top: 10px; flex-wrap: wrap; }
+  .hero-srcrow .lbl { font-size: 10.5px; color: rgba(255, 255, 255, .50); margin-right: 2px; }
+  .hero-srcrow .src { color: rgba(255, 255, 255, .86); background: rgba(255, 255, 255, .12); border-color: rgba(255, 255, 255, .20); }
+  .hero-srcrow .src.on { color: #fff; background: var(--accent-soft); border-color: var(--accent); }
+  .hero-srcrow .src .ms { color: rgba(255, 255, 255, .44); }
+
+  /* ---------- 底部双栏 ---------- */
+  .bottom { position: absolute; left: 48px; right: 48px; top: 452px; bottom: 22px; display: flex; gap: 32px; }
+  .col-left { width: 330px; flex: none; min-width: 0; }
+  .col-right { flex: 1; min-width: 0; }
+  .sec-head { display: flex; align-items: center; gap: 10px; height: 26px; }
+  .sec-head h4 { margin: 0; font-size: 13px; font-weight: 600; letter-spacing: .3px; }
+  .sec-head .sub { font-size: 10.5px; color: var(--text3); }
+  .sec-head .grow { flex: 1; }
+  .pill { font-size: 10.5px; color: var(--text2); border: 1px solid var(--line); background: var(--surface2); border-radius: 8px; padding: 3px 9px; white-space: nowrap; }
+  .pill b { font-weight: 600; color: var(--text); font-size: 10px; margin-left: 3px; }
+  .pill.on { color: var(--accent-ink); background: var(--accent); border-color: var(--accent); }
+  .pill.on b { color: inherit; opacity: .72; }
+  .cast-row { display: flex; gap: 8px; margin-top: 9px; }
+  .col-left .avatar { width: 64px; height: 64px; }
+  .col-left .cast-item { width: 64px; }
+  .now { margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--line); }
+  .now .t { font-size: 11px; font-weight: 600; color: var(--text); display: flex; gap: 7px; align-items: baseline; }
+  .now .t em { font-style: normal; font-size: 9px; color: var(--accent); border: 1px solid var(--accent); border-radius: 4px; padding: 0 4px; }
+  .now p { margin: 5px 0 0; font-size: 10.5px; line-height: 1.6; color: var(--text3); display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+  .fact { display: flex; gap: 6px; font-size: 10.5px; line-height: 1.5; min-width: 0; }
+  .fact span { color: var(--text3); flex: none; }
+  .fact b { color: var(--text2); font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .seasonline { display: flex; align-items: center; gap: 8px; margin-top: 11px; font-size: 10px; color: var(--text3); }
+  .seasonline .bar { flex: 1; height: 4px; border-radius: 2px; background: var(--surface3); overflow: hidden; }
+  .seasonline .bar i { display: block; height: 100%; width: 10%; background: var(--accent); }
+
+  /* ---------- 单集卡 ---------- */
+  .ep-card { position: relative; border-radius: 10px; overflow: hidden; background: var(--surface3); border: 1px solid rgba(255, 255, 255, .10); aspect-ratio: 16 / 9; flex: none; }
+  .ep-card > img.still { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: block; }
+  .ep-card > img.posterfill { position: absolute; inset: -12%; width: 124%; height: 124%; object-fit: cover; filter: blur(11px) saturate(1.1) brightness(.48); }
+  .ep-card .scrim { position: absolute; inset: 0; background: linear-gradient(180deg, rgba(0, 0, 0, .02) 38%, rgba(0, 0, 0, .84) 100%); }
+  .ep-card .no { position: absolute; left: 7px; top: 7px; z-index: 2; font-size: 10px; font-weight: 700; letter-spacing: .3px; color: #0b0c10; background: rgba(255, 255, 255, .92); border-radius: 5px; padding: 1px 5px; }
+  .ep-card .dur { position: absolute; right: 7px; top: 7px; z-index: 2; font-size: 9px; color: rgba(255, 255, 255, .78); background: rgba(0, 0, 0, .38); border-radius: 4px; padding: 1px 4px; }
+  .ep-card .name { position: absolute; left: 8px; right: 8px; bottom: 7px; z-index: 2; font-size: 11px; font-weight: 600; color: #fff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .ep-card .watch { position: absolute; right: 7px; bottom: 22px; z-index: 2; font-size: 9px; color: #fff; background: rgba(0, 0, 0, .52); border: 1px solid rgba(255, 255, 255, .18); border-radius: 999px; padding: 0 5px; }
+  .ep-card .bar { position: absolute; left: 0; right: 0; bottom: 0; height: 3px; background: rgba(255, 255, 255, .22); z-index: 2; }
+  .ep-card .bar i { display: block; height: 100%; background: var(--accent); }
+  .ep-card .ghostno { position: absolute; left: 9px; top: 50%; transform: translateY(-50%); font-size: 34px; font-weight: 800; letter-spacing: -1.5px; color: rgba(255, 255, 255, .16); }
+  .ep-card .ok { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%) scale(.9); z-index: 3; width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; background: rgba(255, 255, 255, .94); color: #0b0c10; font-size: 12px; opacity: 0; }
+  .ep-card.foc { box-shadow: 0 0 0 3px var(--accent), 0 0 0 8px var(--accent-soft), 0 18px 34px rgba(0, 0, 0, .52); z-index: 4; transform: scale(1.05); }
+  .ep-card.foc .ok { opacity: 1; }
+  .ep-card.done .name { color: rgba(255, 255, 255, .62); }
+
+  .ep-grid { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px; margin-top: 8px; }
+
+  /* ---------- 电影：相似推荐 ---------- */
+  .sim-row { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 14px; margin-top: 8px; }
+  .sim-card { min-width: 0; }
+  .sim-card .poster { position: relative; border-radius: 10px; overflow: hidden; height: 172px; border: 1px solid var(--line-strong); background: var(--surface3); }
+  .sim-card .poster img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .sim-card .poster .scrim { position: absolute; inset: 0; background: linear-gradient(180deg, transparent 62%, rgba(0, 0, 0, .72) 100%); }
+  .sim-card .poster .sc { position: absolute; left: 7px; bottom: 7px; font-size: 10px; font-weight: 700; color: #fff; }
+  .sim-card .poster .yr { position: absolute; right: 7px; top: 7px; font-size: 9px; color: rgba(255, 255, 255, .82); background: rgba(0, 0, 0, .42); border-radius: 4px; padding: 1px 5px; }
+  .sim-card .t { margin-top: 6px; font-size: 11px; font-weight: 600; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .sim-card .m { margin-top: 2px; font-size: 9.5px; color: var(--text3); }
+  .sim-card.foc .poster { box-shadow: 0 0 0 3px var(--accent), 0 0 0 8px var(--accent-soft), 0 18px 34px rgba(0, 0, 0, .5); }
+  .sim-card.foc .t { color: var(--accent); }
+
+  /* ---------- 解析中骨架（按新版界面同构） ---------- */
+  .sk { position: relative; overflow: hidden; background: linear-gradient(180deg, var(--sk-base), var(--sk-line)); border-radius: 8px; }
+  .sk::after {
+    content: ""; position: absolute; inset: 0;
+    background: linear-gradient(100deg, transparent 18%, var(--sk-hi) 48%, transparent 78%);
+    transform: translateX(-110%);
+    animation: sk-sweep 2.2s cubic-bezier(.4, 0, .2, 1) infinite;
+  }
+  @keyframes sk-sweep { 0% { transform: translateX(-110%); } 55%, 100% { transform: translateX(110%); } }
+  .sk-line { display: block; height: 9px; border-radius: 5px; background: var(--sk-line); }
+  .sk-line.thin { height: 7px; }
+  .sk-pill { height: 30px; border-radius: 999px; }
+  .sk-circle { border-radius: 50%; }
+  .sk-fill { position: absolute; inset: 0; border-radius: inherit; }
+  .sk-fill::after { border-radius: inherit; }
+
+  .hero-poster-sk { width: 92px; height: 138px; border-radius: 9px; flex: none; }
+  .hero-title-sk { width: 200px; height: 38px; border-radius: 9px; margin-top: 4px; }
+  .hero-meta-sk { display: flex; gap: 8px; margin-top: 12px; }
+  .hero-rates-sk { display: flex; gap: 8px; margin-top: 11px; }
+  .hero-rates-sk .sk-pill { width: 150px; }
+  .hero-syn-sk { margin-top: 12px; width: 560px; display: flex; flex-direction: column; gap: 7px; }
+
+  .cast-sk { width: 60px; text-align: center; flex: none; }
+  .cast-sk .sk-circle { width: 54px; height: 54px; margin: 0 auto 7px; }
+  .cast-sk .sk-line { width: 40px; margin: 0 auto 4px; }
+
+  .ep-skel { position: relative; border-radius: 10px; overflow: hidden; aspect-ratio: 16 / 9; border: 1px solid var(--line); background: var(--surface2); }
+  .ep-skel .sk-fill { opacity: .85; }
+  .ep-skel .sk-ep {
+    position: absolute; left: 8px; top: 8px; z-index: 2;
+    font-size: 9.5px; font-weight: 700; color: var(--text3);
+    background: rgba(255, 255, 255, .06); border: 1px solid var(--line);
+    border-radius: 5px; padding: 1px 6px; letter-spacing: .3px;
+  }
+  .ep-skel .sk-cap { position: absolute; left: 9px; right: 9px; bottom: 9px; z-index: 2; display: flex; flex-direction: column; gap: 6px; }
+  .ep-skel .sk-cap .sk-line { background: var(--sk-line); }
+  .ep-skel.queued { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent-soft); }
+  .ep-skel.queued .sk-fill { opacity: .35; }
+  .ep-skel.queued .sk-ep { color: var(--accent); border-color: var(--accent); background: var(--accent-soft); }
+  .ep-skel .queue {
+    position: absolute; right: 8px; top: 8px; z-index: 2;
+    font-size: 9px; color: var(--accent); background: var(--accent-soft);
+    border: 1px solid var(--accent); border-radius: 999px; padding: 1px 7px;
+  }
+  .ep-skel .sk-play {
+    position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%);
+    width: 34px; height: 34px; border-radius: 50%; z-index: 2;
+    background: var(--accent); color: var(--accent-ink);
+    display: grid; place-items: center; font-size: 12px; opacity: .92;
+  }
+
+  .pending-note { display: flex; align-items: center; gap: 9px; margin-top: 10px; font-size: 10.5px; color: var(--text3); }
+  .pending-note .pulse { color: var(--accent); }
+  .pending-note b { color: var(--text2); font-weight: 500; }
+
+  /* ---------- 规范区 ---------- */
+  .spec { margin: 56px 0 0; }
+  .spec h2 { font-size: 19px; margin: 0 0 6px; letter-spacing: .3px; }
+  .spec .lead { font-size: 13px; color: var(--text2); line-height: 1.8; margin: 0 0 16px; max-width: 1000px; }
+  .spec h4 { font-size: 13px; margin: 26px 0 10px; color: var(--text); letter-spacing: .3px; }
+  .spec h4 span { font-size: 11px; color: var(--text3); font-weight: 400; margin-left: 8px; }
+  .fallback-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
+  .fcard { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 12px; }
+  .fcard .shot { position: relative; border-radius: 9px; overflow: hidden; aspect-ratio: 16 / 9; background: var(--surface3); }
+  .fcard .shot > img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+  .fcard .shot .posterfill { position: absolute; inset: -12%; width: 124%; height: 124%; object-fit: cover; filter: blur(9px) brightness(.5) saturate(1.1); }
+  .fcard .shot .scrim { position: absolute; inset: 0; background: linear-gradient(180deg, transparent 40%, rgba(0, 0, 0, .82) 100%); }
+  .fcard .shot .ghostno { position: absolute; left: 16px; top: 50%; transform: translateY(-50%); font-size: 56px; font-weight: 800; letter-spacing: -3px; color: rgba(255, 255, 255, .15); }
+  .fcard .shot .no { position: absolute; left: 10px; top: 10px; font-size: 11px; font-weight: 700; color: #0b0c10; background: rgba(255, 255, 255, .92); border-radius: 5px; padding: 1px 6px; }
+  .fcard .shot .name { position: absolute; left: 11px; bottom: 10px; font-size: 13px; font-weight: 600; color: #fff; }
+  .fcard .shot .hint { position: absolute; right: 10px; top: 10px; font-size: 9.5px; color: rgba(255, 255, 255, .7); background: rgba(0, 0, 0, .42); border: 1px solid rgba(255, 255, 255, .18); border-radius: 999px; padding: 1px 7px; }
+  .fcard b { display: block; font-size: 12px; margin: 10px 0 4px; }
+  .fcard p { margin: 0; font-size: 11.5px; line-height: 1.7; color: var(--text3); }
+
+  .state-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
+  .scard { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 12px; }
+  .scard .shot { position: relative; border-radius: 9px; overflow: hidden; aspect-ratio: 16 / 9; background: var(--surface3); }
+  .scard .shot > img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+  .scard .shot .scrim { position: absolute; inset: 0; background: linear-gradient(180deg, transparent 38%, rgba(0, 0, 0, .84) 100%); }
+  .scard .shot .skel { position: absolute; inset: 0; }
+  .scard .shot .epno { position: absolute; left: 9px; top: 9px; font-size: 10px; font-weight: 700; color: #0b0c10; background: rgba(255, 255, 255, .92); border-radius: 5px; padding: 1px 5px; }
+  .scard .shot .epname { position: absolute; left: 10px; bottom: 9px; font-size: 12px; font-weight: 600; color: #fff; }
+  .scard .shot .tag { position: absolute; right: 9px; top: 9px; font-size: 9.5px; color: #fff; background: rgba(0, 0, 0, .5); border: 1px solid rgba(255, 255, 255, .2); border-radius: 999px; padding: 1px 6px; }
+  .scard .shot .pbar { position: absolute; left: 0; right: 0; bottom: 0; height: 3px; background: rgba(255, 255, 255, .22); }
+  .scard .shot .pbar i { display: block; height: 100%; width: 43%; background: var(--accent); }
+  .scard .shot .midmsg { position: absolute; inset: 0; display: grid; place-items: center; text-align: center; font-size: 10.5px; color: var(--text2); line-height: 1.6; }
+  .scard b { display: block; font-size: 12px; margin: 10px 0 4px; }
+  .scard p { margin: 0; font-size: 11.5px; line-height: 1.7; color: var(--text3); }
+
+  .control-demo { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 20px; position: relative; overflow: hidden; min-height: 232px; }
+  .control-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .control-row + .control-row { margin-top: 12px; }
+  .control-row .label { font-size: 11px; color: var(--text3); width: 62px; flex: none; }
+  .bigpill { font-size: 12px; color: var(--text2); background: var(--surface2); border: 1px solid var(--line); border-radius: 9px; padding: 6px 12px; }
+  .bigpill b { font-size: 10px; margin-left: 5px; opacity: .65; font-weight: 500; }
+  .bigpill.on { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+  .bigpill.foc { box-shadow: 0 0 0 2px var(--bg), 0 0 0 5px var(--accent); }
+  .jump-osd { position: absolute; right: 24px; bottom: 24px; width: 320px; background: var(--surface); border: 1px solid var(--line-strong); border-radius: 14px; padding: 14px 16px; box-shadow: 0 24px 60px rgba(0, 0, 0, .45); }
+  .jump-osd .t { font-size: 11px; color: var(--text3); }
+  .jump-osd .in { display: flex; align-items: baseline; gap: 6px; margin-top: 8px; }
+  .jump-osd .d { width: 38px; height: 46px; border-radius: 8px; display: grid; place-items: center; font-size: 24px; font-weight: 700; background: var(--surface3); border: 1px solid var(--line); }
+  .jump-osd .d.on { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+  .jump-osd .tl { font-size: 11px; color: var(--text3); margin-left: 4px; }
+  .jump-osd .h { margin-top: 9px; font-size: 10px; color: var(--text3); }
+
+  .play-states { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
+  .pstate { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 16px; }
+  .pstate .b { display: inline-flex; height: 44px; align-items: center; gap: 8px; border-radius: 12px; padding: 0 18px; font-size: 13.5px; font-weight: 600; background: var(--accent); color: var(--accent-ink); }
+  .pstate .b.wait { background: var(--accent-soft); color: var(--accent); border: 1px dashed var(--accent); }
+  .pstate b.h { display: block; font-size: 12px; margin: 12px 0 4px; }
+  .pstate p { margin: 0; font-size: 11.5px; line-height: 1.7; color: var(--text3); }
+
+  .table-wrap { overflow-x: auto; border: 1px solid var(--line); border-radius: 14px; background: var(--card); }
+  table { width: 100%; border-collapse: collapse; min-width: 720px; }
+  th, td { text-align: left; font-size: 12px; padding: 11px 14px; border-bottom: 1px solid var(--line); vertical-align: top; line-height: 1.65; }
+  th { font-weight: 600; color: var(--text3); font-size: 11px; letter-spacing: .3px; background: var(--surface2); }
+  td { color: var(--text2); }
+  td:first-child { color: var(--text); font-weight: 500; white-space: nowrap; }
+  tr:last-child td { border-bottom: 0; }
+  .note { margin-top: 22px; padding: 16px 18px; border-radius: 14px; border: 1px dashed var(--line-strong); background: var(--surface2); font-size: 12.5px; line-height: 1.85; color: var(--text2); }
+  .note b { color: var(--text); }
+  .kv { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
+  .kv span { font-size: 11.5px; color: var(--text2); border: 1px solid var(--line); border-radius: 999px; padding: 3px 10px; background: var(--surface2); }
+  footer { max-width: 1320px; margin: 44px auto 0; font-size: 11px; color: var(--text3); text-align: center; letter-spacing: .3px; }
+
+  /* ---------- Hero 可补数据选择器 ---------- */
+  .hd-wrap { display: grid; grid-template-columns: 396px minmax(0, 1fr); gap: 18px; margin-top: 16px; align-items: start; }
+  .hd-group + .hd-group { margin-top: 14px; }
+  .hd-group h5 { margin: 0 0 8px; font-size: 11px; color: var(--text2); font-weight: 600; letter-spacing: .4px; }
+  .hd-group h5 span { font-weight: 400; color: var(--text3); margin-left: 6px; }
+  .hd-opt { display: flex; align-items: flex-start; gap: 9px; padding: 9px 11px; border: 1px solid var(--line); border-radius: 10px; background: var(--card); cursor: pointer; }
+  .hd-opt + .hd-opt { margin-top: 6px; }
+  .hd-opt input { appearance: none; -webkit-appearance: none; width: 14px; height: 14px; margin: 2px 0 0; border-radius: 4px; border: 1px solid var(--line-strong); background: var(--surface2); flex: none; position: relative; cursor: pointer; }
+  .hd-opt input:checked { background: var(--accent); border-color: var(--accent); }
+  .hd-opt input:checked::after { content: "✓"; position: absolute; inset: 0; display: grid; place-items: center; font-size: 10px; color: var(--accent-ink); font-weight: 700; }
+  .hd-opt .tx { flex: 1; min-width: 0; }
+  .hd-opt .nm { display: block; font-size: 12px; color: var(--text2); }
+  .hd-opt.on { border-color: var(--line-strong); }
+  .hd-opt.on .nm { color: var(--text); }
+  .hd-opt .vl { display: block; margin-top: 3px; font-size: 10.5px; color: var(--text3); }
+  .hd-opt .tg { flex: none; font-size: 9px; border-radius: 999px; padding: 1px 7px; border: 1px solid var(--line); color: var(--text3); margin-top: 1px; white-space: nowrap; }
+  .hd-opt .tg.rec { color: var(--accent); border-color: var(--accent); background: var(--accent-soft); }
+  .hd-opt .tg.no { color: #d98b6a; border-color: rgba(217, 139, 106, .45); background: rgba(217, 139, 106, .12); }
+  .hd-presets { display: flex; gap: 7px; flex-wrap: wrap; margin: 0 0 12px; }
+  .hd-presets button { font-family: inherit; font-size: 11px; color: var(--text2); background: var(--surface2); border: 1px solid var(--line); border-radius: 999px; padding: 5px 12px; cursor: pointer; }
+  .hd-presets button:hover { border-color: var(--accent); color: var(--text); }
+  .hd-prev { position: sticky; top: 18px; border-radius: 16px; overflow: hidden; border: 1px solid var(--line-strong); background: #0b0c10; }
+  .hd-prev .bgimg { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: center 26%; }
+  .hd-prev .shade { position: absolute; inset: 0; background: linear-gradient(90deg, rgba(6, 7, 10, .95) 0%, rgba(6, 7, 10, .74) 54%, rgba(6, 7, 10, .38) 100%); }
+  .hd-prev .inner { position: relative; padding: 20px 22px 20px; color: #fff; }
+  .hd-prev .crumb { font-size: 10.5px; color: rgba(255, 255, 255, .5); }
+  .hd-top { display: flex; gap: 14px; margin-top: 10px; }
+  .hd-title { font-size: 28px; font-weight: 700; letter-spacing: -.6px; line-height: 1.1; }
+  .hd-orig { margin-top: 6px; font-size: 10.5px; color: rgba(255, 255, 255, .56); line-height: 1.9; }
+  .hd-orig b { color: rgba(255, 255, 255, .8); font-weight: 500; }
+  .hd-orig .chip { margin-left: 4px; vertical-align: 1px; }
+  .hd-rates { display: flex; gap: 7px; margin-top: 9px; flex-wrap: wrap; align-items: center; }
+  .hd-rates .rate b { font-size: 15px; }
+  .hd-rates .rate { padding: 3px 10px; }
+  .hd-syn { margin: 10px 0 0; font-size: 11px; line-height: 1.7; color: rgba(255, 255, 255, .6); max-width: 500px; }
+  .hd-facts { margin-top: 7px; font-size: 10px; line-height: 1.9; color: rgba(255, 255, 255, .46); }
+  .hd-facts b { color: rgba(255, 255, 255, .72); font-weight: 500; }
+  .hd-heat { display: flex; gap: 6px; margin-top: 9px; flex-wrap: wrap; }
+  .hd-heat .hchip { font-size: 10px; color: rgba(255, 255, 255, .78); background: rgba(255, 255, 255, .1); border: 1px solid rgba(255, 255, 255, .16); border-radius: 999px; padding: 2px 9px; }
+  .hd-count { margin-top: 12px; padding-top: 10px; border-top: 1px solid rgba(255, 255, 255, .12); font-size: 10px; color: rgba(255, 255, 255, .42); }
+  .hd-count b { color: #fff; }
+  .hd-count i { font-style: normal; color: var(--accent); }
+
+  /* ---------- 浅色 hero 过渡方案 ---------- */
+  .lt-now { margin-top: 14px; border-radius: 14px; overflow: hidden; border: 1px solid var(--line); background: #fff; }
+  .lt-now .bar { padding: 10px 14px; font-size: 11px; color: #8a8a90; display: flex; gap: 8px; align-items: center; }
+  .lt-now .bar b { color: #c0392b; font-weight: 600; }
+  .lt-now .shot { position: relative; height: 170px; overflow: hidden; background: #fff; }
+  .lt-now .shot img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: center 30%; }
+  .lt-now .shot .fade { position: absolute; inset: 0; background: linear-gradient(180deg, rgba(6,7,10,.92) 0%, rgba(6,7,10,.55) 40%, rgba(6,7,10,.16) 66%, #fff 100%); }
+  .lt-now .shot .copy { position: absolute; left: 20px; top: 16px; color: #fff; }
+  .lt-now .shot .title { font-size: 20px; font-weight: 700; }
+  .lt-now .shot .sub { font-size: 9.5px; color: rgba(255,255,255,.7); margin-top: 4px; }
+  .lt-now .shot .src { position: absolute; left: 20px; bottom: 12px; font-size: 10px; color: rgba(255,255,255,.5); }
+  .lt-now .shot .src i { font-style: normal; border: 1px solid rgba(255,255,255,.3); border-radius: 999px; padding: 1px 7px; margin-left: 5px; color: rgba(255,255,255,.72); }
+  .lt-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; margin-top: 16px; }
+  .lt-card { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 14px; }
+  .lt-card > b { display: block; font-size: 12.5px; margin: 12px 0 5px; }
+  .lt-card > b i { font-style: normal; font-size: 9px; color: var(--accent); border: 1px solid var(--accent); background: var(--accent-soft); border-radius: 999px; padding: 1px 7px; margin-left: 6px; vertical-align: 1px; }
+  .lt-card > p { margin: 0; font-size: 11.5px; line-height: 1.75; color: var(--text3); }
+  .lt-cost { margin-top: 9px; font-size: 10px; line-height: 1.7; color: var(--text3); border-top: 1px dashed var(--line); padding-top: 7px; }
+  .lt-shot { position: relative; height: 236px; border-radius: 12px; overflow: hidden; background: #f4f5f7; color: #18181a; }
+  .lt-shot .lt-img { position: absolute; object-fit: cover; }
+  .lt-shot .lt-title { font-size: 20px; font-weight: 700; letter-spacing: -.4px; line-height: 1.15; }
+  .lt-shot .lt-sub { font-size: 9.5px; color: rgba(255,255,255,.72); margin-top: 4px; }
+  .lt-shot .lt-rates { display: flex; gap: 5px; margin-top: 7px; }
+  .lt-shot .lt-pill { font-size: 9px; border-radius: 999px; padding: 2px 8px; border: 1px solid rgba(255,255,255,.28); background: rgba(10,11,14,.34); color: #fff; }
+  .lt-shot .lt-play { display: inline-flex; align-items: center; gap: 4px; font-size: 9.5px; font-weight: 600; color: #fff; background: #e2661c; border-radius: 8px; padding: 5px 11px; margin-top: 9px; }
+  .lt-shot .lt-src { font-size: 9.5px; color: rgba(255,255,255,.62); margin-top: 8px; }
+  .lt-shot .lt-src i { font-style: normal; border: 1px solid rgba(255,255,255,.22); background: rgba(10,11,14,.28); border-radius: 999px; padding: 1px 6px; margin-left: 4px; }
+  .lt-panel { position: absolute; left: 0; right: 0; bottom: 0; height: 52px; background: #fff; border-top: 1px solid #e9eaee; display: flex; align-items: center; gap: 18px; padding: 0 16px; font-size: 10.5px; color: #333; }
+  .lt-panel b { font-size: 11px; }
+  .lt-panel span { color: #8a8a90; }
+  .lt-a .lt-img { left: 14px; right: 14px; top: 12px; width: calc(100% - 28px); height: 148px; border-radius: 12px; }
+  .lt-a .lt-fade { position: absolute; left: 14px; right: 14px; top: 12px; height: 148px; border-radius: 12px; background: linear-gradient(180deg, rgba(6,7,10,.55) 0%, rgba(6,7,10,.12) 45%, rgba(6,7,10,.55) 100%); }
+  .lt-a .lt-copy { position: absolute; left: 30px; top: 26px; color: #fff; }
+  .lt-a .lt-panel { left: 0; right: 0; bottom: 0; height: 60px; border: 0; border-radius: 12px 12px 0 0; box-shadow: 0 -10px 30px rgba(0,0,0,.10); border-top: 0; }
+  .lt-b .lt-img { left: 0; top: 0; width: 100%; height: 100%; }
+  .lt-b .lt-fade { position: absolute; inset: 0; background: linear-gradient(180deg, rgba(6,7,10,.80) 0%, rgba(6,7,10,.34) 34%, rgba(255,255,255,.86) 74%, #fff 100%); }
+  .lt-b .lt-copy { position: absolute; left: 20px; top: 16px; color: #fff; }
+  .lt-b .lt-dark { position: absolute; left: 20px; right: 20px; bottom: 60px; color: #333; }
+  .lt-b .lt-dark .row { display: inline-block; font-size: 9.5px; color: #3a3a3e; background: #f2f3f5; border: 1px solid #e2e3e8; border-radius: 999px; padding: 2px 8px; margin-bottom: 6px; }
+  .lt-b .lt-dark .chips { display: flex; gap: 5px; flex-wrap: wrap; }
+  .lt-b .lt-dark .chips i { font-style: normal; font-size: 9px; color: #444; background: #f2f3f5; border: 1px solid #e2e3e8; border-radius: 999px; padding: 2px 8px; }
+  .lt-b .lt-dark .chips i.on { color: #c2521a; border-color: #e2661c; background: #fff2e8; }
+  .lt-c .lt-img { right: 0; top: 0; width: 56%; height: 100%; border-radius: 0 12px 12px 0; }
+  .lt-c .lt-copy { position: absolute; left: 18px; top: 18px; width: 44%; color: #18181a; }
+  .lt-c .lt-copy .lt-sub { color: #7a7a80; }
+  .lt-c .lt-copy .lt-pill { color: #333; background: #f2f3f5; border-color: #e2e3e8; }
+  .lt-c .lt-copy .lt-src { color: #6a6a70; }
+  .lt-c .lt-copy .lt-src i { color: #444; background: #f7f7f9; border-color: #e2e3e8; }
+  .lt-c .lt-panel { display: none; }
+  .lt-d .lt-img { left: 0; top: 0; width: 100%; height: 100%; filter: saturate(.9); }
+  .lt-d .lt-veil { position: absolute; inset: 0; background: linear-gradient(180deg, rgba(255,255,255,.62) 0%, rgba(255,255,255,.38) 46%, rgba(255,255,255,.82) 100%); }
+  .lt-d .lt-copy { position: absolute; left: 20px; top: 18px; color: #18181a; }
+  .lt-d .lt-copy .lt-sub { color: #5c5c60; }
+  .lt-d .lt-copy .lt-pill { color: #333; background: rgba(255,255,255,.8); border-color: rgba(0,0,0,.10); }
+  .lt-d .lt-copy .lt-src { color: #444; }
+  .lt-d .lt-copy .lt-src i { color: #333; background: rgba(255,255,255,.7); border-color: rgba(0,0,0,.10); }
+  .lt-d .lt-panel { background: rgba(255,255,255,.82); backdrop-filter: blur(10px); border-top: 1px solid rgba(0,0,0,.06); }
+  /* ---------- 图片自适应方案 ---------- */
+  .if-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; margin-top: 16px; }
+  .if-card { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 12px; }
+  .if-card > b { display: block; font-size: 12px; margin: 10px 0 5px; }
+  .if-card > b i { font-style: normal; font-size: 9px; color: var(--accent); border: 1px solid var(--accent); background: var(--accent-soft); border-radius: 999px; padding: 1px 6px; margin-left: 5px; vertical-align: 1px; }
+  .if-card > p { margin: 0; font-size: 11px; line-height: 1.7; color: var(--text3); }
+  .if-cost { margin-top: 8px; font-size: 9.5px; line-height: 1.65; color: var(--text3); border-top: 1px dashed var(--line); padding-top: 6px; }
+  .shot16 { position: relative; aspect-ratio: 16 / 9; border-radius: 9px; overflow: hidden; background: #14161c; }
+  .shot16 > img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: center; }
+  .shot16 .fill { position: absolute; inset: -10%; background-size: cover; background-position: center; filter: blur(16px) brightness(.5); }
+  .shot16 img.contain { object-fit: contain; filter: drop-shadow(0 6px 16px rgba(0, 0, 0, .5)); }
+  .shot16.duo { display: flex; background: linear-gradient(100deg, #14161c, #2a2f3a); }
+  .shot16.duo > img { position: static; width: 38%; height: 100%; object-fit: cover; object-position: center top; flex: none; }
+  .shot16.duo .tx { flex: 1; display: flex; flex-direction: column; justify-content: center; padding: 0 10px; }
+  .shot16.duo .tx b { font-size: 11px; color: #fff; }
+  .shot16.duo .tx span { font-size: 10px; color: rgba(255, 255, 255, .72); margin-top: 3px; }
+  .shot16.duo .tx em { font-style: normal; font-size: 8.5px; line-height: 1.5; color: rgba(255, 255, 255, .42); margin-top: 6px; }
+
+  /* ---------- 返回入口方案 ---------- */
+  .bk-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; margin-top: 16px; }
+  .bk-card { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 12px; }
+  .bk-card > b { display: block; font-size: 12px; margin: 10px 0 5px; }
+  .bk-card > b i { font-style: normal; font-size: 9px; color: var(--accent); border: 1px solid var(--accent); background: var(--accent-soft); border-radius: 999px; padding: 1px 6px; margin-left: 5px; vertical-align: 1px; }
+  .bk-card > p { margin: 0; font-size: 11px; line-height: 1.7; color: var(--text3); }
+  .bk-cost { margin-top: 8px; font-size: 9.5px; line-height: 1.65; color: var(--text3); border-top: 1px dashed var(--line); padding-top: 6px; }
+  .bk-shot { position: relative; aspect-ratio: 16 / 9; border-radius: 9px; overflow: hidden; background: #0f1116; }
+  .bk-shot .bd { position: absolute; inset: 0; background: radial-gradient(120% 100% at 70% 30%, #363c48 0%, #1d2129 55%, #0d0f13 100%); }
+  .bk-shot .scrim { position: absolute; inset: 0; background: linear-gradient(90deg, rgba(0,0,0,.78), rgba(0,0,0,.16) 62%, rgba(0,0,0,.42)); }
+  .bk-poster { position: absolute; left: 9px; top: 26px; width: 26px; height: 39px; border-radius: 3px; background: linear-gradient(160deg, #59616f, #22262e); box-shadow: 0 4px 10px rgba(0,0,0,.55); }
+  .bk-title { position: absolute; left: 43px; top: 26px; font-size: 12px; font-weight: 700; color: #fff; letter-spacing: .2px; }
+  .bk-sub { position: absolute; left: 43px; top: 43px; font-size: 7px; color: rgba(255,255,255,.45); }
+  .bk-row { position: absolute; left: 9px; bottom: 8px; display: flex; gap: 4px; align-items: center; }
+  .bk-row i { font-style: normal; font-size: 6.5px; color: #fff; border: 1px solid rgba(255,255,255,.22); background: rgba(255,255,255,.08); border-radius: 4px; padding: 2px 5px; white-space: nowrap; }
+  .bk-row i.on { border-color: var(--accent); background: var(--accent-soft); }
+  .bk-fab { position: absolute; left: 9px; top: 8px; display: grid; place-items: center; width: 15px; height: 15px; border-radius: 999px; font-size: 8px; color: #fff; background: rgba(255,255,255,.18); border: 1px solid rgba(255,255,255,.34); }
+  .bk-fab.wide { width: auto; padding: 0 7px; display: flex; gap: 3px; font-size: 7px; }
+  .bk-fab.foc { border: 2px solid var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+  .bk-badge { position: absolute; left: 3px; top: 20px; width: 13px; height: 13px; border-radius: 999px; display: grid; place-items: center; font-size: 7px; color: #fff; background: rgba(0,0,0,.55); border: 1px solid rgba(255,255,255,.35); }
+  .bk-badge.foc { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent-soft); }
+  .bk-hint { position: absolute; right: 8px; bottom: 8px; font-size: 6.5px; color: rgba(255,255,255,.58); }
+
+  /* ---------- 筛选 / 源面板改版方案 ---------- */
+  .fk-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; margin-top: 16px; }
+  .fk-card { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 12px; }
+  .fk-card > b { display: block; font-size: 12.5px; margin: 11px 0 5px; }
+  .fk-card > b i { font-style: normal; font-size: 9px; color: var(--accent); border: 1px solid var(--accent); background: var(--accent-soft); border-radius: 999px; padding: 1px 6px; margin-left: 5px; vertical-align: 1px; }
+  .fk-card > p { margin: 0; font-size: 11px; line-height: 1.75; color: var(--text3); }
+  .fk-cost { margin-top: 8px; font-size: 9.5px; line-height: 1.65; color: var(--text3); border-top: 1px dashed var(--line); padding-top: 6px; }
+  .fk-shot { position: relative; aspect-ratio: 16 / 9; border-radius: 9px; overflow: hidden; background: var(--surface2); border: 1px solid var(--line); }
+  .fk-wall { position: absolute; inset: 0; padding: 5% 3.5% 5% 46%; display: grid; grid-template-columns: repeat(3, 1fr); grid-auto-rows: 1fr; gap: 3px; }
+  .fk-wall i { border-radius: 3px; background: var(--surface3); opacity: .5; }
+  .fk-drawer { position: absolute; left: 0; top: 0; bottom: 0; width: 44%; background: var(--bg); border-right: 1px solid var(--line); padding: 4% 3.5%; display: flex; flex-direction: column; gap: 2px; box-shadow: 10px 0 22px rgba(0, 0, 0, .22); }
+  .fk-drawer.wide { width: 54%; }
+  .drw-t { font-size: 8px; font-weight: 700; color: var(--text); line-height: 1.2; }
+  .drw-t span { font-size: 5px; font-weight: 400; color: var(--text3); margin-left: 3px; }
+  .drw-s { font-size: 5px; color: var(--text3); line-height: 1.55; }
+  .drw-tabs { display: flex; gap: 3px; margin-top: 2px; }
+  .drw-tab { font-size: 5px; padding: 2px 5px; border-radius: 999px; border: 1px solid var(--line); background: var(--surface); color: var(--text3); }
+  .drw-tab.on { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); font-weight: 700; }
+  .drw-tab em { font-style: normal; font-size: 4px; opacity: .72; margin-left: 1px; }
+  .drw-group { display: flex; align-items: baseline; gap: 3px; margin-top: 3px; }
+  .drw-group b { font-size: 6px; color: var(--text); }
+  .drw-group span { font-size: 4.5px; color: var(--text3); }
+  .drw-chips { display: flex; flex-wrap: wrap; gap: 3px; margin-top: 1px; }
+  .chip { font-size: 5px; padding: 2px 5px; border-radius: 5px; border: 1px solid var(--line); background: var(--surface); color: var(--text2); white-space: nowrap; }
+  .chip.on { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); font-weight: 700; }
+  .chip.dash { border-style: dashed; color: var(--text3); }
+  .drw-preview { font-size: 5px; color: var(--accent); margin-top: 2px; }
+  .drw-foot { margin-top: auto; display: flex; gap: 3px; align-items: center; }
+  .drw-btn { font-size: 5px; padding: 2.5px 6px; border-radius: 5px; border: 1px solid var(--line); background: var(--surface); color: var(--text2); }
+  .drw-btn.on { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); font-weight: 700; }
+  .drw-split { display: grid; grid-template-columns: 30% 1fr; gap: 4px; flex: 1; margin-top: 2px; min-height: 0; }
+  .drw-side { display: flex; flex-direction: column; gap: 2px; border-right: 1px solid var(--line); padding-right: 3px; }
+  .drw-side i { font-style: normal; font-size: 5px; color: var(--text2); padding: 2px 3px; border-radius: 3px; }
+  .drw-side i.on { background: var(--accent-soft); color: var(--accent); font-weight: 700; }
+  .drw-main { display: flex; flex-direction: column; gap: 3px; min-height: 0; }
+  .drw-slide { position: relative; height: 9px; margin: 2px 0 0; }
+  .drw-slide::before { content: ""; position: absolute; left: 0; right: 0; top: 4px; height: 2px; border-radius: 2px; background: var(--line-strong); }
+  .drw-slide::after { content: ""; position: absolute; left: 0; width: 22%; top: 2px; height: 6px; border-radius: 999px; background: var(--accent); }
+  .drw-slide.w2::after { width: 60%; }
+  .drw-ticks { display: flex; justify-content: space-between; font-size: 4px; color: var(--text3); }
+
+  /* 筛选 v2：四类常驻 */
+  .fk-drawer.wide2 { width: 62%; }
+  .drw-row { display: flex; align-items: center; gap: 4px; margin-top: 3px; }
+  .drw-lb { flex: none; width: 22px; font-size: 5.5px; font-weight: 700; color: var(--text); }
+  .drw-lb em { display: block; font-style: normal; font-size: 4px; font-weight: 400; color: var(--accent); }
+  .drw-track { display: flex; gap: 3px; overflow: hidden; flex: 1; }
+  .drw-pages { display: flex; gap: 2px; margin-top: 1px; padding-left: 26px; }
+  .drw-pages i { width: 3px; height: 3px; border-radius: 999px; background: var(--line-strong); }
+  .drw-pages i.on { background: var(--accent); }
+  .drw-2x2 { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; margin-top: 3px; }
+  .drw-box { border: 1px solid var(--line); border-radius: 6px; background: var(--surface); padding: 3px 4px; }
+  .drw-box > b { display: block; font-size: 5.5px; color: var(--text); margin-bottom: 2px; }
+  .hs { position: relative; flex: 1; height: 9px; }
+  .hs::before { content: ""; position: absolute; left: 0; right: 0; top: 4px; height: 2px; border-radius: 2px; background: var(--line-strong); }
+  .hs i { position: absolute; top: 1px; width: 7px; height: 7px; border-radius: 999px; background: var(--accent); box-shadow: 0 0 0 2px var(--accent-soft); }
+  .hs-ticks { position: relative; flex: 1; height: 6px; margin-left: 26px; }
+  .hs-ticks span { position: absolute; transform: translateX(-50%); font-size: 4px; color: var(--text3); white-space: nowrap; }
+  .hs-ticks span.on { color: var(--accent); }
+  .acc { border: 1px solid var(--line); border-radius: 6px; background: var(--surface); padding: 2px 4px; margin-top: 2px; }
+  .acc.on { border-color: var(--accent); background: var(--accent-soft); }
+  .acc-h { display: flex; align-items: baseline; gap: 4px; }
+  .acc-h b { font-size: 5.5px; color: var(--text); }
+  .acc-h span { margin-left: auto; font-size: 4.5px; color: var(--text3); }
+  .acc.on .acc-h span { color: var(--accent); }
+
+  .src-frame { position: relative; aspect-ratio: 16 / 9; border-radius: 9px; overflow: hidden; background: var(--bg); border: 1px solid var(--line); padding: 4% 4.5%; display: flex; flex-direction: column; gap: 3px; }
+  .src-head { display: flex; align-items: baseline; gap: 4px; }
+  .src-head b { font-size: 7.5px; color: var(--text); }
+  .src-head span { font-size: 4.5px; color: var(--text3); }
+  .src-tiles { display: grid; grid-template-columns: repeat(4, 1fr); gap: 3px; }
+  .src-tile { border: 1px solid var(--line); border-radius: 5px; padding: 3px 2px; text-align: center; background: var(--surface); }
+  .src-tile b { display: block; font-size: 7px; color: var(--accent); }
+  .src-tile span { font-size: 4px; color: var(--text3); }
+  .src-card { display: flex; align-items: center; gap: 4px; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); padding: 3px 5px; }
+  .src-card.foc { border-color: var(--accent); background: var(--accent-soft); }
+  .src-dot { width: 4px; height: 4px; border-radius: 999px; background: var(--douban); flex: none; }
+  .src-dot.slow { background: #d08a2f; }
+  .src-dot.off { background: var(--text3); }
+  .src-n { font-size: 5.5px; font-weight: 700; color: var(--text); white-space: nowrap; }
+  .src-h { font-size: 4.5px; color: var(--text3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .src-ms { margin-left: auto; font-size: 5px; color: var(--text2); white-space: nowrap; }
+  .src-ms.fast { color: var(--accent); font-weight: 700; }
+  .src-bar { flex: 1 1 40px; height: 2px; border-radius: 2px; background: var(--line); position: relative; min-width: 18px; }
+  .src-bar i { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 2px; background: var(--accent); }
+  .src-acts { display: flex; gap: 2px; }
+  .src-act { font-size: 4.5px; padding: 1.5px 4px; border-radius: 4px; border: 1px solid var(--line); background: var(--bg); color: var(--text2); }
+  .src-act.on { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); font-weight: 700; }
+  .src-menu { display: flex; gap: 2px; align-self: flex-start; border: 1px solid var(--accent); border-radius: 5px; background: var(--card); padding: 2px 3px; }
+  .src-menu i { font-style: normal; font-size: 4.5px; color: var(--text2); padding: 1px 5px; border-radius: 3px; }
+  .src-menu i.on { background: var(--accent); color: var(--accent-ink); font-weight: 700; }
+  .src-list { display: flex; flex-direction: column; gap: 3px; flex: 1; min-height: 0; }
+  .sig { display: flex; align-items: flex-end; gap: 1.5px; flex: none; }
+  .sig i { width: 2.5px; border-radius: 1px; background: var(--accent); }
+  .sig i.off { background: var(--line-strong); }
+  .src-detail { flex: 1 1 40%; border-left: 1px solid var(--line); padding-left: 4px; display: flex; flex-direction: column; gap: 3px; }
+  .src-detail b { font-size: 6.5px; color: var(--text); }
+  .src-big { font-size: 12px; font-weight: 700; color: var(--accent); line-height: 1; }
+  .src-big span { font-size: 5px; color: var(--text3); font-weight: 400; margin-left: 2px; }
+  .src-note { font-size: 4.5px; color: var(--text3); line-height: 1.5; }
+
+  @media (max-width: 1100px) { .if-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  @media (max-width: 980px) { .fk-grid { grid-template-columns: 1fr; } }
+  @media (max-width: 900px) { .lt-grid { grid-template-columns: 1fr; } .if-grid { grid-template-columns: 1fr; } .bk-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+
+  @media (max-width: 900px) {
+    body { padding: 26px 16px 60px; }
+    .meta-grid, .fallback-grid, .state-grid, .play-states { grid-template-columns: 1fr; }
+  }
+</style>
+</head>
+<body>
+
+<header class="page">
+  <div>
+    <h1>拾光 TV · 影院详情页（统一版 · 方案 A 深化）</h1>
+    <p>本页由上一版三选一中的「方案 A 沉浸剧场」单独成页，继续深化。剧集与电影共用同一套骨架：顶部横版剧照 + 竖版海报 + 评分/分类/基础信息，第一屏内完成播放；底部固定左栏（演职员 + 补充信息），右栏按类型切换（剧集 = 选集墙，电影 = 相似推荐）。</p>
+  </div>
+  <span class="spacer"></span>
+  <button class="theme" id="themeBtn">切换浅色</button>
+</header>
+
+<main>
+  <div class="callout">
+    <span class="dot"></span>
+    <div><b>本轮改动：</b>只保留方案 A；新增「解析中也可秒播」整屏、「电影版式」整屏；补齐多季 / 100+ 集导航、单集缩略图三档兜底、六种卡片状态、秒播三态；<b>骨架屏改成与成品同构</b>（片名/评分/简介/演职员/选集全部按真实位落占位，2.2s 微光扫过，排队格高亮）；新增「上部分可补数据」勾选器，可实时看加料后的 hero。上一版的三选一页面保持原样未动。</div>
+  </div>
+
+  <!-- ============ 统一骨架 ============ -->
+  <div class="wire-wrap">
+    <div class="wire-head"><b>统一骨架</b><span>1280×720 基准 · 安全区 48px · 除右栏模块外，两种类型完全一致</span></div>
+    <div class="wire">
+      <div class="region r-hero">
+        <b>① 顶部剧照区（446px）</b>
+        横版 backdrop 铺满，左侧压暗保证可读；竖版海报 92×138 与片名并排。片名 / 原名 / 年份·时长·地区·集数 / 分类 chips / TMDB + 豆瓣评分与人数 / 两行简介 / 基础信息一行。
+      </div>
+      <div class="region r-strip">
+        <b>② 操作条（44px）+ 进度 + 来源测速</b>
+        播放永远第一位且永远可点；进度条只在该片有记录时出现；来源 4 条带延迟，标最快 / 最全。
+      </div>
+      <div class="region r-left">
+        <b>③ 左栏（330px）</b>
+        演职员 5 人圆头像 + 全部入口；剧集追加「本集标题 + 本集简介 + 本季进度」，电影追加「六项基础信息」。
+      </div>
+      <div class="region r-right">
+        <b>④ 右栏（自适应）</b>
+        剧集：季胶囊 + 分段 + 5×2 选集墙（缩略图三档兜底）。电影：版本/来源 + 5 张竖版相似推荐。
+      </div>
+    </div>
+    <div class="wire-notes">
+      <span>安全区：左右 48px，上下 22–28px</span>
+      <span>剧照区 446px，底部双栏 246px</span>
+      <span>首焦点：继续播放 / 立即播放</span>
+      <span>返回键：播放层 → 详情页 → 上一级</span>
+    </div>
+  </div>
+
+  <!-- ============ 剧集 ============ -->
+  <section class="option" id="series">
+    <div class="opt-head">
+      <span class="opt-no">版式 1</span>
+      <h2>剧集 · 有进度、有集数</h2>
+      <span class="tag">三体 / 30 集 · 演示多季入口</span>
+    </div>
+    <p class="opt-desc">右栏是 5×2 选集墙：TMDB 有剧照的用剧照，没有的退到海报虚化，再无图就用确定性渐变 + 集号大字，永远不留空框。焦点所在集的标题、时长、进度与简介同步到左栏「本集」块；片段多时按季胶囊 + 50 集分段 + 数字直跳三层定位。</p>
+    <div class="meta-grid">
+      <div><b>首焦点</b><span>继续播放 · 第4集（带进度百分比）</span></div>
+      <div><b>遥控路径</b><span>→ 预告/收藏/跳集；↓ 来源；再 ↓ 选集；← 演职员</span></div>
+      <div><b>大集数</b><span>季胶囊 → 1–50 / 51–100 → 数字直跳（4 位）</span></div>
+      <div><b>降级</b><span>无集照三档兜底；无季号不分层；单季不显示季胶囊</span></div>
+    </div>
+
+    <div class="frame-wrap">
+      <div class="frame">
+        <img class="hero-img" src="assets/cinema/threebody/backdrop.jpg" alt="">
+        <div class="hero-scrim"></div>
+
+        <div class="hero-copy">
+          <div class="crumb">← 返回 · 剧集详情</div>
+          <div class="hero-top">
+            <img class="hero-poster" src="assets/cinema/threebody/poster.jpg" alt="">
+            <div>
+              <h1 class="hero-title">三体</h1>
+              <div class="hero-orig"><b>Three-Body</b> · 2023 · 科幻 / 剧情 / 悬疑 · 全 30 集 · 4K HDR</div>
+              <div class="hero-rates">
+                <span class="rate"><i class="dot tmdb"></i><b>8.7</b><em>TMDB</em><small>1.2 万人评分</small></span>
+                <span class="rate"><i class="dot douban"></i><b>8.7</b><em>豆瓣</em><small>38.4 万人评分</small></span>
+                <span class="chip">45 分钟/集</span>
+              </div>
+            </div>
+          </div>
+          <p class="hero-syn">纳米材料科学家汪淼被卷入一场跨越三体文明的危机：倒计时、三体游戏与红岸基地，最终都指向同一个答案。</p>
+          <div class="hero-facts">导演 杨磊 · 编剧 田良良 · 主演 张鲁一 / 于和伟 / 陈瑾 · 中国大陆 · 2023-01-15 首播</div>
+          <div class="hero-actions">
+            <button class="btn primary foc"><span class="ic">▶</span>继续播放 · 第4集</button>
+            <button class="btn ghost"><span class="ic">▷</span>预告片</button>
+            <button class="btn ghost"><span class="ic">♡</span>收藏</button>
+            <button class="btn ghost"><span class="ic">⌨</span>跳集</button>
+          </div>
+          <div class="hero-prog">
+            <span class="txt">上次看到 <b>第 4 集 · 宇宙闪烁</b>　00:19:42 / 00:45:50</span>
+            <span class="bar"><i style="width:43%"></i></span>
+            <span class="rest">剩 26 分钟</span>
+          </div>
+          <div class="hero-srcrow">
+            <span class="lbl">来源 4</span>
+            <span class="src on">光速资源 <i>最快</i><span class="ms">210ms</span></span>
+            <span class="src">量子资源 <i>最全</i><span class="ms">380ms</span></span>
+            <span class="src">天空影视 <span class="ms">520ms</span></span>
+            <span class="src">极速资源 <span class="ms">860ms</span></span>
+          </div>
+        </div>
+
+        <div class="bottom">
+          <div class="col-left">
+            <div class="sec-head">
+              <h4>演职员</h4>
+              <span class="sub">全部 23 人 ›</span>
+              <span class="grow"></span>
+              <span class="sub">OK 看作品</span>
+            </div>
+            <div class="cast-row">
+              <div class="cast-item">
+                <img class="avatar" src="assets/cinema/threebody/cast-tv-1.jpg" alt="" style="box-shadow:0 0 0 2px var(--accent),0 0 0 6px var(--accent-soft)">
+                <b>张鲁一</b><span>汪淼</span>
+              </div>
+              <div class="cast-item">
+                <img class="avatar" src="assets/cinema/threebody/cast-tv-2.jpg" alt="">
+                <b>于和伟</b><span>史强</span>
+              </div>
+              <div class="cast-item">
+                <img class="avatar" src="assets/cinema/threebody/cast-tv-3.jpg" alt="">
+                <b>陈瑾</b><span>叶文洁</span>
+              </div>
+              <div class="cast-item">
+                <img class="avatar" src="assets/cinema/threebody/cast-tv-4.jpg" alt="">
+                <b>王子文</b><span>青年叶文洁</span>
+              </div>
+              <div class="cast-item">
+                <img class="avatar" src="assets/cinema/threebody/cast-1.jpg" alt="">
+                <b>林永健</b><span>常伟思</span>
+              </div>
+            </div>
+
+            <div class="now">
+              <div class="t">第 4 集 · 宇宙闪烁 <em>本集</em></div>
+              <p>汪淼在观测站守了一夜，宇宙背景辐射的闪烁规律，与倒计时同步出现。他第一次意识到，这不是幻觉。</p>
+            </div>
+            <div class="seasonline">
+              <span>本季进度</span>
+              <span class="bar"><i></i></span>
+              <span>3 / 30 集</span>
+            </div>
+          </div>
+
+          <div class="col-right">
+            <div class="sec-head">
+              <h4>选集</h4>
+              <span class="sub">共 30 集 · 第 1 季 · 已看 3 集</span>
+              <span class="grow"></span>
+              <span class="pill on">第 1 季<b>30</b></span>
+              <span class="pill">第 2 季<b>30</b></span>
+              <span class="pill">第 3 季<b>30</b></span>
+              <span class="pill">跳集 ⌨</span>
+            </div>
+            <div class="ep-grid">
+              <div class="ep-card done">
+                <img class="still" src="assets/cinema/threebody/stills/1.jpg" alt="" style="filter:hue-rotate(6deg)">
+                <div class="scrim"></div>
+                <span class="no">第3集</span><span class="dur">45:50</span>
+                <div class="name">三体游戏</div><div class="bar"><i style="width:100%"></i></div>
+              </div>
+              <div class="ep-card foc">
+                <img class="still" src="assets/cinema/threebody/stills/2.jpg" alt="">
+                <div class="scrim"></div>
+                <span class="no">第4集</span><span class="dur">45:50</span>
+                <span class="watch">看到 43%</span>
+                <div class="name">宇宙闪烁</div><div class="bar"><i style="width:43%"></i></div>
+                <span class="ok">▶</span>
+              </div>
+              <div class="ep-card">
+                <img class="posterfill" src="assets/cinema/threebody/poster.jpg" alt="">
+                <div class="scrim"></div>
+                <span class="no">第5集</span><span class="dur">45:50</span>
+                <div class="name">人列计算机</div>
+              </div>
+              <div class="ep-card">
+                <img class="still" src="assets/cinema/threebody/stills/3.jpg" alt="" style="filter:hue-rotate(-8deg)">
+                <div class="scrim"></div>
+                <span class="no">第6集</span><span class="dur">45:50</span>
+                <div class="name">红岸基地</div>
+              </div>
+              <div class="ep-card">
+                <img class="still" src="assets/cinema/threebody/stills/4.jpg" alt="" style="filter:hue-rotate(14deg)">
+                <div class="scrim"></div>
+                <span class="no">第7集</span><span class="dur">45:50</span>
+                <div class="name">幽灵倒计时</div>
+              </div>
+              <div class="ep-card noimg" style="background:linear-gradient(135deg,#233248,#101720)">
+                <div class="scrim"></div>
+                <span class="no">第8集</span>
+                <span class="ghostno">08</span>
+                <div class="name">面壁计划</div>
+              </div>
+              <div class="ep-card">
+                <img class="still" src="assets/cinema/threebody/stills/1.jpg" alt="" style="filter:hue-rotate(120deg) saturate(.7)">
+                <div class="scrim"></div>
+                <span class="no">第9集</span><span class="dur">45:50</span>
+                <div class="name">古筝行动</div>
+              </div>
+              <div class="ep-card noimg" style="background:linear-gradient(135deg,#3a2434,#141018)">
+                <div class="scrim"></div>
+                <span class="no">第10集</span>
+                <span class="ghostno">10</span>
+                <div class="name">黑暗森林</div>
+              </div>
+              <div class="ep-card">
+                <img class="still" src="assets/cinema/threebody/stills/3.jpg" alt="" style="filter:hue-rotate(160deg) saturate(.65)">
+                <div class="scrim"></div>
+                <span class="no">第11集</span><span class="dur">45:50</span>
+                <div class="name">威慑纪元</div>
+              </div>
+              <div class="ep-card">
+                <img class="still" src="assets/cinema/threebody/stills/2.jpg" alt="" style="filter:hue-rotate(200deg) saturate(.6)">
+                <div class="scrim"></div>
+                <span class="no">第12集</span><span class="dur">45:50</span>
+                <div class="name">死神永生</div>
+              </div>
+            </div>
+          </div>
+        </div>
+        <span class="demo-tag">版式演示 · 评分与集数为静态示例</span>
+      </div>
+    </div>
+    <div class="cap"><span class="foc-dot"></span>焦点在「继续播放」；↓ 进来源，再 ↓ 进选集墙；← 回演职员。第5集 演示海报虚化兜底，第8集 / 第10集 演示无图渐变兜底。</div>
+
+    <div class="note">
+      <b>二轮美化已落地：</b>① 演职员无照片时不再按姓名随机取色相（一排五个色块像调色板），改成「强调色 13% 合成到底色 + 强调色首字」，一排是同一种颜色；<br>
+      ② 季 / 分段 / 跳集胶囊从独立一行挪到「选集」标题右侧，标题行只剩一行，选集墙多出约 24px 可视高度；<br>
+      ③ 左栏「本集 / 影片资料」卡片顶部加一层 10% 强调色竖向渐变，标题竖条也改成渐变，卡片不再是一块平灰；<br>
+      ④ 踩坑记录：圆片里用半透明底色会让身后的投影透出来，圆边在部分渲染器上会露成八边形，所以底色一律先 <code>compositeOver(surface)</code> 再画。
+    </div>
+  </section>
+
+  <!-- ============ 剧集 · 解析中 ============ -->
+  <section class="option" id="pending">
+    <div class="opt-head">
+      <span class="opt-no">版式 2</span>
+      <h2>剧集 · 详情未解析完（秒播排队）</h2>
+      <span class="tag">按钮不灰 · 排队即起播</span>
+    </div>
+    <p class="opt-desc">这是进入详情后 0–2 秒的常态：集数还没回来，页面结构已经完整。播放按钮变成虚线「立即播放 · 已排队」，来源条标「解析中」，右栏用骨架占位但每一格都可点。拿到集数后按钮自动变成「继续播放 / 播放第 N 集」，并按排队意图直接起播，不需要用户再按一次。</p>
+    <div class="meta-grid">
+      <div><b>可点性</b><span>首焦点永远在播放键，任何解析阶段都不置灰</span></div>
+      <div><b>排队</b><span>按 OK 记下集号（默认续看集），集数到达自动起播</span></div>
+      <div><b>换源</b><span>解析中仍可左右切源，切换后重新排队但不丢集号</span></div>
+      <div><b>失败</b><span>解析失败才提示换源，不静默、不反复重试</span></div>
+    </div>
+
+    <div class="frame-wrap">
+      <div class="frame">
+        <img class="hero-img" src="assets/cinema/threebody/backdrop.jpg" alt="">
+        <div class="hero-scrim"></div>
+
+        <div class="hero-copy">
+          <div class="crumb">← 返回 · 剧集详情</div>
+          <div class="hero-top">
+            <img class="hero-poster" src="assets/cinema/threebody/poster.jpg" alt="">
+            <div>
+              <h1 class="hero-title">三体</h1>
+              <div class="hero-orig"><b>Three-Body</b> · 2023 · 科幻 / 剧情 / 悬疑 · 4K HDR</div>
+              <div class="hero-rates-sk">
+                <span class="sk sk-pill"></span>
+                <span class="sk sk-pill"></span>
+                <span class="chip">集数解析中</span>
+              </div>
+            </div>
+          </div>
+          <div class="hero-syn-sk">
+            <span class="sk sk-line" style="width: 92%"></span>
+            <span class="sk sk-line" style="width: 74%"></span>
+          </div>
+          <div class="hero-meta-sk" style="margin-top: 10px">
+            <span class="sk sk-line" style="width: 280px"></span>
+            <span class="sk sk-line" style="width: 170px"></span>
+          </div>
+          <div class="hero-actions">
+            <button class="btn wait foc"><span class="pulse"></span>立即播放 · 已排队</button>
+            <button class="btn ghost"><span class="ic">▷</span>预告片</button>
+            <button class="btn ghost"><span class="ic">♡</span>收藏</button>
+            <button class="btn ghost"><span class="ic">⌨</span>跳集</button>
+          </div>
+          <div class="hero-prog">
+            <span class="txt">上次看到 <b>第 4 集 · 宇宙闪烁</b>　00:19:42 / 00:45:50</span>
+            <span class="bar"><i style="width:43%"></i></span>
+            <span class="rest">拿到集数后从 43% 接上</span>
+          </div>
+          <div class="hero-srcrow">
+            <span class="lbl">来源 4</span>
+            <span class="src on">光速资源 <i>解析中</i><span class="pulse" style="width:6px;height:6px"></span></span>
+            <span class="src">量子资源 <span class="ms">380ms</span></span>
+            <span class="src">天空影视 <span class="ms">520ms</span></span>
+            <span class="src">极速资源 <span class="ms">860ms</span></span>
+          </div>
+        </div>
+
+        <div class="bottom">
+          <div class="col-left">
+            <div class="sec-head">
+              <h4>演职员</h4>
+              <span class="sub">全部 23 人 ›</span>
+            </div>
+            <div class="cast-row">
+              <div class="cast-sk"><div class="sk sk-circle"></div><span class="sk sk-line"></span><span class="sk sk-line thin" style="width: 28px"></span></div>
+              <div class="cast-sk"><div class="sk sk-circle"></div><span class="sk sk-line"></span><span class="sk sk-line thin" style="width: 34px"></span></div>
+              <div class="cast-sk"><div class="sk sk-circle"></div><span class="sk sk-line"></span><span class="sk sk-line thin" style="width: 24px"></span></div>
+              <div class="cast-sk"><div class="sk sk-circle"></div><span class="sk sk-line"></span><span class="sk sk-line thin" style="width: 30px"></span></div>
+              <div class="cast-sk"><div class="sk sk-circle"></div><span class="sk sk-line"></span><span class="sk sk-line thin" style="width: 26px"></span></div>
+            </div>
+            <div class="now">
+              <div class="t">等待集数 · 已排队 第4集 <em>本集</em></div>
+              <p>解析完成后自动定位到上次看到的一集，并显示本集标题与简介；也可在右侧直接选其它集。</p>
+            </div>
+            <div class="seasonline">
+              <span>本季进度</span>
+              <span class="bar"><i></i></span>
+              <span>3 / 30 集</span>
+            </div>
+          </div>
+
+          <div class="col-right">
+            <div class="sec-head">
+              <h4>选集</h4>
+              <span class="sub">正在解析集数 · 预估 30 集</span>
+              <span class="grow"></span>
+              <span class="pill">第 1 季</span>
+              <span class="pill">第 2 季</span>
+              <span class="pill">跳集 ⌨</span>
+            </div>
+            <div class="ep-grid">
+              <div class="ep-skel queued">
+                <div class="sk sk-fill"></div>
+                <span class="sk-ep">第4集</span>
+                <span class="queue">已排队</span>
+                <span class="sk-play">▶</span>
+                <div class="sk-cap">
+                  <span class="sk-line" style="width: 58%"></span>
+                  <span class="sk-line thin" style="width: 32%"></span>
+                </div>
+              </div>
+              <div class="ep-skel"><div class="sk sk-fill"></div><span class="sk" style="position:absolute;left:8px;top:8px;width:34px;height:14px;border-radius:5px"></span><div class="sk-cap"><span class="sk-line" style="width:64%"></span><span class="sk-line thin" style="width:38%"></span></div></div>
+              <div class="ep-skel"><div class="sk sk-fill"></div><span class="sk" style="position:absolute;left:8px;top:8px;width:34px;height:14px;border-radius:5px"></span><div class="sk-cap"><span class="sk-line" style="width:52%"></span><span class="sk-line thin" style="width:30%"></span></div></div>
+              <div class="ep-skel"><div class="sk sk-fill"></div><span class="sk" style="position:absolute;left:8px;top:8px;width:34px;height:14px;border-radius:5px"></span><div class="sk-cap"><span class="sk-line" style="width:70%"></span><span class="sk-line thin" style="width:36%"></span></div></div>
+              <div class="ep-skel"><div class="sk sk-fill"></div><span class="sk" style="position:absolute;left:8px;top:8px;width:34px;height:14px;border-radius:5px"></span><div class="sk-cap"><span class="sk-line" style="width:58%"></span><span class="sk-line thin" style="width:28%"></span></div></div>
+              <div class="ep-skel"><div class="sk sk-fill"></div><span class="sk" style="position:absolute;left:8px;top:8px;width:34px;height:14px;border-radius:5px"></span><div class="sk-cap"><span class="sk-line" style="width:62%"></span><span class="sk-line thin" style="width:34%"></span></div></div>
+              <div class="ep-skel"><div class="sk sk-fill"></div><span class="sk" style="position:absolute;left:8px;top:8px;width:34px;height:14px;border-radius:5px"></span><div class="sk-cap"><span class="sk-line" style="width:54%"></span><span class="sk-line thin" style="width:32%"></span></div></div>
+              <div class="ep-skel"><div class="sk sk-fill"></div><span class="sk" style="position:absolute;left:8px;top:8px;width:34px;height:14px;border-radius:5px"></span><div class="sk-cap"><span class="sk-line" style="width:66%"></span><span class="sk-line thin" style="width:30%"></span></div></div>
+              <div class="ep-skel"><div class="sk sk-fill"></div><span class="sk" style="position:absolute;left:8px;top:8px;width:34px;height:14px;border-radius:5px"></span><div class="sk-cap"><span class="sk-line" style="width:56%"></span><span class="sk-line thin" style="width:36%"></span></div></div>
+              <div class="ep-skel"><div class="sk sk-fill"></div><span class="sk" style="position:absolute;left:8px;top:8px;width:34px;height:14px;border-radius:5px"></span><div class="sk-cap"><span class="sk-line" style="width:60%"></span><span class="sk-line thin" style="width:28%"></span></div></div>
+            </div>
+            <div class="pending-note">
+              <span class="pulse"></span>
+              <span>先按 <b>OK</b> 排队播放 · 集数一到立即起播 · 也可以等 1–2 秒，页面自动补齐缩略图与本集简介</span>
+            </div>
+          </div>
+        </div>
+        <span class="demo-tag">版式演示 · 评分与集数为静态示例</span>
+      </div>
+    </div>
+    <div class="cap"><span class="foc-dot"></span>焦点仍是播放键（虚线表示排队中）。按钮文案、来源状态、右栏骨架三处同时告知「可以按」，而不是把播放键置灰。</div>
+  </section>
+
+  <!-- ============ 电影 ============ -->
+  <section class="option" id="movie">
+    <div class="opt-head">
+      <span class="opt-no">版式 3</span>
+      <h2>电影 · 无集数、无进度</h2>
+      <span class="tag">同一骨架 · 右栏换模块</span>
+    </div>
+    <p class="opt-desc">电影复用完全相同的顶部结构：横版剧照、竖版海报、双评分人数、分类、基础信息、播放/预告/收藏、来源测速。差异只在两处：进度条位置换成片长与音画规格；右栏从「选集墙」换成「相似推荐」5 张竖版海报，左栏补六项基础信息，保证画面同样饱满。</p>
+    <div class="meta-grid">
+      <div><b>首焦点</b><span>立即播放（无记录时不显示进度条）</span></div>
+      <div><b>右栏</b><span>相似推荐 5 竖版，横移换一批；焦点态放大</span></div>
+      <div><b>左栏</b><span>演职员 5 人 + 导演/编剧/地区/上映/片长/语言</span></div>
+      <div><b>进度</b><span>有记录时自动切回「继续播放 + 进度条」，与剧集一致</span></div>
+    </div>
+
+    <div class="frame-wrap">
+      <div class="frame">
+        <img class="hero-img" src="assets/cinema/dune2/backdrop.jpg" alt="">
+        <div class="hero-scrim"></div>
+
+        <div class="hero-copy">
+          <div class="crumb">← 返回 · 电影详情</div>
+          <div class="hero-top">
+            <img class="hero-poster" src="assets/cinema/dune2/poster.jpg" alt="">
+            <div>
+              <h1 class="hero-title">沙丘 2</h1>
+              <div class="hero-orig"><b>Dune: Part Two</b> · 2024 · 科幻 / 冒险 / 剧情 · 166 分钟 · 4K HDR</div>
+              <div class="hero-rates">
+                <span class="rate"><i class="dot tmdb"></i><b>8.5</b><em>TMDB</em><small>1.1 万人评分</small></span>
+                <span class="rate"><i class="dot douban"></i><b>8.3</b><em>豆瓣</em><small>31.6 万人评分</small></span>
+                <span class="chip">杜比全景声</span>
+              </div>
+            </div>
+          </div>
+          <p class="hero-syn">厄拉科斯陷入战火，保罗与弗雷曼人结盟，在复仇与预言之间走向自己的命运。沙虫、香料与帝国舰队，都挡不住一场圣战。</p>
+          <div class="hero-facts">导演 丹尼斯·维伦纽瓦 · 主演 提莫西·查拉梅 / 赞达亚 / 丽贝卡·弗格森 · 美国 · 2024-03-08 上映</div>
+          <div class="hero-actions">
+            <button class="btn primary foc"><span class="ic">▶</span>立即播放</button>
+            <button class="btn ghost"><span class="ic">▷</span>预告片 02:14</button>
+            <button class="btn ghost"><span class="ic">♡</span>收藏</button>
+            <button class="btn ghost"><span class="ic">＋</span>加入清单</button>
+          </div>
+          <div class="hero-prog">
+            <span class="txt">片长 <b>02:46:00</b>　·　4K HDR　·　杜比全景声　·　国语 / 英语</span>
+            <span class="bar" style="opacity:.35"><i style="width:0"></i></span>
+            <span class="rest">暂无观看记录</span>
+          </div>
+          <div class="hero-srcrow">
+            <span class="lbl">来源 4</span>
+            <span class="src on">光速资源 <i>4K 原盘</i><span class="ms">260ms</span></span>
+            <span class="src">量子资源 <i>最全</i><span class="ms">410ms</span></span>
+            <span class="src">天空影视 <span class="ms">630ms</span></span>
+            <span class="src">极速资源 <span class="ms">900ms</span></span>
+          </div>
+        </div>
+
+        <div class="bottom">
+          <div class="col-left">
+            <div class="sec-head">
+              <h4>演职员</h4>
+              <span class="sub">全部 18 人 ›</span>
+              <span class="grow"></span>
+              <span class="sub">OK 看作品</span>
+            </div>
+            <div class="cast-row" style="gap:10px">
+              <div class="cast-item" style="width:56px">
+                <img class="avatar" src="assets/cinema/dune2/cast-1.jpg" alt="" style="width:56px;height:56px;box-shadow:0 0 0 2px var(--accent),0 0 0 6px var(--accent-soft)">
+                <b>赞达亚</b><span>契妮</span>
+              </div>
+              <div class="cast-item" style="width:56px">
+                <img class="avatar" src="assets/cinema/dune2/cast-2.jpg" alt="" style="width:56px;height:56px">
+                <b>巴登</b><span>斯第尔格</span>
+              </div>
+              <div class="cast-item" style="width:56px">
+                <img class="avatar" src="assets/cinema/dune2/cast-3.jpg" alt="" style="width:56px;height:56px">
+                <b>巴特勒</b><span>菲德</span>
+              </div>
+              <div class="cast-item" style="width:56px">
+                <img class="avatar" src="assets/cinema/dune2/cast-4.jpg" alt="" style="width:56px;height:56px">
+                <b>巴蒂斯塔</b><span>拉班</span>
+              </div>
+              <div class="cast-item" style="width:56px">
+                <img class="avatar" src="assets/cinema/dune2/cast-5.jpg" alt="" style="width:56px;height:56px">
+                <b>赛杜</b><span>玛戈</span>
+              </div>
+            </div>
+
+            <div class="now" style="margin-top:10px;padding-top:9px">
+              <div class="t">基础信息</div>
+              <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px 12px;margin-top:7px">
+                <div class="fact"><span>导演</span><b>维伦纽瓦</b></div>
+                <div class="fact"><span>编剧</span><b>乔·斯派茨</b></div>
+                <div class="fact"><span>地区</span><b>美国</b></div>
+                <div class="fact"><span>上映</span><b>2024-03-08</b></div>
+                <div class="fact"><span>片长</span><b>166 分钟</b></div>
+                <div class="fact"><span>语言</span><b>英语</b></div>
+              </div>
+            </div>
+          </div>
+
+          <div class="col-right">
+            <div class="sec-head">
+              <h4>相似推荐</h4>
+              <span class="sub">按类型与导演聚合 · 5 部</span>
+              <span class="grow"></span>
+              <span class="pill">换一批</span>
+            </div>
+            <div class="sim-row">
+              <div class="sim-card">
+                <div class="poster"><img src="assets/cinema/dune1/poster.jpg" alt=""><div class="scrim"></div><span class="yr">2021</span><span class="sc">★ 8.3</span></div>
+                <div class="t">沙丘</div><div class="m">丹尼斯·维伦纽瓦</div>
+              </div>
+              <div class="sim-card foc">
+                <div class="poster"><img src="assets/cinema/interstellar/poster.jpg" alt=""><div class="scrim"></div><span class="yr">2014</span><span class="sc">★ 9.4</span></div>
+                <div class="t">星际穿越</div><div class="m">科幻 / 冒险</div>
+              </div>
+              <div class="sim-card">
+                <div class="poster"><img src="assets/cinema/br2049/poster.jpg" alt=""><div class="scrim"></div><span class="yr">2017</span><span class="sc">★ 8.3</span></div>
+                <div class="t">银翼杀手 2049</div><div class="m">科幻 / 悬疑</div>
+              </div>
+              <div class="sim-card">
+                <div class="poster"><img src="assets/cinema/oppenheimer/poster.jpg" alt=""><div class="scrim"></div><span class="yr">2023</span><span class="sc">★ 8.8</span></div>
+                <div class="t">奥本海默</div><div class="m">传记 / 历史</div>
+              </div>
+              <div class="sim-card">
+                <div class="poster"><img src="assets/cinema/inception/poster.jpg" alt=""><div class="scrim"></div><span class="yr">2010</span><span class="sc">★ 9.3</span></div>
+                <div class="t">盗梦空间</div><div class="m">科幻 / 悬疑</div>
+              </div>
+            </div>
+          </div>
+        </div>
+        <span class="demo-tag" style="bottom:4px">版式演示 · 评分与来源为静态示例</span>
+      </div>
+    </div>
+    <div class="cap"><span class="foc-dot"></span>焦点在「立即播放」；↓ 进来源，再 ↓ 进相似推荐，← → 横移、OK 进详情。若该片有观看记录，进度条自动填上，按钮变为「继续播放 · 01:12:40」。</div>
+  </section>
+
+  <!-- ============ Hero 可补数据 ============ -->
+  <section class="spec" id="hero-data">
+    <h2>上部分可补数据 · 可勾选</h2>
+    <p class="lead">顶部 hero 现在只有「原名 · 年份 · 分类 · 集数 · 4K HDR」+ 两枚评分 + 一行人名。右图就是加料后的真实排布，左边勾选会实时渲染。默认已勾的是我建议的组合（7 项，首屏不减信息、不压操作条）。数据可得性我按三档标了：<b>现成</b>（一次请求内拿得到）、<b>需二次请求</b>、<b>需新数据源 / 人工</b>。</p>
+
+    <div class="hd-wrap">
+      <div id="hdList">
+        <div class="hd-presets">
+          <button data-preset="grade,status,imdb">精简版 · 3 项</button>
+          <button data-preset="grade,ver,status,imdb,origin,award,hot">推荐版 · 7 项</button>
+          <button data-preset="all">全选</button>
+          <button data-preset="none">清空</button>
+        </div>
+
+        <div class="hd-group">
+          <h5>① 规格行 <span>接在「4K HDR」后面，不增行高</span></h5>
+          <label class="hd-opt on">
+            <input type="checkbox" id="hd-grade" checked data-slot="spec" data-text="TV-MA 分级">
+            <span class="tx"><span class="nm">分级 / 家长指引</span><span class="vl">TV-MA（16+）· 现成：TMDB content_ratings 一次带回</span></span>
+            <span class="tg rec">推荐</span>
+          </label>
+          <label class="hd-opt on">
+            <input type="checkbox" id="hd-ver" checked data-slot="spec" data-text="杜比视界 · 全景声">
+            <span class="tx"><span class="nm">音画规格（HDR / 音轨）</span><span class="vl">杜比视界 · 杜比全景声 · 需片源探测，解析完才有</span></span>
+            <span class="tg rec">推荐</span>
+          </label>
+          <label class="hd-opt on">
+            <input type="checkbox" id="hd-status" checked data-slot="spec" data-text="全 30 集 · 已完结">
+            <span class="tx"><span class="nm">完结状态 / 更新节奏</span><span class="vl">全 30 集 · 已完结（在更则「每周三更新」）· 剧集专属</span></span>
+            <span class="tg rec">推荐</span>
+          </label>
+          <label class="hd-opt">
+            <input type="checkbox" id="hd-lang" data-slot="spec" data-text="国英双语 · 中英字幕">
+            <span class="tx"><span class="nm">语言 / 字幕</span><span class="vl">国英双语 · 中英字幕 · 需二次请求探测音轨</span></span>
+            <span class="tg">可选</span>
+          </label>
+        </div>
+
+        <div class="hd-group">
+          <h5>② 评分行 <span>和 TMDB / 豆瓣并列，两枚封顶</span></h5>
+          <label class="hd-opt on">
+            <input type="checkbox" id="hd-imdb" checked data-slot="rate" data-b="8.9" data-em="IMDb" data-small="12.4 万人" data-dot="#f5c518">
+            <span class="tx"><span class="nm">IMDb 评分 + 人数</span><span class="vl">8.9 · 12.4 万人 · 需二次请求 external_ids</span></span>
+            <span class="tg rec">推荐</span>
+          </label>
+          <label class="hd-opt">
+            <input type="checkbox" id="hd-rt" data-slot="rate" data-b="96%" data-em="烂番茄" data-small="89% 爆米花" data-dot="#fa320a">
+            <span class="tx"><span class="nm">烂番茄新鲜度</span><span class="vl">96% 新鲜 · 89% 爆米花 · 需 OMDb，国产片常缺</span></span>
+            <span class="tg">可选</span>
+          </label>
+          <label class="hd-opt">
+            <input type="checkbox" id="hd-mc" data-slot="rate" data-b="88" data-em="Metacritic" data-small="必看" data-dot="#ffcc34">
+            <span class="tx"><span class="nm">Metacritic</span><span class="vl">88 必看 · 需 OMDb，与烂番茄同源</span></span>
+            <span class="tg">可选</span>
+          </label>
+          <label class="hd-opt">
+            <input type="checkbox" id="hd-top250" data-slot="rate" data-b="No.147" data-em="豆瓣 Top250" data-small="" data-dot="#4aa96a">
+            <span class="tx"><span class="nm">豆瓣 Top250 名次</span><span class="vl">No.147 · 需榜单抓取，易失效，只对老片有意义</span></span>
+            <span class="tg no">慎选</span>
+          </label>
+        </div>
+
+        <div class="hd-group">
+          <h5>③ 制作信息行 <span>接在「主演 / 地区 / 首播」后面</span></h5>
+          <label class="hd-opt on">
+            <input type="checkbox" id="hd-origin" checked data-slot="fact" data-text="原著 刘慈欣《三体》">
+            <span class="tx"><span class="nm">原著 / 改编来源</span><span class="vl">改编自刘慈欣同名小说 · TMDB 无此字段，靠关键词 + 人工映射</span></span>
+            <span class="tg rec">推荐</span>
+          </label>
+          <label class="hd-opt on">
+            <input type="checkbox" id="hd-award" checked data-slot="fact" data-text="艾美奖 6 项">
+            <span class="tx"><span class="nm">获奖 / 提名</span><span class="vl">艾美奖 6 项 · 需人工维护（TMDB 无奖项字段）</span></span>
+            <span class="tg rec">推荐</span>
+          </label>
+          <label class="hd-opt">
+            <input type="checkbox" id="hd-platform" data-slot="fact" data-text="腾讯视频独播">
+            <span class="tx"><span class="nm">首播平台 / 独播</span><span class="vl">腾讯视频独播 · TMDB networks，剧集准、电影常缺</span></span>
+            <span class="tg">可选</span>
+          </label>
+          <label class="hd-opt">
+            <input type="checkbox" id="hd-aka" data-slot="fact" data-text="又名 The Three-Body Problem">
+            <span class="tx"><span class="nm">别名 AKA</span><span class="vl">The Three-Body Problem · TMDB 现成，但一行塞不下时最先删</span></span>
+            <span class="tg no">慎选</span>
+          </label>
+        </div>
+
+        <div class="hd-group">
+          <h5>④ 热度行 <span>独立一行，+18px</span></h5>
+          <label class="hd-opt on">
+            <input type="checkbox" id="hd-hot" checked data-slot="heat" data-text="本周 142 万人在看 · No.3">
+            <span class="tx"><span class="nm">本周热度 / 在追</span><span class="vl">142 万人在看 · 需自有播放统计，没有就退成定性标签</span></span>
+            <span class="tg rec">推荐</span>
+          </label>
+          <label class="hd-opt">
+            <input type="checkbox" id="hd-match" data-slot="heat" data-text="95% 适合你">
+            <span class="tx"><span class="nm">个性化匹配度</span><span class="vl">95% 适合你 · 需推荐系统，否则别做</span></span>
+            <span class="tg">可选</span>
+          </label>
+          <label class="hd-opt">
+            <input type="checkbox" id="hd-comment" data-slot="heat" data-text="豆瓣 2.1 万条短评">
+            <span class="tx"><span class="nm">短评数</span><span class="vl">2.1 万条 · 豆瓣 rexxar 可取，和评分同一次请求</span></span>
+            <span class="tg">可选</span>
+          </label>
+          <label class="hd-opt">
+            <input type="checkbox" id="hd-lists" data-slot="heat" data-text="收录于 12 个片单">
+            <span class="tx"><span class="nm">片单收录</span><span class="vl">收录于 12 个片单 · 暂无数据，需要先有片单体系</span></span>
+            <span class="tg no">慎选</span>
+          </label>
+        </div>
+
+        <div class="note" style="margin-top:16px">
+          <b>高度预算：</b>hero 区 446px，现在文案到来源条底部还有约 30px 余量。① 与 ③ 是同行内追加，不加行；③ 太长会折 1 行（+18px）；④ 固定 +18px。所以上限就是「③ 折 1 行 + ④ 1 行」= +36px，再多就得砍简介或来源条。电影版同规则，③ 换成「原著 / 奖项 / 制片公司」。
+        </div>
+
+        <div class="note" style="margin-top:12px">
+          <b>已按「推荐版 7 项」落地（含等价替代）：</b>规格行 → 完结状态 / 集均时长 / 语言；评分行 → 豆瓣（有 TMDB 时并列）；制作行 → 平台 / 又名；热度行 → 豆瓣短评数 / 豆瓣榜单。分级要 TMDB 证书、IMDb 要 OMDb、原著与获奖没有稳定数据源，所以用「榜单 / 又名 / 平台」替代。<br>
+          <b>防错配：</b>豆瓣年份、集数、地区任一和源站对不上时，只保留评分，这些补充项整块不显示——避免出现「源站 2 集、hero 写全 11 集」这种硬伤。
+        </div>
+      </div>
+
+      <div class="hd-prev">
+        <img class="bgimg" src="assets/cinema/threebody/backdrop.jpg" alt="">
+        <div class="shade"></div>
+        <div class="inner">
+          <div class="crumb">← 返回 · 剧集详情</div>
+          <div class="hd-top">
+            <img class="hero-poster" src="assets/cinema/threebody/poster.jpg" alt="">
+            <div>
+              <div class="hd-title">三体</div>
+              <div class="hd-orig"><b>Three-Body</b> · 2023 · 科幻 / 剧情 / 悬疑 · 全 30 集 · 4K HDR<span id="hdSpec"></span></div>
+              <div class="hd-rates">
+                <span class="rate"><i class="dot tmdb"></i><b>8.7</b><em>TMDB</em><small>1.2 万人</small></span>
+                <span class="rate"><i class="dot douban"></i><b>8.7</b><em>豆瓣</em><small>38.4 万人</small></span>
+                <span id="hdRates" style="display:contents"></span>
+              </div>
+            </div>
+          </div>
+          <p class="hd-syn">纳米材料科学家汪淼被卷入一场跨越三体文明的危机：倒计时、三体游戏与红岸基地，最终都指向同一个答案。</p>
+          <div class="hd-facts">导演 杨磊 · 编剧 田良良 · 主演 张鲁一 / 于和伟 / 陈瑾 · 中国大陆 · 2023-01-15 首播<b id="hdFacts"></b></div>
+          <div class="hd-heat" id="hdHeat"></div>
+          <div class="hd-count">已选 <b id="hdCount">7</b> 项 · 首屏增高 <i id="hdDelta">+36px</i>（建议 ≤ +36px）</div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ 浅色 hero 过渡 ============ -->
+  <section class="spec" id="light-hero">
+    <h2>浅色 hero 过渡 · 4 个改法</h2>
+    <p class="lead">现在的浅色版：hero 底部把黑压暗渐变成白，白字落在近白底上（「来源 5」和芯片几乎看不见），黑白交界处还留一道灰带；再往下直接切到纯白页，像被横着裁了一刀。四个改法都能解决，代价和观感不一样。</p>
+
+    <div class="lt-now">
+      <div class="bar"><b>现状（问题）</b>白字渐白底 → 底部两行信息丢失；黑→白过渡带发灰；与下方面板是硬切</div>
+      <div class="shot">
+        <img src="assets/cinema/threebody/backdrop.jpg" alt="">
+        <div class="fade"></div>
+        <div class="copy">
+          <div class="title">三体</div>
+          <div class="sub">2023 · 科幻 / 剧情 / 悬疑 · 全 30 集</div>
+        </div>
+        <div class="src">来源 5<i>光速资源 210ms</i><i>量子资源 380ms</i><i>天空影视 520ms</i></div>
+      </div>
+    </div>
+
+    <div class="lt-grid">
+      <div class="lt-card">
+        <div class="lt-shot lt-a">
+          <img class="lt-img" src="assets/cinema/threebody/backdrop.jpg" alt="">
+          <div class="lt-fade"></div>
+          <div class="lt-copy">
+            <div class="lt-title">三体</div>
+            <div class="lt-sub">2023 · 科幻 / 剧情 · 全 30 集</div>
+            <div class="lt-rates"><span class="lt-pill">8.7 豆瓣</span><span class="lt-pill">4K HDR</span></div>
+            <div class="lt-play">▶ 播放 第1集</div>
+            <div class="lt-src">来源 5<i>光速资源 210ms</i><i>量子 380ms</i></div>
+          </div>
+          <div class="lt-panel"><b>演职员</b><span>全部 23 人 ›</span><b style="margin-left:auto">选集</b><span>共 30 集</span></div>
+        </div>
+        <b>① 白卡抬升 <i>已采用</i></b>
+        <p>剧照收成一张圆角卡片，四周留白；底部信息依旧白字压在图上（图不再渐白）。下方面板作为白卡从卡片下缘「抬」出来，中间靠圆角 + 阴影分层。没有黑→白渐变，也就没有灰带。</p>
+        <div class="lt-cost">改动：HeroBackdrop 加 12–16px 圆角与内边距，底部面板加圆角/阴影 · 成本最低，深浅色同一套结构</div>
+      </div>
+
+      <div class="lt-card">
+        <div class="lt-shot lt-b">
+          <img class="lt-img" src="assets/cinema/threebody/backdrop.jpg" alt="">
+          <div class="lt-fade"></div>
+          <div class="lt-copy">
+            <div class="lt-title">三体</div>
+            <div class="lt-sub">2023 · 科幻 / 剧情 · 全 30 集</div>
+          </div>
+          <div class="lt-dark">
+            <div class="row">上次看到 第 4 集 · 19:42 / 45:50</div>
+            <div class="chips"><i>豆瓣 19.2 万条短评</i><i>高分经典大陆剧榜 第 17 名</i><i class="on">光速资源 210ms</i><i>量子资源 380ms</i></div>
+          </div>
+          <div class="lt-panel"><b>演职员</b><span>全部 23 人 ›</span><b style="margin-left:auto">选集</b><span>共 30 集</span></div>
+        </div>
+        <b>② 浅色专用信息带</b>
+        <p>图片下缘 40% 渐变成纯白，同时把这一带的文字/芯片换成深色、浅底（来源选中态用强调色浅底）。上面标题仍白字，下面信息黑字，靠渐变过渡而不是硬切。</p>
+        <div class="lt-cost">改动：hero 底部两行按主题切换文字色与芯片底色；渐变终点改成面板色 · 成本中，需要一套「落在渐变上的深色字」样式</div>
+      </div>
+
+      <div class="lt-card">
+        <div class="lt-shot lt-c">
+          <img class="lt-img" src="assets/cinema/threebody/backdrop.jpg" alt="">
+          <div class="lt-copy">
+            <div class="lt-title">三体</div>
+            <div class="lt-sub">2023 · 科幻 / 剧情 · 全 30 集 · 4K HDR</div>
+            <div class="lt-rates"><span class="lt-pill">8.7 豆瓣</span></div>
+            <div class="lt-play">▶ 播放 第1集</div>
+            <div class="lt-src">来源 5<i>光速资源 210ms</i><i>量子 380ms</i></div>
+          </div>
+        </div>
+        <b>③ 左文右图（浅色专属）</b>
+        <p>浅色下彻底不压字：左 44% 是白底信息区（标题/评分/操作/来源全深色），右侧 56% 剧照圆角贴边。过渡问题不存在了，但浅色/深色会变成两套完全不同的排版。</p>
+        <div class="lt-cost">改动：hero 变成分栏容器，深色仍用全幅图 · 成本最高，且两种主题版式不一致</div>
+      </div>
+
+      <div class="lt-card">
+        <div class="lt-shot lt-d">
+          <img class="lt-img" src="assets/cinema/threebody/backdrop.jpg" alt="">
+          <div class="lt-veil"></div>
+          <div class="lt-copy">
+            <div class="lt-title">三体</div>
+            <div class="lt-sub">2023 · 科幻 / 剧情 · 全 30 集</div>
+            <div class="lt-rates"><span class="lt-pill">8.7 豆瓣</span><span class="lt-pill">全 30 集</span></div>
+            <div class="lt-play">▶ 播放 第1集</div>
+            <div class="lt-src">来源 5<i>光速资源 210ms</i><i>量子 380ms</i></div>
+          </div>
+          <div class="lt-panel"><b>演职员</b><span>全部 23 人 ›</span><b style="margin-left:auto">选集</b><span>共 30 集</span></div>
+        </div>
+        <b>④ 全图轻雾 + 深色字</b>
+        <p>浅色下整张图盖 55–65% 白雾，文字统一深色；底部面板做半透明毛玻璃，和图片融在一起。过渡最柔，但剧照会明显发灰，暗部细节基本没了。</p>
+        <div class="lt-cost">改动：hero 蒙版按主题换算 + 文字反色；面板毛玻璃在 TV 上是逐帧模糊 · 成本中偏高，性能不划算</div>
+      </div>
+    </div>
+
+    <div class="note">
+      <b>已按 ① 落地：</b>hero 剧照收成 18px 圆角白卡、下方面板同为白卡（浅色页面底改成 #F4F5F7 才浮得起来）；深色只是把卡片底色换成 #14161C。原来「黑渐白 + 白字渐白底」整段已删除。
+    </div>
+  </section>
+
+  <!-- ============ 图片自适应 ============ -->
+  <section class="spec" id="image-fit">
+    <h2>图片自适应 · 竖版海报怎么裁</h2>
+    <p class="lead">问题不在图片质量，而在「竖版海报被塞进 16:9 框」：默认居中裁切，人头刚好落在被裁掉的上沿。下面四种处理，① 已经落到单集卡/推荐位/演职员头像上，②③④ 是可选加码。</p>
+    <div class="if-grid">
+      <div class="if-card">
+        <div class="shot16"><img src="assets/cinema/threebody/poster.jpg" style="object-position:center top" alt=""></div>
+        <b>① 顶部对齐裁切 <i>已实现</i></b>
+        <p>只改锚点：竖图→横框从顶部开始取景，保住脸和标题，裁掉的是下半身。零成本，全部图片位统一。</p>
+        <div class="if-cost">成本：一行 alignment · 覆盖单集卡、相似推荐、演职员头像、hero 剧照</div>
+      </div>
+      <div class="if-card">
+        <div class="shot16">
+          <div class="fill" style="background-image:url(assets/cinema/threebody/poster.jpg)"></div>
+          <img src="assets/cinema/threebody/poster.jpg" class="contain" alt="">
+        </div>
+        <b>② 完整海报 + 模糊底</b>
+        <p>海报按 Fit 完整放进 16:9，两侧用同一张图放大 + 压暗 + 高斯模糊填满。一个像素都不裁，缺点是每格多一层绘制，TV 上要做缓存。</p>
+        <div class="if-cost">成本：中（模糊可预生成或降级成 12% 透明放大副本）</div>
+      </div>
+      <div class="if-card">
+        <div class="shot16"><img src="assets/cinema/threebody/poster.jpg" style="object-position:center 18%" alt=""></div>
+        <b>③ 安全区锚点（18%）</b>
+        <p>不从最顶部取，留在 18% 处：头顶留一点空间，脸正好在框中心偏上，比死贴顶部更耐看；代价是海报顶部的人物名/logo 会被裁。</p>
+        <div class="if-cost">成本：一行 alignment 偏移（自定义 Alignment）</div>
+      </div>
+      <div class="if-card">
+        <div class="shot16 duo">
+          <img src="assets/cinema/threebody/poster.jpg" alt="">
+          <div class="tx"><b>第 7 集</b><span>幽灵倒计时</span><em>不裁海报，右侧放集号与集名</em></div>
+        </div>
+        <b>④ 海报 + 文字卡（不裁）</b>
+        <p>干脆不做 16:9 图：左边 38% 放完整竖版海报，右边用渐变底放集号/集名。最像「图册」，但同一行里视觉重量不均，长列表容易累。</p>
+        <div class="if-cost">成本：最高，单集卡要换布局，且失去统一缩略图节奏</div>
+      </div>
+    </div>
+    <div class="note">
+      <b>建议：① 为主，② 只在「无剧照、退回海报」的那一档用。</b>有 TMDB 剧照的集本来就不裁；真正被裁的只有海报兜底，所以②的额外开销只落在少数格子上，可以接受。
+    </div>
+  </section>
+
+  <!-- ============ 返回入口 ============ -->
+  <section class="spec" id="back">
+    <h2>返回入口 · 顶部那行怎么处理</h2>
+    <p class="lead">现在 hero 左上角是「← 返回 · 剧集详情」一行 11px 半透明白字：它不是按钮（遥控器本身就有返回键），却实实在在占了 26px 行高，把海报和片名整体往下压；对比度也低，落在亮剧照上几乎看不见。下面四种处理，都按「先省掉这 26px」来排。</p>
+
+    <div class="bk-grid">
+      <div class="bk-card">
+        <div class="bk-shot">
+          <div class="bd"></div><div class="scrim"></div>
+          <div class="bk-fab wide foc">‹ 返回</div>
+          <div class="bk-poster"></div><div class="bk-title">不夜港</div><div class="bk-sub">2026 · 全 20 集</div>
+          <div class="bk-row"><i class="on">▶ 播放 · 第 3 集</i><i>收藏</i><i>跳集</i><i>换源</i></div>
+        </div>
+        <b>① 悬浮玻璃圆键 <i>推荐</i></b>
+        <p>删掉那一行，改成 34px 圆角玻璃键浮在剧照左上角：平时只显示「‹」，焦点时展开成「‹ 返回」胶囊。海报与片名上移 26px，首屏能多放一行简介。</p>
+        <div class="bk-cost">成本：低 · 可聚焦，↑ 从「播放」才会回到它，不影响首焦点</div>
+      </div>
+
+      <div class="bk-card">
+        <div class="bk-shot">
+          <div class="bd"></div><div class="scrim"></div>
+          <div class="bk-poster" style="top:12px"></div>
+          <div class="bk-title" style="top:12px">不夜港</div>
+          <div class="bk-sub" style="top:29px">2026 · 全 20 集</div>
+          <div class="bk-row"><i class="on">▶ 播放 · 第 3 集</i><i>收藏</i><i>跳集</i><i>换源</i></div>
+          <div class="bk-hint" style="bottom:26px">按 <b>返回键</b> 回列表 · 3 秒后淡出</div>
+        </div>
+        <b>② 彻底删掉，只留一次性提示</b>
+        <p>TV 用户本来就靠遥控返回键。进入时右下角浮一行 9px 提示，3 秒无操作淡到底，之后不再出现。空间 100% 还给内容，最干净。</p>
+        <div class="bk-cost">成本：最低 · 但第一次用的人没有可点的目标，只能摸遥控器</div>
+      </div>
+
+      <div class="bk-card">
+        <div class="bk-shot">
+          <div class="bd"></div><div class="scrim"></div>
+          <div class="bk-poster" style="top:12px"></div>
+          <div class="bk-title" style="top:12px">不夜港</div>
+          <div class="bk-sub" style="top:29px">2026 · 全 20 集</div>
+          <div class="bk-row"><i class="on">‹ 返回</i><i>▶ 播放 · 第 3 集</i><i>收藏</i><i>跳集</i></div>
+        </div>
+        <b>③ 并入操作条最左端</b>
+        <p>顶部那行删掉，操作条前面加一个「‹ 返回」小胶囊（默认不选中）。所有能点的东西集中在同一行，路径最短：← 一路按到头就是返回。</p>
+        <div class="bk-cost">成本：低 · 操作条从 4 个变 5 个，重播/收藏这块会更挤一点</div>
+      </div>
+
+      <div class="bk-card">
+        <div class="bk-shot">
+          <div class="bd"></div><div class="scrim"></div>
+          <div class="bk-poster" style="top:12px"></div>
+          <div class="bk-badge foc" style="left:10px">‹</div>
+          <div class="bk-title" style="top:12px">不夜港</div>
+          <div class="bk-sub" style="top:29px">2026 · 全 20 集</div>
+          <div class="bk-row"><i class="on">▶ 播放 · 第 3 集</i><i>收藏</i><i>跳集</i><i>换源</i></div>
+        </div>
+        <b>④ 海报角标</b>
+        <p>把返回缩成 22px 圆形角标，压在竖版海报左上角：和海报是同一个整体，不额外占行，也不飘在剧照上。焦虑点在于角标会遮住海报一角。</p>
+        <div class="bk-cost">成本：低 · 海报本身就是 92×138，角标占掉 1/6 宽</div>
+      </div>
+    </div>
+
+    <div class="note">
+      <b>已按 ① 落地：</b>顶部「← 返回 · 剧集详情」整行删除，改成 32dp 玻璃圆键贴在剧照左上角（海报与片名因此上移 26px）。<br>
+      焦点态用「白底 + 2dp 强调色描边」而不是强调色实底——强调色若是石墨灰，实底圆片压在暗剧照上根本看不出焦点；未聚焦时是 35% 黑底 + 28% 白描边，安静地挂在角上。<br>
+      遥控路径：操作条最左端按 <b>←</b> 进返回键，<b>OK</b> 回列表，<b>→ / ↓</b> 回到操作条；遥控器返回键仍是主路径。
+    </div>
+  </section>
+
+  <!-- ============ 筛选面板 ============ -->
+  <section class="spec" id="filters">
+    <h2>筛选面板 · 四类保留，换一种排法</h2>
+    <p class="lead">上一版四个方案全部作废：分步向导把四类拆散了、多选胶囊动了数据模型、加宽矩阵太占屏、收敛版又把推子挤成一团。这一版的前提只有一个——<b>地区 / 类型 / 年份 / 排序 四类必须同时在场、一屏看全</b>，只重排不删减。生效方式已定为「点完成才生效」，所以抽屉里怎么点都不会让片单乱跳。</p>
+
+    <div class="fk-grid">
+      <div class="fk-card">
+        <div class="fk-shot">
+          <div class="fk-wall"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+          <div class="fk-drawer">
+            <div class="drw-t">放映机<span>推荐 · 地区 香港</span></div>
+            <div class="drw-row"><b class="drw-lb">地区<em>香港</em></b><div class="drw-track"><i class="chip">全部</i><i class="chip on">香港</i><i class="chip">台湾</i><i class="chip">日本</i><i class="chip dash">更多 ›</i></div></div>
+            <div class="drw-pages"><i class="on"></i><i></i><i></i></div>
+            <div class="drw-row"><b class="drw-lb">类型<em>全部</em></b><div class="drw-track"><i class="chip on">全部</i><i class="chip">动作</i><i class="chip">喜剧</i><i class="chip">科幻</i><i class="chip dash">更多 ›</i></div></div>
+            <div class="drw-pages"><i class="on"></i><i></i><i></i><i></i></div>
+            <div class="drw-row"><b class="drw-lb">年份<em>不限</em></b><div class="drw-track"><i class="chip">不限</i><i class="chip">2026</i><i class="chip">2025</i><i class="chip">2024</i><i class="chip dash">更多 ›</i></div></div>
+            <div class="drw-row"><b class="drw-lb">排序<em>最新</em></b><div class="drw-track"><i class="chip on">最新</i><i class="chip">最热</i><i class="chip">评分</i></div></div>
+            <div class="drw-foot"><i class="drw-btn">重置</i><i class="drw-btn">套用全部</i><i class="drw-btn on">完成</i></div>
+          </div>
+        </div>
+        <b>① 四行常驻 · 行内翻页<i>推荐</i></b>
+        <p>每类固定一行：左边组名常亮并标出当前值，右边一行胶囊。按到行尾自动翻页，行下小圆点表示翻到第几页；↑↓ 换组、← → 选值。四类永远同屏，不折叠、不跳步。</p>
+        <div class="fk-cost">成本：低 · 保留四组结构，只把每组从「竖排推子 + 横滚」换成「固定标题 + 单行翻页」；选项取现有词表，零数据改动</div>
+      </div>
+
+      <div class="fk-card">
+        <div class="fk-shot">
+          <div class="fk-wall"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+          <div class="fk-drawer wide2">
+            <div class="drw-t">放映机<span>四宫格 · 一屏看全</span></div>
+            <div class="drw-2x2">
+              <div class="drw-box"><b>地区 · 香港</b><div class="drw-chips"><i class="chip">全部</i><i class="chip on">香港</i><i class="chip">台湾</i><i class="chip">日本</i><i class="chip dash">更多 ›</i></div></div>
+              <div class="drw-box"><b>类型 · 全部</b><div class="drw-chips"><i class="chip">全部</i><i class="chip">动作</i><i class="chip">喜剧</i><i class="chip">科幻</i><i class="chip dash">更多 ›</i></div></div>
+              <div class="drw-box"><b>年份 · 2020 后</b><div class="drw-chips"><i class="chip">不限</i><i class="chip">2026</i><i class="chip">2025</i><i class="chip on" style="padding:1px 3px">2020 后</i></div></div>
+              <div class="drw-box"><b>排序 · 最新</b><div class="drw-chips"><i class="chip on">最新</i><i class="chip">最热</i><i class="chip">评分</i></div></div>
+            </div>
+            <div class="drw-foot"><i class="drw-btn">重置</i><i class="drw-btn on">完成</i></div>
+          </div>
+        </div>
+        <b>② 四宫格 2 × 2</b>
+        <p>抽屉加宽到 880dp，四类各占一格，格内 3 列胶囊。视线按 Z 字走：左上地区 → 右上类型 → 左下年份 → 右下排序。四块同屏，谁都不折叠。</p>
+        <div class="fk-cost">成本：低 · 只换容器为 2×2 网格；抽屉比现在宽 160dp，内容区还剩 400dp 可见，可接受</div>
+      </div>
+
+      <div class="fk-card">
+        <div class="fk-shot">
+          <div class="fk-wall"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+          <div class="fk-drawer">
+            <div class="drw-t">放映机<span>横置推子 · 四轨</span></div>
+            <div class="drw-row"><b class="drw-lb">地区<em>香港</em></b><div class="hs"><i style="left:48%"></i></div></div>
+            <div class="hs-ticks"><span style="left:8%">全部</span><span style="left:30%">大陆</span><span class="on" style="left:48%">香港</span><span style="left:68%">日韩</span><span style="left:88%">欧美</span></div>
+            <div class="drw-row"><b class="drw-lb">类型<em>全部</em></b><div class="hs"><i style="left:4%"></i></div></div>
+            <div class="hs-ticks"><span class="on" style="left:8%">全部</span><span style="left:32%">动作</span><span style="left:56%">喜剧</span><span style="left:78%">科幻</span><span style="left:92%">更多</span></div>
+            <div class="drw-row"><b class="drw-lb">年份<em>2020 后</em></b><div class="hs"><i style="left:72%"></i></div></div>
+            <div class="drw-row"><b class="drw-lb">排序<em>最新</em></b><div class="hs"><i style="left:6%"></i></div></div>
+            <div class="drw-foot"><i class="drw-btn">重置</i><i class="drw-btn">套用全部</i><i class="drw-btn on">完成</i></div>
+          </div>
+        </div>
+        <b>③ 横向推子（保留放映机手感）</b>
+        <p>把立着的推子放倒：每类一条横轨，刻度在轨下，滑块停在哪档就是哪个值，当前值显示在组名下面。四轨一屏放下，暗房 / 调音台的气质完整保留。</p>
+        <div class="fk-cost">成本：中 · 要重画横向推子（现有 FaderBank 是竖向）；地区和类型是离散档位，需要按索引吸附，不能拖拽</div>
+      </div>
+
+      <div class="fk-card">
+        <div class="fk-shot">
+          <div class="fk-wall"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+          <div class="fk-drawer">
+            <div class="drw-t">放映机<span>手风琴 · 四类常在</span></div>
+            <div class="acc on"><div class="acc-h"><b>地区</b><span>香港 ›</span></div><div class="drw-chips"><i class="chip">全部</i><i class="chip on">香港</i><i class="chip">台湾</i><i class="chip">日本</i><i class="chip dash">更多 ›</i></div></div>
+            <div class="acc"><div class="acc-h"><b>类型</b><span>全部 ›</span></div></div>
+            <div class="acc"><div class="acc-h"><b>年份</b><span>2020 后 ›</span></div></div>
+            <div class="acc"><div class="acc-h"><b>排序</b><span>最新 ›</span></div></div>
+            <div class="drw-foot"><i class="drw-btn">重置</i><i class="drw-btn">套用全部</i><i class="drw-btn on">完成</i></div>
+          </div>
+        </div>
+        <b>④ 手风琴摘要</b>
+        <p>四类都常驻一行，只有一组展开成胶囊网格，其余显示「类型 · 全部 ›」。按 OK 展开、焦点跟过去；一屏最多展开一组，视线永远只有一处是密的。</p>
+        <div class="fk-cost">成本：低 · 结构最省地方；缺点是看「地区 + 类型」的组合时要来回展开，比 ① 多一次按键</div>
+      </div>
+    </div>
+
+    <div class="note">
+      <b>已按 ① 落地并改成平铺：</b>四类各占一行，左边 52dp 组名 + 当前值；地区 / 类型 / 排序按文字宽度平铺小胶囊（10×5 内边距、7px 圆角），不再按 4 列拉满留空白。<br>
+      <b>年份是刻度尺：</b>中间一档最高、左右按距离递减，← → 拨一格就写进待生效条件，窗口跟着焦点滚动。<br>
+      <b>交互：</b>某一类停在「全部」（没筛）时按 OK 直接进下一类；「完成」才生效，抽屉里所有操作只改待生效副本。<br>
+      抽屉宽度与频道 / 源 / 搜索统一为 560dp（原 720dp），面板不再占掉大半个屏幕。
+    </div>
+  </section>
+
+  <!-- ============ 影院源面板 ============ -->
+  <section class="spec" id="sources">
+    <h2>影院源 · 从「一行状态字」到可管理的卡片</h2>
+    <p class="lead">现在每条源就是一行：名字 + 类型/域名 + 一句「210ms · OK 停用」，所有动作挤在顶部四个按钮里（重新测速 / 一键自愈 / 恢复默认 / 关闭）。没有编辑、没有单条删除、也看不出哪条快哪条慢。下面四种都要做到：单条可测速、可停用、可编辑、可删除，并且在遥控器上两步之内够得到。</p>
+
+    <div class="fk-grid">
+      <div class="fk-card">
+        <div class="src-frame">
+          <div class="src-head"><b>影院源</b><span>3 条 · 2 可用 · 最快 210ms</span></div>
+          <div class="src-list" style="flex:0 0 auto">
+            <div class="src-card foc"><i class="src-dot"></i><span class="src-n">光速资源</span><span class="src-h">json · gszy.io</span><span class="src-bar"><i style="width:32%"></i></span><span class="src-ms fast">210ms</span></div>
+            <div class="src-menu"><i class="on">测速</i><i>编辑</i><i>停用</i><i>删除</i></div>
+            <div class="src-card"><i class="src-dot slow"></i><span class="src-n">量子资源</span><span class="src-h">json · liangzi.tv</span><span class="src-bar"><i style="width:64%"></i></span><span class="src-ms">380ms</span></div>
+            <div class="src-card"><i class="src-dot off"></i><span class="src-n">非凡资源</span><span class="src-h">xml · ffzy.com</span><span class="src-bar"><i style="width:22%"></i></span><span class="src-ms">已停用</span></div>
+          </div>
+          <div class="src-note">长按 OK 在行下展开菜单 · ← → 选、OK 执行、返回收起</div>
+        </div>
+        <b>① 行卡 + 长按菜单<i>推荐</i></b>
+        <p>每行变成一张卡：状态点 + 名字 + 域名 + 延迟条 + 数值。延迟条直接比长短，谁快谁慢一眼看出。行上不再塞动作，长按 OK 弹出「测速 / 编辑 / 停用 / 删除」四行菜单。</p>
+        <div class="fk-cost">成本：低 · 在现有 SourceRow 上加延迟条与长按菜单；「编辑」先支持改名 / 改地址（存本地覆盖层）</div>
+      </div>
+
+      <div class="fk-card">
+        <div class="src-frame">
+          <div class="src-head"><b>影院源</b><span>右栏是这个源的全部动作</span></div>
+          <div style="display:flex; gap:5px; flex:1; min-height:0">
+            <div class="src-list" style="flex:1.25">
+              <div class="src-card foc"><i class="src-dot"></i><span class="src-n">光速资源</span><span class="src-ms fast">210ms</span></div>
+              <div class="src-card"><i class="src-dot slow"></i><span class="src-n">量子资源</span><span class="src-ms">380ms</span></div>
+              <div class="src-card"><i class="src-dot"></i><span class="src-n">红牛资源</span><span class="src-ms">460ms</span></div>
+              <div class="src-card"><i class="src-dot off"></i><span class="src-n">非凡资源</span><span class="src-ms">停用</span></div>
+            </div>
+            <div class="src-detail">
+              <b>光速资源</b>
+              <div class="src-note">json · gszy.io<br>VIP 线路 · 支持 4K</div>
+              <div class="src-big">210<span>ms · 最快</span></div>
+              <div class="src-acts"><i class="src-act on">测速</i><i class="src-act">编辑</i><i class="src-act">停用</i><i class="src-act">删除</i></div>
+              <div class="src-note">→ 进右栏 · ↑↓ 换源 · OK 执行</div>
+            </div>
+          </div>
+        </div>
+        <b>② 左列表 + 右详情</b>
+        <p>左边一列只剩「状态点 + 名字 + 延迟」，右边是选中源的详情：域名、线路、「210ms 最快」大字，下面四个动作一字排开。动作不再藏在菜单里，适合给不想记长按的人。</p>
+        <div class="fk-cost">成本：中 · 抽屉内部改成分栏；720dp 偏挤，要加到 880–960dp</div>
+      </div>
+
+      <div class="fk-card">
+        <div class="src-frame">
+          <div class="src-head"><b>影院源</b><span>健康度 · 3 可用 / 3</span></div>
+          <div class="src-tiles">
+            <div class="src-tile"><b>3</b><span>可用</span></div>
+            <div class="src-tile"><b>210</b><span>最快 ms</span></div>
+            <div class="src-tile"><b>1</b><span>慢源</span></div>
+            <div class="src-tile"><b>0</b><span>已删</span></div>
+          </div>
+          <div class="src-list" style="margin-top:2px">
+            <div class="src-card foc"><i class="src-dot"></i><span class="src-n">光速资源</span><span class="src-bar"><i style="width:28%"></i></span><span class="src-ms fast">210</span><i class="src-act">测速</i><i class="src-act">删除</i></div>
+            <div class="src-card"><i class="src-dot slow"></i><span class="src-n">量子资源</span><span class="src-bar"><i style="width:52%"></i></span><span class="src-ms">380</span><i class="src-act">测速</i><i class="src-act">删除</i></div>
+            <div class="src-card"><i class="src-dot"></i><span class="src-n">红牛资源</span><span class="src-bar"><i style="width:70%"></i></span><span class="src-ms">460</span><i class="src-act">测速</i><i class="src-act">删除</i></div>
+          </div>
+          <div class="src-note">按速度自动排 · ← → 在行内切动作</div>
+        </div>
+        <b>③ 健康度看板</b>
+        <p>顶部四块小统计（可用 / 最快 / 慢源 / 已删），下面是按延迟排好序的条形图，条越长越慢，颜色区分快慢。适合「我只要知道现在能不能播、哪条最快」的人。</p>
+        <div class="fk-cost">成本：中低 · 统计与分档直接用现有 probe 结果；行内动作仍要 ← → 切，编辑可以放在长按菜单里</div>
+      </div>
+
+      <div class="fk-card">
+        <div class="src-frame">
+          <div class="src-head"><b>影院源</b><span>信号塔 · 亮几格就是几档速度</span></div>
+          <div class="src-list">
+            <div class="src-card foc"><div class="sig"><i style="height:3px"></i><i style="height:5px"></i><i style="height:7px"></i><i style="height:9px"></i></div><span class="src-n">光速资源</span><span class="src-h">gszy.io</span><span class="src-ms fast">210ms</span></div>
+            <div class="src-card"><div class="sig"><i style="height:3px"></i><i style="height:5px"></i><i style="height:7px"></i><i class="off" style="height:9px"></i></div><span class="src-n">量子资源</span><span class="src-h">liangzi.tv</span><span class="src-ms">380ms</span></div>
+            <div class="src-card"><div class="sig"><i style="height:3px"></i><i style="height:5px"></i><i class="off" style="height:7px"></i><i class="off" style="height:9px"></i></div><span class="src-n">红牛资源</span><span class="src-h">hongniu.cc</span><span class="src-ms">460ms</span></div>
+            <div class="src-card"><div class="sig"><i class="off" style="height:3px"></i><i class="off" style="height:5px"></i><i class="off" style="height:7px"></i><i class="off" style="height:9px"></i></div><span class="src-n">非凡资源</span><span class="src-h">ffzy.com</span><span class="src-ms">已拆除</span></div>
+          </div>
+          <div class="src-note">OK 长按 · 测速 / 编辑 / 删除 · 测速时信号格扫一遍</div>
+        </div>
+        <b>④ 信号塔（创意向）</b>
+        <p>每条源前面放一组四格信号塔：延迟越低落格越多，测速时从下往上亮一遍，停用 / 删除的塔全灭并归到「已拆除」。这是「创意显示」最直接的表达，和影院主题也搭。</p>
+        <div class="fk-cost">成本：中 · 纯绘制 + 复用同一套动作菜单；扫格动画用 animateFloat 即可，不加额外请求</div>
+      </div>
+    </div>
+
+    <div class="note">
+      <b>已按 ① 落地（并加了 ④ 的信号色）：</b>每行一张卡：状态点（可用 / 慢源 / 停用）+ 名字 + 类型·域名 + 延迟条 + 数值；置顶的挂「首选」，最快的挂「最快」。OK 在行下展开动作条：测速 / 编辑 / 停用（启用）/ 置顶（取消置顶）/ 删除，已删除的只剩「恢复 / 编辑」。<br>
+      <b>编辑弹层：</b>名称 + 地址两个输入框，地址必须 http(s) 开头；只写本地覆盖层，地址没改就不落盘，主机下发的 luma_cinema.json 一个字不动。<br>
+      顶部仍保留「重新测速 / 一键自愈 / 恢复默认 / 关闭」四个批量动作；单条测速只抓这一条，不再全量重测。<br>
+      <b>抽屉统一：</b>源与搜索改成从顶栏下沿开始（topInset 56dp），顶栏始终露着；四个抽屉同宽 560dp。
+    </div>
+  </section>
+
+  <!-- ============ 规范 ============ -->
+  <section class="spec" id="spec">
+    <h2>统一规则与组件</h2>
+    <p class="lead">两类型共用同一模板，靠「槽位」区分：顶部 ① ② 完全一致，底部 ③ 固定，只有 ④ 按类型切换。以下组件在两套版式里通用，换版式时只挪容器，不重写单集卡。</p>
+
+    <h4>1. 缩略图三档兜底 <span>任何一集都不留空框</span></h4>
+    <div class="fallback-grid">
+      <div class="fcard">
+        <div class="shot">
+          <img src="assets/cinema/threebody/stills/2.jpg" alt="">
+          <div class="scrim"></div><span class="no">第4集</span><span class="name">宇宙闪烁</span><span class="hint">TMDB 剧照</span>
+        </div>
+        <b>① 单集剧照（首选）</b>
+        <p>TMDB <code>still_path</code> 按集号落盘；只补缺失集，失败静默降级，不阻塞选集墙渲染。</p>
+      </div>
+      <div class="fcard">
+        <div class="shot">
+          <img class="posterfill" src="assets/cinema/threebody/poster.jpg" alt="">
+          <div class="scrim"></div><span class="no">第5集</span><span class="ghostno">05</span><span class="name">人列计算机</span><span class="hint">海报兜底</span>
+        </div>
+        <b>② 海报虚化 + 大集号</b>
+        <p>竖版海报裁 16:9、高斯模糊 + 压暗，左下压集号大字与源站集名；零额外请求，仍有片感。</p>
+      </div>
+      <div class="fcard">
+        <div class="shot" style="background:linear-gradient(135deg,#233248,#101720)">
+          <div class="scrim"></div><span class="no">第6集</span><span class="ghostno">06</span><span class="name">红岸基地</span><span class="hint">无图兜底</span>
+        </div>
+        <b>③ 确定性渐变 + 集号</b>
+        <p>集号哈希 → 固定色相，同一集每次一致；集名认不出就只留集号，绝不显示「暂无图片」。</p>
+      </div>
+    </div>
+
+    <h4>2. 单集卡状态 <span>焦点是唯一高亮来源</span></h4>
+    <div class="state-grid">
+      <div class="scard">
+        <div class="shot">
+          <img src="assets/cinema/threebody/stills/1.jpg" alt="">
+          <div class="scrim"></div><span class="epno">第7集</span><span class="epname">幽灵倒计时</span>
+        </div>
+        <b>默认</b><p>剧照 + 集号角标 + 集名 + 时长，信息到「能认出来」为止。</p>
+      </div>
+      <div class="scard">
+        <div class="shot" style="box-shadow:0 0 0 3px var(--accent),0 0 0 8px var(--accent-soft)">
+          <img src="assets/cinema/threebody/stills/2.jpg" alt="">
+          <div class="scrim"></div><span class="epno">第4集</span><span class="epname">宇宙闪烁</span>
+          <div style="position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:30px;height:30px;border-radius:50%;background:rgba(255,255,255,.94);color:#0b0c10;display:grid;place-items:center;font-size:11px">▶</div>
+        </div>
+        <b>焦点</b><p>3px 环 + 8px 柔光 + 1.05 放大，中间浮播放键；本集标题/简介同步到左栏。</p>
+      </div>
+      <div class="scard">
+        <div class="shot">
+          <img src="assets/cinema/threebody/stills/3.jpg" alt="" style="filter:grayscale(.35) brightness(.8)">
+          <div class="scrim"></div><span class="epno">第3集</span><span class="epname">三体游戏</span>
+          <span class="tag">✓ 已看完</span><div class="pbar"><i style="width:100%;opacity:.55"></i></div>
+        </div>
+        <b>已看完</b><p>集名降到 62% 白，进度条走满并降透明；不隐藏、不重排，保持集号连续。</p>
+      </div>
+      <div class="scard">
+        <div class="shot">
+          <img src="assets/cinema/threebody/stills/4.jpg" alt="">
+          <div class="scrim"></div><span class="epno">第4集</span><span class="epname">宇宙闪烁</span>
+          <span class="tag">看到 43%</span><div class="pbar"></div>
+        </div>
+        <b>进行中</b><p>强调色进度条 + 百分比角标；主按钮直接指向这一集，不用先选再播。</p>
+      </div>
+      <div class="scard">
+        <div class="shot">
+          <img src="assets/cinema/threebody/stills/2.jpg" alt="">
+          <div class="scrim"></div><span class="epno">第4集</span>
+          <div style="position:absolute;left:10px;bottom:9px;display:flex;gap:2px;align-items:flex-end">
+            <i style="display:block;width:3px;height:6px;background:var(--accent)"></i>
+            <i style="display:block;width:3px;height:11px;background:var(--accent)"></i>
+            <i style="display:block;width:3px;height:8px;background:var(--accent)"></i>
+          </div>
+          <span class="tag">正在播</span><div class="pbar"></div>
+        </div>
+        <b>本机正在播</b><p>均衡器 + 角标；从播放器返回详情时焦点直接落回这一集。</p>
+      </div>
+      <div class="scard">
+        <div class="shot" style="border:1px solid var(--accent);box-shadow:0 0 0 2px var(--accent-soft)">
+          <div class="sk sk-fill" style="border-radius:0;opacity:.4"></div>
+          <span class="epno" style="background:var(--accent-soft);border:1px solid var(--accent);color:var(--accent)">第4集</span>
+          <span class="tag" style="border-color:var(--accent);color:var(--accent);background:var(--accent-soft)">已排队</span>
+          <div style="position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:28px;height:28px;border-radius:50%;background:rgba(255,255,255,.92);color:#0b0c10;display:grid;place-items:center;font-size:10px">▶</div>
+          <div style="position:absolute;left:10px;right:10px;bottom:12px;display:flex;flex-direction:column;gap:5px">
+            <span class="sk-line" style="width:56%"></span>
+            <span class="sk-line thin" style="width:32%"></span>
+          </div>
+          <div class="pbar" style="background:var(--line)"><i style="width:30%;opacity:.7"></i></div>
+        </div>
+        <b>解析中 / 排队</b><p>同构骨架里已定集号；按下即排队，集数到达自动起播，失败才提示换源。</p>
+      </div>
+    </div>
+
+    <h4>3. 多季与 100+ 集 <span>季胶囊 → 50 集分段 → 数字直跳</span></h4>
+    <div class="control-demo">
+      <div class="control-row">
+        <span class="label">季</span>
+        <span class="bigpill on">第 1 季<b>30 集</b></span>
+        <span class="bigpill">第 2 季<b>30 集</b></span>
+        <span class="bigpill">第 3 季<b>30 集</b></span>
+        <span class="bigpill">全 90 集</span>
+      </div>
+      <div class="control-row">
+        <span class="label">分段</span>
+        <span class="bigpill on">1–50</span>
+        <span class="bigpill">51–100</span>
+        <span class="bigpill">101–150</span>
+        <span class="bigpill foc">跳集</span>
+      </div>
+      <div class="control-row">
+        <span class="label">规则</span>
+        <span style="font-size:11px;color:var(--text3);line-height:1.8;max-width:520px">切季保留该季上次看到；换季不改当前段；焦点跨段自动翻段并记住段内位置。季号只从集名里的 S01E02 / 第 2 季 识别，过半集数带季号才分层，单季不出现这一排。</span>
+      </div>
+      <div class="jump-osd">
+        <div class="t">跳到第几集 · 共 90 集</div>
+        <div class="in"><span class="d">0</span><span class="d on">4</span><span class="tl">遥控器数字键直接输入</span></div>
+        <div class="h">OK 确认起播 · 返回取消 · 4 位以内</div>
+      </div>
+    </div>
+
+    <h4>4. 秒播三态 <span>按钮永远可点</span></h4>
+    <div class="play-states">
+      <div class="pstate">
+        <span class="b wait"><span class="pulse"></span>立即播放 · 已排队</span>
+        <b class="h">详情未回</b>
+        <p>集数为 0 时按钮不置灰；按下记下意图，按钮转为「准备中 · 第4集」，页面继续展示骨架与来源。</p>
+      </div>
+      <div class="pstate">
+        <span class="b wait"><span class="pulse"></span>解析中 · 已选第 4 集</span>
+        <b class="h">解析中</b>
+        <p>来源条显示「解析中」呼吸点；仍可左右换源，换源后重新排队，不丢已选集号。</p>
+      </div>
+      <div class="pstate">
+        <span class="b"><span>▶</span>继续播放 · 第4集 · 43%</span>
+        <b class="h">就绪</b>
+        <p>拿到集数立刻起播；返回时焦点回到这一集，按钮带进度，避免「重头播」的误判。</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ 落位与实现 ============ -->
+  <section class="spec" id="mapping">
+    <h2>落位与实现</h2>
+    <p class="lead">剧集 / 电影共用一套骨架，差异收敛到「右栏模块」与「左栏补充块」两个开关。</p>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr><th>重点项</th><th>剧集</th><th>电影</th><th>共用组件</th></tr>
+        </thead>
+        <tbody>
+          <tr><td>分类</td><td colspan="2">片名下一行的 chips（科幻 / 剧情 / 悬疑 + 4K HDR）</td><td>GenreChips</td></tr>
+          <tr><td>观看进度</td><td>主按钮带 "第4集 · 43%" + 进度条 + 卡片角标</td><td>无记录时显示片长/音画规格；有记录切回进度条</td><td>PlayProgress</td></tr>
+          <tr><td>横竖海报</td><td colspan="2">横版 backdrop 铺满 + 92×138 竖版海报</td><td>HeroBackdrop + HeroPoster</td></tr>
+          <tr><td>演职员</td><td colspan="2">左栏 5 人圆头像 + 全部入口（OK 进作品页）</td><td>CastRail</td></tr>
+          <tr><td>TMDB / 豆瓣评分人数</td><td colspan="2">两枚并列评分胶囊，各带人数；豆瓣缺数据时只显示 TMDB</td><td>RatingPair</td></tr>
+          <tr><td>预告片</td><td colspan="2">操作条第二项；有 Key 才出现</td><td>TrailerButton</td></tr>
+          <tr><td>基础信息</td><td>片名下一行（导演/编剧/主演/地区/首播）</td><td>片名下一行 + 左栏六项 spec 表</td><td>FactLine / FactGrid</td></tr>
+          <tr><td>来源</td><td colspan="2">操作区下 4 条，带实测延迟与最快/最全；解析中显示状态</td><td>SourceChips</td></tr>
+          <tr><td>剧集列表</td><td>右栏 5×2 选集墙，三档缩略图 + 六态</td><td>—</td><td>EpisodeGrid / EpisodeCard</td></tr>
+          <tr><td>电影推荐</td><td>—</td><td>右栏 5 张竖版相似推荐</td><td>SimilarRail</td></tr>
+          <tr><td>操作项</td><td>播放 / 预告 / 收藏 / 跳集</td><td>播放 / 预告 / 收藏 / 加入清单</td><td>ActionBar</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <div class="note">
+      <b>实现落点（Android TV）：</b>把 <b>TvCinemaDetail.kt</b> 拆成 `DetailHero`（剧照/海报/评分/分类/基础信息）、`DetailActionBar`（操作 + 进度 + 来源）、`DetailLeftRail`（演职员 + 本集/资料）、`DetailRightPanel`（<code>isSeries</code> 决定选集墙或相似推荐）四块；单集卡抽成独立 `EpisodeCard`，三档缩略图优先接现有 <code>TvFrameCache</code> 首帧，其次 TMDB 剧照、海报虚化、渐变。多季沿用现有 `seasonBlocks`，分段与 <code>JumpPanel</code> 保留。秒播沿用 <code>pendingPlay</code>，只补按钮三态与来源状态。骨架屏用同一套组件传 <code>loading = true</code>：不写第二套布局，只把文案/图片换成长条占位，保证「骨架 → 真内容」零位移。<b>豆瓣评分</b>已接 rexxar 搜索（评分 + 人数一次带回），失败静默降级、只留 TMDB；<b>集号</b>统一输出汉字「第X集」，源站 <code>S01E02</code> 只在解析层出现。
+    </div>
+
+    <div class="kv">
+      <span>已定：集号统一汉字「第X集」，源站 S01E02 只在解析层</span>
+      <span>已定：电影右栏「同系列 → 版本 → 相似推荐」三级降级</span>
+      <span>已定：豆瓣评分已接 rexxar，缺数据只留 TMDB</span>
+      <span>已定：剧集「换源」保留在操作条，任何来源都可换</span>
+      <span>已定：深浅色 + 12 档强调色随主题走</span>
+      <span>待你选：hero 可补数据勾选项（见上一节）</span>
+    </div>
+  </section>
+</main>
+
+<footer>拾光 Luma · Android TV 影院详情页统一版 · 2026-12-07 · 版式演示，不含真实接口数据</footer>
+
+<script>
+  function fitFrames() {
+    document.querySelectorAll('.frame-wrap').forEach(function (wrap) {
+      var frame = wrap.querySelector('.frame');
+      if (!frame) return;
+      var scale = wrap.clientWidth / 1280;
+      frame.style.transform = 'scale(' + scale + ')';
+      wrap.style.height = (720 * scale) + 'px';
+    });
+  }
+  window.addEventListener('resize', fitFrames);
+  window.addEventListener('load', fitFrames);
+  fitFrames();
+
+  // Hero 可补数据：勾选实时渲染到右侧预览
+  function hdRender() {
+    var list = document.getElementById('hdList');
+    if (!list) return;
+    var spec = [], rates = [], facts = [], heats = [], n = 0;
+    list.querySelectorAll('input[type=checkbox]').forEach(function (cb) {
+      cb.closest('.hd-opt').classList.toggle('on', cb.checked);
+      if (!cb.checked) return;
+      n++;
+      var slot = cb.dataset.slot;
+      if (slot === 'spec') {
+        spec.push('<span class="chip">' + cb.dataset.text + '</span>');
+      } else if (slot === 'rate') {
+        var small = cb.dataset.small ? '<small>' + cb.dataset.small + '</small>' : '';
+        rates.push('<span class="rate"><i class="dot" style="background:' + cb.dataset.dot + '"></i><b>' + cb.dataset.b + '</b><em>' + cb.dataset.em + '</em>' + small + '</span>');
+      } else if (slot === 'fact') {
+        facts.push(cb.dataset.text);
+      } else if (slot === 'heat') {
+        heats.push('<span class="hchip">' + cb.dataset.text + '</span>');
+      }
+    });
+    document.getElementById('hdSpec').innerHTML = spec.join('');
+    document.getElementById('hdRates').innerHTML = rates.join('');
+    document.getElementById('hdFacts').textContent = facts.length ? ' · ' + facts.join(' · ') : '';
+    document.getElementById('hdHeat').innerHTML = heats.join('');
+    document.getElementById('hdCount').textContent = n;
+    var delta = (spec.length > 3 ? 18 : 0) + (facts.length ? 18 : 0) + (heats.length ? 18 : 0);
+    document.getElementById('hdDelta').textContent = '+' + delta + 'px';
+  }
+
+  document.querySelectorAll('#hdList input[type=checkbox]').forEach(function (cb) {
+    cb.addEventListener('change', hdRender);
+  });
+  document.querySelectorAll('.hd-presets button').forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      var p = this.dataset.preset;
+      var ids = p.split(',');
+      document.querySelectorAll('#hdList input[type=checkbox]').forEach(function (cb) {
+        if (p === 'all') cb.checked = true;
+        else if (p === 'none') cb.checked = false;
+        else cb.checked = ids.indexOf(cb.id.replace('hd-', '')) >= 0;
+      });
+      hdRender();
+    });
+  });
+  hdRender();
+
+  document.getElementById('themeBtn').addEventListener('click', function () {
+    var html = document.documentElement;
+    var next = html.getAttribute('data-theme') === 'light' ? 'dark' : 'light';
+    html.setAttribute('data-theme', next);
+    this.textContent = next === 'light' ? '切换深色' : '切换浅色';
+  });
+</script>
+</body>
+</html>

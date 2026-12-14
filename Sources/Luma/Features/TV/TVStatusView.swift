@@ -229,7 +229,7 @@ struct TVStatusView: View {
                                   spacing: 10) {
                             ForEach(sortedChannels) { channel in
                                 TVSignalCard(channel: channel,
-                                             number: tv.channelNumber(for: channel),
+                                             number: tv.channelNumberLabel(for: channel),
                                              report: tv.probeReport(for: channel.id),
                                              state: tv.probeState(for: channel.id),
                                              isFavorite: tv.isFavorite(channel),

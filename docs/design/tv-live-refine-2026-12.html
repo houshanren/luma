@@ -1,0 +1,498 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>拾光 TV · 台标 / 节目单 / 频道 第二轮选型</title>
+<style>
+  :root {
+    --bg: #ffffff;
+    --surface2: #f2f3f5;
+    --surface3: #e6e8ec;
+    --text: #18181a;
+    --text2: #5c5c60;
+    --text3: #8a8a90;
+    --line: rgba(0,0,0,.09);
+    --line-strong: rgba(0,0,0,.16);
+    --accent: #2f6fd0;
+    --accent-soft: rgba(47,111,208,.12);
+    --accent-ink: #fff;
+    --ok: #1f7a63;
+    --page: #f4f5f7;
+    --card: #fff;
+    --plate-adaptive-light: #f2f3f5;
+    --plate-adaptive-dark: #1c1f27;
+  }
+  html[data-theme="dark"] {
+    --bg: #0b0c10;
+    --surface2: #1c1f27;
+    --surface3: #252932;
+    --text: #f3efe6;
+    --text2: rgba(243,239,230,.70);
+    --text3: rgba(243,239,230,.50);
+    --line: rgba(255,255,255,.08);
+    --line-strong: rgba(255,255,255,.15);
+    --accent: #7eb0ff;
+    --accent-soft: rgba(126,176,255,.16);
+    --accent-ink: #17181d;
+    --ok: #7fd1b9;
+    --page: #08090c;
+    --card: #101218;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; padding: 40px 32px 72px;
+    background: var(--page); color: var(--text);
+    font-family: -apple-system, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+  header.page { max-width: 1560px; margin: 0 auto 26px; display: flex; align-items: flex-end; gap: 20px; flex-wrap: wrap; }
+  header.page h1 { margin: 0; font-size: 22px; letter-spacing: .5px; }
+  header.page p { margin: 8px 0 0; color: var(--text3); font-size: 13px; line-height: 1.75; max-width: 900px; }
+  .spacer { flex: 1; }
+  button.theme { border: 1px solid var(--line-strong); background: var(--card); color: var(--text2); padding: 8px 16px; border-radius: 999px; font-size: 12px; cursor: pointer; }
+
+  h2.block { max-width: 1560px; margin: 52px auto 6px; font-size: 17px; }
+  p.block-note { max-width: 1560px; margin: 0 auto 20px; color: var(--text3); font-size: 12.5px; line-height: 1.8; }
+  .grid { max-width: 1560px; margin: 0 auto; display: grid; grid-template-columns: repeat(auto-fit, minmax(430px, 1fr)); gap: 28px; align-items: start; }
+  .col > h3 { font-size: 14px; margin: 0 0 4px; display: flex; align-items: center; gap: 8px; }
+  .tag { font-size: 10px; font-weight: 500; letter-spacing: .4px; color: var(--accent); background: var(--accent-soft); border-radius: 999px; padding: 2px 8px; }
+  .col > .desc { margin: 0 0 12px; font-size: 12px; color: var(--text3); line-height: 1.75; min-height: 62px; }
+  .cost { font-size: 11px; color: var(--text3); margin: 10px 0 0; line-height: 1.7; }
+  .cost b { color: var(--text2); font-weight: 500; }
+
+  /* 台标演示 */
+  .logo-demo { display: flex; gap: 12px; flex-wrap: wrap; }
+  .demo-cell { display: flex; flex-direction: column; gap: 8px; align-items: center; }
+  .demo-cell span.cap { font-size: 10px; color: var(--text3); }
+  .tile { width: 54px; height: 54px; border-radius: 12px; display: grid; place-items: center; overflow: hidden; position: relative; }
+  .tile.gray { background: var(--surface2); }
+  .tile.darkfixed { background: #1c1f27; }
+  .tile.lightfixed { background: #f2f3f5; }
+  .tile.adaptive-light { background: #f2f3f5; box-shadow: inset 0 0 0 1px var(--line-strong); }
+  .tile.adaptive-dark { background: #1c1f27; box-shadow: inset 0 0 0 1px rgba(255,255,255,.12); }
+  .lg { font-weight: 800; font-size: 12px; letter-spacing: -.3px; }
+  .lg.white { color: #fff; text-shadow: 0 0 1px rgba(0,0,0,.35); }
+  .lg.color { color: #fff; background: linear-gradient(135deg,#ff8a3d,#e64980); padding: 5px 7px; border-radius: 5px; }
+  .lg.dark { color: #1b1b1f; }
+  .lg.faint { color: rgba(0,0,0,.18); }
+  .lg.small { font-size: 9px; }
+  .caption-line { font-size: 11px; color: var(--text3); line-height: 1.7; margin-top: 10px; }
+
+  /* 面板通用 */
+  .panel {
+    background: var(--bg);
+    border: 1px solid var(--line);
+    color: var(--text);
+    display: flex; flex-direction: column;
+    padding: 14px 16px;
+    overflow: hidden;
+  }
+  .w380 { width: 380px; } .w400 { width: 400px; } .w440 { width: 440px; }
+  .ph { flex-shrink: 0; min-height: 700px; }
+  .head { display: flex; align-items: center; gap: 7px; flex-shrink: 0; }
+  .head .title { font-size: 16px; font-weight: 700; }
+  .head .sub { font-size: 9px; color: var(--text3); flex: 1; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  .head .hint { font-size: 8.5px; color: var(--text3); white-space: nowrap; }
+  .meta { font-size: 8px; color: var(--text3); opacity: .85; margin-top: 3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; flex-shrink: 0; }
+  .chip { font-size: 8.5px; padding: 3px 8px; border-radius: 999px; border: 1px solid currentColor; white-space: nowrap; }
+  .chip.fill { background: var(--accent-soft); border-color: transparent; }
+  .chip.acc { color: var(--accent); }
+  .chip.mute { color: var(--text3); }
+  .chip.ok { color: var(--ok); background: rgba(31,122,99,.12); border-color: transparent; }
+  html[data-theme="dark"] .chip.ok { background: rgba(127,209,185,.15); }
+  .foot { font-size: 8.5px; color: var(--text3); padding-top: 6px; flex-shrink: 0; }
+
+  /* 方案 1：竖排日历 */
+  .calwrap { display: flex; gap: 10px; margin-top: 10px; flex: 1; overflow: hidden; }
+  .calrail { width: 52px; flex-shrink: 0; display: flex; flex-direction: column; gap: 4px; }
+  .calrail .d { border-radius: 9px; text-align: center; padding: 6px 0; font-size: 10px; color: var(--text3); }
+  .calrail .d small { display: block; font-size: 8px; opacity: .8; margin-top: 1px; }
+  .calrail .d.on { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
+  .calrail .d.on small { color: var(--accent); }
+  .calrail .d.dim { opacity: .45; }
+  .calbody { flex: 1; min-width: 0; }
+  .row { display: flex; align-items: center; padding: 8px 9px; border-radius: 9px; margin: 2px 0; }
+  .row .time { width: 40px; flex-shrink: 0; }
+  .row .time b { display: block; font-size: 11px; font-weight: 500; color: var(--text2); }
+  .row .time small { font-size: 7.5px; color: var(--text3); }
+  .row .body { flex: 1; min-width: 0; }
+  .row .body .t { font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .row .body .d { font-size: 8.5px; color: var(--text3); margin-top: 1px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .row .st { font-size: 8.5px; margin-left: 8px; flex-shrink: 0; color: var(--text3); }
+  .row.live { background: var(--accent-soft); box-shadow: inset 0 0 0 1px rgba(47,111,208,.4); }
+  html[data-theme="dark"] .row.live { box-shadow: inset 0 0 0 1px rgba(126,176,255,.4); }
+  .row.live .body .t { color: var(--accent); font-weight: 600; }
+  .row.live .time b { color: var(--accent); font-weight: 600; }
+  .row.mini { padding: 6px 9px; }
+  .row.mini .body .d { display: none; }
+  .row.focus { box-shadow: inset 3px 0 0 var(--accent); background: var(--accent-soft); }
+  .prog { margin-top: 5px; height: 2px; border-radius: 2px; background: var(--accent-soft); }
+  .prog i { display: block; height: 2px; border-radius: 2px; background: var(--accent); width: 62%; }
+  .nowline { display: flex; align-items: center; gap: 6px; padding: 4px 2px; font-size: 8.5px; color: var(--accent); }
+  .nowline .dot { width: 5px; height: 5px; border-radius: 50%; background: var(--accent); }
+  .nowline .rule { flex: 1; height: 1px; background: var(--line); }
+
+  /* 方案 2：聚焦当前 */
+  .hero2 {
+    margin-top: 10px; border-radius: 12px; padding: 12px;
+    background: var(--accent-soft); box-shadow: inset 0 0 0 1px rgba(47,111,208,.35);
+    flex-shrink: 0;
+  }
+  html[data-theme="dark"] .hero2 { box-shadow: inset 0 0 0 1px rgba(126,176,255,.35); }
+  .hero2 .kicker { display: flex; align-items: center; gap: 6px; font-size: 8.5px; color: var(--accent); font-weight: 600; }
+  .hero2 .kicker .red { width: 6px; height: 6px; border-radius: 50%; background: #e0403c; }
+  .hero2 .kicker .span { margin-left: auto; color: var(--text3); font-weight: 400; }
+  .hero2 .name { font-size: 15px; font-weight: 700; color: var(--accent); margin-top: 7px; }
+  .hero2 .sub { font-size: 9px; color: var(--text3); margin-top: 2px; }
+  .hero2 .prog { margin-top: 9px; background: rgba(47,111,208,.18); }
+  .hero2 .acts { display: flex; gap: 6px; margin-top: 9px; }
+  .btn { font-size: 9px; padding: 4px 10px; border-radius: 999px; background: var(--accent); color: var(--accent-ink); font-weight: 600; }
+  .btn.ghost { background: transparent; color: var(--accent); box-shadow: inset 0 0 0 1px currentColor; }
+  .seclabel { font-size: 8.5px; color: var(--text3); letter-spacing: .6px; margin: 10px 2px 2px; display: flex; align-items: center; gap: 8px; }
+  .seclabel::after { content: ""; flex: 1; height: 1px; background: var(--line); }
+
+  /* 方案 3：双列节目卡 */
+  .grid4 { display: grid; grid-template-columns: 1fr 1fr; gap: 7px; margin-top: 10px; overflow: hidden; flex: 1; }
+  .cardprog { border-radius: 10px; padding: 9px 10px; background: var(--surface2); display: flex; flex-direction: column; gap: 3px; min-height: 62px; }
+  .cardprog .t { font-size: 11px; line-height: 1.35; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  .cardprog .tm { font-size: 8px; color: var(--text3); }
+  .cardprog.live { background: var(--accent-soft); box-shadow: inset 0 0 0 1px rgba(47,111,208,.45); }
+  .cardprog.live .t { color: var(--accent); font-weight: 600; }
+  .cardprog.focus { box-shadow: inset 0 0 0 1.5px var(--accent); }
+  .cardprog .prog { margin-top: auto; }
+
+  /* 频道行 */
+  .ch { display: flex; align-items: center; gap: 9px; padding: 6px 8px; border-radius: 9px; }
+  .ch .no { width: 26px; font-size: 10px; color: var(--text3); flex-shrink: 0; }
+  .ch .body { flex: 1; min-width: 0; }
+  .ch .body .t { font-size: 12.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .ch .body .d { font-size: 8.5px; color: var(--text3); margin-top: 1px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .ch.cur { background: var(--accent-soft); box-shadow: inset 0 0 0 1px rgba(47,111,208,.4); }
+  .ch.cur .body .t { color: var(--accent); font-weight: 600; }
+  .ch .lines { font-size: 8px; color: var(--text3); flex-shrink: 0; }
+  .colhead { font-size: 8.5px; color: var(--text3); padding: 4px 8px; letter-spacing: .5px; }
+  .grouplist { display: flex; flex-direction: column; gap: 2px; width: 96px; flex-shrink: 0; }
+  .grouplist .g { font-size: 11px; padding: 6px 8px; border-radius: 8px; color: var(--text2); display: flex; justify-content: space-between; }
+  .grouplist .g small { color: var(--text3); font-size: 9px; }
+  .grouplist .g.on { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
+  .pillrow { display: flex; gap: 6px; margin-top: 8px; flex-shrink: 0; overflow: hidden; }
+  .pill { font-size: 9.5px; padding: 4px 10px; border-radius: 999px; color: var(--text3); box-shadow: inset 0 0 0 1px var(--line-strong); white-space: nowrap; }
+  .pill.on { background: var(--accent-soft); color: var(--accent); box-shadow: none; font-weight: 600; }
+  .crumb { font-size: 9px; color: var(--text3); margin-top: 8px; display: flex; align-items: center; gap: 6px; }
+  .twocol { display: flex; gap: 10px; margin-top: 8px; flex: 1; overflow: hidden; }
+
+  /* 台标槽：频道行内 */
+  .slot { width: 30px; height: 30px; border-radius: 7px; display: grid; place-items: center; flex-shrink: 0; overflow: hidden; }
+  .slot.light { background: #f2f3f5; box-shadow: inset 0 0 0 1px rgba(0,0,0,.08); }
+  .slot.dark { background: #1c1f27; box-shadow: inset 0 0 0 1px rgba(255,255,255,.1); }
+  .slot .lg { font-size: 7.5px; }
+  .slot .lg.color { padding: 2px 3px; border-radius: 3px; }
+  .slot .stars { color: #ff8a3d; font-size: 12px; }
+  .slot .brandmark { width: 20px; height: 20px; border-radius: 50%; background: linear-gradient(135deg,#4dabf7,#1c7ed6); }
+</style>
+</head>
+<body>
+<header class="page">
+  <div>
+    <h1>直播三处收口 · 台标 / 节目单 / 频道</h1>
+    <p>
+      台标看不清不是「把对比度调高」能解决的：源里的台标大多是<b>白色或浅色透明 PNG</b>，现在统一放在固定浅底上，
+      白字放白底就消失了；深色主题换成深底，深色台标又会消失。三块各给三套，挑一套我来改。
+    </p>
+  </div>
+  <div class="spacer"></div>
+  <button class="theme" onclick="
+    const h = document.documentElement;
+    h.dataset.theme = h.dataset.theme === 'dark' ? 'light' : 'dark';
+    this.textContent = h.dataset.theme === 'dark' ? '切到浅色' : '切到深色';
+  ">切到深色</button>
+</header>
+
+<h2 class="block">一、台标：同一组 4 个台标，三种底</h2>
+<p class="block-note">
+  四个样本分别是：白字标（CCTV 这类）、彩色标（邯郸新闻这类）、深色标、极淡标（半透明 / 缺图）。
+  现状是同一个固定底色，所以总有一半看不清。
+</p>
+<div class="grid">
+  <section class="col">
+    <h3>现状 · 固定浅底 <span class="tag">问题</span></h3>
+    <p class="desc">浅色主题 #F2F3F5、深色主题 #1C1F27，台标只做 6% 内缩。<br>白字标在浅色主题里完全消失，深色标在深色主题里消失。</p>
+    <div class="logo-demo">
+      <div class="demo-cell"><div class="tile lightfixed"><span class="lg white small">CCTV-1</span></div><span class="cap">白字标</span></div>
+      <div class="demo-cell"><div class="tile lightfixed"><span class="lg color small">邯郸</span></div><span class="cap">彩色标</span></div>
+      <div class="demo-cell"><div class="tile lightfixed"><span class="lg dark small">江苏</span></div><span class="cap">深色标</span></div>
+      <div class="demo-cell"><div class="tile lightfixed"><span class="lg faint small">金川</span></div><span class="cap">极淡标</span></div>
+    </div>
+    <div class="logo-demo" style="margin-top:14px">
+      <div class="demo-cell"><div class="tile darkfixed"><span class="lg white small">CCTV-1</span></div><span class="cap">白字标 · 深色主题</span></div>
+      <div class="demo-cell"><div class="tile darkfixed"><span class="lg color small">邯郸</span></div><span class="cap">彩色标</span></div>
+      <div class="demo-cell"><div class="tile darkfixed"><span class="lg dark small">江苏</span></div><span class="cap">深色标 · 这里消失</span></div>
+      <div class="demo-cell"><div class="tile darkfixed"><span class="lg faint small">金川</span></div><span class="cap">极淡标</span></div>
+    </div>
+    <p class="cost"><b>结论：</b>底色固定 ⇒ 永远有台标撞色。要么按台标换底，要么不用网络台标。</p>
+  </section>
+
+  <section class="col">
+    <h3>方案 A · 自适应双底 <span class="tag">推荐</span></h3>
+    <p class="desc">
+      台标解码后缩到 8×8 采样平均亮度：亮标配深底、暗标配浅底；统一 10% 内边距 + 1dp 描边 + 22% 圆角。
+      台标近乎透明或加载失败时，直接落成「字牌」（台名前 2 字 + 台号，颜色按台名固定轮换）。
+    </p>
+    <div class="logo-demo">
+      <div class="demo-cell"><div class="tile adaptive-dark"><span class="lg white small">CCTV-1</span></div><span class="cap">白字 → 深底</span></div>
+      <div class="demo-cell"><div class="tile adaptive-light"><span class="lg color small">邯郸</span></div><span class="cap">彩标 → 浅底</span></div>
+      <div class="demo-cell"><div class="tile adaptive-light"><span class="lg dark small">江苏</span></div><span class="cap">深色 → 浅底</span></div>
+      <div class="demo-cell"><div class="tile adaptive-light"><span class="lg faint small">金川</span></div><span class="cap">极淡 → 字牌</span></div>
+    </div>
+    <p class="cost">
+      <b>做法：</b>Coil 加载成功后的 ImageBitmap 采样一次，按 URL 缓存在内存；渲染时按结果选底。<br>
+      <b>成本：</b>改 `ChannelLogo` 一个组件，节目单/频道/正在播三处一起生效；首帧多一次几毫秒采样。<br>
+      <b>风险：</b>台标半透明边缘可能误判——用「非透明像素的平均亮度」而不是整图平均，可避开。
+    </p>
+  </section>
+
+  <section class="col">
+    <h3>方案 B · 统一深色托盘 <span class="tag">最省事</span></h3>
+    <p class="desc">所有台标固定放深色托盘（#1C1F27）+ 12% 白描边，不再看主题。白字标（央视 / 卫视占多数）最清楚。</p>
+    <div class="logo-demo">
+      <div class="demo-cell"><div class="tile darkfixed"><span class="lg white small">CCTV-1</span></div><span class="cap">白字标 ✓</span></div>
+      <div class="demo-cell"><div class="tile darkfixed"><span class="lg color small">邯郸</span></div><span class="cap">彩色标 ✓</span></div>
+      <div class="demo-cell"><div class="tile darkfixed"><span class="lg dark small">江苏</span></div><span class="cap">深色标 ✗</span></div>
+      <div class="demo-cell"><div class="tile darkfixed"><span class="lg faint small">金川</span></div><span class="cap">极淡标 ✗</span></div>
+    </div>
+    <p class="cost"><b>成本：</b>只改一个背景常量，半小时。<br><b>代价：</b>深色台标（部分地市台）依旧糊；浅色主题里一排黑方块会有点重。</p>
+  </section>
+
+  <section class="col">
+    <h3>方案 C · 字牌优先 <span class="tag">最稳</span></h3>
+    <p class="desc">默认不显示网络台标，直接生成字牌：台名前 2 字 + 台号，颜色由台名哈希到 12 色盘。台标只在设置里单独打开。</p>
+    <div class="logo-demo">
+      <div class="demo-cell"><div class="tile lightfixed"><span class="lg dark small">央视</span></div><span class="cap">CCTV-1</span></div>
+      <div class="demo-cell"><div class="tile lightfixed"><span class="lg dark small">邯郸</span></div><span class="cap">邯郸新闻</span></div>
+      <div class="demo-cell"><div class="tile lightfixed"><span class="lg dark small">江苏</span></div><span class="cap">江苏卫视</span></div>
+      <div class="demo-cell"><div class="tile lightfixed"><span class="lg dark small">金川</span></div><span class="cap">金川综合</span></div>
+    </div>
+    <p class="cost"><b>成本：</b>组件重写 + 设置项，半天。<br><b>代价：</b>丢掉了台标的辨识度，和家人一起看时「找台」变慢；不推荐单独用，但适合当 A 的兜底。</p>
+  </section>
+</div>
+
+<h2 class="block">二、节目单：三套更窄的版式（400dp）</h2>
+<p class="block-note">现状 460dp；下面是 400dp 三个方向，都能保留「回看 / 预约」和切天，只是节奏不同。</p>
+<div class="grid">
+  <section class="col">
+    <h3>1 · 竖排日历 <span class="tag">推荐</span></h3>
+    <p class="desc">五天从顶部横排改成左侧竖排窄轨（52dp），日期在手机上更像日历 App；列表获得更宽的行宽，标题少截断。</p>
+    <div class="panel w400 ph">
+      <div class="head"><div class="title">节目单</div><div class="sub">CCTV-1 (1080p)</div><div class="hint">返回 收起</div></div>
+      <div class="meta">8600 档 · 更新于 18:44 · 每 6 小时自动更新</div>
+      <div class="calwrap">
+        <div class="calrail">
+          <div class="d dim">3 天前<small>12/4</small></div>
+          <div class="d dim">前天<small>12/5</small></div>
+          <div class="d">昨天<small>12/6</small></div>
+          <div class="d on">今天<small>12/7</small></div>
+          <div class="d">明天<small>12/8</small></div>
+        </div>
+        <div class="calbody">
+          <div class="nowline"><span class="dot"></span>现在 18:45<span class="rule"></span></div>
+          <div class="row live">
+            <div class="time"><b>18:30</b><small>18:56</small></div>
+            <div class="body"><div class="t">全国教育新闻联播</div><div class="d">正在播出</div><div class="prog"><i></i></div></div>
+          </div>
+          <div class="row focus">
+            <div class="time"><b>18:56</b><small>19:00</small></div>
+            <div class="body"><div class="t">导视</div><div class="d">即将播出</div></div>
+            <div class="st chip mute">预约</div>
+          </div>
+          <div class="row mini">
+            <div class="time"><b>19:00</b><small>19:30</small></div>
+            <div class="body"><div class="t">转播中央台新闻联播</div></div>
+            <div class="st chip mute">预约</div>
+          </div>
+          <div class="row mini">
+            <div class="time"><b>19:30</b><small>19:39</small></div>
+            <div class="body"><div class="t">导视</div></div>
+            <div class="st chip mute">预约</div>
+          </div>
+          <div class="row mini">
+            <div class="time"><b>19:39</b><small>19:44</small></div>
+            <div class="body"><div class="t">国宝时刻·萧何月下追韩信图梅瓶</div></div>
+            <div class="st chip mute">预约</div>
+          </div>
+          <div class="row mini">
+            <div class="time"><b>20:00</b><small>20:43</small></div>
+            <div class="body"><div class="t">e 视界</div></div>
+            <div class="st chip ok">已预约</div>
+          </div>
+          <div class="row mini">
+            <div class="time"><b>20:45</b><small>21:05</small></div>
+            <div class="body"><div class="t">我是辅导员(2)</div></div>
+            <div class="st chip mute">预约</div>
+          </div>
+        </div>
+      </div>
+      <div class="foot">↑↓ 选 · ← 回到已播 · → 换一天 · OK 回看 / 预约</div>
+    </div>
+    <p class="cost"><b>代价：</b>天切换不再是「左右切天」，改成上下在竖轨里选；左右键空出来给「回看」入口。</p>
+  </section>
+
+  <section class="col">
+    <h3>2 · 聚焦当前</h3>
+    <p class="desc">只把「正在播」做成大卡（进度 + 回看按钮），下面接「接下来」紧凑行，已播收进底部一个入口。信息少一半，但一眼知道现在看什么。</p>
+    <div class="panel w400 ph">
+      <div class="head"><div class="title">节目单</div><div class="sub">CCTV-1 (1080p)</div><div class="hint">返回 收起</div></div>
+      <div class="meta">8600 档 · 更新于 18:44</div>
+      <div class="hero2">
+        <div class="kicker"><span class="red"></span>正在直播<span class="span">18:30 – 18:56 · 还剩 11 分钟</span></div>
+        <div class="name">全国教育新闻联播</div>
+        <div class="sub">CCTV-1 综合 · 正在播出</div>
+        <div class="prog"><i></i></div>
+        <div class="acts"><span class="btn">回看</span><span class="btn ghost">预约下一档</span></div>
+      </div>
+      <div class="seclabel">接下来</div>
+      <div class="row mini focus">
+        <div class="time"><b>18:56</b><small>19:00</small></div>
+        <div class="body"><div class="t">导视</div></div>
+        <div class="st chip mute">预约</div>
+      </div>
+      <div class="row mini">
+        <div class="time"><b>19:00</b><small>19:30</small></div>
+        <div class="body"><div class="t">转播中央台新闻联播</div></div>
+        <div class="st chip mute">预约</div>
+      </div>
+      <div class="row mini">
+        <div class="time"><b>19:39</b><small>19:44</small></div>
+        <div class="body"><div class="t">国宝时刻·萧何月下追韩信图梅瓶</div></div>
+        <div class="st chip mute">预约</div>
+      </div>
+      <div class="row mini">
+        <div class="time"><b>20:00</b><small>20:43</small></div>
+        <div class="body"><div class="t">e 视界</div></div>
+        <div class="st chip ok">已预约</div>
+      </div>
+      <div class="seclabel">今天已播 12 档 · 可回看</div>
+      <div class="row mini">
+        <div class="time"><b>17:30</b><small>18:30</small></div>
+        <div class="body"><div class="t">第一动画乐园</div></div>
+        <div class="st chip acc">回看</div>
+      </div>
+      <div class="foot">← → 切天 · ↑↓ 选 · OK 执行</div>
+    </div>
+    <p class="cost"><b>代价：</b>「往前翻」多一层（先聚焦到底部入口）；切天仍在顶部，但不再显示五天全貌。</p>
+  </section>
+
+  <section class="col">
+    <h3>3 · 双列节目卡</h3>
+    <p class="desc">节目做成两列卡片墙（时间 + 标题两行），适合快速扫「接下来有什么」，正在播和焦点用底色区分。</p>
+    <div class="panel w400 ph">
+      <div class="head"><div class="title">节目单</div><div class="sub">CCTV-1 (1080p)</div><div class="hint">返回 收起</div></div>
+      <div class="meta">8600 档 · 更新于 18:44</div>
+      <div class="pillrow">
+        <span class="pill">前天</span><span class="pill">昨天</span><span class="pill on">今天 12/7</span><span class="pill">明天</span>
+      </div>
+      <div class="grid4">
+        <div class="cardprog live"><span class="tm">18:30 – 18:56</span><span class="t">全国教育新闻联播</span><div class="prog"><i></i></div></div>
+        <div class="cardprog focus"><span class="tm">18:56 – 19:00</span><span class="t">导视</span></div>
+        <div class="cardprog"><span class="tm">19:00 – 19:30</span><span class="t">转播中央台新闻联播</span></div>
+        <div class="cardprog"><span class="tm">19:30 – 19:39</span><span class="t">导视</span></div>
+        <div class="cardprog"><span class="tm">19:39 – 19:44</span><span class="t">国宝时刻·萧何月下追韩信图梅瓶</span></div>
+        <div class="cardprog"><span class="tm">19:44 – 19:45</span><span class="t">导视</span></div>
+        <div class="cardprog"><span class="tm">20:00 – 20:43</span><span class="t">e 视界</span></div>
+        <div class="cardprog"><span class="tm">20:43 – 20:45</span><span class="t">导视</span></div>
+        <div class="cardprog"><span class="tm">20:45 – 21:05</span><span class="t">我是辅导员(2)</span></div>
+        <div class="cardprog"><span class="tm">21:05 – 21:07</span><span class="t">导视</span></div>
+      </div>
+      <div class="foot">↑↓←→ 选卡片 · ← → 切天（长按）· OK 回看 / 预约</div>
+    </div>
+    <p class="cost"><b>代价：</b>短节目（导视 1 分钟）会占一整格，密度反而下降；回看/预约只能靠角标，状态不如胶囊直观。</p>
+  </section>
+</div>
+
+<h2 class="block">三、频道面板：三套更窄的结构（380–440dp）</h2>
+<p class="block-note">现状 500dp + 三栏（分组 150 / 省份 / 频道），台标 30dp 固定浅底。下面宽度都按「能放下台名 + 当前节目」算过。</p>
+<div class="grid">
+  <section class="col">
+    <h3>1 · 三栏压缩（440dp）</h3>
+    <p class="desc">保留三栏，只把分组列 150 → 96、省份列压到 84、频道列拿到剩余 240；台标 26dp + 自适应双底。</p>
+    <div class="panel w440 ph">
+      <div class="head"><div class="title">频道</div><div class="sub">208 个台 · 地方·其他 109</div><div class="hint">返回 上一级</div></div>
+      <div class="twocol">
+        <div class="grouplist">
+          <div class="g">‹ 地方</div>
+          <div class="g">重庆 <small>1</small></div>
+          <div class="g">河北 <small>1</small></div>
+          <div class="g">黑龙江 <small>2</small></div>
+          <div class="g">江苏 <small>11</small></div>
+          <div class="g">浙江 <small>16</small></div>
+          <div class="g on">其他 <small>109</small></div>
+        </div>
+        <div style="flex:1;min-width:0">
+          <div class="colhead">其他 · 109 个台</div>
+          <div class="ch"><span class="no">195</span><div class="slot light"><span class="lg color">邯郸</span></div><div class="body"><div class="t">邯郸新闻 (1080p)</div><div class="d">暂无节目单</div></div></div>
+          <div class="ch"><span class="no">196</span><div class="slot light"><span class="lg dark">邯郸</span></div><div class="body"><div class="t">邯郸科技教育 (1080p)</div><div class="d">暂无节目单</div></div></div>
+          <div class="ch"><span class="no">197</span><div class="slot light"><span class="lg color">都市</span></div><div class="body"><div class="t">都市剧场 (1080p)</div><div class="d">暂无导播信息</div></div></div>
+          <div class="ch"><span class="no">199</span><div class="slot light"><span class="lg dark">金川</span></div><div class="body"><div class="t">金川新闻综合 (1080p)</div><div class="d">暂无节目单</div></div><span class="lines">2 线路</span></div>
+          <div class="ch"><span class="no">205</span><div class="slot light"><span class="brandmark"></span></div><div class="body"><div class="t">龙泉新闻综合 (1080p)</div><div class="d">暂无节目单</div></div></div>
+          <div class="ch"><span class="no">207</span><div class="slot light"><span class="lg faint">龙游</span></div><div class="body"><div class="t">龙游生活娱乐 (720p)</div><div class="d">暂无节目单</div></div><span class="lines">2 线路</span></div>
+          <div class="ch cur"><span class="no">208</span><div class="slot dark"><span class="lg white">CCTV</span></div><div class="body"><div class="t">CCTV-1 (1080p)</div><div class="d">全国教育新闻联播</div></div></div>
+        </div>
+      </div>
+      <div class="foot">↑↓ 选 · ← → 换栏 · OK 播放 · 返回 上一级</div>
+    </div>
+    <p class="cost"><b>代价：</b>三栏在 440dp 里仍偏挤，台名长一点就截断；但不用改键位逻辑，改动最小。</p>
+  </section>
+
+  <section class="col">
+    <h3>2 · 顶部分组 + 单列（400dp） <span class="tag">推荐</span></h3>
+    <p class="desc">分组从竖列改成顶上一排胶囊，频道列表吃满 368dp；地区（地方）作为胶囊之一，进去后再出省份胶囊。视觉最像电视直播列表。</p>
+    <div class="panel w400 ph">
+      <div class="head"><div class="title">频道</div><div class="sub">208 个台</div><div class="hint">返回 关闭</div></div>
+      <div class="pillrow">
+        <span class="pill on">全部</span><span class="pill">央视</span><span class="pill">卫视</span><span class="pill">地方</span><span class="pill">其他</span>
+      </div>
+      <div style="margin-top:10px;flex:1;overflow:hidden">
+        <div class="ch"><span class="no">195</span><div class="slot light"><span class="lg color">邯郸</span></div><div class="body"><div class="t">邯郸新闻 (1080p)</div><div class="d">暂无节目单</div></div></div>
+        <div class="ch"><span class="no">196</span><div class="slot light"><span class="lg dark">邯郸</span></div><div class="body"><div class="t">邯郸科技教育 (1080p)</div><div class="d">暂无节目单</div></div></div>
+        <div class="ch"><span class="no">197</span><div class="slot light"><span class="lg color">都市</span></div><div class="body"><div class="t">都市剧场 (1080p)</div><div class="d">暂无导播信息</div></div></div>
+        <div class="ch"><span class="no">199</span><div class="slot light"><span class="lg dark">金川</span></div><div class="body"><div class="t">金川新闻综合 (1080p)</div><div class="d">暂无节目单</div></div><span class="lines">2 线路</span></div>
+        <div class="ch"><span class="no">200</span><div class="slot light"><span class="lg dark">雅安</span></div><div class="body"><div class="t">雅安新闻综合 (1080p)</div><div class="d">暂无节目单</div></div></div>
+        <div class="ch"><span class="no">205</span><div class="slot light"><span class="brandmark"></span></div><div class="body"><div class="t">龙泉新闻综合 (1080p)</div><div class="d">暂无节目单</div></div></div>
+        <div class="ch"><span class="no">207</span><div class="slot light"><span class="lg faint">龙游</span></div><div class="body"><div class="t">龙游生活娱乐 (720p)</div><div class="d">暂无节目单</div></div><span class="lines">2 线路</span></div>
+        <div class="ch cur"><span class="no">208</span><div class="slot dark"><span class="lg white">CCTV</span></div><div class="body"><div class="t">CCTV-1 (1080p)</div><div class="d">全国教育新闻联播</div></div></div>
+      </div>
+      <div class="foot">← → 换分组 · ↑↓ 选台 · OK 播放 · 返回 关闭</div>
+    </div>
+    <p class="cost"><b>代价：</b>分组胶囊一行放不下 9 个分类，需要「更多」或左右滚动；键位要从三栏改成「左右换分组」。</p>
+  </section>
+
+  <section class="col">
+    <h3>3 · 单列抽屉（380dp）</h3>
+    <p class="desc">默认只有频道列表，最窄；分组与省份都变成进入式：列表上方一行面包屑「‹ 地方 · 其他」，返回键逐级退。</p>
+    <div class="panel w380 ph">
+      <div class="head"><div class="title">频道</div><div class="sub">其他 · 109 个台</div><div class="hint">返回 上一级</div></div>
+      <div class="crumb">‹ 地方<span style="opacity:.5">/</span><span style="color:var(--text2)">其他</span></div>
+      <div style="margin-top:8px;flex:1;overflow:hidden">
+        <div class="ch"><span class="no">195</span><div class="slot light"><span class="lg color">邯郸</span></div><div class="body"><div class="t">邯郸新闻 (1080p)</div><div class="d">暂无节目单</div></div></div>
+        <div class="ch"><span class="no">196</span><div class="slot light"><span class="lg dark">邯郸</span></div><div class="body"><div class="t">邯郸科技教育 (1080p)</div><div class="d">暂无节目单</div></div></div>
+        <div class="ch"><span class="no">197</span><div class="slot light"><span class="lg color">都市</span></div><div class="body"><div class="t">都市剧场 (1080p)</div><div class="d">暂无导播信息</div></div></div>
+        <div class="ch"><span class="no">199</span><div class="slot light"><span class="lg dark">金川</span></div><div class="body"><div class="t">金川新闻综合 (1080p)</div><div class="d">暂无节目单</div></div><span class="lines">2 线路</span></div>
+        <div class="ch"><span class="no">200</span><div class="slot light"><span class="lg dark">雅安</span></div><div class="body"><div class="t">雅安新闻综合 (1080p)</div><div class="d">暂无节目单</div></div></div>
+        <div class="ch"><span class="no">202</span><div class="slot light"><span class="lg color">青田</span></div><div class="body"><div class="t">青田电视台 (1080p)</div><div class="d">暂无节目单</div></div></div>
+        <div class="ch"><span class="no">205</span><div class="slot light"><span class="brandmark"></span></div><div class="body"><div class="t">龙泉新闻综合 (1080p)</div><div class="d">暂无节目单</div></div></div>
+        <div class="ch cur"><span class="no">208</span><div class="slot dark"><span class="lg white">CCTV</span></div><div class="body"><div class="t">CCTV-1 (1080p)</div><div class="d">全国教育新闻联播</div></div></div>
+      </div>
+      <div class="foot">↑↓ 选台 · OK 播放 · ← 返回分组 · 返回 上一级</div>
+    </div>
+    <p class="cost"><b>代价：</b>看「全部频道」要多按一次返回；没有分组预览，找台依赖搜索/数字键。</p>
+  </section>
+</div>
+
+<h2 class="block">四、建议组合</h2>
+<p class="block-note">
+  台标 A（自适应双底，字牌兜底）+ 节目单「竖排日历」400dp + 频道「顶部分组 + 单列」400dp。
+  这一组同时满足：窄（省 60–100dp 画面）、台标不再撞色、键位语义不变（← → 仍用于换分组/切天）。
+  选别的也行，告诉我是哪一套（比如「A + 聚焦当前 + 三栏压缩」），我按你选的改代码并跑一遍 MuMu。
+</p>
+</body>
+</html>

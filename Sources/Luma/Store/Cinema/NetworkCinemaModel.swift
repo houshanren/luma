@@ -12,6 +12,18 @@ final class NetworkCinemaModel {
     private(set) var items: [NetworkCinemaItem] = []
     private(set) var isLoading = false
     private(set) var error: String?
+    /// 首屏拿到空页后正在自动重试第几次：界面显示「正在重试（n/2）」。
+    private(set) var emptyRetryAttempt = 0
+    /// 列表页统一的加载阶段：加载 / 重试 / 空 / 失败。与网络资源频道页共用同一套展示。
+    var listPhase: LumaListPhase {
+        if isLoading {
+            return emptyRetryAttempt > 0
+                ? .retrying(attempt: emptyRetryAttempt, total: 2)
+                : .loading
+        }
+        if let error { return .failed(error) }
+        return .empty
+    }
     private(set) var loadedAt: Date?
     /// TMDB 补全进度：nil 表示没在补全。
     private(set) var enrichmentProgress: (done: Int, total: Int)?
@@ -243,6 +255,7 @@ final class NetworkCinemaModel {
         let token = loadToken
         // 有快照时不要整页转圈：只在完全没有内容时显示载入中。
         isLoading = items.isEmpty
+        emptyRetryAttempt = 0
         tasks.adopt(.networkCinemaReload, Task { [weak self] in
             await self?.performReload(sources: sources, tab: tab, tmdb: tmdb, token: token)
         })
@@ -287,6 +300,7 @@ final class NetworkCinemaModel {
         let token = loadToken
         isLoading = items.isEmpty
         error = nil
+        emptyRetryAttempt = 0
         tasks.adopt(.networkCinemaReload, Task { [weak self] in
             await self?.performFocusedReload(source: source, category: category,
                                              key: key, tmdb: tmdb, token: token)
@@ -319,25 +333,42 @@ final class NetworkCinemaModel {
         loadJobID = jobID
         updateJob(jobID, completed: 0, total: 1, message: source.name)
 
-        let page: CatalogPage?
-        do {
-            if let category {
-                page = try await provider.category(source: source, category: category,
-                                                   sort: .latest, page: 1)
-            } else {
-                page = try await provider.home(source: source)
+        var page: CatalogPage?
+        var attempt = 0
+        while true {
+            do {
+                if let category {
+                    page = try await provider.category(source: source, category: category,
+                                                       sort: .latest, page: 1)
+                } else {
+                    page = try await provider.home(source: source)
+                }
+            } catch {
+                if token == loadToken {
+                    items = []
+                    self.error = error.localizedDescription
+                    isLoading = false
+                    canLoadMore = false
+                    finishJob(jobID, message: "读取失败")
+                }
+                if loadJobID == jobID { loadJobID = nil }
+                return
             }
-        } catch {
-            if token == loadToken {
-                items = []
-                self.error = error.localizedDescription
-                isLoading = false
-                canLoadMore = false
-                finishJob(jobID, message: "读取失败")
+            // 站点偶发回空页（限流 / 缓存回源）：自动重取两次，
+            // 期间界面一直显示「正在重试（n/2）」，而不是直接落成「这一页没有内容」。
+            guard let loaded = page, loaded.items.isEmpty, attempt < 2 else { break }
+            attempt += 1
+            emptyRetryAttempt = attempt
+            updateJob(jobID, completed: 0, total: 1,
+                      message: "站点没返回内容，正在重试（\(attempt)/2）")
+            let delay: UInt64 = attempt == 1 ? 400_000_000 : 1_200_000_000
+            try? await Task.sleep(nanoseconds: delay)
+            guard token == loadToken else {
+                cancelJob(jobID)
+                return
             }
-            if loadJobID == jobID { loadJobID = nil }
-            return
         }
+        if token == loadToken { emptyRetryAttempt = 0 }
 
         guard token == loadToken else {
             cancelJob(jobID)
@@ -364,8 +395,11 @@ final class NetworkCinemaModel {
             ? []
             : Set(list.filter { !previousIDs.contains($0.item.id) }
                 .map { Self.freshKey(sourceID: $0.source.id, itemID: $0.item.id) })
-        focusedSeenIDs[key] = Set(list.map(\.item.id))
-        loadedAt = Date()
+        if !list.isEmpty {
+            focusedSeenIDs[key] = Set(list.map(\.item.id))
+            // 空列表不刷新「上次成功时间」：否则 60 秒内切回来会继续看到空页。
+            loadedAt = Date()
+        }
         error = nil
         isLoading = false
         canLoadMore = page.hasMore
@@ -634,22 +668,38 @@ final class NetworkCinemaModel {
 
         var lists: [[NetworkCinemaItem]] = []
         var failure: String?
-        for (index, source) in usable.enumerated() {
-            if Task.isCancelled || token != loadToken {
+        var merged: [NetworkCinemaItem] = []
+        var attempt = 0
+        while true {
+            lists = []
+            failure = nil
+            for (index, source) in usable.enumerated() {
+                if Task.isCancelled || token != loadToken {
+                    cancelJob(jobID)
+                    return
+                }
+                updateJob(jobID, completed: index, total: usable.count, message: source.name)
+                let result = await Self.load(source: source, tab: tab)
+                if !result.items.isEmpty { lists.append(result.items) }
+                if let message = result.failure { failure = message }
+            }
+            guard token == loadToken else {
                 cancelJob(jobID)
                 return
             }
-            updateJob(jobID, completed: index, total: usable.count, message: source.name)
-            let result = await Self.load(source: source, tab: tab)
-            if !result.items.isEmpty { lists.append(result.items) }
-            if let message = result.failure { failure = message }
+            merged = Self.merge(lists)
+            // 所有源都空：多半是站点限流 / 回了个空页。退避后重新聚合两次，
+            // 期间界面保持「正在重试（n/2）」，而不是直接落成空页。
+            guard merged.isEmpty, items.isEmpty, attempt < 2, !Task.isCancelled else { break }
+            attempt += 1
+            emptyRetryAttempt = attempt
+            updateJob(jobID, completed: usable.count, total: usable.count,
+                      message: "站点没返回内容，正在重试（\(attempt)/2）")
+            let delay: UInt64 = attempt == 1 ? 400_000_000 : 1_200_000_000
+            try? await Task.sleep(nanoseconds: delay)
         }
-        guard token == loadToken else {
-            cancelJob(jobID)
-            return
-        }
+        if token == loadToken { emptyRetryAttempt = 0 }
 
-        let merged = Self.merge(lists)
         if merged.isEmpty {
             // 网络失败：保留快照内容，只在完全没有内容时展示错误。
             if items.isEmpty, let failure { error = failure }

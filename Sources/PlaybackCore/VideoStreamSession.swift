@@ -117,6 +117,9 @@ public final class VideoStreamSession {
     private var process: Process?
     private var server: LocalHLSServer?
     private var rangeSource: RemoteRangeSource?
+    /// 回看 HLS 的本机中转：把远端播放列表与分片改写成 127.0.0.1 地址，
+    /// 由中转并行预取后续分片。ffmpeg 自己只会顺序拉分片，慢源上追不上码率。
+    private var hlsRelay: HLSRelay?
     private var logURL: URL?
     private let stateLock = NSLock()
     private var sourceFailure: String?
@@ -238,6 +241,12 @@ public final class VideoStreamSession {
 
     /// 本地 / SMB 源不落长期缓存：源就在本地，重转很快，缓存只会白占磁盘。
     private var persistCache: Bool { !source.isFileURL }
+
+    /// 远端地址是否是 HLS 列表（回看中转只对播放列表有意义）。
+    private static func isHLSURL(_ url: URL) -> Bool {
+        url.path.lowercased().hasSuffix(".m3u8")
+            || (url.query?.lowercased().contains("m3u8") ?? false)
+    }
 
     /// 只有「云端、完整、从 0 开始、默认音轨、无损转封装」的结果才值得写长期缓存。
     /// 从中间起流生成的是半截时间轴，不能当完整缓存保存。
@@ -464,10 +473,12 @@ public final class VideoStreamSession {
         guard let text = try? String(contentsOf: url, encoding: .utf8) else { return nil }
         var total = 0.0
         var found = false
-        for line in text.split(separator: "\n") where line.hasPrefix("#EXTINF:") {
+        // CRLF 列表在 Swift 里 \r\n 是一个字符：按 "\n" 切不开，#EXTINF 后面的
+        // `\r` 也 trim 不掉，时长会整个算不出来。
+        for line in text.split(whereSeparator: \.isNewline) where line.hasPrefix("#EXTINF:") {
             let value = line.dropFirst("#EXTINF:".count)
                 .split(separator: ",", maxSplits: 1).first ?? ""
-            if let seconds = Double(value.trimmingCharacters(in: .whitespaces)) {
+            if let seconds = Double(value.trimmingCharacters(in: .whitespacesAndNewlines)) {
                 total += seconds
                 found = true
             }
@@ -584,6 +595,8 @@ public final class VideoStreamSession {
         }
         rangeSource?.stop()
         rangeSource = nil
+        hlsRelay?.stop()
+        hlsRelay = nil
         server?.stop()
         server = nil
         if let logURL {
@@ -763,6 +776,19 @@ public final class VideoStreamSession {
             // 回看这类远端 HLS 窗口源同理：代理会把 m3u8 当字节文件转发，
             // 其中的相对分片地址会落到代理端口上，ffmpeg 只能读到坏数据。
             inputTarget = source.absoluteString
+            // 回看是有限窗口的 HLS：交给本机中转，分片由中转 5 路并行预取，
+            // 否则 ffmpeg 单片顺序下载，慢源上必然周期性卡顿（实测单连接 ~113KB/s）。
+            // 直播不套：播放列表每 2 秒更新，中转的播放列表缓存会把直播画面拖后。
+            if directRemoteInput, Self.isHLSURL(source) {
+                let relay = HLSRelay(headers: headers)
+                if let local = try? relay.localURL(for: source) {
+                    hlsRelay = relay
+                    inputTarget = local.absoluteString
+                    environment.record("回看走本机中转（分片并行预取）：\(source.host ?? "-")")
+                } else {
+                    relay.stop()
+                }
+            }
         } else if isRemote {
             let proxy = RemoteRangeSource(upstream: source,
                                           headers: headers,

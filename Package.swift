@@ -34,6 +34,28 @@ let package = Package(
         .library(name: "LumaWidgetUI", targets: ["LumaWidgetUI"])
     ],
     targets: [
+        // ONNX Runtime 的运行时装载层：只编译一份 C 薄壳，dylib 运行时 dlopen。
+        // 用 binaryTarget 会把 34MB 二进制钉进仓库（清单解析时路径必须存在，连 iOS 构建都会挂），
+        // 这里换成普通 C target——编译期只要头文件，dylib 由 build.sh 按需下载。
+        .target(
+            name: "COnnxRuntime",
+            path: "Sources/COnnxRuntime",
+            // 官方头文件放在 internal/，只给 C 源用，不进 Swift 的伞形模块。
+            cSettings: [.headerSearchPath("internal")]
+        ),
+        // 直播字幕的翻译侧：OPUS-MT（ONNX）+ Unigram 分词，只依赖 Foundation。
+        // 与 UI 无关，可由 Tests/LiveSubtitleChecks 直接跑。
+        // whisper.cpp 的运行时装载层：同样只编译 C 薄壳，框架运行时 dlopen。
+        .target(
+            name: "CWhisper",
+            path: "Sources/CWhisper",
+            cSettings: [.headerSearchPath("internal")]
+        ),
+        .target(
+            name: "LumaLiveSubtitle",
+            dependencies: ["COnnxRuntime", "CWhisper"],
+            path: "Sources/LumaLiveSubtitle"
+        ),
         // 纯算法与尺寸策略：不依赖 UI，便于单测。
         .target(
             name: "LumaCore",
@@ -160,7 +182,7 @@ let package = Package(
         ),
         .executableTarget(
             name: "Luma",
-            dependencies: ["LumaCore", "PlaybackCore", "LumaContentCore", "LumaDomain", "LumaPersistence", "LumaAI", "LumaUI", "LumaMemories", "LumaHostCore", "LumaSourceKit"],
+            dependencies: ["LumaCore", "PlaybackCore", "LumaContentCore", "LumaDomain", "LumaPersistence", "LumaAI", "LumaUI", "LumaMemories", "LumaHostCore", "LumaSourceKit", "LumaLiveSubtitle"],
             path: "Sources/Luma",
             linkerSettings: [
                 .linkedLibrary("sqlite3"),
@@ -192,14 +214,14 @@ let package = Package(
         ),
         .executableTarget(
             name: "LumaCoreChecks",
-            dependencies: ["TestSupport", "LumaCore", "PlaybackCore"],
+            dependencies: ["TestSupport", "LumaCore", "PlaybackCore", "LumaHostCore"],
             path: "Tests/LumaCoreChecks"
         ),
         // 内容契约层检查：源激活策略、能力位、内容引用、播放目标与任务中心；
         // 另含源接入路由（`CatalogProviders.kind(matching:)`），不依赖网络。
         .executableTarget(
             name: "LumaContentChecks",
-            dependencies: ["TestSupport", "LumaContentCore", "PlaybackCore", "LumaSourceKit"],
+            dependencies: ["TestSupport", "LumaContentCore", "LumaDomain", "PlaybackCore", "LumaSourceKit"],
             path: "Tests/LumaContentChecks"
         ),
         // 数据层检查：领域模型与 SQLite 持久化；验证 LumaDomain / LumaPersistence 的公开边界。
@@ -216,6 +238,12 @@ let package = Package(
             dependencies: ["TestSupport", "LumaAI", "LumaDomain"],
             path: "Tests/LumaAIChecks",
             exclude: ["cards"]
+        ),
+        // 直播字幕内核检查：分词与译文对拍。模型按需下载、不入库，没下载时整组跳过。
+        .executableTarget(
+            name: "LiveSubtitleChecks",
+            dependencies: ["TestSupport", "LumaLiveSubtitle", "PlaybackCore"],
+            path: "Tests/LiveSubtitleChecks"
         )
     ]
 )

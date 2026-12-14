@@ -234,6 +234,7 @@ struct CinemaSearchPanel: View {
 
     var searchBar: some View {
         HStack(spacing: 8) {
+            TorrentDownloadSegment(compact: true)
             Image(systemName: "magnifyingglass")
                 .font(.system(size: 12, weight: .semibold))
                 .foregroundStyle(.secondary)

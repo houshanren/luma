@@ -45,8 +45,7 @@ extension IPTVBrowserModel {
             return cached.groups
         }
         let grouped = Dictionary(grouping: list, by: \.group)
-        let result = grouped.keys
-            .sorted { TVGrouping.rank($0) < TVGrouping.rank($1) }
+        let result = TVChannelWall.groupOrder(grouped)
             .map { TVCategory(group: $0, count: grouped[$0]?.count ?? 0) }
         categoryGroupsCache[playlistID] = (channelRevision, result)
         return result

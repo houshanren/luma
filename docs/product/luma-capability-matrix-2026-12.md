@@ -7,6 +7,8 @@
 > **代码事实（2026-12-03）**：本表仍按“原型 + 承诺”统计，不等于已实现。iOS 真实状态以 [三端共享层改造清单](../architecture/shared-layer-plan-2026-12.md) 为准：图库合并、回传、影院、资源、电视、播放器已是真实实现；iPad `PadRootView` 已按原型把侧栏扩到 14 项——图库 8 项（含相簿 / 人物 / 地点 / 场景 / 关键词 / 收藏）、影院 4 项（本地影院 / 网盘影院 / 网络资源 / 网络影院）、电视 2 项（直播与节目单 / 直播源）、设备 2 项（主机与设备 / 技能码），「我的」直接复用 iPhone 设置页，播放走同一套 `MobilePlaybackCenter`（详见清单 §13.21）。
 >
 > **端侧识别口径变更**：iOS 已改为本机 Vision 识别（`PhoneLibraryVision.swift`），人物只数人脸、不认身份；场景用分类标签；地点按 GPS 反查；关键词取高频元素。原「端侧识别不下放」的结论作废。
+>
+> **2026-12-13 补充**：五端工程均已入库；Windows 现在只剩 `Luma.Windows.Core` + `Luma.Windows.Checks`，**没有 App 客户端**，表中 Windows 列的客户端能力按「计划」理解。版本、构建、分发与验收口径见 `docs/release/`（版本策略 / 发版 Runbook / 分发渠道 / QA 矩阵）。
 
 ## 1. 六端定位
 
@@ -113,20 +115,20 @@
 
 | ID | 问题 | 证据 | 影响 | 建议 |
 | --- | --- | --- | --- | --- |
-| G1 | ~~iPad 功能拾起只换样式~~ **已闭环** | [index.html](file:///Users/lijialong/Documents/gitlab/photos/docs/design/ui/luma-ipad-prototype/index.html#L940-L960) | 已建立 cinema / tv / gallery / remote 四组映射，关闭即隐藏条目与分组标题，重进状态一致 | — |
-| G2 | Windows 网络资源 / 网络存储 / AI 助手开关无页面 | [index.html](file:///Users/lijialong/Documents/gitlab/photos/docs/design/ui/luma-windows-prototype/index.html#L812-L817) | 三个开关是死开关 | 二选一：补页面，或先移除开关并标注「聚合在影院」 |
+| G1 | ~~iPad 功能拾起只换样式~~ **已闭环** | [index.html](../design/ui/luma-ipad-prototype/index.html#L940-L960) | 已建立 cinema / tv / gallery / remote 四组映射，关闭即隐藏条目与分组标题，重进状态一致 | — |
+| G2 | Windows 网络资源 / 网络存储 / AI 助手开关无页面 | [index.html](../design/ui/luma-windows-prototype/index.html#L812-L817) | 三个开关是死开关 | 二选一：补页面，或先移除开关并标注「聚合在影院」 |
 | G3 | Windows 没有 AI 助手界面 | 只有语音弹窗映射搜索 | 与「各端 AI 助手有语音」不一致 | 增加右侧助手面板或独立窗口，复用现有语音弹窗 |
-| G4 | TV 网络资源 / 网络存储 / 遥控开关未接线 | [index.html](file:///Users/lijialong/Documents/gitlab/photos/docs/design/ui/luma-android-tv-prototype/index.html#L1065-L1070) | 关闭后首页聚合不变 | 让开关过滤首页来源行，或移除 |
-| G5 | iPhone / Android 功能拾起 4 项空挂 | [iPhone](file:///Users/lijialong/Documents/gitlab/photos/docs/design/ui/luma-iphone-prototype/index.html#L915-L927)、[Android](file:///Users/lijialong/Documents/gitlab/photos/docs/design/ui/luma-android-phone-prototype/index.html#L936-L948) | 用户关了但入口还在 | 资源 / 网盘联动影院来源 chips；遥控 / 回传联动「我的」行 |
+| G4 | TV 网络资源 / 网络存储 / 遥控开关未接线 | [index.html](../design/ui/luma-android-tv-prototype/index.html#L1065-L1070) | 关闭后首页聚合不变 | 让开关过滤首页来源行，或移除 |
+| G5 | iPhone / Android 功能拾起 4 项空挂 | [iPhone](../design/ui/luma-iphone-prototype/index.html#L915-L927)、[Android](../design/ui/luma-android-phone-prototype/index.html#L936-L948) | 用户关了但入口还在 | 资源 / 网盘联动影院来源 chips；遥控 / 回传联动「我的」行 |
 
 ### P1：能力缺口
 
 | ID | 问题 | 证据 | 影响 | 建议 |
 | --- | --- | --- | --- | --- |
 | G6 | Mac 没有技能码入口 | `Sources` 无 `技能码 / skillCode` 命中 | 六端规则里主机端缺一环 | 先拍板：Mac 是否只做发码 / 配置端；若否，补设置入口 |
-| G7 | Mac 缓存清理分散 | [NetworkCinemaHubPages.swift](file:///Users/lijialong/Documents/gitlab/photos/Sources/Luma/Features/NetworkCinema/NetworkCinemaHubPages.swift#L321)、[CinemaSettingsSection.swift](file:///Users/lijialong/Documents/gitlab/photos/Sources/Luma/Features/Settings/CinemaSettingsSection.swift#L1079) | 与四类口径不一致 | 设置里加统一「缓存与清理」，复用现有清理方法 |
-| G8 | Mac 七分类缺「动画片」 | [CinemaModels.swift](file:///Users/lijialong/Documents/gitlab/photos/Sources/LumaDomain/CinemaModels.swift#L198-L219) | 六端分类口径不一致 | 增加动画片一级分类或明确并入动漫 |
-| G9 | ~~iPad 侧栏与规则 §8 不一致~~ **已闭环** | [index.html](file:///Users/lijialong/Documents/gitlab/photos/docs/design/ui/luma-ipad-prototype/index.html#L679-L705) | 侧栏已补场景 / 关键词 / 最近删除 / 图库体检 / 年度回忆，电视与设备分组齐全 | — |
+| G7 | Mac 缓存清理分散 | [NetworkCinemaHubPages.swift](../../Sources/Luma/Features/NetworkCinema/NetworkCinemaHubPages.swift#L321)、[CinemaSettingsSection.swift](../../Sources/Luma/Features/Settings/CinemaSettingsSection.swift#L1079) | 与四类口径不一致 | 设置里加统一「缓存与清理」，复用现有清理方法 |
+| G8 | Mac 七分类缺「动画片」 | [CinemaModels.swift](../../Sources/LumaDomain/CinemaModels.swift#L198-L219) | 六端分类口径不一致 | 增加动画片一级分类或明确并入动漫 |
+| G9 | ~~iPad 侧栏与规则 §8 不一致~~ **已闭环** | [index.html](../design/ui/luma-ipad-prototype/index.html#L679-L705) | 侧栏已补场景 / 关键词 / 最近删除 / 图库体检 / 年度回忆，电视与设备分组齐全 | — |
 | G10 | Windows 主机模式未落地 | 子文档 P5–P6，原型仅客户端 | 「Mac 与 Windows 都可作主机」只兑现一半 | 阶段标注到设置与关于页，避免误读 |
 | G11 | TV 无 AI 助手对话面 | 仅有 `openVoice()` | 「各端 AI 助手」在 TV 缺位 | 补语音助手浮层，或明确 TV 只做语音指令 |
 

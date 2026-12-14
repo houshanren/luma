@@ -92,6 +92,7 @@ object TVGuideTaxonomy {
     // 分类结果按频道列表身份缓存：后台补齐频道时列表会换新，未变时重复打开面板不再重算。
     private var cachedRef: List<TVChannelInfo>? = null
     private var cachedSections: List<TvGuideSection>? = null
+    private var cachedPriority: String? = null
 
     fun groupsOf(channel: TVChannelInfo): Set<TvGuideGroup> {
         val text = "${channel.group} ${channel.name} ${channel.tvgID.orEmpty()}".lowercase()
@@ -179,7 +180,7 @@ object TVGuideTaxonomy {
     }
 
     /// 名字认不出、但源里已经分好类的类型台，不算「地方」。
-    private val TYPE_GROUPS: Set<String> = setOf("电影", "音乐", "纪实", "体育", "其他")
+    private val TYPE_GROUPS: Set<String> = setOf("电影", "音乐", "纪实", "体育", "其他", "少儿")
 
     private val OVERSEAS_GROUPS: Set<TvGuideGroup> = setOf(
         TvGuideGroup.HongKong, TvGuideGroup.Taiwan, TvGuideGroup.Japan, TvGuideGroup.Korea,
@@ -201,8 +202,9 @@ object TVGuideTaxonomy {
     }
 
     /// 左栏完整分组：全部 → 央视 / 卫视 → 地方按省份拆 → 港澳台与海外 → 类型。
-    fun sections(channels: List<TVChannelInfo>): List<TvGuideSection> {
-        if (channels === cachedRef) cachedSections?.let { return it }
+    /// `priorityProvince` = 用户所在地：地方台里这个省排第一（IP 探测或手动设置）。
+    fun sections(channels: List<TVChannelInfo>, priorityProvince: String? = null): List<TvGuideSection> {
+        if (channels === cachedRef && priorityProvince == cachedPriority) cachedSections?.let { return it }
         val groups = HashMap<TVChannelInfo, Set<TvGuideGroup>>(channels.size)
         channels.forEach { groups[it] = groupsOf(it) }
 
@@ -224,7 +226,10 @@ object TVGuideTaxonomy {
             listOf(TvGuideGroup.CCTV, TvGuideGroup.Satellite).forEach { group ->
                 buckets[group]?.takeIf { it.isNotEmpty() }?.let { add(TvGuideSection(group.label, it)) }
             }
-            provinces.forEach { province ->
+            val orderedProvinces = priorityProvince
+                ?.let { priority -> listOf(priority) + provinces.filter { it != priority } }
+                ?: provinces
+            orderedProvinces.forEach { province ->
                 provinceBuckets[province]?.takeIf { it.isNotEmpty() }
                     ?.let { add(TvGuideSection("地方·$province", it)) }
             }
@@ -242,6 +247,7 @@ object TVGuideTaxonomy {
             }
         }
         cachedRef = channels
+        cachedPriority = priorityProvince
         cachedSections = result
         return result
     }
@@ -251,6 +257,11 @@ object TVGuideTaxonomy {
 
     /// 英文缩写按「词」匹配：tvb 只认 `tvb翡翠台` / `tvb plus`，
     /// 不会误伤 cctvbilliards、tvbrics、elivetvbrescia、tvbs。
+    /// 正则按词缓存：900 多个地方台 × 每次编译一条正则，面板打开会白掉几百毫秒。
+    private val wordRegexes = java.util.concurrent.ConcurrentHashMap<String, Regex>()
+
     private fun String.matchesWord(word: String): Boolean =
-        Regex("(?<![a-z])" + Regex.escape(word) + "(?![a-z])").containsMatchIn(this)
+        wordRegexes.getOrPut(word) {
+            Regex("(?<![a-z])" + Regex.escape(word) + "(?![a-z])")
+        }.containsMatchIn(this)
 }

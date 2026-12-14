@@ -7,7 +7,8 @@ struct TVChannelTile: View, Equatable {
     let store: LibraryStore
     let tv: IPTVBrowserModel
     let channel: TVChannel
-    let number: Int
+    /// 清单里写死的台号（`05+` 这类直接显示原文）。
+    let number: String
     let isPlaying: Bool
     /// 键盘游标停在这一张：画金色外框，方向键移动时跟着走。
     let isCursor: Bool
@@ -20,7 +21,7 @@ struct TVChannelTile: View, Equatable {
     let sourceName: String
 
     init(store: LibraryStore, tv: IPTVBrowserModel, channel: TVChannel,
-         number: Int, isPlaying: Bool, isCursor: Bool = false) {
+         number: String, isPlaying: Bool, isCursor: Bool = false) {
         self.store = store
         self.tv = tv
         self.channel = channel
@@ -213,7 +214,7 @@ struct TVChannelTile: View, Equatable {
     private var footer: some View {
         VStack(alignment: .leading, spacing: 4) {
             HStack(alignment: .center, spacing: 7) {
-                Text(String(format: "%02d", number))
+                Text(number)
                     .font(.system(size: 10, weight: .bold, design: .monospaced))
                     .foregroundStyle(TVBrand.wave)
                     .frame(minWidth: 22, alignment: .leading)

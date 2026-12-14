@@ -67,7 +67,9 @@ package enum TVPlaylistService {
                                                             base: candidate.entry.url),
                              catchUpDays: candidate.entry.catchUpDays,
                              lineCount: candidate.lineCount,
-                             alternateStreamURLs: candidate.alternateEntries.map(\.url))
+                             alternateStreamURLs: candidate.alternateEntries.map(\.url),
+                             channelNumber: candidate.entry.channelNumber,
+                             epgShiftMinutes: candidate.entry.epgShiftMinutes)
         }
         return TVPlaylistSnapshot(channels: channels,
                                   epgURLString: absoluteURL(epgURL(in: text),

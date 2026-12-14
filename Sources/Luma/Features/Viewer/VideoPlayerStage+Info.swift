@@ -522,6 +522,9 @@ extension VideoPlayerStage {
             }
         }
         .onChange(of: photo.id) { _, _ in resetTVInput() }
+        // 换台、换线路都会让这个键变化：自动字幕跟着新频道重新起。
+        .onChange(of: playbackReloadKey) { _, _ in followLiveSubtitle() }
+        .onDisappear { store.liveSubtitle.stop() }
         // 暂停时继续生成 EVENT 分片，避免恢复播放时 AVPlayer 报 -12888。
         .onChange(of: model.wantsPlayback) { _, wants in
             if wants { playbackSession.setGenerationActive(true) }
@@ -564,6 +567,28 @@ extension VideoPlayerStage {
         .task(id: playbackReloadKey) {
             await startPlaybackTask()
         }
+        .task(id: playbackReloadKey) {
+            await runLiveWatchdog()
+        }
+        .task(id: tvPlaybackChannel?.id) {
+            // 断网恢复：直播停住后网络回来，自动重试当前线路（电视端同一行为）。
+            guard let channel = tvPlaybackChannel, !channel.isCatchUp else { return }
+            let monitor = NetworkRecoveryMonitor { [photo, store] in
+                guard store.tvPlaybackChannel(for: photo.id) != nil else { return }
+                let stuck = model.isBuffering || !model.isItemReady
+                guard stuck, model.wantsPlayback else { return }
+                Diagnostics.record("网络恢复，重试当前直播线路 \(channel.name)")
+                store.retryTVLivePlayback(for: photo.id)
+            }
+            networkRecovery = monitor
+            await withTaskCancellationHandler {
+                // 一直挂到换台 / 离开播放页，由下面的 defer 收掉。
+                while !Task.isCancelled { try? await Task.sleep(nanoseconds: 5_000_000_000) }
+            } onCancel: {
+                monitor.stop()
+            }
+            networkRecovery = nil
+        }
         .onDisappear {
             handleStageDisappear()
         }
@@ -584,6 +609,12 @@ extension VideoPlayerStage {
     var body: some View {
         GeometryReader { proxy in
             playbackObservers(for: playbackChrome(for: playbackContent(in: proxy.size)))
+        }
+        // 自动字幕起不来时别默默无声：把原因直接弹出来。
+        .onChange(of: store.liveSubtitle.state) { _, state in
+            if case .failed(let message) = state {
+                store.showToast(message)
+            }
         }
     }
 
@@ -796,6 +827,15 @@ extension VideoPlayerStage {
         // 改走转封装 + 本地 Range 代理的并行预取。
         playbackSession.onNativeStall = { target in
             switchToStreamingForSlowSource(at: target)
+        }
+        // 直连 HLS 卡死：转封装不适用 m3u8，只能重新装片，从当前位置续播。
+        playbackSession.onDirectReload = { target in
+            reloadDirectPlayback(at: target)
+        }
+        // 直播卡死（没有 error）：不要重装同一条死线，直接交给三轮换线状态机。
+        playbackSession.onLiveStall = { _ in
+            guard let channel = tvPlaybackChannel, !channel.isCatchUp else { return }
+            attemptTVLineFallback(reason: "卡死", generation: loadGeneration)
         }
         // 拖动时只允许在已生成区间内落帧预览，越界位置等松手后再重建流。
         model.scrubGuard = { target in
@@ -1083,14 +1123,8 @@ extension VideoPlayerStage {
 
         // 电视遥控语义：↑↓ 换台、数字键输入频道号、E 节目单、S 收藏。
         if let channel = tvPlaybackChannel, !hasCommand, flags.isEmpty {
-            // Esc 逐层退出：先回直播 / 收节目单抽屉，再收 OSD，最后交给查看器退出播放。
+            // Esc 逐层退出：先收节目单抽屉，再收 OSD，最后交给查看器退出播放。
             if event.keyCode == 53 {
-                if viewer.tvTimeshiftActive {
-                    viewer.tvTimeshiftActive = false
-                    model.requestSeek(to: max(0, model.bufferedEndTime - 0.5))
-                    model.play()
-                    return true
-                }
                 if viewer.tvGuideShown {
                     withAnimation(.easeOut(duration: 0.2)) { viewer.tvGuideShown = false }
                     return true
@@ -1109,17 +1143,6 @@ extension VideoPlayerStage {
                     switchTVChannel(step: 1)
                     return true
                 }
-                // 时移模式里 ← / → 变成 10 秒步进；否则仍按直播语义切线路。
-                if viewer.tvTimeshiftActive {
-                    if event.keyCode == 123 {
-                        seekTimeshift(by: -10)
-                        return true
-                    }
-                    if event.keyCode == 124 {
-                        seekTimeshift(by: 10)
-                        return true
-                    }
-                }
                 if let live = tvLiveChannel, live.streamLines.count > 1 {
                     if event.keyCode == 123 {
                         store.switchTVLine(for: photo.id, delta: -1)
@@ -1129,14 +1152,6 @@ extension VideoPlayerStage {
                         store.switchTVLine(for: photo.id, delta: 1)
                         return true
                     }
-                }
-                // L：从时移 / 落后处跳回直播边缘。
-                if event.keyCode == 37 {
-                    viewer.tvTimeshiftActive = false
-                    model.requestSeek(to: max(0, model.bufferedEndTime - 0.5))
-                    model.play()
-                    store.showToast("已回到直播")
-                    return true
                 }
                 if let digit = channelDigit(event.keyCode) {
                     appendChannelDigit(digit)
@@ -1152,6 +1167,11 @@ extension VideoPlayerStage {
                 store.showToast(store.tvModel.isFavorite(channel)
                                 ? "已收藏 \(channel.name)"
                                 : "已取消收藏 \(channel.name)")
+                return true
+            }
+            // C：开关自动字幕。
+            if event.keyCode == 8, tvLiveChannel != nil {
+                toggleLiveSubtitle()
                 return true
             }
         }
@@ -1244,7 +1264,7 @@ extension VideoPlayerStage {
               let index = photos.firstIndex(where: { $0.id == photo.id }) else { return }
         let target = photos[(index + step + photos.count) % photos.count]
         if let next = store.tvPlaybackChannel(for: target.id) {
-            store.showToast("\(String(format: "%02d", store.tvModel.channelNumber(for: next))) · \(next.name)")
+            store.showToast("\(store.tvModel.channelNumberLabel(for: next)) · \(next.name)")
         }
         store.viewerStep(step)
     }

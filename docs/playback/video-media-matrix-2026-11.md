@@ -3,8 +3,8 @@
 - 日期：2026-11-22
 - 范围：本地 / SMB / WebDAV / 网盘 四种来源，21 组视频编码 × 容器 × 音轨编码
 - 结论级别：已生成样片、已用 ffmpeg 9.0.2 + AVPlayer 实测；未实测项单列在第 8 节
-- 复现脚本：[media_matrix.py](file:///Users/lijialong/Documents/gitlab/photos/Tools/dev/media_matrix.py)、[avplayer_probe.swift](file:///Users/lijialong/Documents/gitlab/photos/Tools/dev/avplayer_probe.swift)
-- 原始数据：[summary.md](file:///Users/lijialong/Documents/gitlab/photos/docs/playback/media-matrix/summary.md)、[facts.json](file:///Users/lijialong/Documents/gitlab/photos/docs/playback/media-matrix/facts.json)、[hls.json](file:///Users/lijialong/Documents/gitlab/photos/docs/playback/media-matrix/hls.json)、[seek.json](file:///Users/lijialong/Documents/gitlab/photos/docs/playback/media-matrix/seek.json)、[transport.json](file:///Users/lijialong/Documents/gitlab/photos/docs/playback/media-matrix/transport.json)
+- 复现脚本：[media_matrix.py](../../Tools/dev/media_matrix.py)、[avplayer_probe.swift](../../Tools/dev/avplayer_probe.swift)
+- 原始数据：[summary.md](media-matrix/summary.md)、[facts.json](media-matrix/facts.json)、[hls.json](media-matrix/hls.json)、[seek.json](media-matrix/seek.json)、[transport.json](media-matrix/transport.json)
 
 > 本文只写两种事实：ffmpeg / ffprobe 的直接输出，以及 AVPlayer 公开 API 的返回值 + 实际起播（`rate=1`、播放时间推进）。没有装 mpv / VLC / IINA / Infuse，因此不写这四者的实测结论。
 
@@ -53,7 +53,7 @@
 
 ## 2. 组合矩阵（实测）
 
-完整 21 行见 [summary.md](file:///Users/lijialong/Documents/gitlab/photos/docs/playback/media-matrix/summary.md#1-组合矩阵)，这里保留判定所需的关键列。
+完整 21 行见 [summary.md](media-matrix/summary.md#1-组合矩阵)，这里保留判定所需的关键列。
 
 | 文件 | 源 | 原生直读 | 最佳路径 | HLS 输出 | 首片 | AVPlayer 起播 |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -239,7 +239,7 @@ ALAC 5.1 是一次边界验证：`copyableAudioCodecs` 按 codec 判定、不限
 | 06 DTS 5.1 MKV | → AC-3 | 6.0s / 3 片 | 63 | ready / rate=1 | `soun:ac-3` |
 | 16 双音轨 MKV | copy（master） | 6.0s / 3 片 | 94 | ready / rate=1 | 菜单 `English / Japanese` |
 
-结论：`-noaccurate_seek` 对 AC-3 / E-AC-3 直通与多音轨 master 同样成立，首片就有音频包；多音轨 `language:` 修复也在 seek 会话里生效。原始数据见 [seek.json](file:///Users/lijialong/Documents/gitlab/photos/docs/playback/media-matrix/seek.json)。
+结论：`-noaccurate_seek` 对 AC-3 / E-AC-3 直通与多音轨 master 同样成立，首片就有音频包；多音轨 `language:` 修复也在 seek 会话里生效。原始数据见 [seek.json](media-matrix/seek.json)。
 
 ### 4.8 真实 SMB 片源复核（群晖 DiskStation）
 

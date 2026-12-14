@@ -66,7 +66,6 @@ fun TvSignalPanelHost(
     trusted: Set<String> = emptySet(),
     onPickLine: (String) -> Unit,
     onProbe: () -> Unit,
-    onNextLine: () -> Unit,
     onToggleBlock: (String) -> Unit = {},
     onSettings: () -> Unit,
     onClose: () -> Unit,
@@ -88,7 +87,6 @@ fun TvSignalPanelHost(
             trusted = trusted,
             onPickLine = onPickLine,
             onProbe = onProbe,
-            onNextLine = onNextLine,
             onToggleBlock = onToggleBlock,
             onSettings = onSettings,
             onClose = onClose,
@@ -109,7 +107,6 @@ private fun TvSignalWindow(
     trusted: Set<String>,
     onPickLine: (String) -> Unit,
     onProbe: () -> Unit,
-    onNextLine: () -> Unit,
     onToggleBlock: (String) -> Unit,
     onSettings: () -> Unit,
     onClose: () -> Unit,
@@ -132,8 +129,11 @@ private fun TvSignalWindow(
     val total = lines.size + 1
 
     LaunchedEffect(Unit) {
-        delay(30)
-        runCatching { windowFocus.requestFocus() }
+        // 同上：拿不到焦点就重试，别让信号源面板变成按不动的死面板。
+        for (attempt in 0 until 3) {
+            delay(if (attempt == 0) 30L else 60L)
+            if (runCatching { windowFocus.requestFocus() }.isSuccess) break
+        }
         cursor = lines.indexOf(activeLine).takeIf { it >= 0 } ?: 0
         if (lines.size > 1) onProbe()
     }
@@ -208,9 +208,9 @@ private fun TvSignalWindow(
                         true
                     }
 
-                    // 右键 = 下一条线路：不用再挪光标、按 OK，连按两下右键就跳过一整轮。
+                    // 右键不再直接换下一条线路：换源必须自己挪到那条线上按 OK，避免误触把正在看的台换掉。
                     Key.DirectionRight -> {
-                        onNextLine()
+                        onClose()
                         true
                     }
 
@@ -251,7 +251,7 @@ private fun TvSignalWindow(
             }
         }
         Text(
-            "数字键直选 · → 下一条 · 长按 OK 标记错台 · 信息键重测 · ← 收起",
+            "数字键直选 · OK 换线 · 长按 OK 标记错台 · Info 重测 · ← 收起",
             fontSize = (8.5 * fs).sp,
             color = palette.text3,
             modifier = Modifier.padding(top = 2.dp, bottom = 7.dp),

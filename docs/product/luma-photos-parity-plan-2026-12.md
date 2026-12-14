@@ -30,7 +30,7 @@ Luma 在**内容广度**上已经超过「照片」：网盘 / 网络存储 / �
 
 | ID | 官方有什么（证据） | Luma 现状 | 类型 | 感知 |
 |---|---|---|---|---|
-| A1 | 缩略图 → 查看器的 **match-move 转场**：`PXPhotosLayoutAnimationHelperMatchMove`、`PXGViewControllerTransition`、`matchMoveAnimationDuration` | 查看器只有 `scaleEffect(0.985)` + 淡入（[PhotoViewer.swift#L139-L140](file:///Users/lijialong/Documents/gitlab/photos/Sources/Luma/Features/Viewer/PhotoViewer.swift#L139-L140)） | 形态差距 | 极强 |
+| A1 | 缩略图 → 查看器的 **match-move 转场**：`PXPhotosLayoutAnimationHelperMatchMove`、`PXGViewControllerTransition`、`matchMoveAnimationDuration` | 查看器只有 `scaleEffect(0.985)` + 淡入（[PhotoViewer.swift#L139-L140](../../Sources/Luma/Features/Viewer/PhotoViewer.swift#L139-L140)） | 形态差距 | 极强 |
 | A2 | 网格内**内联播放**：`PXGridInlinePlaybackController`（数量 / 更新频率 / 可见性 / 低电量全限流）+ `ISScrollViewVitalityController`（滚动驱动实况） | 只有播放器页的"自动播放"开关；网格内不播视频/实况 | 功能缺失 | 强 |
 | A3 | **连续缩放**策展库：`PXZoomablePhotosLayout` 在同一滚动里 年→月→日→全部 换档，mini 档单独精灵 | 年/月是独立页面跳转（`TimelineOverviewView`），捏合只改格子大小 | 形态差距 | 强 |
 | A4 | 网格**装饰 + 悬停快捷操作**：`PXPhotosGridAssetDecorationSource` 统一算角标，悬停出操作 | 角标有；悬停只有高光，无播放/收藏/信息等快捷操作 | 弱 | 中 |
@@ -40,10 +40,10 @@ Luma 在**内容广度**上已经超过「照片」：网盘 / 网络存储 / �
 
 | ID | 官方有什么（证据） | Luma 现状 | 类型 | 感知 |
 |---|---|---|---|---|
-| B1 | 人物**合并 / 收藏 / 共同出现**：`PXPeople*`（64 类）、`PNPersonClusterManager`（合并置信度 = 距离 + 共同时刻 + 资产重叠 + 年龄修正） | 只能重命名（[PeopleLocalView.swift#L76-L81](file:///Users/lijialong/Documents/gitlab/photos/Sources/Luma/Features/People/PeopleLocalView.swift#L76-L81)），无合并、无"一起出现" | 功能缺失 | 强（错聚类无法修） |
-| B2 | **共享相簿 / 共享图库**：`PXSharedAlbum*`（22）、`PXSharedLibrary*`（68）、活动流 | 只读系统共享相簿（[PhotoKitBridge.swift#L676](file:///Users/lijialong/Documents/gitlab/photos/Sources/Luma/Services/Media/PhotoKitBridge.swift#L676)），不能建、不能评论点赞 | 功能缺失 | 中 |
+| B1 | 人物**合并 / 收藏 / 共同出现**：`PXPeople*`（64 类）、`PNPersonClusterManager`（合并置信度 = 距离 + 共同时刻 + 资产重叠 + 年龄修正） | 只能重命名（[PeopleLocalView.swift#L76-L81](../../Sources/Luma/Features/People/PeopleLocalView.swift#L76-L81)），无合并、无"一起出现" | 功能缺失 | 强（错聚类无法修） |
+| B2 | **共享相簿 / 共享图库**：`PXSharedAlbum*`（22）、`PXSharedLibrary*`（68）、活动流 | 只读系统共享相簿（[PhotoKitBridge.swift#L676](../../Sources/Luma/Services/Media/PhotoKitBridge.swift#L676)），不能建、不能评论点赞 | 功能缺失 | 中 |
 | B3 | **条件化搜索**：token 化（人物 / 地点 / 场景 / 时间）+ 建议 + 视觉查找 | `SearchPanel` 有来源切换与命中卡片，缺可组合条件芯片 | 弱 | 中 |
-| B4 | **地点编辑**：无 GPS 照片可手动指定位置（`PXPlaces*`） | 系统工具里可填写经纬度并写回「照片」（[SystemToolsSheet.swift#L140](file:///Users/lijialong/Documents/gitlab/photos/Sources/Luma/Features/Sidebar/SystemToolsSheet.swift#L140)），但本地库缺少同等入口 | 弱（本地库） | 中 |
+| B4 | **地点编辑**：无 GPS 照片可手动指定位置（`PXPlaces*`） | 系统工具里可填写经纬度并写回「照片」（[SystemToolsSheet.swift#L140](../../Sources/Luma/Features/Sidebar/SystemToolsSheet.swift#L140)），但本地库缺少同等入口 | 弱（本地库） | 中 |
 
 ### C. 创作与分享
 

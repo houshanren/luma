@@ -15,6 +15,7 @@ enum SettingsTab: String, CaseIterable, Identifiable {
     case appearance
     case browsing
     case playback
+    case download
     case cinema
     case television
     case storage
@@ -33,6 +34,7 @@ enum SettingsTab: String, CaseIterable, Identifiable {
         case .appearance: return "外观"
         case .browsing: return "浏览"
         case .playback: return "播放"
+        case .download: return "资源下载"
         case .cinema: return "影院"
         case .television: return "电视直播"
         case .storage: return "数据与来源"
@@ -51,6 +53,7 @@ enum SettingsTab: String, CaseIterable, Identifiable {
         case .appearance: return "主题、强调色、动效、卡片"
         case .browsing: return "网格、总览、排序、角标、查看器"
         case .playback: return "起播、画面与解码、音频、网络与缓存"
+        case .download: return "磁力搜索、边下边播、引擎与缓存"
         case .cinema: return "刮削源、字幕、界面与家长控制"
         case .television: return "节目单、电视播放、直播缓存"
         case .storage: return "当前图库、空间、导入、索引与备份"
@@ -69,6 +72,7 @@ enum SettingsTab: String, CaseIterable, Identifiable {
         case .appearance: return "paintpalette"
         case .browsing: return "photo.on.rectangle"
         case .playback: return "play.rectangle"
+        case .download: return "arrow.down.circle"
         case .cinema: return "film.stack"
         case .television: return "tv"
         case .storage: return "externaldrive"
@@ -84,7 +88,7 @@ enum SettingsTab: String, CaseIterable, Identifiable {
     var group: SettingsGroup {
         switch self {
         case .general, .appearance, .browsing, .playback: return .preferences
-        case .cinema, .television, .storage, .devices: return .content
+        case .download, .cinema, .television, .storage, .devices: return .content
         case .vision, .llm, .assistant: return .intelligence
         case .shortcuts, .about: return .tools
         }

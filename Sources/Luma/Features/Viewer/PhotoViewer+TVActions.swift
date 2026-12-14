@@ -7,19 +7,6 @@ import LumaCore
 extension PhotoViewerView {
     // MARK: - 电视直播：工具栏动作
 
-    /// 时移开关：进入时暂停直播回看刚过去的画面，再点一次回到直播边缘。
-    func toggleTVTimeshift() {
-        if viewer.tvTimeshiftActive {
-            viewer.tvTimeshiftActive = false
-            videoModel.requestSeek(to: max(0, videoModel.bufferedEndTime - 0.5))
-            videoModel.play()
-            store.showToast("已回到直播")
-        } else {
-            videoModel.pause()
-            viewer.tvTimeshiftActive = true
-        }
-    }
-
     /// 顶栏中部的照片信息：地点 / 实况 / 拍摄时间 / 地理位置 / 序号。
     /// 单行紧凑排版，高度严格控制在工具栏内，既不裁切也不会把旁边的控件顶大。
     @ViewBuilder
@@ -452,10 +439,8 @@ extension PhotoViewerView {
                             TVChannelActionCluster(channel: channel,
                                                    photoID: photo.id,
                                                    isLive: !channel.isCatchUp,
-                                                   timeshiftActive: $viewer.tvTimeshiftActive,
                                                    showGuide: $viewer.tvGuideShown,
                                                    style: .toolbar,
-                                                   onToggleTimeshift: toggleTVTimeshift,
                                                    onCapture: captureVideoFrame)
                         }
                     }

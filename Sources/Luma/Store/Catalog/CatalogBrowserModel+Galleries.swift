@@ -72,46 +72,65 @@ extension CatalogBrowserModel {
         }
         isGalleryFeedLoading = true
         Task { [weak self] in
-            await CatalogRequestScope.$isBackground.withValue(true) {
-                guard let self else { return }
+            let outcome = await CatalogRequestScope.$isBackground.withValue(true) {
+                () -> (rails: [UUID: [CatalogSpotlightItem]], feed: [CatalogSpotlightItem],
+                       nextPages: [UUID: Int], exhausted: Set<UUID>) in
                 var rails: [UUID: [CatalogSpotlightItem]] = [:]
                 var groups: [[CatalogSpotlightItem]] = []
                 var nextPages: [UUID: Int] = [:]
                 var exhausted: Set<UUID> = []
-                for source in targets {
-                    guard !Task.isCancelled else { break }
-                    guard let provider = CatalogProviders.provider(for: source.kind) else { continue }
-                    // 综合站的首页混着视频：图集 feed 只收图集条目。
-                    guard let page = try? await provider.home(source: source, page: 1) else {
-                        exhausted.insert(source.id)
-                        continue
+                // 所有图集站都回空页时（限流 / 挑战页）自动重取两次：
+                // 期间保持 isLoading，图集墙显示统一骨架，而不是先闪「还没有内容」。
+                var attempt = 0
+                while true {
+                    rails = [:]
+                    groups = []
+                    nextPages = [:]
+                    exhausted = []
+                    for source in targets {
+                        guard !Task.isCancelled else { break }
+                        guard let provider = CatalogProviders.provider(for: source.kind) else { continue }
+                        // 综合站的首页混着视频：图集 feed 只收图集条目。
+                        guard let page = try? await provider.home(source: source, page: 1) else {
+                            exhausted.insert(source.id)
+                            continue
+                        }
+                        let galleryItems = page.items.filter { $0.isGallery(in: source) }
+                        guard !galleryItems.isEmpty else {
+                            // 首页拿不到图集就当作这一轮没内容，避免「继续翻」时反复重试同一个站。
+                            exhausted.insert(source.id)
+                            continue
+                        }
+                        let items = galleryItems.prefix(12).map {
+                            CatalogSpotlightItem(sourceID: source.id, sourceName: source.name, item: $0)
+                        }
+                        rails[source.id] = Array(items)
+                        groups.append(Array(items.prefix(6)))
+                        if page.hasMore {
+                            nextPages[source.id] = 2
+                        } else {
+                            exhausted.insert(source.id)
+                        }
                     }
-                    let galleryItems = page.items.filter { $0.isGallery(in: source) }
-                    guard !galleryItems.isEmpty else {
-                        // 首页拿不到图集就当作这一轮没内容，避免「继续翻」时反复重试同一个站。
-                        exhausted.insert(source.id)
-                        continue
+                    let feed = Self.interleave(groups, limit: 40)
+                    guard feed.isEmpty, attempt < 2, !Task.isCancelled else {
+                        return (rails, feed, nextPages, exhausted)
                     }
-                    let items = galleryItems.prefix(12).map {
-                        CatalogSpotlightItem(sourceID: source.id, sourceName: source.name, item: $0)
-                    }
-                    rails[source.id] = Array(items)
-                    groups.append(Array(items.prefix(6)))
-                    if page.hasMore {
-                        nextPages[source.id] = 2
-                    } else {
-                        exhausted.insert(source.id)
-                    }
+                    attempt += 1
+                    try? await Task.sleep(nanoseconds: attempt == 1 ? 400_000_000 : 1_200_000_000)
                 }
-                self.galleryBySource = rails
-                self.galleryFeed = Self.interleave(groups, limit: 40)
-                self.galleryNextPage = nextPages
-                self.galleryExhaustedSources = exhausted
-                self.galleryFeedExhausted = exhausted.count >= targets.count
-                self.isGalleryFeedLoading = false
-                self.galleryFeedLoaded = true
-                self.persistGalleryFeed()
             }
+            guard let self else { return }
+            self.isGalleryFeedLoading = false
+            // 空 feed 不记「已加载」、也不标「翻到底」：下次进图集墙会重新拉，而不是一直空着。
+            guard !outcome.feed.isEmpty else { return }
+            self.galleryBySource = outcome.rails
+            self.galleryFeed = outcome.feed
+            self.galleryNextPage = outcome.nextPages
+            self.galleryExhaustedSources = outcome.exhausted
+            self.galleryFeedExhausted = outcome.exhausted.count >= targets.count
+            self.galleryFeedLoaded = true
+            self.persistGalleryFeed()
         }
     }
 

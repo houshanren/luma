@@ -6,7 +6,7 @@
 | 日期 | 2026-11-30 |
 | 状态 | 设计规则，官网重做时按本文执行 |
 | 适用范围 | `website/`（`index.html` / `manual.html` / `styles.css` / `app.js` 及后续新增页面） |
-| 不适用范围 | macOS App 界面（见 [UI 设计系统](file:///Users/lijialong/Documents/gitlab/photos/docs/ui-design-system.md)） |
+| 不适用范围 | macOS App 界面（见 [UI 设计系统](../ui-design-system.md)） |
 
 本文把**官网视觉从 App 设计系统中抽离出来**：两者共享品牌色与产品调性，但排版、密度、明暗策略各自独立，互不套用对方的 token。重做官网时以本文为唯一视觉依据。
 
@@ -142,9 +142,9 @@
 
 ## 8. 落地现状（2026-11-30）
 
-- [website/styles.css](file:///Users/lijialong/Documents/gitlab/photos/website/styles.css#L8-L108) 已按本文重构：`:root` 为浅色默认值，`:root[data-theme="dark"]` 只覆盖 token；固定深色带另用 `--band-*`，不参与主题反转。
-- [website/index.html](file:///Users/lijialong/Documents/gitlab/photos/website/index.html) 与 [website/manual.html](file:///Users/lijialong/Documents/gitlab/photos/website/manual.html) 均在 `<head>` 内联无闪脚本，并在导航栏提供 `#themeToggle`；选择写入 `localStorage["luma.theme"]`，跨页共享。
-- [website/manual.css](file:///Users/lijialong/Documents/gitlab/photos/website/manual.css) 的浅色文档主题保留，深色只通过 token 覆盖与少量表面色适配，打印固定浅色。
+- [website/styles.css](../../website/styles.css#L8-L108) 已按本文重构：`:root` 为浅色默认值，`:root[data-theme="dark"]` 只覆盖 token；固定深色带另用 `--band-*`，不参与主题反转。
+- [website/index.html](../../website/index.html) 与 [website/manual.html](../../website/manual.html) 均在 `<head>` 内联无闪脚本，并在导航栏提供 `#themeToggle`；选择写入 `localStorage["luma.theme"]`，跨页共享。
+- [website/manual.css](../../website/manual.css) 的浅色文档主题保留，深色只通过 token 覆盖与少量表面色适配，打印固定浅色。
 - 官网信息架构：Hero（真实照片界面示意 + 光流）→ 关键数字 → 主张 → 故事（光流图 + 三段卡 + 五条取舍）→ 图库（10 张卡，含「一张照片的索引」+ 键盘条）→ 四层智能（眼睛 / 本机大脑 / 云端大脑 / Agent，深色带 + 数据边界演示）→ 智能助手 → 六个模块（影院海报墙 / 资源源 / 网盘协议 / EPG 小场景 + 媒体管线）→ 功能清单（六组、四十余条「能力 + 具体做法」）→ 三种开始 → 往更远处拾 → 不做什么（负向边界）→ 隐私（三张卡 + 出网清单表）→ 对比 → 下载 / 技术底座 / FAQ；功能取舍与数字以 `README.md` 当前实现为准。
 - 叙事规则：抽象只用来定调，事实用来支撑。每个抽象区块（主张、故事、不做什么）后面必须紧跟一块可核对的具体内容；功能以清单形式逐条写清「能力 + 具体做法」，不写形容词堆砌。凡宣称「本地优先」，都要能落到一张可核查的出网清单（功能 / 默认状态 / 发送内容 / 如何关闭）。
 - 边界规则：官网必须同时写「做什么」与「不做什么」。负向清单只写可被验证的事实（不接管原库、不设账号、不做云端同步等），不写营销式的「不做无聊的事」。

@@ -1,6 +1,7 @@
 import json
+import os
 
-P = '/Users/lijialong/Documents/gitlab/photos/Tools/tv-playlist/data/cctv_hd.json'
+P = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'data', 'cctv_hd.json')
 hd = json.load(open(P))
 
 # 2026-12-12 真机反馈：CCTV4/5/5+/13 里有假台、卖广告的。

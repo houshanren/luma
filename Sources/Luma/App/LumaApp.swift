@@ -96,6 +96,12 @@ struct LumaApp: App {
         Task { @MainActor in
             hostServer.startIfEnabled(store: store)
         }
+        // 网盘投递：下完的视频自动上传到选定网盘；没开开关时每 20 秒只是空转一次。
+        TorrentDeliveryCenter.shared.start(store: store)
+        // 源批量体检：只有设了 LUMA_SOURCE_AUDIT 才启动。
+        SourceAuditHarness.startIfRequested()
+        // 真播放基准：只有设了 LUMA_PLAY_BENCH 才启动。
+        PlaybackBenchHarness.startIfRequested()
     }
 
     private var favoriteCommandTitle: String {
@@ -278,6 +284,16 @@ extension LumaApp {
                 TorrentPlayback.shared.playClipboard(in: store)
             }
             .keyboardShortcut("v", modifiers: [.command, .option, .shift])
+
+            Button("打开磁力链接…") {
+                TorrentPlayback.shared.presentOpen(in: store)
+            }
+            .keyboardShortcut("m", modifiers: [.command, .option])
+
+            Button("磁力任务") {
+                TorrentTaskStore.shared.open(in: store)
+            }
+            .keyboardShortcut("m", modifiers: [.command, .shift])
 
             Button("新建图库…") {
                 store.beginNewLibraryFlow()

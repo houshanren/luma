@@ -1,9 +1,8 @@
 import SwiftUI
-import AppKit
 import PlaybackCore
 
 /// 电视 OSD：叠在播放画面上的一层频道语义，不接管播放器本身。
-/// 频道信息与动作都收在窗口工具栏里；画面只保留时间河与节目单抽屉。
+/// 频道信息与动作都收在窗口工具栏里；画面只保留节目单抽屉。
 /// 信息贴边、中间留空，保证不遮住画面主体。
 struct TVPlaybackOverlay: View {
     @Environment(LibraryStore.self) private var store
@@ -13,10 +12,9 @@ struct TVPlaybackOverlay: View {
     let photoID: UUID
     let isLive: Bool
     let controlsVisible: Bool
-    @Binding var timeshiftActive: Bool
     @Binding var showGuide: Bool
     let model: VideoPlayerModel
-    /// 全部线路失败：只保留顶部频道信息，收起时间河 / 抽屉。
+    /// 全部线路失败：只保留顶部频道信息，收起抽屉。
     var failureMode: Bool = false
     /// 频道级动作（截帧 / 节目单 / 收藏频道）是否已经由窗口工具栏承载：
     /// 工具栏可见时不再在画面里重复一份，全屏或独立查看器时仍保留。
@@ -25,13 +23,6 @@ struct TVPlaybackOverlay: View {
     var onCaptureFrame: () -> Void = {}
 
     @State private var dayOffset = 0
-    /// 时移：暂停直播时截下的一帧，胶片带上的「当前格」用它。
-    @State private var riverFrame: NSImage?
-    /// 回到直播时的收束动画：0…1 的视觉位置，不动真实播放时间。
-    @State private var riverCatchUp: Double?
-    @State private var riverRewinding = false
-    /// 直播边缘的呼吸灯。
-    @State private var livePulse = false
     /// 节目单里正在悬停的节目：行底色与操作胶囊只在悬停时抬起。
     @State private var hoveredProgramID: String?
 
@@ -79,20 +70,16 @@ struct TVPlaybackOverlay: View {
                     .padding(.bottom, 8)
                     .transition(.opacity)
                 }
-                // 概念 A · 时间河：暂停直播后，底部不再是进度条，而是一条从过去流向现在的河。
-                if showTimeRiver, !failureMode {
-                    timeRiver
-                        .padding(.horizontal, 14)
-                        .padding(.bottom, 8)
-                        .transition(.move(edge: .bottom).combined(with: .opacity))
+                // 字幕状态：起流 / 识别都要十几秒，给一条明确的反馈，
+                // 免得用户以为按钮没生效。
+                if store.liveSubtitle.isOn, !failureMode {
+                    HStack(spacing: 0) {
+                        liveSubtitleStatus
+                        Spacer(minLength: 0)
+                    }
+                    .padding(.horizontal, 14)
+                    .padding(.bottom, 8)
                 }
-            }
-
-            // 概念 A：画面中央只留一行「时间差」，提醒你停在河里、直播还在走。
-            if timeshiftActive, showTimeRiver, !failureMode {
-                centerTimeCaption
-                    .transition(.opacity)
-                    .allowsHitTesting(false)
             }
 
             if showGuide, !failureMode {
@@ -122,33 +109,9 @@ struct TVPlaybackOverlay: View {
             // 直播节目切换时把抽屉拉回「今天」；回看停在它自己的那一天。
             if !channel.isCatchUp, dayOffset != 0, currentProgram != nil { dayOffset = 0 }
         }
-        .onChange(of: model.isPlaying) { _, playing in
-            // 暂停直播即进入时移，底部展开时间河。
-            if isLive, !playing, model.isItemReady, liveEdge > 1 {
-                timeshiftActive = true
-            }
-        }
         .onChange(of: photoID) { _, _ in
-            timeshiftActive = false
-            riverFrame = nil
-            riverCatchUp = nil
             // 换到回看时，抽屉直接翻到这档节目播出的那一天。
             dayOffset = catchupDayOffset
-        }
-        .onChange(of: timeshiftActive) { _, active in
-            if active {
-                captureRiverFrame()
-                startLivePulse()
-            } else {
-                riverCatchUp = nil
-                riverRewinding = false
-            }
-        }
-        .onChange(of: model.currentTime) { _, _ in
-            // 追到直播边缘（拖动或按 L）后自动收起时间河。
-            if timeshiftActive, model.isPlaying, lag < 1.2 {
-                timeshiftActive = false
-            }
         }
         .onChange(of: tv.reminderNotice) { _, notice in
             guard let notice else { return }
@@ -162,7 +125,7 @@ struct TVPlaybackOverlay: View {
     /// 只在没有窗口工具栏时出现：全屏沉浸或独立查看器窗口。
     private var compactInfoBar: some View {
         HStack(spacing: 9) {
-            Text(String(format: "%02d", tv.channelNumber(for: channel)))
+            Text(tv.channelNumberLabel(for: channel))
                 .font(.system(size: 19, weight: .black, design: .rounded))
                 .monospacedDigit()
                 .foregroundStyle(.white)
@@ -212,6 +175,13 @@ struct TVPlaybackOverlay: View {
                         .font(.system(size: 9))
                         .foregroundStyle(.white.opacity(0.55))
                         .fixedSize()
+                    // 卡顿计数：本次播放卡过几次，直接写在频道舱里，反馈时一眼能看到。
+                    if store.tvLiveStallCount(for: photoID) > 0 {
+                        Text("· 卡 \(store.tvLiveStallCount(for: photoID)) 次")
+                            .font(.system(size: 9))
+                            .foregroundStyle(TVBrand.warning.opacity(0.9))
+                            .fixedSize()
+                    }
                 }
             }
 
@@ -244,7 +214,42 @@ struct TVPlaybackOverlay: View {
 
     // MARK: - 画面操作胶囊
 
-    /// 画面右下角的一小块操作胶囊：时移 / 线路 / 睡眠 / 录制 / 截帧 / 节目单 / 收藏。
+    /// 自动字幕的当前阶段：准备模型 / 正在听 / 已开启。
+    private var liveSubtitleStatus: some View {
+        let live = store.liveSubtitle
+        let text: String
+        let tint: Color
+        switch live.state {
+        case .preparing:
+            text = "自动字幕 · 准备模型…"
+            tint = TVBrand.gold
+        case .running:
+            text = live.recent.isEmpty ? "自动字幕 · 正在听…" : "自动字幕 · 已开启"
+            tint = live.recent.isEmpty ? TVBrand.gold : TVBrand.wave
+        case .failed:
+            text = "自动字幕 · 已停止"
+            tint = TVBrand.signal
+        case .off:
+            text = ""
+            tint = .clear
+        }
+        return HStack(spacing: 5) {
+            Circle().fill(tint).frame(width: 4, height: 4)
+            Text(text)
+                .font(.system(size: 9.5, weight: .medium))
+                .foregroundStyle(Color.white.opacity(0.82))
+        }
+        .padding(.horizontal, 8)
+        .padding(.vertical, 4)
+        .background(Color.black.opacity(0.42), in: Capsule(style: .continuous))
+        .overlay {
+            Capsule(style: .continuous)
+                .strokeBorder(Color.white.opacity(0.10), lineWidth: 0.5)
+        }
+        .fixedSize()
+    }
+
+    /// 画面右下角的一小块操作胶囊：线路 / 睡眠 / 录制 / 截帧 / 字幕 / 节目单 / 收藏。
     /// 频道号、台名、Now & Next 与线路读数已经并入窗口工具栏的「频道舱」，
     /// 这里只保留可点的动作，不再单独占一条信息卡。
     private var actionDock: some View {
@@ -264,412 +269,14 @@ struct TVPlaybackOverlay: View {
     }
 
     private var topBarActions: some View {
-        // 与窗口工具栏共用同一个动作组：时移 / 线路 / 睡眠 / 录制 / 截帧 / 节目单 / 收藏
+        // 与窗口工具栏共用同一个动作组：线路 / 睡眠 / 录制 / 截帧 / 字幕 / 节目单 / 收藏
         // 的位置和图标不会再随入口不同而漂移。
         TVChannelActionCluster(channel: channel,
                                photoID: photoID,
                                isLive: isLive,
-                               timeshiftActive: $timeshiftActive,
                                showGuide: $showGuide,
                                style: .overlay,
-                               onReturnToLive: timeshiftActive ? { returnToLive() } : nil,
-                               onToggleTimeshift: {
-                                   if timeshiftActive {
-                                       returnToLive()
-                                   } else {
-                                       model.pause()
-                                       timeshiftActive = true
-                                   }
-                               },
                                onCapture: onCaptureFrame)
-    }
-
-    // MARK: - 时间河（时移）
-
-    /// 直播边缘（绝对秒）：ffmpeg 已生成的分片末尾与播放器缓冲末端取较大值。
-    private var liveEdge: Double { max(0, model.bufferedEndTime) }
-    /// 河床起点：取播放器真实可 seek 的起点，河是固定的，只有直播边缘在走。
-    private var windowStart: Double {
-        min(model.seekableStartTime, max(0, liveEdge - 1))
-    }
-    private var windowSpan: Double { max(1, liveEdge - windowStart) }
-    private var lag: Double { max(0, liveEdge - model.currentTime) }
-    private var riverProgress: Double {
-        min(1, max(0, (model.currentTime - windowStart) / windowSpan))
-    }
-    private var showTimeRiver: Bool {
-        guard isLive, model.isItemReady, liveEdge > 1 else { return false }
-        return timeshiftActive || !model.isPlaying
-    }
-
-    /// 视觉上的河位：回到直播时先用 240ms 把它推到 1，再真正 seek。
-    private var knobProgress: Double { riverCatchUp ?? riverProgress }
-
-    /// 画面中央的时间差：概念图里那句「画面停在…直播已经走到…」。
-    private var centerTimeCaption: some View {
-        let now = Date()
-        let picture = now.addingTimeInterval(-lag)
-        return VStack(spacing: 3) {
-            Text("画面停在 \(wallClock(picture))")
-                .font(.system(size: 11, weight: .medium, design: .monospaced))
-                .foregroundStyle(Color.white.opacity(0.55))
-            Text("直播已经走到 \(wallClock(now))")
-                .font(.system(size: 10, design: .monospaced))
-                .foregroundStyle(TVBrand.signal.opacity(0.72))
-        }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 9)
-        .background(Color.black.opacity(0.32),
-                    in: RoundedRectangle(cornerRadius: 9, style: .continuous))
-    }
-
-    /// 暂停时抓一帧当胶片「当前格」，抓不到就退回信号页缩略图。
-    private func captureRiverFrame(after delay: Double = 0.15) {
-        Task { @MainActor in
-            if delay > 0 {
-                try? await Task.sleep(nanoseconds: UInt64(delay * 1_000_000_000))
-            }
-            guard let cg = await model.currentFrameImage() else { return }
-            riverFrame = NSImage(cgImage: cg,
-                                 size: NSSize(width: cg.width, height: cg.height))
-        }
-    }
-
-    /// 直播边缘的呼吸灯：一个红色小竖条来回明暗。
-    private func startLivePulse() {
-        livePulse = false
-        withAnimation(.easeInOut(duration: 1.1).repeatForever(autoreverses: true)) {
-            livePulse = true
-        }
-    }
-
-    /// 10 秒步进，限制在真实可 seek 的窗口内。
-    private func nudge(_ delta: Double) {
-        guard !riverRewinding else { return }
-        let lower = model.seekableStartTime
-        let upper = max(lower, liveEdge - 0.4)
-        let target = min(upper, max(lower, model.currentTime + delta))
-        model.requestSeek(to: target)
-        captureRiverFrame(after: 0.6)
-    }
-
-    /// 回到直播：金色河段在 240ms 内收束到右端，再跳回直播边缘。
-    private func returnToLive() {
-        guard !riverRewinding else { return }
-        riverRewinding = true
-        riverCatchUp = riverProgress
-        withAnimation(.easeInOut(duration: 0.24)) {
-            riverCatchUp = 1
-        }
-        Task { @MainActor in
-            try? await Task.sleep(nanoseconds: 260_000_000)
-            model.requestSeek(to: max(0, liveEdge - 0.5))
-            model.play()
-            timeshiftActive = false
-            riverCatchUp = nil
-            riverRewinding = false
-        }
-    }
-
-    private var timeRiver: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(alignment: .firstTextBaseline, spacing: 10) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("时间河")
-                        .font(.system(size: 17, weight: .medium, design: .serif))
-                        .foregroundStyle(Color.white.opacity(0.92))
-                    Text("TEMPORAL TRANSPORT")
-                        .font(.system(size: 8, weight: .semibold, design: .monospaced))
-                        .tracking(2.4)
-                        .foregroundStyle(TVBrand.gold.opacity(0.55))
-                }
-                Spacer(minLength: 0)
-                Text("LAG \(lagClock)")
-                    .font(.system(size: 10, weight: .semibold, design: .monospaced))
-                    .foregroundStyle(TVBrand.gold)
-                lagBar
-                // 10 秒步进：键盘 ←/→ 与这两个按钮等价。
-                Button { nudge(-10) } label: {
-                    Image(systemName: "gobackward.10")
-                        .font(.system(size: 11, weight: .semibold))
-                        .foregroundStyle(Color.white.opacity(0.78))
-                        .frame(width: 24, height: 18)
-                        .background(Color.white.opacity(0.08),
-                                    in: RoundedRectangle(cornerRadius: 5, style: .continuous))
-                }
-                .buttonStyle(.plain)
-                .help("回退 10 秒（←）")
-                Button { nudge(10) } label: {
-                    Image(systemName: "goforward.10")
-                        .font(.system(size: 11, weight: .semibold))
-                        .foregroundStyle(Color.white.opacity(0.78))
-                        .frame(width: 24, height: 18)
-                        .background(Color.white.opacity(0.08),
-                                    in: RoundedRectangle(cornerRadius: 5, style: .continuous))
-                }
-                .buttonStyle(.plain)
-                .help("前进 10 秒（→）")
-                Button { returnToLive() } label: {
-                    Text("回到直播")
-                        .font(.system(size: 10, weight: .semibold))
-                        .foregroundStyle(Color.black.opacity(0.85))
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 4)
-                        .background(TVBrand.gold, in: Capsule(style: .continuous))
-                }
-                .buttonStyle(.plain)
-                .disabled(riverRewinding)
-                .help("跳回直播边缘 (L)")
-            }
-
-            filmstrip
-            riverRail
-            riverTicks
-        }
-        .padding(13)
-        .background {
-            RoundedRectangle(cornerRadius: 14, style: .continuous)
-                .fill(Color(red: 0.05, green: 0.055, blue: 0.07).opacity(0.92))
-                .overlay {
-                    RoundedRectangle(cornerRadius: 14, style: .continuous)
-                        .strokeBorder(TVBrand.gold.opacity(0.16), lineWidth: 0.7)
-                }
-        }
-        .shadow(color: .black.opacity(0.5), radius: 22, y: 10)
-    }
-
-    private var lagBar: some View {
-        Capsule()
-            .fill(
-                LinearGradient(colors: [TVBrand.gold.opacity(0.85), TVBrand.signal],
-                               startPoint: .leading, endPoint: .trailing)
-            )
-            .frame(width: 46, height: 3)
-    }
-
-    /// 胶片带：五个时间点，中间偏右是当前画面，最右是仍在前进的直播。
-    /// 上下两排齿孔是「这是一段被拖动的胶片」的拟物提示。
-    private var filmstrip: some View {
-        VStack(spacing: 3) {
-            sprocketRow
-            HStack(spacing: 6) {
-                ForEach(Array(stripLabels.enumerated()), id: \.offset) { pair in
-                    let isNow = pair.offset == stripLabels.count - 1
-                    let isCurrent = pair.offset == stripLabels.count - 2
-                    ZStack(alignment: .bottomLeading) {
-                        filmCell(index: pair.offset)
-                        Text(pair.element)
-                            .font(.system(size: 8.5, weight: .medium, design: .monospaced))
-                            .foregroundStyle(isNow ? TVBrand.signal : Color.white.opacity(0.6))
-                            .padding(.horizontal, 5)
-                            .padding(.bottom, 4)
-                    }
-                    .frame(maxWidth: .infinity)
-                    .frame(height: 62)
-                    .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
-                    .overlay {
-                        RoundedRectangle(cornerRadius: 6, style: .continuous)
-                            .strokeBorder(isCurrent ? TVBrand.wave
-                                                    : (isNow ? TVBrand.signal.opacity(0.6)
-                                                             : Color.white.opacity(0.10)),
-                                          lineWidth: isCurrent || isNow ? 1 : 0.5)
-                    }
-                }
-            }
-            sprocketRow
-        }
-        .padding(.horizontal, 7)
-        .padding(.vertical, 6)
-        .background {
-            RoundedRectangle(cornerRadius: 9, style: .continuous)
-                .fill(Color.black.opacity(0.55))
-                .overlay {
-                    RoundedRectangle(cornerRadius: 9, style: .continuous)
-                        .strokeBorder(Color.white.opacity(0.06), lineWidth: 0.5)
-                }
-        }
-    }
-
-    /// 胶片齿孔：一排等距小方孔。
-    private var sprocketRow: some View {
-        Canvas { context, size in
-            let hole: CGFloat = 3.4
-            var x: CGFloat = 1.5
-            while x < size.width - hole {
-                let rect = CGRect(x: x, y: (size.height - hole) / 2,
-                                  width: hole, height: hole)
-                context.fill(Path(roundedRect: rect, cornerRadius: 0.8),
-                             with: .color(Color.white.opacity(0.18)))
-                x += 10
-            }
-        }
-        .frame(height: 6)
-        .allowsHitTesting(false)
-    }
-
-    /// 胶片格：当前格用真实截帧；越往前越暗、越不饱和，像在河里往回走。
-    @ViewBuilder
-    private func filmCell(index: Int) -> some View {
-        let currentIndex = stripLabels.count - 2
-        let distance = abs(index - currentIndex)
-        let probe = tv.probeReports[channel.id]?.image
-        let image: NSImage? = index == currentIndex ? (riverFrame ?? probe) : probe
-        if let image {
-            Image(nsImage: image)
-                .resizable()
-                .aspectRatio(contentMode: .fill)
-                .saturation(max(0.25, 1 - Double(distance) * 0.18))
-                .brightness(-Double(distance) * 0.05)
-                .overlay(Color.black.opacity(0.18 + Double(distance) * 0.10))
-        } else {
-            LinearGradient(colors: [Color.white.opacity(0.10), Color.black.opacity(0.35)],
-                           startPoint: .topLeading, endPoint: .bottomTrailing)
-        }
-    }
-
-    /// 五个采样点：-2:00 / -1:30 / -1:00 / 当前落后 / NOW；窗口不足时按比例收敛。
-    private var stripLabels: [String] {
-        let span = min(120, windowSpan)
-        let currentLag = min(lag, span)
-        return [
-            "-" + shortClock(span),
-            "-" + shortClock(span * 0.75),
-            "-" + shortClock(span * 0.5),
-            "-" + shortClock(currentLag),
-            "NOW"
-        ]
-    }
-
-    private var riverRail: some View {
-        GeometryReader { proxy in
-            let width = proxy.size.width
-            let knobX = width * knobProgress
-            let knobW: CGFloat = 11
-            let railY: CGFloat = 18
-            ZStack(alignment: .topLeading) {
-                Capsule()
-                    .fill(Color.white.opacity(0.08))
-                    .frame(width: width, height: 6)
-                    .offset(y: railY)
-                // 金色：已经看过的河段。
-                Capsule()
-                    .fill(
-                        LinearGradient(colors: [TVBrand.gold.opacity(0.25), TVBrand.gold.opacity(0.8)],
-                                       startPoint: .leading, endPoint: .trailing)
-                    )
-                    .frame(width: max(0, knobX), height: 6)
-                    .offset(y: railY)
-                // 红色斜纹：画面与直播之间的时间差。
-                hatch
-                    .frame(width: max(0, width - knobX), height: 6)
-                    .offset(x: knobX, y: railY)
-                // 最右侧红线：仍在前进的直播，带一点呼吸。
-                Rectangle()
-                    .fill(TVBrand.signal)
-                    .frame(width: 2, height: 11)
-                    .offset(x: width - 2, y: railY - 2.5)
-                    .opacity(livePulse ? 0.45 : 1)
-                // 铜制滑块：竖向拉丝铜牌，上沿挂着落后读数。
-                Capsule()
-                    .fill(
-                        LinearGradient(colors: [TVBrand.gold.opacity(0.98),
-                                                Color(red: 0.52, green: 0.36, blue: 0.12)],
-                                       startPoint: .top, endPoint: .bottom)
-                    )
-                    .frame(width: knobW, height: 20)
-                    .overlay {
-                        Capsule()
-                            .strokeBorder(Color.white.opacity(0.5), lineWidth: 0.6)
-                    }
-                    .shadow(color: TVBrand.gold.opacity(0.55), radius: 6)
-                    .offset(x: max(0, min(width - knobW, knobX - knobW / 2)),
-                            y: railY - 7)
-                // 滑块下方的青色指针，指向轨道上的确切位置。
-                RoundedRectangle(cornerRadius: 0.5)
-                    .fill(TVBrand.wave)
-                    .frame(width: 2, height: 6)
-                    .offset(x: max(0, min(width - 2, knobX - 1)), y: railY + 10)
-                // 落后读数：概念图里挂在滑块正上方的铜色小牌。
-                Text("-" + shortClock(lag))
-                    .font(.system(size: 8.5, weight: .semibold, design: .monospaced))
-                    .foregroundStyle(Color.black.opacity(0.86))
-                    .padding(.horizontal, 6)
-                    .padding(.vertical, 2)
-                    .background(TVBrand.gold, in: Capsule(style: .continuous))
-                    .fixedSize()
-                    .offset(x: max(0, min(width - 48, knobX - 24)), y: 0)
-            }
-            .frame(height: 40)
-            .contentShape(Rectangle())
-            .gesture(
-                DragGesture(minimumDistance: 0)
-                    .onChanged { value in
-                        guard !riverRewinding else { return }
-                        let fraction = min(1, max(0, value.location.x / max(1, width)))
-                        model.scrub(to: windowStart + fraction * windowSpan)
-                    }
-                    .onEnded { value in
-                        guard !riverRewinding else { return }
-                        let fraction = min(1, max(0, value.location.x / max(1, width)))
-                        model.requestSeek(to: windowStart + fraction * windowSpan)
-                        // 松手后把新位置的画面抓进胶片带。
-                        captureRiverFrame(after: 0.7)
-                    }
-            )
-        }
-        .frame(height: 40)
-    }
-
-    private var hatch: some View {
-        Canvas { context, size in
-            context.fill(Path(CGRect(origin: .zero, size: size)),
-                         with: .color(TVBrand.signal.opacity(0.18)))
-            var x = -size.height
-            while x < size.width {
-                var path = Path()
-                path.move(to: CGPoint(x: x, y: size.height))
-                path.addLine(to: CGPoint(x: x + size.height, y: 0))
-                context.stroke(path, with: .color(TVBrand.signal.opacity(0.55)), lineWidth: 1)
-                x += 5
-            }
-        }
-    }
-
-    private var riverTicks: some View {
-        HStack(spacing: 0) {
-            Text(tickLabel(windowSpan))
-            Spacer(minLength: 0)
-            Text(tickLabel(windowSpan * 0.5))
-            Spacer(minLength: 0)
-            Text(tickLabel(min(30, windowSpan)))
-            Spacer(minLength: 0)
-            Text("NOW")
-                .foregroundStyle(TVBrand.signal)
-        }
-        .font(.system(size: 8.5, weight: .medium, design: .monospaced))
-        .foregroundStyle(Color.white.opacity(0.42))
-    }
-
-    /// 河床刻度：分钟用 MIN、秒用 SEC，和概念图的量纲一致。
-    private func tickLabel(_ seconds: Double) -> String {
-        let total = Int(max(0, seconds).rounded())
-        if total >= 60 { return "-\(total / 60) MIN" }
-        return "-\(total) SEC"
-    }
-
-    private var lagClock: String {
-        let seconds = Int(lag.rounded())
-        return String(format: "%02d:%02d", seconds / 60, seconds % 60)
-    }
-
-    private func shortClock(_ seconds: Double) -> String {
-        let total = Int(max(0, seconds).rounded())
-        if total >= 60 {
-            let minutes = total / 60
-            let rest = total % 60
-            return rest == 0 ? "\(minutes):00" : String(format: "%d:%02d", minutes, rest)
-        }
-        return "\(total)s"
     }
 
     // MARK: - 节目单抽屉（影院放映单）
@@ -1159,22 +766,10 @@ struct TVPlaybackOverlay: View {
         Self.clockFormatter.string(from: date)
     }
 
-    /// 时移读数要带秒：画面 / 直播 / 落后的时间点精确到秒。
-    private func wallClock(_ date: Date) -> String {
-        Self.wallClockFormatter.string(from: date)
-    }
-
     private static let clockFormatter: DateFormatter = {
         let formatter = DateFormatter()
         formatter.locale = Locale(identifier: "zh_CN")
         formatter.dateFormat = "HH:mm"
-        return formatter
-    }()
-
-    private static let wallClockFormatter: DateFormatter = {
-        let formatter = DateFormatter()
-        formatter.locale = Locale(identifier: "en_US_POSIX")
-        formatter.dateFormat = "HH:mm:ss"
         return formatter
     }()
 }

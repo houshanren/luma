@@ -46,7 +46,7 @@ struct TVCatchupView: View {
     }
 
     private var catchupChannels: [TVChannel] {
-        tv.visibleChannels.filter { !($0.catchUpSource ?? "").isEmpty }
+        tv.visibleChannels.filter { tv.supportsCatchUp($0) }
     }
 
     private var selectedChannel: TVChannel? {
@@ -70,6 +70,10 @@ struct TVCatchupView: View {
     var body: some View {
         programPane
             .task { tv.loadEPGIfNeeded() }
+            // 央视官方回看按天预热：哪天有回放只有接口知道，不能按频道一刀切。
+            .task(id: Int(day.timeIntervalSince1970)) {
+                tv.prefetchCNTVCatchup(on: day)
+            }
             .onChange(of: tv.focusedPlaylistID) { _, _ in
                 selectedID = nil
             }
@@ -93,9 +97,9 @@ struct TVCatchupView: View {
                         timePortal
                             .id(Self.programPaneTopID)
                         if let channel = selectedChannel {
-                            if (channel.catchUpSource ?? "").isEmpty {
+                            if !tv.supportsCatchUp(channel) {
                                 messageState("该源未声明回看",
-                                             detail: "这个频道会保留在列表里，但回看入口不可用。换一个声明了 catchup-source 的源。")
+                                             detail: "央视 1–17 / 5+ 走官方回看；其它频道需要源声明 catchup-source。")
                                     .frame(height: 180)
                             } else if selectedPrograms.isEmpty {
                                 messageState("这一天没有节目",
@@ -704,7 +708,7 @@ struct TVCatchupView: View {
         let past = program.end <= Date()
         let live = program.isLive
         let future = program.start > Date()
-        let catchUp = past && !(channel.catchUpSource ?? "").isEmpty
+        let catchUp = tv.canCatchUp(channel, program)
         let reminded = tv.isReminded(program)
         return Button {
             if live {

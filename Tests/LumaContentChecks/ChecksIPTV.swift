@@ -1,5 +1,6 @@
 import Foundation
 import LumaContentCore
+import LumaDomain
 import PlaybackCore
 import TestSupport
 
@@ -287,5 +288,79 @@ func runIPTVChecks() {
     expectEqual(M3UPlaylist.cleanName("Channel (SD)"), "Channel", "去掉 SD 标记")
     expectEqual(M3UPlaylist.cleanName("Some (576i)"), "Some", "去掉隔行画质标记")
     expectEqual(M3UPlaylist.cleanName("CCTV-5+"), "CCTV-5+", "正常频道名不变")
+
+    // 清单写死台号（tvg-chno）：解析 → 顺序 → 显示三处都以它为准，与电视端读同一份清单。
+    let numbered = M3UPlaylist.parse("""
+    #EXTM3U
+    #EXTINF:-1 tvg-id="CCTV1" tvg-chno="01" group-title="央视",央视一套（综合）
+    http://example.com/1.m3u8
+    #EXTINF:-1 tvg-id="CCTV5Plus" tvg-chno="05+" group-title="央视",央视五套+（体育赛事）
+    http://example.com/5p.m3u8
+    #EXTINF:-1 tvg-id="Hunan" tvg-chno="101" group-title="卫视" tvg-shift="-60" catchup-days="3" catchup-user-agent="CatchupUA",湖南卫视
+    http://example.com/hunan.m3u8
+    #EXTINF:-1 tvg-id="AAA" group-title="其他",AAA 台
+    http://example.com/aaa.m3u8
+    """)
+    expectEqual(numbered.count, 4, "台号不影响解析条数")
+    expectEqual(numbered.first?.channelNumber, Optional("01"), "解析 tvg-chno")
+    expectEqual(numbered.count > 1 ? numbered[1].channelNumber : nil, Optional("05+"),
+                "5+ 的台号保留原文")
+    expectEqual(numbered.count > 2 ? numbered[2].epgShiftMinutes : nil, Optional(-60),
+                "解析 tvg-shift")
+    expectEqual(numbered.count > 2 ? numbered[2].headers["User-Agent"] : nil, Optional("CatchupUA"),
+                "只声明 catchup-user-agent 时也作为请求头")
+
+    let numberedCandidates = M3UPlaylist.bestChannels(from: numbered)
+    expectEqual(numberedCandidates.map(\.name),
+                ["央视一套（综合）", "央视五套+（体育赛事）", "湖南卫视", "AAA 台"],
+                "按清单行序输出，不按台名重排")
+
+    func makeChannel(_ name: String, number: String?, tvgID: String? = nil,
+                     shift: Int? = nil, group: String = "央视") -> TVChannel {
+        TVChannel(id: name, name: name, group: group, streamURL: "http://example.com/x.m3u8",
+                  headers: [:], isHLS: true, playlistID: UUID(), region: .mainland,
+                  tvgID: tvgID, channelNumber: number, epgShiftMinutes: shift)
+    }
+
+    let plusChannel = makeChannel("央视五套+（体育赛事）", number: "05+")
+    expectEqual(plusChannel.channelNumberValue, Optional(5), "05+ 的数值按 5 参与排序 / 直选")
+    expectEqual(plusChannel.channelNumberLabel, Optional("05+"), "05+ 的展示保留加号，不与 CCTV-5 撞号")
+
+    let numberedOrder = TVChannelOrder.sorted([
+        makeChannel("湖南卫视", number: "101", group: "卫视"),
+        makeChannel("AAA 台", number: nil, group: "其他"),
+        makeChannel("央视一套（综合）", number: "01")
+    ])
+    expectEqual(numberedOrder.map(\.name), ["央视一套（综合）", "湖南卫视", "AAA 台"],
+                "有台号的按台号排，没有台号的第三方源排在后面")
+
+    let shiftedData = TVEPGData(programs: [TVEPGProgram(id: "p1",
+                                                        channelID: "hunan",
+                                                        title: "新闻",
+                                                        start: Date(timeIntervalSince1970: 10_000),
+                                                        end: Date(timeIntervalSince1970: 13_600))],
+                                channelNames: ["hunan": ["湖南卫视"]])
+    let shiftedPrograms = TVEPGMatching.programs(for: makeChannel("湖南卫视", number: "101",
+                                                                  tvgID: "hunan", shift: -60,
+                                                                  group: "卫视"),
+                                                 in: shiftedData)
+    expectEqual(shiftedPrograms.first?.start.timeIntervalSince1970 ?? 0, 10_000 - 3_600,
+                "tvg-shift 把节目单整体平移")
+
+    // 三端同源门禁：仓库里有 Apple 分享包时，直接用 App 的解析链核对台数与台号。
+    // 分享包不进 App 包（StreamSource/ 也不入库），所以本地没有时跳过，不当作失败。
+    let exported = URL(fileURLWithPath: FileManager.default.currentDirectoryPath)
+        .appendingPathComponent("StreamSource/Luma-网络电视.json")
+    if let data = try? Data(contentsOf: exported),
+       let doc = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+       let items = doc["items"] as? [[String: Any]],
+       let playlist = items.first?["inlinePlaylist"] as? String {
+        let exportedChannels = M3UPlaylist.bestChannels(from: M3UPlaylist.parse(playlist))
+        expectEqual(exportedChannels.count, 301, "Apple 分享包解析出 301 台")
+        let numbers = exportedChannels.compactMap { $0.entry.channelNumber }
+        expectEqual(numbers.count, exportedChannels.count, "分享包里每个台都有台号")
+        expectEqual(Set(numbers).count, numbers.count, "分享包里的台号唯一")
+        expectEqual(numbers.first, Optional("01"), "分享包第一台是 CCTV-1")
+    }
 
 }

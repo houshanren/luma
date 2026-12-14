@@ -58,7 +58,7 @@
 
 ```
                          ┌──────────────────────────────┐
-                         │  Contract/（生成物，唯一真源） │
+                         │  Generated/Contract/（生成物，唯一真源） │
                          │  kotlin ← gen_kotlin.py      │
                          │  csharp ← gen_csharp.py      │
                          └───────┬──────────────┬───────┘
@@ -114,7 +114,7 @@
 
 ### 3.1 契约与主机（L0）
 
-- [x] **契约单一真源 + codegen**：解析 Swift 源码而非模板（[gen_kotlin.py](../../Tools/contract/gen_kotlin.py)、[gen_csharp.py](../../Tools/contract/gen_csharp.py)）；Android `:core` 直接 `srcDir` 引生成物，Windows 引 `Contract/csharp/LumaContract.cs`
+- [x] **契约单一真源 + codegen**：解析 Swift 源码而非模板（[gen_kotlin.py](../../Tools/contract/gen_kotlin.py)、[gen_csharp.py](../../Tools/contract/gen_csharp.py)）；Android `:core` 直接 `srcDir` 引生成物，Windows 引 `Generated/Contract/csharp/LumaContract.cs`
 - [x] **Android 零手写 JSON**：`HostApi.kt` 全部 `typealias` 到生成 DTO，`org.json` 已删除 — 完成于 2026-12-01
 - [x] **主机能力对齐**：macOS 补齐 `/v1/asset/detail`、`/v1/playback`、`/v1/asset`、`/v1/video`（Range 切片）；`LumaHostDev` 同步实现 — 完成于 2026-12-01
 - [x] **客户端网络层共用**：`LumaRemoteClient`（4 文件 / 670 行）被 mac 与 MobileKit 同时链接，配对 / 令牌 / 发现只有一份

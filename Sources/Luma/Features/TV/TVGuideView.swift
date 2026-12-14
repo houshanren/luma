@@ -129,6 +129,8 @@ struct TVGuideView: View {
             content
         }
         .task { tv.loadEPGIfNeeded() }
+        // 央视官方回看按天预热：换天后重新查这一天有哪些节目留了回放。
+        .task(id: dayOffset) { tv.prefetchCNTVCatchup(on: selectedDay) }
         // 名单与节目只在数据变化时重算一次，滚动 / 悬停 / 拖动都直接读缓存。
         .task(id: guideCacheKey) {
             let key = guideCacheKey
@@ -525,7 +527,7 @@ struct TVGuideView: View {
             store.openTVChannel(channel)
         } label: {
             HStack(spacing: 9) {
-                Text(String(format: "%02d", tv.channelNumber(for: channel)))
+                Text(tv.channelNumberLabel(for: channel))
                     .font(.system(size: 9.5, weight: .bold, design: .monospaced))
                     .foregroundStyle(isPlaying ? TVBrand.signal
                                                : Color.secondary.opacity(0.7))
@@ -676,7 +678,7 @@ struct TVGuideView: View {
         let minutes = max(1, Int(slice.visibleEnd.timeIntervalSince(slice.visibleStart) / 60))
         let live = program.isLive && dayOffset == 0
         let past = program.end <= Date() && !live
-        let canCatchUp = !(channel.catchUpSource ?? "").isEmpty
+        let canCatchUp = tv.canCatchUp(channel, program)
         let isSelected = selected?.id == program.id
         let isHovered = hoveredGuideProgramID == program.id
         let tint = TVRingPalette.colors[Self.programTintIndex(program)]
@@ -815,7 +817,7 @@ struct TVGuideView: View {
         let live = program.isLive && dayOffset == 0
         if live {
             store.openTVChannel(channel)
-        } else if program.end <= Date(), !(channel.catchUpSource ?? "").isEmpty {
+        } else if program.end <= Date(), tv.canCatchUp(channel, program) {
             store.openTVCatchup(channel, program: program)
         } else if program.end <= Date() {
             store.showToast("\(channel.name) 未提供回看")
@@ -967,7 +969,7 @@ struct TVGuideView: View {
             }
         } label: {
             HStack(spacing: 8) {
-                Text(String(format: "%02d", tv.channelNumber(for: channel)))
+                Text(tv.channelNumberLabel(for: channel))
                     .font(.system(size: 9.5, weight: .bold, design: .monospaced))
                     .foregroundStyle(active ? TVBrand.gold : Color.secondary)
                     .frame(width: 26, alignment: .leading)
@@ -1013,7 +1015,7 @@ struct TVGuideView: View {
     private func detailBand(_ program: TVEPGProgram) -> some View {
         let channel = programChannel(program)
         let past = program.end <= Date()
-        let canCatchUp = past && !(channel.catchUpSource ?? "").isEmpty
+        let canCatchUp = tv.canCatchUp(channel, program)
         return HStack(spacing: 10) {
             TVLogoImage(urlString: channel.logoURL,
                         size: CGSize(width: 46, height: 27),

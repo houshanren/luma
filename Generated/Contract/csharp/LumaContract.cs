@@ -248,6 +248,8 @@ public sealed record FeedSignal
     public FeedSignalKind Kind { get; init; }
     [JsonPropertyName("watchedSeconds")]
     public double WatchedSeconds { get; init; }
+    [JsonPropertyName("clipDuration")]
+    public double? ClipDuration { get; init; }
     [JsonPropertyName("atEpoch")]
     public int AtEpoch { get; init; }
 }

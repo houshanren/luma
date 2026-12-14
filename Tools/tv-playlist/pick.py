@@ -10,6 +10,25 @@ from build_pool import key_of
 # 中间产物目录：默认 tools/tv-playlist/work，可用 LUMA_TV_WORK 指到别处
 BASE = os.environ.get('LUMA_TV_WORK') or os.path.join(HERE, 'work')
 ASSET = os.path.join(ROOT, 'Luma.Android/tv/src/main/assets/luma_tv.json')
+
+# 台标源站 `live.fanmingming.com` / `.cn` 已下线（2026-12 实测 DNS 无响应），
+# 同一份仓库在 jsDelivr 有镜像；生成清单时统一改写，避免再产出死链。
+LOGO_MIRRORS = (
+    ('https://live.fanmingming.com/tv/',
+     'https://cdn.jsdelivr.net/gh/fanmingming/live@main/tv/'),
+    ('https://live.fanmingming.cn/tv/',
+     'https://cdn.jsdelivr.net/gh/fanmingming/live@main/tv/'),
+)
+
+
+def logo_url(value):
+    if not value:
+        return value
+    for old, new in LOGO_MIRRORS:
+        value = value.replace(old, new)
+    return value
+
+
 TARGET = 700
 MAX_LINES = 6
 
@@ -601,7 +620,7 @@ if __name__ == '__main__':
         tvg = tvg_of(canon, name)
         head = f'#EXTINF:-1 tvg-id="{tvg}" tvg-name="{name}"'
         if slot['logo']:
-            head += f' tvg-logo="{slot["logo"]}"'
+            head += f' tvg-logo="{logo_url(slot["logo"])}"'
         head += f' group-title="{group}"'
         for idx, r in enumerate(picked):
             u = r['url']
@@ -632,11 +651,12 @@ if __name__ == '__main__':
     item['name'] = '优选 · 全国频道（2026-12-12 重建）'
     item['urlString'] = 'inline://luma-tv-hd-2026-12-12'
     # 112114 / 51zmt 本机与实验室盒子都连不通（前者域名解析到停放地址，后者 302 到
-    # s.102031.xyz 后超时），实测能补地市台的是 liliu：459 台、今天有排期、标题干净。
-    item['epgURLString'] = ('https://epg.aptv.app/xml,'
-                            'https://cdn.jsdelivr.net/gh/fanmingming/live@main/e.xml,'
-                            'https://epg.pw/xmltv/epg_CN.xml,'
-                            'https://liliu.serv00.net/epg/cn.xml.gz')
+    # s.102031.xyz 后超时）。
+    # epg.aptv.app/xml 已失效（403 + HTML 落地页），liliu.serv00.net 也已移除
+    # （2026-12-13：间歇 403 + 335KB 要拉 40 秒级，内容本就是 epg.pw 的数据），
+    # 只留两份实测稳的，免得每端每次刷新都白拉一次并报一条 403。
+    item['epgURLString'] = ('https://cdn.jsdelivr.net/gh/fanmingming/live@main/e.xml,'
+                            'https://epg.pw/xmltv/epg_CN.xml')
     item['inlinePlaylist'] = '\n'.join(lines) + '\n'
     d['items'] = [item]
     json.dump(d, open(ASSET, 'w'), ensure_ascii=False, indent=1)

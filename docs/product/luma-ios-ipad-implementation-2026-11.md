@@ -1,8 +1,8 @@
 # iOS / iPad 实现方案与原型设计
 
-> 子文档之一，对应 [多端适配总方案](file:///Users/lijialong/Documents/gitlab/photos/docs/product/luma-multi-platform-plan-2026-11.md)。本文只回答 iOS / iPad 两端：**怎么实现、怎么取舍、每个页面长什么样、影院详情页如何对齐 Mac、回看与夜航/夜览如何跨端同步、分几期做**。
+> 子文档之一，对应 [多端适配总方案](luma-multi-platform-plan-2026-11.md)。本文只回答 iOS / iPad 两端：**怎么实现、怎么取舍、每个页面长什么样、影院详情页如何对齐 Mac、回看与夜航/夜览如何跨端同步、分几期做**。
 >
-> 同组子文档：[安卓电视](file:///Users/lijialong/Documents/gitlab/photos/docs/product/luma-android-tv-implementation-2026-11.md)、[安卓手机](file:///Users/lijialong/Documents/gitlab/photos/docs/product/luma-android-phone-implementation-2026-11.md)、[Windows](file:///Users/lijialong/Documents/gitlab/photos/docs/product/luma-windows-implementation-2026-11.md)。跨端规则见 [六端跨端规则](luma-cross-platform-rules-2026-11.md)。
+> 同组子文档：[安卓电视](luma-android-tv-implementation-2026-11.md)、[安卓手机](luma-android-phone-implementation-2026-11.md)、[Windows](luma-windows-implementation-2026-11.md)。跨端规则见 [六端跨端规则](luma-cross-platform-rules-2026-11.md)。
 >
 > 前置结论：iPhone 与 iPad 共用一套 Swift 代码与一个 universal target，不做两份工程。两端的分叉只在**信息架构与交互密度**，不在业务逻辑。
 
@@ -12,7 +12,7 @@
 | 日期 | 2026-11-30 |
 | 状态 | 设计稿，不改现有 Mac 代码 |
 | 范围 | iPhone（iOS 18+）+ iPad（iPadOS 18+） |
-| 原型 | [iPhone](file:///Users/lijialong/Documents/gitlab/photos/docs/design/ui/luma-iphone-prototype/index.html)、[iPad](file:///Users/lijialong/Documents/gitlab/photos/docs/design/ui/luma-ipad-prototype/index.html) |
+| 原型 | [iPhone](../design/ui/luma-iphone-prototype/index.html)、[iPad](../design/ui/luma-ipad-prototype/index.html) |
 | 真实素材 | `docs/design/assets/cinema/`（12 部真实影视的海报、背景、剧照、演员） |
 
 ---
@@ -79,7 +79,7 @@ Luma.xcodeproj（新增，仅承载 App 壳与签名）
 
 ### 2.2 连接与鉴权
 
-沿用 [iOS 可行性报告](file:///Users/lijialong/Documents/gitlab/photos/docs/product/luma-ios-feasibility.md) 的配对与安全设计，移动端只做消费：
+沿用 [iOS 可行性报告](luma-ios-feasibility.md) 的配对与安全设计，移动端只做消费：
 
 | 环节 | 实现 |
 | --- | --- |

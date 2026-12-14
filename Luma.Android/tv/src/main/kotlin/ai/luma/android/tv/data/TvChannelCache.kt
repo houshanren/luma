@@ -231,6 +231,8 @@ object TvChannelCache {
         put("order", channel.order)
         put("preferred", channel.preferred)
         put("epgShift", channel.epgShiftMinutes)
+        // 台号写死在清单里：缓存重读后不能退回按列表顺序算，否则和文档又对不上。
+        put("no", channel.number ?: "")
         val headerObject = JSONObject()
         channel.headers.forEach { (key, value) -> headerObject.put(key, value) }
         put("headers", headerObject)
@@ -312,6 +314,7 @@ object TvChannelCache {
             order = json.optInt("order", Int.MAX_VALUE),
             preferred = json.optBoolean("preferred", false),
             epgShiftMinutes = json.optInt("epgShift", 0),
+            number = json.optString("no").takeIf { it.isNotBlank() },
         )
     }
 

@@ -1460,10 +1460,16 @@ struct CatalogChannelView: View {
 
     @ViewBuilder
     func content(_ source: CatalogSource) -> some View {
-        if catalog.isLoading, catalog.items.isEmpty {
-            skeleton(source)
-        } else if catalog.items.isEmpty {
-            emptyState
+        if catalog.items.isEmpty {
+            if catalog.listPhase.isLoading {
+                // 加载 / 空页自动重试：统一显示骨架 + 「正在加载 / 正在重试（n/2）」，
+                // 不再先闪一下「这一页没有内容」。
+                LumaListLoadingState(phase: catalog.listPhase) {
+                    skeleton(source)
+                }
+            } else {
+                emptyState
+            }
         } else {
             if isCollectionIndexSection {
                 collectionIndexBanner
@@ -1736,7 +1742,7 @@ struct CatalogChannelView: View {
                        actions: emptyActions)
     }
 
-    /// 失败态也复用同一套按钮：能在浏览器完成验证的给浏览器入口，其余给重试。
+    /// 空态也复用同一套按钮：能在浏览器完成验证的给浏览器入口，其余给重试。
     var emptyActions: [LumaEmptyAction] {
         var actions: [LumaEmptyAction] = []
         if catalog.errorNeedsVerification, let source {
@@ -1746,12 +1752,21 @@ struct CatalogChannelView: View {
                 store.openCatalogSourceInBrowser(source)
             })
         }
-        if catalog.error != nil {
+        // 空但没报错，多半是站点这次限流 / 回了空页：直接给重试（会清缓存重拉）。
+        if catalog.error != nil || canRetryEmptySection {
             actions.append(LumaEmptyAction(title: "重试", symbol: "arrow.clockwise") {
                 catalog.refresh()
             })
         }
         return actions
+    }
+
+    /// 首页 / 分类 / 榜单偶发返回空页时值得重试；搜索、续看、收藏为空是正常状态。
+    var canRetryEmptySection: Bool {
+        switch catalog.section {
+        case .home, .category, .rank: return true
+        default: return false
+        }
     }
 
     var emptyTitle: String {
@@ -1762,7 +1777,7 @@ struct CatalogChannelView: View {
         case .search(_): return "没有找到相关条目"
         case .continueWatching: return "还没有续看记录"
         case .favorites: return "稍后看还是空的"
-        default: return "这一页没有内容"
+        default: return canRetryEmptySection ? "站点这次没有返回内容" : "这一页没有内容"
         }
     }
 
@@ -1776,7 +1791,9 @@ struct CatalogChannelView: View {
         case .search(_): return "换一个关键词，或到首页看看推荐。"
         case .continueWatching: return "播放任意一集后，这里会记住上次看到的位置。"
         case .favorites: return "在详情页点「稍后看」，条目就会收在这里。"
-        default: return "可以换一个分类，或点右上角刷新重试。"
+        default: return canRetryEmptySection
+            ? "多半是站点限流或缓存回源没给数据，点「重试」重新拉一次。"
+            : "可以换一个分类，或点右上角刷新重试。"
         }
     }
 

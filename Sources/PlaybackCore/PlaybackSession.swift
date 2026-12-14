@@ -176,6 +176,13 @@ public final class PlaybackSession {
     /// 网盘直链基本只有一条连接，被 CDN 限速时播放器怎么等都等不到数据；
     /// 播放页收到后改用 ffmpeg 转封装，由本地 Range 代理并发预取。
     public var onNativeStall: (@MainActor (Double) -> Void)?
+    /// 直连 HLS（m3u8）卡死时的自救入口：重新装片（目标秒数）。
+    /// AVPlayer 会一直等已经失效的那个分片、不会自己重新请求；m3u8 又不能按单文件
+    /// 交给 ffmpeg 代理，只能重新装一次播放列表并从当前位置续播。
+    public var onDirectReload: (@MainActor (Double) -> Void)?
+    /// 直播卡死（无 error 但长时间没有数据/不前进）的出口：由播放页换下一条线路。
+    /// 直播不能靠 AVPlayer 的 failed 回调：很多死线路只是「连上不说话」，status 一直不变。
+    public var onLiveStall: (@MainActor (Double) -> Void)?
 
     private var pendingResume: Double?
     private var resumeAttempted = false
@@ -195,6 +202,9 @@ public final class PlaybackSession {
     private var nudgeCount = 0
     private var lastHeartbeatAt = Date.distantPast
     private var didEscalateStall = false
+    /// 直连兜底的节流时间：切换失败（播放页判定不适合转封装）时不能永久放弃，
+    /// 否则一次失败之后就一直缓冲下去，用户只能手动退出重进。
+    private var lastNativeEscalationAt = Date.distantPast
     private var stallTimer: AnyCancellable?
     /// 本次装片是否已由播放器报出音轨组（`onMediaOptionsLoaded` 回调置位）。
     private var mediaOptionsLoaded = false
@@ -340,11 +350,22 @@ public final class PlaybackSession {
         guard let began = stallBeganAt else { return }
         let stalled = now.timeIntervalSince(began)
 
-        // 直连播放（没有本地 HLS 会话）卡住：网盘直链基本是单连接，容易被 CDN 限速
+        // 直播卡死：换线路比重建同一条流有效；每次卡死只上报一次，换线后由新装片重置。
+        if stalled >= 12, playbackMode == .live, !didEscalateStall {
+            didEscalateStall = true
+            environment.record("直播卡住 \(Int(stalled))s，交给播放页换线")
+            onLiveStall?(engine.currentTime)
+            return
+        }
+
+        // 直连播放（没有本地 HLS 会话）卡住：直链基本是单连接，容易被 CDN 限速
         // （实测 115 只有 ~327kbps，片源需要 856kbps）。这里不再干等，
         // 交给播放页改用转封装 —— Range 代理会并发预取，吞吐通常是单连接的数倍。
-        if stalled >= 8, streamSession == nil, !didEscalateStall, !engine.isSeeking {
-            didEscalateStall = true
+        // 20 秒一次而不是只试一次：播放页可能因为源不适合（m3u8、正在重建）没能切换，
+        // 永久置位会让这一次卡顿变成整场播放都恢复不了。
+        if stalled >= 8, streamSession == nil, !engine.isSeeking,
+           now.timeIntervalSince(lastNativeEscalationAt) >= 20 {
+            lastNativeEscalationAt = now
             environment.record("直连播放卡住 \(Int(stalled))s，改用本地转封装（并行预取）")
             onNativeStall?(engine.currentTime)
         }
@@ -356,6 +377,16 @@ public final class PlaybackSession {
             nudgeCount += 1
             environment.record("播放器卡住 \(Int(stalled))s：已生成领先 \(Int(ahead))s，重新定位一次")
             engine.nudgePlayback()
+        }
+
+        // 直连 HLS 卡死：本地没有任何生成进度，轻推也不会重新请求失效的分片，
+        // 只能重新装片。最多 3 次，源本身失效时不要无限重装。
+        if stalled >= 12, streamSession == nil, nudgeCount < 3,
+           now.timeIntervalSince(lastNudgeAt) >= 10 {
+            lastNudgeAt = now
+            nudgeCount += 1
+            environment.record("直连卡住 \(Int(stalled))s，重新装片（从 \(Int(engine.currentTime))s 续播）")
+            onDirectReload?(engine.currentTime)
         }
 
         guard stalled >= 5, now.timeIntervalSince(lastStallLogAt) >= 10 else { return }

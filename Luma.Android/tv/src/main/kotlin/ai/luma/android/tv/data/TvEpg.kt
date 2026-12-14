@@ -30,8 +30,8 @@ object TvEpgCache {
 
     private const val DIR = "epg"
     private const val META = "meta.json"
-    /// 内置源声明 4 份（aptv / fanmingming / epg.pw / liliu），
-    /// 港台频道再补 2 份（FEED_HK_*）：上限要留到 6，否则港台两份会被 take 掉。
+    /// 内置源声明 2 份（fanmingming / epg.pw），港台频道再补 2 份（FEED_HK_*），
+    /// 用户自己接的源也会进这个列表：上限留 6 份，否则末尾的港台两份会被 take 掉。
     private const val MAX_FEEDS = 6
     private const val FETCH_TIMEOUT_MS = 45_000
     // 节目单要能往前翻 3 天（配合回看），往后留 3 天够预约。

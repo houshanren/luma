@@ -206,6 +206,24 @@ package struct TVChannel: Identifiable, Hashable {
     package var lineCount: Int = 1
     /// 备用线路：播放失败时按顺序顺延，信号详情里可设为默认。
     package var alternateStreamURLs: [String] = []
+    /// 清单里写死的台号（`tvg-chno`）：三端显示、数字键直选与信号页共用同一个号。
+    /// 为空时退回按列表位置算号（用户自己接入的第三方源没有台号）。
+    package var channelNumber: String? = nil
+    /// 节目单平移分钟数（`tvg-shift`）：部分地方台的 EPG 按别的时区排。
+    package var epgShiftMinutes: Int? = nil
+
+    /// 台号数值：`05+` → 5、`101` → 101，用于排序与数字键直选。
+    package var channelNumberValue: Int? {
+        guard let label = channelNumberLabel else { return nil }
+        let digits = label.prefix { $0.isNumber }
+        return digits.isEmpty ? nil : Int(digits)
+    }
+
+    /// 台号展示：清单写什么显示什么——`05+` 不能折成 5，否则会和 CCTV-5 撞号。
+    package var channelNumberLabel: String? {
+        let value = channelNumber?.trimmingCharacters(in: .whitespaces) ?? ""
+        return value.isEmpty ? nil : value
+    }
 
     /// 线路列表：当前线路在最前，后面是去重后的备用线路。
     package var streamLines: [String] {
@@ -218,7 +236,7 @@ package struct TVChannel: Identifiable, Hashable {
     /// `CCTV5+` 是独立频道，不能并进 `CCTV5`。
     package static func normalizedName(_ name: String) -> String {
         // 括号里的说明（「（高清）」「(港澳)」）先整段去掉，避免留在台名里挡住后缀判断。
-        var value = name.lowercased().replacingOccurrences(
+        var value = ChineseChannelNames.simplified(name).lowercased().replacingOccurrences(
             of: #"[（(][^）)]*[）)]"#,
             with: "",
             options: .regularExpression
@@ -235,7 +253,7 @@ package struct TVChannel: Identifiable, Hashable {
                 changed = true
             }
         }
-        return value.filter { $0.isLetter || $0.isNumber || $0 == "+" }
+        return ChineseChannelNames.canonical(value.filter { $0.isLetter || $0.isNumber || $0 == "+" })
     }
     package init(
         id: String,
@@ -254,7 +272,9 @@ package struct TVChannel: Identifiable, Hashable {
         catchUpDays: Int? = nil,
         isCatchUp: Bool = false,
         lineCount: Int = 1,
-        alternateStreamURLs: [String] = []
+        alternateStreamURLs: [String] = [],
+        channelNumber: String? = nil,
+        epgShiftMinutes: Int? = nil
     ) {
         self.id = id
         self.name = name
@@ -273,6 +293,8 @@ package struct TVChannel: Identifiable, Hashable {
         self.isCatchUp = isCatchUp
         self.lineCount = lineCount
         self.alternateStreamURLs = alternateStreamURLs
+        self.channelNumber = channelNumber
+        self.epgShiftMinutes = epgShiftMinutes
     }
 }
 
@@ -338,9 +360,26 @@ package enum TVChannelOrder {
     }
 
     package static func sorted(_ channels: [TVChannel]) -> [TVChannel] {
-        channels
+        // 整份清单都有台号时，数组顺序就是清单行序（数据库里也是按 position 读的）：
+        // 直接沿用，别为了「个别沿用旧号的台」把它挪走——电视端显示的就是这个顺序。
+        // 混进没有台号的第三方源时才按台号重排，把优选清单的台排在前面。
+        guard !channels.allSatisfy({ $0.channelNumberValue != nil }) else { return channels }
+        return channels
             .map { (key: cachedKey(for: $0), channel: $0) }
             .sorted { lhs, rhs in
+                // 清单里写死了台号：按台号排就是 TV 端的显示顺序（央视 → 卫视 → 地方 → 港澳台），
+                // 加台 / 合并 / 换源都不会让顺序漂。没有台号的第三方源才走下面的启发式排序。
+                switch (lhs.channel.channelNumberValue, rhs.channel.channelNumberValue) {
+                case let (left?, right?):
+                    if left != right { return left < right }
+                    return (lhs.channel.channelNumberLabel ?? "") < (rhs.channel.channelNumberLabel ?? "")
+                case (.some, .none):
+                    return true
+                case (.none, .some):
+                    return false
+                case (.none, .none):
+                    break
+                }
                 if lhs.key.bucket != rhs.key.bucket { return lhs.key.bucket < rhs.key.bucket }
                 switch lhs.key.bucket {
                 case 0:

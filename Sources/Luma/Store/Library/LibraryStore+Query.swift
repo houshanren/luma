@@ -112,6 +112,7 @@ extension LibraryStore {
             // 分类信息由顶栏舱体承担，窗口标题只保留资源名，避免两处重复。
             return catalogModel.sources.first(where: { $0.id == id })?.name ?? "网络资源"
         case .iptv: return "网络电视"
+        case .torrents: return "磁力任务"
         case .aggregatePhotos(let filter):
             return aggregateTitle(filter, videos: false)
         case .aggregateVideos(let filter):
@@ -692,7 +693,7 @@ extension LibraryStore {
         case .mediaTypes, .scenes, .systemAlbums, .systemMediaTypes, .systemScenes,
              .systemCollections, .moreItems, .systemMoreItems, .systemLibraries,
              .cloudStorages, .localStorages,
-             .catalogSources, .networkCinema, .atlas,
+             .catalogSources, .networkCinema, .torrents, .atlas,
              .systemHealth, .cinema, .cloudCinema, .cloudCinemaAll, .catalogSource, .iptv, .assistant,
              .aggregatePhotos, .aggregateVideos:
             // 总览页只展示分类卡片，不返回照片；聚合页的照片来自合并集合，不走本地列表。
@@ -1580,6 +1581,11 @@ extension LibraryStore {
 
     var viewerPhoto: PhotoItem? {
         guard let viewerID else { return nil }
+        // 联网视频（磁力 / 直链 / AI 打开的网络地址）：只存在于 remotePlaybackPhotos，
+        // 不在任何图库集合里；少了这一步查看器拿不到条目，表现为「点了播放没反应」。
+        if let remote = remotePlaybackPhotos.first(where: { $0.id == viewerID }) {
+            return remote
+        }
         // 影院打开的视频可能不在当前网盘目录里，直接使用快照。
         if let cinemaPlaybackPhoto, cinemaPlaybackPhoto.id == viewerID {
             return cinemaPlaybackPhoto

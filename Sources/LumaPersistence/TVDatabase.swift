@@ -45,6 +45,10 @@ package final class TVDatabase {
             ensureColumn(opened, table: "tv_channels", column: "catchup_source", definition: "TEXT")
             ensureColumn(opened, table: "tv_channels", column: "catchup_days", definition: "INTEGER")
             ensureColumn(opened, table: "tv_channels", column: "alt_stream_urls", definition: "TEXT")
+            // 台号与节目单平移：清单写死 tvg-chno / tvg-shift，频道缓存要把它们一起带下来，
+            // 否则重启后从库里读出来的频道又退回按列表下标算号。
+            ensureColumn(opened, table: "tv_channels", column: "channel_number", definition: "TEXT")
+            ensureColumn(opened, table: "tv_channels", column: "epg_shift", definition: "INTEGER")
         } catch {
             PersistenceLog.record("网络电视存储初始化失败：\(error.localizedDescription)")
         }
@@ -94,7 +98,9 @@ package final class TVDatabase {
                 tvg_id TEXT,
                 catchup_source TEXT,
                 catchup_days INTEGER,
-                alt_stream_urls TEXT
+                alt_stream_urls TEXT,
+                channel_number TEXT,
+                epg_shift INTEGER
             );
             """)
         try db.execute("CREATE INDEX IF NOT EXISTS idx_tv_channels_source ON tv_channels(playlist_id, position);")
@@ -242,7 +248,9 @@ package final class TVDatabase {
                              catchUpSource: row["catchup_source"]?.string,
                              catchUpDays: row["catchup_days"]?.int,
                              lineCount: max(1, 1 + alternates.count),
-                             alternateStreamURLs: alternates)
+                             alternateStreamURLs: alternates,
+                             channelNumber: row["channel_number"]?.string,
+                             epgShiftMinutes: row["epg_shift"]?.int)
         }
     }
 
@@ -270,7 +278,9 @@ package final class TVDatabase {
                 channel.tvgID,
                 channel.catchUpSource,
                 channel.catchUpDays,
-                alternatesJSON
+                alternatesJSON,
+                channel.channelNumber,
+                channel.epgShiftMinutes
             ]
         }
         do {
@@ -280,8 +290,9 @@ package final class TVDatabase {
                     INSERT INTO tv_channels
                     (id, playlist_id, position, name, group_title, logo_url,
                      stream_url, headers_json, is_hls, quality, region, province,
-                     tvg_id, catchup_source, catchup_days, alt_stream_urls)
-                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+                     tvg_id, catchup_source, catchup_days, alt_stream_urls,
+                     channel_number, epg_shift)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
                     """, rows: rows)
             }
         } catch {

@@ -35,6 +35,115 @@
       "size": 0,
       "sources": [],
       "files": []
+    },
+    {
+      "id": "live-subtitle",
+      "version": "hf-2026.12b",
+      "size": 606716266,
+      "sources": [],
+      "files": [
+        {
+          "name": "whisper-small/ggml-small.bin",
+          "urls": [
+            "https://hf-mirror.com/ggerganov/whisper.cpp/resolve/main/ggml-small.bin",
+            "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-small.bin"
+          ],
+          "size": 487601967,
+          "sha256": "1be3a9b2063867b937e64e2ec7483364a79917e157fa98c5d94b5c1fffea987b"
+        },
+        {
+          "name": "opus-mt-en-zh/encoder.onnx",
+          "urls": [
+            "https://hf-mirror.com/Xenova/opus-mt-en-zh/resolve/main/onnx/encoder_model_quantized.onnx",
+            "https://huggingface.co/Xenova/opus-mt-en-zh/resolve/main/onnx/encoder_model_quantized.onnx"
+          ],
+          "size": 52899742,
+          "sha256": "d3b7912bf6a9bd27e4c074c2df91d4ff3d5b4bc5f7f6c8d7cc9c805c98fbafee"
+        },
+        {
+          "name": "opus-mt-en-zh/decoder.onnx",
+          "urls": [
+            "https://hf-mirror.com/Xenova/opus-mt-en-zh/resolve/main/onnx/decoder_model_quantized.onnx",
+            "https://huggingface.co/Xenova/opus-mt-en-zh/resolve/main/onnx/decoder_model_quantized.onnx"
+          ],
+          "size": 59842102,
+          "sha256": "2c66a3981099b40edbb3a0d65e015d05964d42fecb9780f8422776eff5939112"
+        },
+        {
+          "name": "opus-mt-en-zh/tokenizer.json",
+          "urls": [
+            "https://hf-mirror.com/Xenova/opus-mt-en-zh/resolve/main/tokenizer.json",
+            "https://huggingface.co/Xenova/opus-mt-en-zh/resolve/main/tokenizer.json"
+          ],
+          "size": 6380952,
+          "sha256": "d0c7da27056e8f42adce9e76d8e792e5daa64e15f5acd2e7aabf0121877dd4c1"
+        },
+        {
+          "name": "opus-mt-en-zh/config.json",
+          "urls": [
+            "https://hf-mirror.com/Xenova/opus-mt-en-zh/resolve/main/config.json",
+            "https://huggingface.co/Xenova/opus-mt-en-zh/resolve/main/config.json"
+          ],
+          "size": 1503,
+          "sha256": "4727d1229a04f95bf6f39abf949d8080615433d99d6ebd85f81c09edd247d5fa"
+        }
+      ]
+    },
+    {
+      "id": "torrent-engine",
+      "version": "v9.1.0",
+      "size": 36351632,
+      "sources": [],
+      "files": [
+        {
+          "name": "rqbit",
+          "urls": [
+            "https://gh-proxy.com/https://github.com/ikatson/rqbit/releases/download/v9.1.0/rqbit-osx-universal",
+            "https://github.com/ikatson/rqbit/releases/download/v9.1.0/rqbit-osx-universal"
+          ],
+          "size": 36351632,
+          "sha256": "de978a3ddd9732181745a76d054faccd4df3e3caaae98e487292fea6637f1f73",
+          "executable": true
+        }
+      ]
+    },
+    {
+      "id": "onnx-runtime",
+      "version": "1.20.1",
+      "size": 16678080,
+      "sources": [],
+      "files": [
+        {
+          "name": "lib/libonnxruntime.1.20.1.dylib",
+          "urls": [
+            "https://gh-proxy.com/https://github.com/microsoft/onnxruntime/releases/download/v1.20.1/onnxruntime-osx-universal2-1.20.1.tgz",
+            "https://github.com/microsoft/onnxruntime/releases/download/v1.20.1/onnxruntime-osx-universal2-1.20.1.tgz"
+          ],
+          "size": 16678080,
+          "sha256": "da4349e01a7e997f5034563183c7183d069caadc1d95f499b560961787813efd",
+          "archive": "tgz",
+          "member": "onnxruntime-osx-universal2-1.20.1/lib/libonnxruntime.1.20.1.dylib"
+        }
+      ]
+    },
+    {
+      "id": "whisper-runtime",
+      "version": "1.7.6",
+      "size": 41291976,
+      "sources": [],
+      "files": [
+        {
+          "name": "whisper.framework",
+          "urls": [
+            "https://gh-proxy.com/https://github.com/ggml-org/whisper.cpp/releases/download/v1.7.6/whisper-v1.7.6-xcframework.zip",
+            "https://github.com/ggml-org/whisper.cpp/releases/download/v1.7.6/whisper-v1.7.6-xcframework.zip"
+          ],
+          "size": 41291976,
+          "sha256": "9fcb28106d0b94a525e59bec057e35b57033195ac7408d7e1ab8e4b597cdfeb5",
+          "archive": "zip",
+          "member": "build-apple/whisper.xcframework/macos-arm64_x86_64/whisper.framework"
+        }
+      ]
     }
   ]
 }

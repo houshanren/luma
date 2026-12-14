@@ -1,0 +1,442 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>拾光 TV · 节目单面板升级方案</title>
+<style>
+  :root {
+    --bg: #ffffff;
+    --surface: #ffffff;
+    --surface2: #f2f3f5;
+    --surface3: #e6e8ec;
+    --text: #18181a;
+    --text2: #5c5c60;
+    --text3: #8a8a90;
+    --line: rgba(0, 0, 0, .09);
+    --line-strong: rgba(0, 0, 0, .16);
+    --accent: #2f6fd0;
+    --accent-soft: rgba(47, 111, 208, .12);
+    --accent-ink: #ffffff;
+    --ok: #1f7a63;
+    --page: #f4f5f7;
+    --card: #ffffff;
+  }
+  html[data-theme="dark"] {
+    --bg: #0b0c10;
+    --surface: #14161c;
+    --surface2: #1c1f27;
+    --surface3: #252932;
+    --text: #f3efe6;
+    --text2: rgba(243, 239, 230, .70);
+    --text3: rgba(243, 239, 230, .50);
+    --line: rgba(255, 255, 255, .08);
+    --line-strong: rgba(255, 255, 255, .15);
+    --accent: #7eb0ff;
+    --accent-soft: rgba(126, 176, 255, .16);
+    --accent-ink: #17181d;
+    --ok: #7fd1b9;
+    --page: #08090c;
+    --card: #101218;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    padding: 40px 32px 64px;
+    background: var(--page);
+    color: var(--text);
+    font-family: -apple-system, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+  header.page {
+    max-width: 1520px;
+    margin: 0 auto 28px;
+    display: flex;
+    align-items: flex-end;
+    gap: 20px;
+    flex-wrap: wrap;
+  }
+  header.page h1 {
+    margin: 0;
+    font-size: 22px;
+    letter-spacing: .5px;
+  }
+  header.page p {
+    margin: 6px 0 0;
+    color: var(--text3);
+    font-size: 13px;
+    line-height: 1.7;
+    max-width: 860px;
+  }
+  .spacer { flex: 1; }
+  button.theme {
+    border: 1px solid var(--line-strong);
+    background: var(--card);
+    color: var(--text2);
+    padding: 8px 16px;
+    border-radius: 999px;
+    font-size: 12px;
+    cursor: pointer;
+  }
+  .grid {
+    max-width: 1520px;
+    margin: 0 auto;
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(480px, 1fr));
+    gap: 28px;
+  }
+  .col > h2 {
+    font-size: 14px;
+    margin: 0 0 4px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .tag {
+    font-size: 10px;
+    font-weight: 500;
+    letter-spacing: .4px;
+    color: var(--accent);
+    background: var(--accent-soft);
+    border-radius: 999px;
+    padding: 2px 8px;
+  }
+  .col > .desc {
+    margin: 0 0 14px;
+    font-size: 12px;
+    color: var(--text3);
+    line-height: 1.7;
+    min-height: 58px;
+  }
+  /* 面板本体：真机 460dp 宽，按 1:1 呈现 */
+  .panel {
+    width: 460px;
+    max-width: 100%;
+    height: 760px;
+    background: var(--bg);
+    border: 1px solid var(--line);
+    color: var(--text);
+    display: flex;
+    flex-direction: column;
+    padding: 14px 16px;
+    overflow: hidden;
+    position: relative;
+  }
+  .head { display: flex; align-items: center; gap: 7px; flex-shrink: 0; }
+  .head .title { font-size: 16px; font-weight: 700; }
+  .head .ch { font-size: 9px; color: var(--text3); flex: 1; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  .head .hint { font-size: 8.5px; color: var(--text3); white-space: nowrap; }
+  .status { font-size: 8px; color: var(--text3); opacity: .85; margin-top: 3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; flex-shrink: 0; }
+
+  /* ---------- 方案 A：时间轴 ---------- */
+  .days { display: flex; margin-top: 8px; flex-shrink: 0; }
+  .day {
+    flex: 1;
+    text-align: center;
+    padding: 4px 0;
+    border-radius: 9px;
+    font-size: 10.5px;
+    color: var(--text2);
+  }
+  .day small { display: block; font-size: 8px; color: var(--text3); font-weight: 400; margin-top: 1px; }
+  .day.dim { color: var(--text3); opacity: .5; }
+  .day.on { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
+  .underline { height: 3px; position: relative; flex-shrink: 0; }
+  .underline i { position: absolute; top: 0; height: 2px; width: 60px; border-radius: 2px; background: var(--accent); }
+  .chips { display: flex; gap: 6px; margin-top: 7px; flex-shrink: 0; }
+  .chip {
+    font-size: 8.5px;
+    padding: 3px 8px;
+    border-radius: 999px;
+    border: 1px solid currentColor;
+    white-space: nowrap;
+  }
+  .chip.fill { background: var(--accent-soft); border-color: transparent; }
+  .chip.ok { color: var(--ok); background: rgba(31, 122, 99, .12); border-color: transparent; }
+  .chip.mute { color: var(--text3); }
+  .chip.acc { color: var(--accent); }
+  html[data-theme="dark"] .chip.ok { background: rgba(127, 209, 185, .15); }
+  .list { margin-top: 9px; overflow: hidden; flex: 1; }
+  .row {
+    display: flex;
+    align-items: center;
+    gap: 0;
+    padding: 8px 10px;
+    border-radius: 10px;
+    border: 0 solid transparent;
+    margin: 2px 0;
+  }
+  .row .time { width: 44px; flex-shrink: 0; }
+  .row .time b { display: block; font-size: 11.5px; font-weight: 500; color: var(--text2); }
+  .row .time small { font-size: 8px; color: var(--text3); }
+  .row .bar { width: 2.5px; height: 0; border-radius: 2px; background: transparent; margin-right: 9px; flex-shrink: 0; }
+  .row .body { flex: 1; min-width: 0; }
+  .row .body .t { font-size: 12.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .row .body .d { font-size: 9px; color: var(--text3); margin-top: 1px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .row .st { font-size: 8.5px; margin-left: 8px; flex-shrink: 0; }
+  .row.live { background: var(--accent-soft); border-width: 1px; border-color: rgba(47, 111, 208, .42); }
+  html[data-theme="dark"] .row.live { border-color: rgba(126, 176, 255, .42); }
+  .row.live .bar { height: 30px; background: var(--accent); }
+  .row.live .time b, .row.live .body .t { color: var(--accent); font-weight: 600; }
+  .prog { margin-top: 5px; height: 2px; border-radius: 2px; background: var(--accent-soft); }
+  .prog i { display: block; height: 2px; width: 62%; border-radius: 2px; background: var(--accent); }
+  .row.past .body .t { color: var(--text3); }
+  .nowline { display: flex; align-items: center; gap: 6px; padding: 4px 0; font-size: 8.5px; color: var(--accent); }
+  .nowline .dot { width: 5px; height: 5px; border-radius: 50%; background: var(--accent); }
+  .nowline .rule { flex: 1; height: 1px; background: var(--line); }
+  .foot { font-size: 8.5px; color: var(--text3); padding-top: 6px; flex-shrink: 0; }
+
+  /* ---------- 方案 B：三段分组 ---------- */
+  .stepper { display: flex; align-items: center; gap: 8px; margin-top: 10px; flex-shrink: 0; }
+  .stepper .nav { width: 22px; height: 22px; border-radius: 7px; border: 1px solid var(--line-strong); display: grid; place-items: center; font-size: 11px; color: var(--text3); }
+  .stepper .cur { flex: 1; text-align: center; font-size: 12px; font-weight: 600; }
+  .stepper .cur small { font-weight: 400; color: var(--text3); font-size: 8.5px; margin-left: 6px; }
+  .hero {
+    margin-top: 10px;
+    border-radius: 12px;
+    background: var(--accent-soft);
+    border: 1px solid rgba(47, 111, 208, .38);
+    padding: 10px 12px;
+    flex-shrink: 0;
+  }
+  html[data-theme="dark"] .hero { border-color: rgba(126, 176, 255, .38); }
+  .hero .top { display: flex; align-items: center; gap: 8px; }
+  .hero .dot { width: 6px; height: 6px; border-radius: 50%; background: #e0403c; }
+  .hero .label { font-size: 8.5px; color: var(--accent); font-weight: 600; }
+  .hero .span { margin-left: auto; font-size: 8.5px; color: var(--text3); }
+  .hero .name { font-size: 14px; font-weight: 600; color: var(--accent); margin-top: 6px; }
+  .hero .meta { font-size: 9px; color: var(--text3); margin-top: 2px; }
+  .hero .prog { margin-top: 8px; background: rgba(47, 111, 208, .18); }
+  .hero .prog i { width: 62%; background: var(--accent); }
+  .section { font-size: 8.5px; letter-spacing: .6px; color: var(--text3); margin: 12px 0 2px; display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
+  .section::after { content: ""; flex: 1; height: 1px; background: var(--line); }
+  .row.flat { padding: 7px 8px; border-radius: 8px; }
+  .row.flat .time b { font-size: 10.5px; }
+  .row.flat .body .t { font-size: 12px; }
+  .row.flat.focus { background: var(--accent-soft); box-shadow: inset 3px 0 0 var(--accent); }
+
+  /* ---------- 方案 C：极简 ---------- */
+  .hairline { height: 1px; background: var(--line); margin: 0 8px; flex-shrink: 0; }
+  .row.min { border-radius: 0; padding: 9px 8px; margin: 0; }
+  .row.min.focus { background: var(--accent-soft); box-shadow: inset 3px 0 0 var(--accent); border-radius: 6px; }
+  .row.min .st { display: flex; align-items: center; gap: 5px; color: var(--text3); }
+  .row.min .st i { width: 5px; height: 5px; border-radius: 50%; background: currentColor; }
+  .row.min.live .body .t { color: var(--accent); font-weight: 600; }
+  .row.min.live .st { color: #e0403c; }
+  .dayline { display: flex; gap: 18px; margin-top: 12px; padding: 0 8px 6px; font-size: 10.5px; color: var(--text3); flex-shrink: 0; border-bottom: 1px solid var(--line); }
+  .dayline b { color: var(--text2); font-weight: 500; }
+  .dayline .on { color: var(--accent); font-weight: 600; }
+  .dayline .on b { color: var(--accent); }
+</style>
+</head>
+<body>
+<header class="page">
+  <div>
+    <h1>节目单面板 · 三套升级方向</h1>
+    <p>
+      共同前提：宽度 560dp → <b>460dp</b>；「回看 / 预约」都留在同一条时间线上，不新开页面；遥控器上下选择、左右切天、OK 执行。
+      方案 A 已落地到 <code>LiveGuidePanel.kt</code>，另外两套只做视觉样板，选定后再改代码。
+    </p>
+  </div>
+  <div class="spacer"></div>
+  <button class="theme" onclick="
+    const h = document.documentElement;
+    h.dataset.theme = h.dataset.theme === 'dark' ? 'light' : 'dark';
+    this.textContent = h.dataset.theme === 'dark' ? '切到浅色' : '切到深色';
+  ">切到深色</button>
+</header>
+
+<div class="grid">
+  <!-- ============ A ============ -->
+  <section class="col">
+    <h2>方案 A · 时间轴 <span class="tag">已实现</span></h2>
+    <p class="desc">时间列上下两行（开始 / 结束），正在播用竖条 + 进度线单独挑出来；统计做成胶囊行。信息层级清楚，切换成本最低。</p>
+    <div class="panel">
+      <div class="head">
+        <div class="title">节目单</div>
+        <div class="ch">CCTV-5 体育 (720p)</div>
+        <div class="hint">返回 收起</div>
+      </div>
+      <div class="status">8758 档 · 读的本地缓存 · 每 6 小时自动更新</div>
+      <div class="days">
+        <div class="day dim">3 天前<small>12/4</small></div>
+        <div class="day dim">前天<small>12/5</small></div>
+        <div class="day">昨天<small>12/6</small></div>
+        <div class="day on">今天 周一<small>12/7</small></div>
+        <div class="day">明天 周二<small>12/8</small></div>
+      </div>
+      <div class="underline"><i style="left: 270px"></i></div>
+      <div class="chips">
+        <span class="chip acc">回看 28</span>
+        <span class="chip fill acc">直播中</span>
+        <span class="chip mute">待播 11</span>
+        <span class="chip ok">已预约 2</span>
+      </div>
+      <div class="list">
+        <div class="row past">
+          <div class="time"><b>15:00</b><small>15:30</small></div>
+          <div class="bar"></div>
+          <div class="body"><div class="t">英超联赛第13轮:曼城-利兹联</div><div class="d">欢迎使用</div></div>
+          <div class="st chip acc">回看</div>
+        </div>
+        <div class="row past">
+          <div class="time"><b>15:30</b><small>16:29</small></div>
+          <div class="bar"></div>
+          <div class="body"><div class="t">国际乒联混合团体世界杯半决赛</div><div class="d">欢迎使用</div></div>
+          <div class="st chip acc">回看</div>
+        </div>
+        <div class="nowline"><span class="dot"></span>现在 17:09<span class="rule"></span></div>
+        <div class="row live">
+          <div class="time"><b>16:29</b><small>17:26</small></div>
+          <div class="bar"></div>
+          <div class="body">
+            <div class="t">短道速滑世界巡回赛中国北京站</div>
+            <div class="d">欢迎使用</div>
+            <div class="prog"><i></i></div>
+          </div>
+          <div class="st chip fill acc">直播中</div>
+        </div>
+        <div class="row">
+          <div class="time"><b>17:26</b><small>18:00</small></div>
+          <div class="bar"></div>
+          <div class="body"><div class="t">运动一起赢</div><div class="d">欢迎使用</div></div>
+          <div class="st chip mute">预约</div>
+        </div>
+        <div class="row">
+          <div class="time"><b>18:00</b><small>18:30</small></div>
+          <div class="bar"></div>
+          <div class="body"><div class="t">体育新闻</div><div class="d">欢迎使用</div></div>
+          <div class="st chip ok">已预约</div>
+        </div>
+        <div class="row">
+          <div class="time"><b>18:30</b><small>18:55</small></div>
+          <div class="bar"></div>
+          <div class="body"><div class="t">天下足球</div><div class="d">欢迎使用</div></div>
+          <div class="st chip mute">预约</div>
+        </div>
+      </div>
+      <div class="foot">↑↓ 选 · ←→ 切天 · OK 回看 / 预约 · 录制键 排录 · 信息键 刷新</div>
+    </div>
+  </section>
+
+  <!-- ============ B ============ -->
+  <section class="col">
+    <h2>方案 B · 三段分组 <span class="tag">视觉样板</span></h2>
+    <p class="desc">正在播提到顶部做成主卡（带进度与时长），下面按「接下来 / 已播」分段，日期改成左右箭头切换。信息最全，但天切换要多按一次。</p>
+    <div class="panel">
+      <div class="head">
+        <div class="title">节目单</div>
+        <div class="ch">CCTV-5 体育 (720p)</div>
+        <div class="hint">返回 收起</div>
+      </div>
+      <div class="status">8758 档 · 读的本地缓存 · 每 6 小时自动更新</div>
+      <div class="stepper">
+        <div class="nav">‹</div>
+        <div class="cur">今天 周一<small>12/7</small></div>
+        <div class="nav">›</div>
+      </div>
+      <div class="hero">
+        <div class="top"><span class="dot"></span><span class="label">正在直播</span><span class="span">16:29 – 17:26 · 已播 40 分钟</span></div>
+        <div class="name">短道速滑世界巡回赛中国北京站</div>
+        <div class="meta">欢迎使用 · CCTV-5 体育</div>
+        <div class="prog"><i></i></div>
+      </div>
+      <div class="section">接下来 11 档</div>
+      <div class="row flat focus">
+        <div class="time"><b>17:26</b><small>18:00</small></div>
+        <div class="body"><div class="t">运动一起赢</div><div class="d">欢迎使用</div></div>
+        <div class="st chip mute">预约</div>
+      </div>
+      <div class="row flat">
+        <div class="time"><b>18:00</b><small>18:30</small></div>
+        <div class="body"><div class="t">体育新闻</div><div class="d">欢迎使用</div></div>
+        <div class="st chip ok">已预约</div>
+      </div>
+      <div class="row flat">
+        <div class="time"><b>18:30</b><small>18:55</small></div>
+        <div class="body"><div class="t">天下足球</div><div class="d">欢迎使用</div></div>
+        <div class="st chip mute">预约</div>
+      </div>
+      <div class="row flat">
+        <div class="time"><b>18:55</b><small>20:00</small></div>
+        <div class="body"><div class="t">国际乒联混合团体世界杯决赛</div><div class="d">欢迎使用</div></div>
+        <div class="st chip mute">预约</div>
+      </div>
+      <div class="section">已播 28 档 · 可回看</div>
+      <div class="row flat">
+        <div class="time"><b>15:30</b><small>16:29</small></div>
+        <div class="body"><div class="t">国际乒联混合团体世界杯半决赛</div><div class="d">欢迎使用</div></div>
+        <div class="st chip acc">回看</div>
+      </div>
+      <div class="row flat">
+        <div class="time"><b>15:00</b><small>15:30</small></div>
+        <div class="body"><div class="t">英超联赛第13轮:曼城-利兹联</div><div class="d">欢迎使用</div></div>
+        <div class="st chip acc">回看</div>
+      </div>
+      <div class="foot">‹ › 切天 · ↑↓ 选 · OK 回看 / 预约 · 信息键 刷新</div>
+    </div>
+  </section>
+
+  <!-- ============ C ============ -->
+  <section class="col">
+    <h2>方案 C · 极简时间线 <span class="tag">视觉样板</span></h2>
+    <p class="desc">去掉卡片与胶囊行，用发丝线分隔、右侧状态点，焦点只留一条左侧强调竖条。最克制，和浅色默认主题最贴，但识别度低于 A。</p>
+    <div class="panel">
+      <div class="head">
+        <div class="title">节目单</div>
+        <div class="ch">CCTV-5 体育 (720p)</div>
+        <div class="hint">返回 收起</div>
+      </div>
+      <div class="dayline">
+        <span>前天 <b>12/5</b></span>
+        <span>昨天 <b>12/6</b></span>
+        <span class="on">今天 <b>12/7</b></span>
+        <span>明天 <b>12/8</b></span>
+      </div>
+      <div class="list" style="margin-top: 4px;">
+        <div class="row min">
+          <div class="time"><b>15:00</b><small>15:30</small></div>
+          <div class="body"><div class="t">英超联赛第13轮:曼城-利兹联</div><div class="d">欢迎使用</div></div>
+          <div class="st"><i></i>回看</div>
+        </div>
+        <div class="hairline"></div>
+        <div class="row min">
+          <div class="time"><b>15:30</b><small>16:29</small></div>
+          <div class="body"><div class="t">国际乒联混合团体世界杯半决赛</div><div class="d">欢迎使用</div></div>
+          <div class="st"><i></i>回看</div>
+        </div>
+        <div class="hairline"></div>
+        <div class="row min live">
+          <div class="time"><b>16:29</b><small>17:26</small></div>
+          <div class="body">
+            <div class="t">短道速滑世界巡回赛中国北京站</div>
+            <div class="d">欢迎使用</div>
+            <div class="prog"><i></i></div>
+          </div>
+          <div class="st"><i></i>直播中</div>
+        </div>
+        <div class="hairline"></div>
+        <div class="row min focus">
+          <div class="time"><b>17:26</b><small>18:00</small></div>
+          <div class="body"><div class="t">运动一起赢</div><div class="d">欢迎使用</div></div>
+          <div class="st" style="color: var(--text3)"><i></i>预约</div>
+        </div>
+        <div class="hairline"></div>
+        <div class="row min">
+          <div class="time"><b>18:00</b><small>18:30</small></div>
+          <div class="body"><div class="t">体育新闻</div><div class="d">欢迎使用</div></div>
+          <div class="st" style="color: var(--ok)"><i></i>已预约</div>
+        </div>
+        <div class="hairline"></div>
+        <div class="row min">
+          <div class="time"><b>18:30</b><small>18:55</small></div>
+          <div class="body"><div class="t">天下足球</div><div class="d">欢迎使用</div></div>
+          <div class="st" style="color: var(--text3)"><i></i>预约</div>
+        </div>
+      </div>
+      <div class="foot">↑↓ 选 · ←→ 切天 · OK 回看 / 预约 · 信息键 刷新</div>
+    </div>
+  </section>
+</div>
+</body>
+</html>

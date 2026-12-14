@@ -360,13 +360,17 @@ final class HostServerController {
                                                   log: { message in
                 Diagnostics.record("BT：\(message)")
             })
-            let service = HostTorrentService(engine: engine)
+            // 与播放 / 任务面板共用同一个引擎：保存位置在这里同样生效。
+            engine.outputFolder = TorrentDestinationSettings.ensuringFolder()
+            let service = HostTorrentService(engine: engine, search: TorrentSearchService())
             service.register(on: server)
             torrentEngine = engine
             torrentService = service
             DispatchQueue.global(qos: .utility).async {
                 do {
                     try engine.start()
+                    // 引擎重启后 rqbit 会忘掉限速：把设置里的全局限速补上。
+                    TorrentSpeedSettings.apply(to: engine)
                     NSLog("[LumaHost] BT 引擎已启动 127.0.0.1:\(engine.port)")
                 } catch {
                     NSLog("[LumaHost] BT 引擎无法启动：\(error.localizedDescription)")
@@ -771,6 +775,14 @@ final class HostServerController {
         if let bundled = Bundle.main.resourceURL?.appendingPathComponent("rqbit").path {
             candidates.append(bundled)
         }
+        if let runtime = Bundle.main.resourceURL?
+            .appendingPathComponent("Models/Runtimes/rqbit/rqbit").path {
+            candidates.append(runtime)
+        }
+        // 磁力引擎按需下载后放在 Application Support/Luma/Models/Runtimes 下
+        // （与 ModelRegistry 的目录口径一致）。
+        candidates.append(LibraryPaths.applicationRoot
+            .appendingPathComponent("Models/Runtimes/rqbit/rqbit").path)
         candidates += [
             "/opt/homebrew/bin/rqbit",
             "/usr/local/bin/rqbit"

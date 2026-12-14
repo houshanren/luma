@@ -45,6 +45,13 @@ struct CatalogGalleryHubView: View {
                         .id("gallery-top")
                     if sources.isEmpty && feed.isEmpty {
                         emptyState
+                    } else if feed.isEmpty, catalog.isGalleryFeedLoading {
+                        // 有图集源但首屏还没回来：显示统一骨架，不要先闪空态。
+                        LumaListLoadingState(phase: .loading) {
+                            LumaSkeletonGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 14),
+                                                            count: 6),
+                                             count: 12, cardHeight: 210)
+                        }
                     } else {
                         switch presentation {
                         case .wall:

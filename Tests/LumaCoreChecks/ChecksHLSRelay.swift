@@ -32,9 +32,9 @@ func runHLSRelayChecks() {
            "相对分片地址按播放列表位置解析后改写成中转地址")
     expect(lines.contains { $0.hasPrefix(prefix + HLSRelay.token(for: "https://gs.other.com:999/hls/plist1.ts")) },
            "绝对分片地址也改写成中转地址")
-    expect(rewritten.contains("URI=\"" + prefix + HLSRelay.token(for: "https://v.example.com/play/nelqq8ja/enc.key") + "\""),
+    expect(rewritten.contains("URI=\"" + prefix + HLSRelay.token(for: "https://v.example.com/play/nelqq8ja/enc.key") + "&e=.key\""),
            "EXT-X-KEY 的密钥地址被改写")
-    expect(rewritten.contains("URI=\"" + prefix + HLSRelay.token(for: "https://v.example.com/play/nelqq8ja/init.mp4") + "\""),
+    expect(rewritten.contains("URI=\"" + prefix + HLSRelay.token(for: "https://v.example.com/play/nelqq8ja/init.mp4") + "&e=.mp4\""),
            "EXT-X-MAP 的初始化分片被改写")
     expect(rewritten.contains("#EXTINF:10.0,"), "时长标记原样保留")
     expect(rewritten.contains("#EXT-X-ENDLIST"), "结束标记原样保留")

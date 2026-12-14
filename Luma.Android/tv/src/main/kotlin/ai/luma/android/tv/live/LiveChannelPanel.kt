@@ -112,6 +112,8 @@ fun TvChannelPanelHost(
     numberById: Map<String, String>,
     epg: EPGData?,
     now: Long,
+    /// 用户所在地（省份）：地方台里它排第一，进面板默认也选它。
+    localProvince: String? = null,
     /// 收藏 / 最近的频道 id（顺序即展示顺序）；频道表里已经没有的会被过滤掉。
     favoriteIds: List<String> = emptyList(),
     recentIds: List<String> = emptyList(),
@@ -138,6 +140,7 @@ fun TvChannelPanelHost(
             numberById = numberById,
             epg = epg,
             now = now,
+            localProvince = localProvince,
             favoriteIds = favoriteIds,
             recentIds = recentIds,
             lineCountFor = lineCountFor,
@@ -161,6 +164,7 @@ private fun TvChannelPanel(
     numberById: Map<String, String>,
     epg: EPGData?,
     now: Long,
+    localProvince: String?,
     favoriteIds: List<String>,
     recentIds: List<String>,
     lineCountFor: (TVChannelInfo) -> Int,
@@ -180,7 +184,9 @@ private fun TvChannelPanel(
     val context = androidx.compose.ui.platform.LocalContext.current
     val searchCodes = remember(TvKeymap.revision) { TvKeymap.codesOf(context, TvKeyAction.Search) }
     // 按列表身份缓存分组：900 多个地方台只拆一次省，重复打开面板不再重算。
-    val allSections = remember(channels) { TVGuideTaxonomy.sections(channels) }
+    val allSections = remember(channels, localProvince) {
+        TVGuideTaxonomy.sections(channels, localProvince)
+    }
     // 地区只留「地方」一个一级项，省份收进子分类；其余分组原样留在一级。
     val localPrefix = TvGuideGroup.Local.label + "·"
     val localSections = remember(allSections) { allSections.filter { it.label.startsWith(localPrefix) } }
@@ -251,10 +257,26 @@ private fun TvChannelPanel(
     val topIndex = remember(topSections, topLabel) {
         topSections.indexOfFirst { it.label == topLabel }.takeIf { it >= 0 } ?: 0
     }
-    // 地方台的省份默认就落在第一颗（全部）：高亮有、但焦点仍留在频道列表上，不往上抢。
+    // 地方台不再有「全部」：省份就是第一层，默认落在「所在地」或正在播的那个省。
+    fun defaultLocalIndex(): Int {
+        if (localSections.isEmpty()) return -1
+        val playingProvince = channels.getOrNull(current)?.let { TVGuideTaxonomy.provinceOf(it) }
+        val byPlaying = playingProvince
+            ?.let { province -> localSections.indexOfFirst { it.label == localPrefix + province } }
+            ?: -1
+        if (byPlaying >= 0) return byPlaying
+        val byLocal = localProvince
+            ?.let { province -> localSections.indexOfFirst { it.label == localPrefix + province } }
+            ?: -1
+        return if (byLocal >= 0) byLocal else 0
+    }
     var localIndex by remember {
         mutableIntStateOf(
-            if (topSections.getOrNull(initial.topIndex)?.label == TvGuideGroup.Local.label) 0 else -1,
+            if (topSections.getOrNull(initial.topIndex)?.label == TvGuideGroup.Local.label) {
+                defaultLocalIndex()
+            } else {
+                -1
+            },
         )
     }
     var zone by remember { mutableStateOf(ChannelZone.List) }
@@ -269,10 +291,10 @@ private fun TvChannelPanel(
 
     val group = topSections.getOrNull(topIndex)
     val onLocalGroup = group?.label == TvGuideGroup.Local.label
-    // 省分子分类：选中「地方」就直接展示，默认停在第一颗「全部」。
+    // 省分子分类：选中「地方」就直接展示，默认停在「所在地」。
     val showProvinces = onLocalGroup
-    // 0 号省份胶囊 = 全部地方台；-1 只出现在从没有省份行的分类切过来的一瞬间。
-    val provinceChoice = if (localIndex > 0) localSections.getOrNull(localIndex - 1) else null
+    // -1 只出现在从没有省份行的分类切过来的一瞬间。
+    val provinceChoice = localSections.getOrNull(localIndex)
     // 标题行开关打开时，列表直接切成收藏 / 最近；关掉才回到分类。
     val filterChannels = when (filter) {
         FAVORITE_LABEL -> favoriteChannels
@@ -282,15 +304,19 @@ private fun TvChannelPanel(
     val shownChannels = filterChannels ?: provinceChoice?.channels ?: group?.channels.orEmpty()
 
     LaunchedEffect(Unit) {
-        // 组合结束就能拿焦点，不用再等一帧：少一帧就是少一百多毫秒。
-        runCatching { panelFocus.requestFocus() }
+        // 节点刚挂上时 FocusRequester 可能还没初始化，直接请求会抛异常；以前异常被吞掉，
+        // 面板就再也收不到键——用户看到的就是「返回不好使、按什么都没反应」。这里重试到拿到为止。
+        repeat(3) {
+            if (runCatching { panelFocus.requestFocus() }.isSuccess) return@LaunchedEffect
+            delay(16)
+        }
     }
 
     fun selectGroup(index: Int) {
         if (index !in topSections.indices) return
         topLabel = topSections[index].label
-        // 切到「地方」：省份行直接落第一颗（全部）高亮，但焦点不动，仍在频道列表。
-        localIndex = if (topSections[index].label == TvGuideGroup.Local.label) 0 else -1
+        // 切到「地方」：默认落在正在播 / 所在地那个省。
+        localIndex = if (topSections[index].label == TvGuideGroup.Local.label) defaultLocalIndex() else -1
         // 选分类就退出收藏 / 最近筛选，不然点分类像没反应。
         filter = null
     }
@@ -303,9 +329,10 @@ private fun TvChannelPanel(
     fun stepCategory(delta: Int) = selectGroup(topIndex + delta)
 
     fun stepProvince(delta: Int) {
-        // 还没勾选时，往左往右都先落到第一颗（全部）。
-        val next = if (localIndex < 0) 0 else localIndex + delta
-        localIndex = next.coerceIn(0, localSections.size)
+        if (localSections.isEmpty()) return
+        val start = defaultLocalIndex().coerceAtLeast(0)
+        val next = if (localIndex < 0) start else localIndex + delta
+        localIndex = next.coerceIn(0, localSections.lastIndex)
     }
 
     // 换分类 / 换省份 / 开筛选：光标落到正在播的那台（在列表里就用它），否则回到第一行。
@@ -750,8 +777,8 @@ private fun TvChannelPanel(
             TabRow(
                 palette = palette,
                 fs = fs,
-                labels = listOf("全部") + localSections.map { it.label.removePrefix(localPrefix) },
-                counts = listOf(group?.channels?.size ?: 0) + localSections.map { it.channels.size },
+                labels = localSections.map { it.label.removePrefix(localPrefix) },
+                counts = localSections.map { it.channels.size },
                 selected = localIndex,
                 focused = zone == ChannelZone.Provinces,
                 state = provincePills,

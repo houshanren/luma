@@ -121,6 +121,8 @@ public final class VideoPlayerModel {
     private var hlsRelay: HLSRelay?
     private var pipObservers: Set<AnyCancellable> = []
     private var endObserver: NSObjectProtocol?
+    /// 直播断流：AVPlayerItem 不会进 .failed，只会发这个通知；不接就永远停在最后一帧。
+    private var failedEndObserver: NSObjectProtocol?
     private weak var pipController: AVPictureInPictureController?
     private var audioGroup: AVMediaSelectionGroup?
     private var legibleGroup: AVMediaSelectionGroup?
@@ -193,6 +195,23 @@ public final class VideoPlayerModel {
             }
         }
 
+        failedEndObserver = NotificationCenter.default.addObserver(
+            forName: .AVPlayerItemFailedToPlayToEndTime,
+            object: nil,
+            queue: .main
+        ) { [weak self] note in
+            MainActor.assumeIsolated {
+                guard let self,
+                      let item = note.object as? AVPlayerItem,
+                      item === self.player.currentItem else { return }
+                let underlying = note.userInfo?[AVPlayerItemFailedToPlayToEndTimeErrorKey] as? NSError
+                let failure = PlaybackFailure(error: underlying, fallback: "播放流已中断")
+                self.playbackFailure = failure
+                self.isBuffering = false
+                self.isSeeking = false
+            }
+        }
+
         // 周期采样在暂停时不一定触发，用独立计时器兜住「停在 EVENT 列表末尾」的恢复。
         Timer.publish(every: 0.5, on: .main, in: .common)
             .autoconnect()
@@ -210,6 +229,9 @@ public final class VideoPlayerModel {
         }
         if let endObserver {
             NotificationCenter.default.removeObserver(endObserver)
+        }
+        if let failedEndObserver {
+            NotificationCenter.default.removeObserver(failedEndObserver)
         }
     }
 
@@ -286,16 +308,27 @@ public final class VideoPlayerModel {
 
     // MARK: - 装载
 
+    /// 本机回环地址（我们自己的 HLS 服务）不套中转，避免套娃。
+    private static func isLoopback(_ url: URL) -> Bool {
+        guard let host = url.host?.lowercased() else { return false }
+        return host == "127.0.0.1" || host == "localhost" || host == "::1" || host == "[::1]"
+    }
+
     public func load(url: URL, options: [String: Any] = [:], probe: VideoProbe,
                      autoplay: Bool = true, loop: Bool = false, muted: Bool = false,
                      timelineOffset: Double = 0, startAt: Double? = nil,
                      forwardBufferDuration: Double = BufferProfile.defaultProfile.forwardBufferDuration,
-                     startsImmediately: Bool = false) {
+                     startsImmediately: Bool = false,
+                     liveEdgeOffset: Double? = nil) {
         // 远端 HLS 走本机中转：影视站 CDN 常校验 UA / Referer，系统代理还会把
-        // AVPlayer 的 HTTP/2 请求直接掐断（只报「网络连接中断」）。
+        // AVPlayer 的 HTTP/2 请求直接掐断（只报「网络连接中断」）；中转还负责分片并行预取。
+        // 本机回环地址（ffmpeg 生成的 live.m3u8）不能再套一层。
         var playURL = url
         var playOptions = options
-        if url.scheme?.lowercased() == "https", url.absoluteString.lowercased().contains(".m3u8") {
+        let scheme = url.scheme?.lowercased() ?? ""
+        if scheme == "http" || scheme == "https",
+           url.absoluteString.lowercased().contains(".m3u8"),
+           !Self.isLoopback(url) {
             let headers = options["AVURLAssetHTTPHeaderFieldsKey"] as? [String: String] ?? [:]
             hlsRelay?.stop()
             let relay = HLSRelay(headers: headers)
@@ -311,7 +344,8 @@ public final class VideoPlayerModel {
              autoplay: autoplay, loop: loop, muted: muted,
              timelineOffset: timelineOffset, startAt: startAt,
              forwardBufferDuration: forwardBufferDuration,
-             startsImmediately: startsImmediately)
+             startsImmediately: startsImmediately,
+             liveEdgeOffset: liveEdgeOffset)
     }
 
     /// 直接装载 AVAsset：PhotoKit 返回的云端 / 共享相簿素材没有本地文件 URL。
@@ -321,7 +355,8 @@ public final class VideoPlayerModel {
                      autoplay: Bool = true, loop: Bool = false, muted: Bool = false,
                      timelineOffset: Double = 0, startAt: Double? = nil,
                      forwardBufferDuration: Double = BufferProfile.defaultProfile.forwardBufferDuration,
-                     startsImmediately: Bool = false) {
+                     startsImmediately: Bool = false,
+                     liveEdgeOffset: Double? = nil) {
         resetForNewItem()
         timeline = PlaybackTimeline(sessionStart: timelineOffset)
         duration = probe.duration
@@ -334,13 +369,21 @@ public final class VideoPlayerModel {
             currentTime = startAt
         }
 
-        // 直播默认会先攒够「不卡顿」所需的缓冲才出画面，4 秒分片的源就要白等 4 秒以上。
-        // 直播改成立即起播：先出画面，缓冲不足时再进 buffering。
+        // 点播 / 本地 / SMB：保持系统默认的「先攒够缓冲再开播、恢复」，这正是 mpv 的
+        // cache-pause 与 VLC 的 network-caching 在做的事——弱网下宁可多等半秒，也不要
+        // 一有数据就立刻恢复、然后每两秒微卡一次。
+        // 直播：必须首段一到就出画面，才关掉等待。
         player.automaticallyWaitsToMinimizeStalling = !startsImmediately
         let item = AVPlayerItem(asset: asset)
         // 前向缓冲由网络缓冲档位决定：流畅档 16 秒，弱网 / 省流档更短。
         // 直播交给系统自己决定（0 = 自动），不要再额外攒一段。
         item.preferredForwardBufferDuration = startsImmediately ? 0 : forwardBufferDuration
+        // 直播停在离实播边缘一段距离：默认贴边只剩不到一个分片储备，分片一到边界就欠载。
+        // 与电视端 `LiveConfiguration.targetOffsetMs = 9s` 同一口径；回看 / 点播不设。
+        if let liveEdgeOffset, liveEdgeOffset > 0 {
+            item.configuredTimeOffsetFromLive = CMTime(seconds: liveEdgeOffset, preferredTimescale: 600)
+            item.automaticallyPreservesTimeOffsetFromLive = true
+        }
         observe(item)
         player.replaceCurrentItem(with: item)
         // 可能在订阅之后就已经 ready：补一次同步，避免等待动画一直不消失。
@@ -810,7 +853,7 @@ public final class VideoPlayerModel {
     }
 
     /// 还能退回多远：播放器报出的可 seek 区间起点（会话内时间）。
-    /// 直播时移的「时间河」用它当河床起点，避免河随画面一起漂移。
+    /// 直播可 seek 的起点用它当基准，避免随时间轴一起漂移。
     public var seekableStartTime: Double {
         guard let item = player.currentItem else { return 0 }
         let starts = item.seekableTimeRanges.compactMap { value -> Double? in
@@ -818,6 +861,18 @@ public final class VideoPlayerModel {
             return start.isFinite ? start : nil
         }
         return max(0, starts.min() ?? 0)
+    }
+
+    /// 可 seek 区间的末尾 = 实播边缘（会话内时间）：直播追帧据此判断「落后了多少」。
+    /// 点播时它就是片尾，不做追帧（调用方只在直播里用）。
+    public var seekableEndTime: Double {
+        guard let item = player.currentItem else { return 0 }
+        let ends = item.seekableTimeRanges.compactMap { value -> Double? in
+            let range = value.timeRangeValue
+            let end = CMTimeGetSeconds(CMTimeAdd(range.start, range.duration))
+            return end.isFinite ? end : nil
+        }
+        return ends.max() ?? 0
     }
 
     /// 卡住时的一条完整状态快照：区分「播放器在等什么」和「本地服务没数据」。

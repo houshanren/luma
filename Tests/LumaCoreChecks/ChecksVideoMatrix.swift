@@ -262,8 +262,11 @@ func runVideoMatrixChecks() {
     expect(liveJoined.contains("-user_agent LumaTV"), "直播透传 User-Agent")
     expect(liveJoined.contains("Referer: https://ref.example"), "直播透传 Referer")
     expect(!liveJoined.contains("User-Agent: LumaTV"), "UA 不重复写进 -headers")
-    expect(liveJoined.contains("-reconnect 1 -reconnect_streamed 1 -reconnect_delay_max 5"),
-           "直播断流自动重连")
+    expect(liveJoined.contains("-reconnect 1")
+           && liveJoined.contains("-reconnect_streamed 1")
+           && liveJoined.contains("-reconnect_at_eof 1")
+           && liveJoined.contains("-reconnect_delay_max 5"),
+           "直播断流自动重连（含分片边界主动断开）")
     expect(liveJoined.contains("-hls_list_size 6"), "直播只保留 6 段滑动窗口")
     expect(liveJoined.contains("-hls_flags delete_segments+temp_file"), "直播滑出窗口后删除旧段")
     expect(!liveJoined.contains("-hls_playlist_type"), "直播不使用 event 列表")

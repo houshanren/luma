@@ -25,7 +25,7 @@ import sys
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 SOURCE_DIR = ROOT / "Sources" / "LumaDomain" / "RemoteContract"
-OUTPUT = ROOT / "Contract" / "kotlin" / "LumaContract.kt"
+OUTPUT = ROOT / "Generated" / "Contract" / "kotlin" / "LumaContract.kt"
 KOTLIN_PACKAGE = "ai.luma.contract"
 
 DECL_RE = re.compile(

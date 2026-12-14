@@ -4,6 +4,10 @@ import Foundation
 enum ModelComponentID: String, CaseIterable, Identifiable {
     case siglip2 = "siglip2"
     case localLLM = "local-llm"
+    case liveSubtitle = "live-subtitle"
+    case torrentEngine = "torrent-engine"
+    case onnxRuntime = "onnx-runtime"
+    case whisperRuntime = "whisper-runtime"
 
     var id: String { rawValue }
 }
@@ -59,6 +63,52 @@ enum ModelRegistry {
             requiredEntries: [],
             installable: false,
             note: "点开关会自动下载 Ollama 运行时与 Qwen 模型并启动本机服务；Qwen2.5-VL 3B 与 Qwen3-VL 档能看图，可用于照片与事件理解。全程不联网推理，也可在下方连接已安装的 Ollama / LM Studio。"
+        ),
+        ModelComponentDescriptor(
+            id: .liveSubtitle,
+            directoryName: "LiveSubtitle",
+            title: "自动字幕",
+            detail: "识别 + 英译中 · 本机离线",
+            approxSize: "约 580 MB",
+            requiredEntries: [
+                "whisper-small/ggml-small.bin",
+                "opus-mt-en-zh/encoder.onnx",
+                "opus-mt-en-zh/decoder.onnx",
+                "opus-mt-en-zh/tokenizer.json",
+                "opus-mt-en-zh/config.json"
+            ],
+            installable: true,
+            note: "Whisper small 负责识别，OPUS-MT 负责英译中；英文频道译成中文，中文频道直接出字幕。每 5 秒切一块，字幕比画面晚几秒；音频与文字都不离开这台机器。"
+        ),
+        ModelComponentDescriptor(
+            id: .torrentEngine,
+            directoryName: "Runtimes/rqbit",
+            title: "磁力引擎",
+            detail: "BT 边下边播 · rqbit",
+            approxSize: "约 35 MB",
+            requiredEntries: ["rqbit"],
+            installable: true,
+            note: "只有播磁力 / 种子时才需要；下载后随 App 启动，退出时一起结束。"
+        ),
+        ModelComponentDescriptor(
+            id: .onnxRuntime,
+            directoryName: "Runtimes/onnxruntime",
+            title: "ONNX 运行时",
+            detail: "自动字幕的翻译内核",
+            approxSize: "约 16 MB",
+            requiredEntries: ["lib/libonnxruntime.1.20.1.dylib"],
+            installable: true,
+            note: "只给自动字幕的英译中使用；缺了它字幕按钮会提示安装。"
+        ),
+        ModelComponentDescriptor(
+            id: .whisperRuntime,
+            directoryName: "Runtimes/whisper",
+            title: "语音识别运行时",
+            detail: "自动字幕的识别内核 · whisper.cpp",
+            approxSize: "约 40 MB",
+            requiredEntries: ["whisper.framework/Versions/A/whisper"],
+            installable: true,
+            note: "只给自动字幕的语音识别使用；缺了它字幕按钮会提示安装。"
         )
     ]
 
@@ -205,9 +255,14 @@ enum ModelRegistry {
         return resolve(descriptor.directoryName)
     }
 
-    /// 文件是否齐备。内置或开发目录里的模型同样算已安装。
+    /// 文件是否齐备：目录在、声明的必备文件也都在。内置或开发目录里的模型同样算已安装。
     static func isInstalled(_ id: ModelComponentID) -> Bool {
-        directoryURL(for: id) != nil
+        guard let descriptor = descriptor(id),
+              let directory = directoryURL(for: id) else { return false }
+        guard !descriptor.requiredEntries.isEmpty else { return true }
+        return descriptor.requiredEntries.allSatisfy {
+            FileManager.default.fileExists(atPath: directory.appendingPathComponent($0).path)
+        }
     }
 
     /// 用户是否启用该能力。首次读取时按“文件是否存在”推断：
@@ -232,6 +287,9 @@ enum ModelRegistry {
            let ready = try? JSONDecoder().decode(ModelReadyMarker.self, from: data) {
             return ready.version
         }
+        // 下载目录里没有标记，说明是手工放的半成品，不谎报成「内置」。
+        let root = modelsRoot.standardizedFileURL.path
+        if directory.standardizedFileURL.path.hasPrefix(root + "/") { return nil }
         return "内置"
     }
 
@@ -240,6 +298,16 @@ enum ModelRegistry {
         guard let directory = directoryURL(for: id) else { return false }
         let root = modelsRoot.standardizedFileURL.path
         return directory.standardizedFileURL.path.hasPrefix(root + "/")
+    }
+
+    /// 清单里声明的下载体积：提示文案用它算总大小，避免各卡片手写。
+    static func expectedBytes(_ id: ModelComponentID) -> Int64 {
+        guard let data = bundledManifestData(),
+              let manifest = try? JSONDecoder().decode(ModelManifest.self, from: data),
+              let entry = manifest.components.first(where: { $0.id == id.rawValue }) else {
+            return 0
+        }
+        return entry.size
     }
 
     /// 组件目录的实际占用（用于设置页显示与删除提示）。

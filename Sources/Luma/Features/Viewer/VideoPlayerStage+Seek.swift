@@ -283,13 +283,50 @@ extension VideoPlayerStage {
         }
     }
 
-    /// 直连播放被网盘限速时的兜底：改用本地转封装，从当前位置接着播。
-    /// 网盘直链只有一条 HTTP 连接，CDN 限速后缓冲只出不进；转封装走本地 Range 代理，
+    /// 直连 HLS（m3u8）卡死时的自救：AVPlayer 会一直等已经失效的那个分片、不会自己重新请求，
+    /// 而播放列表又不能按单文件交给 ffmpeg 代理，只能重新装一次片、从当前位置续播。
+    /// 由播放内核在「卡住 ≥12 秒且本地没有任何生成进度」时触发，最多 3 次。
+    func reloadDirectPlayback(at target: Double) {
+        guard let url = sourceURL, !isPreparing,
+              playbackSession.streamSession == nil else { return }
+        Diagnostics.record("直连卡住重装片：\(photo.originalName) → \(Int(target))s")
+        isPreparing = true
+        let generation = loadGeneration
+        let wasPlaying = model.wantsPlayback
+        Task { @MainActor in
+            var resolved = url
+            // 网盘直链常带时效签名：重装前先换一条新地址，否则重装也会立刻失败。
+            if photo.isCloud, let refreshed = try? await store.cloudStreamOrThrow(for: photo) {
+                resolved = refreshed.url
+                sourceURL = refreshed.url
+                sourceHeaders = refreshed.headers
+                assetOptions = [CloudPlayback.headerFieldsKey: refreshed.headers]
+            }
+            guard generation == loadGeneration, !Task.isCancelled else { return }
+            waitingStage = .starting
+            model.load(url: resolved, options: assetOptions, probe: playbackProbe,
+                       autoplay: wasPlaying,
+                       loop: settings.loopVideoByDefault, muted: settings.muteVideoByDefault,
+                       startAt: target, forwardBufferDuration: startupForwardBuffer)
+            hasLoadedVideo = true
+            isPreparing = false
+        }
+    }
+
+    /// 直连播放被限速 / 断流时的兜底：改用本地转封装，从当前位置接着播。
+    /// 直链基本只有一条 HTTP 连接，CDN 限速后缓冲只出不进；转封装走本地 Range 代理，
     /// 会按档位并发预取多个分块（流畅档 8 路 × 16MB），吞吐通常是单连接的数倍。
+    /// 不限定网盘：影院 / 资源站的 http(s) 直链同样会被单连接限速，只要拿到单文件直链
+    /// 就走同一套兜底；m3u8 是边转边播的播放列表，不适用。
     func switchToStreamingForSlowSource(at target: Double) {
-        guard photo.isCloud, let url = sourceURL,
-              url.pathExtension.lowercased() != "m3u8",
-              !playbackSession.isRestartingStream, !isPreparing else { return }
+        guard let url = sourceURL, url.pathExtension.lowercased() != "m3u8",
+              !playbackSession.isRestartingStream, !isPreparing else {
+            // 切不了时留一条：下次看日志就能知道卡死是「源不适合兜底」还是「根本没走兜底」。
+            Diagnostics.record("直连卡住但没能切转封装：\(photo.originalName) · "
+                               + "url=\(sourceURL?.lastPathComponent ?? "nil") · "
+                               + "restarting=\(playbackSession.isRestartingStream) · preparing=\(isPreparing)")
+            return
+        }
         Diagnostics.record("直连限速切转封装：\(photo.originalName) → \(Int(target))s")
         let generation = loadGeneration
         let audioIndex = playbackSession.streamAudioIndex
@@ -303,7 +340,7 @@ extension VideoPlayerStage {
                                                audioIndex: audioIndex)
             guard generation == loadGeneration else { return }
             if !started, failureMessage == nil {
-                failureMessage = "网盘直连太慢，转封装也未能启动。"
+                failureMessage = "这段视频直连太慢，转封装也未能启动。"
                 isPreparing = false
             }
         }

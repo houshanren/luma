@@ -1,6 +1,7 @@
 import AppKit
 import Foundation
 import LumaContentCore
+import LumaSourceKit
 
 /// 台标缓存：只声明「台标放哪、从哪拉」，内存 / 磁盘 / 并发合并全部交给 `ArtworkCache`。
 /// 这样台标不再维护第五套 NSCache 与解码逻辑。
@@ -8,6 +9,8 @@ actor TVLogoCache {
     static let shared = TVLogoCache()
 
     func image(for urlString: String, maxPixelSize: Int = 160) async -> NSImage? {
+        // 旧台标站已下线，统一换到镜像；老源不重新导入也能出图。
+        let urlString = TVLogoURL.normalized(urlString)
         guard !urlString.isEmpty else { return nil }
         // key 带上尺寸：同一张台标在源列表与频道墙可能解成两种大小，互不挤占。
         let key = "tv-logo:\(urlString)|\(maxPixelSize)"

@@ -1,0 +1,242 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>拾光TV · 频道面板分类导航方案（2026-12）</title>
+<style>
+  :root{
+    --bg:#0B0E13; --panel:#11151C; --card:#151A22; --line:#242B36; --line2:#333C4A;
+    --text:#F2F4F7; --text2:#B9C0CB; --text3:#7C8595; --accent:#C9A227;
+    --accent-soft:rgba(201,162,39,.16);
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--text);
+    font:15px/1.6 -apple-system,BlinkMacSystemFont,"PingFang SC","Noto Sans CJK SC",sans-serif;}
+  .wrap{max-width:1180px;margin:0 auto;padding:44px 28px 80px}
+  h1{font-size:26px;margin:0 0 6px;letter-spacing:.02em}
+  .sub{color:var(--text3);font-size:13px;margin-bottom:34px}
+  h2{font-size:17px;margin:44px 0 4px;letter-spacing:.02em}
+  h2 .tag{font-size:11px;color:var(--accent);border:1px solid rgba(201,162,39,.35);
+    border-radius:999px;padding:1px 8px;margin-left:8px;vertical-align:2px}
+  .note{color:var(--text3);font-size:12.5px;margin:0 0 18px}
+  .grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:22px}
+  @media(max-width:900px){.grid{grid-template-columns:1fr}}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px 16px 12px}
+  .card h3{font-size:14px;margin:0 0 2px}
+  .card p{font-size:12px;color:var(--text3);margin:0 0 14px}
+  .pill{display:inline-block;font-size:10px;color:var(--accent);border:1px solid rgba(201,162,39,.3);
+    border-radius:999px;padding:0 7px;margin-left:6px;vertical-align:1px}
+
+  /* 面板外壳：400dp 窄栏的比例 */
+  .panel{width:100%;background:var(--panel);border:1px solid var(--line);border-radius:12px;overflow:hidden}
+  .head{display:flex;align-items:baseline;gap:8px;padding:12px 14px 6px}
+  .head b{font-size:16px}
+  .head span{font-size:10px;color:var(--text3)}
+  .head em{margin-left:auto;font-style:normal;font-size:9px;color:var(--text3)}
+
+  /* A：下划线 tab */
+  .tabs-underline{display:flex;gap:20px;padding:0 14px;border-bottom:1px solid var(--line)}
+  .tabs-underline div{position:relative;padding:8px 0 9px;font-size:11.5px;color:var(--text2);white-space:nowrap}
+  .tabs-underline div.on{color:var(--text);font-weight:600}
+  .tabs-underline div.on:after{content:"";position:absolute;left:0;right:0;bottom:-1px;height:2px;
+    background:var(--accent);border-radius:2px}
+  .tabs-underline i{font-style:normal;color:var(--text3);font-size:9px;margin-left:4px}
+
+  /* B：字重 */
+  .tabs-plain{display:flex;gap:18px;padding:4px 14px 8px;align-items:center}
+  .tabs-plain div{font-size:12px;color:var(--text3);white-space:nowrap}
+  .tabs-plain div.on{font-size:15px;color:var(--text);font-weight:700}
+  .tabs-plain i{font-style:normal;font-size:9px;margin-left:3px;color:var(--text3);font-weight:400}
+
+  /* C：竖排 */
+  .split{display:flex}
+  .rail{width:104px;border-right:1px solid var(--line);padding:6px 0}
+  .rail div{font-size:11.5px;color:var(--text2);padding:7px 12px;display:flex;justify-content:space-between}
+  .rail div.on{color:var(--bg);background:var(--accent);font-weight:700;border-radius:0}
+  .rail i{font-style:normal;font-size:9px;opacity:.7}
+  .side{flex:1;padding:6px 0}
+
+  /* D：色块 */
+  .tabs-block{display:flex;gap:8px;padding:6px 14px 10px}
+  .tabs-block div{font-size:11px;color:var(--text2);padding:5px 10px;border-radius:7px;white-space:nowrap;
+    background:transparent}
+  .tabs-block div.on{background:var(--accent);color:#12151B;font-weight:700}
+
+  /* 行 */
+  .row{display:flex;align-items:center;gap:8px;padding:7px 14px}
+  .row.on{background:var(--accent-soft);border-left:2px solid var(--accent)}
+  .num{width:20px;font-size:10px;color:var(--text3)}
+  .logo{width:24px;height:24px;border-radius:6px;flex:none}
+  .nm{font-size:12px;font-weight:600}
+  .sm{font-size:9.5px;color:var(--text3)}
+  .right{margin-left:auto;font-size:9px;color:var(--text3)}
+
+  .tool{display:flex;gap:4px;margin-left:auto}
+  .tool b{font-size:9.5px;font-weight:600;color:var(--text2);border:1px solid var(--line2);
+    border-radius:999px;padding:2px 8px}
+  .tool b.on{color:var(--accent);border-color:rgba(201,162,39,.5);background:var(--accent-soft)}
+
+  .good{color:#7BC47F}.bad{color:#E4695E}
+  table{width:100%;border-collapse:collapse;font-size:12.5px;margin-top:8px}
+  th,td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+  th{color:var(--text3);font-weight:500;font-size:11.5px}
+  code{font-size:11.5px;color:var(--accent)}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>频道面板 · 分类导航与「收藏 / 最近」</h1>
+  <div class="sub">2026-12 · 三个待定项：分类行要不要还叫「胶囊」、收藏与最近放哪、以及一进来先给什么</div>
+
+  <h2>已经改掉的<span class="tag">本轮</span></h2>
+  <p class="note">
+    「全部」撤掉（599 个台堆一列没法翻），第一次进来直接落在「央视」；<br>
+    换到任何分类，省份子行照常展示但默认不高亮——只有你真正选过的那个分类是亮的。
+  </p>
+
+  <h2>一、分类行的四种「电视感」<span class="tag">选一个</span></h2>
+  <p class="note">现在的问题是圆角胶囊太像手机 App：外面一圈描边 + 圆底，和电视的硬边、留白气质不搭。</p>
+
+  <div class="grid">
+    <div class="card">
+      <h3>A · 下划线 tab<span class="pill">推荐</span></h3>
+      <p>像节目单左栏 / 电视台角标：文字 + 一条通栏细线，选中的在线上压一道 2px 强调色短线。没有底色、没有描边。</p>
+      <div class="panel">
+        <div class="head"><b>频道</b><span>599 个台 · 央视 32</span><em>返回 关闭</em></div>
+        <div class="tabs-underline">
+          <div class="on">央视<i>32</i></div><div>卫视<i>47</i></div><div>地方<i>422</i></div><div>港澳<i>7</i></div>
+        </div>
+        <div class="row on"><span class="num">01</span><span class="logo" style="background:#1F7A63"></span>
+          <span><div class="nm">央视一套（综合）</div><div class="sm">晚间新闻</div></span><span class="right">4 线路</span></div>
+        <div class="row"><span class="num">02</span><span class="logo" style="background:#2F6FD0"></span>
+          <span><div class="nm">央视二套（财经）</div><div class="sm">光华录(7)</div></span><span class="right">5 线路</span></div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h3>B · 纯文字 + 字重</h3>
+      <p>最省：没有线、没有底，只有当前项变粗变大。安静，但一屏里「哪个是分类行」的层级会弱一点。</p>
+      <div class="panel">
+        <div class="head"><b>频道</b><span>599 个台 · 央视 32</span><em>返回 关闭</em></div>
+        <div class="tabs-plain">
+          <div class="on">央视<i>32</i></div><div>卫视<i>47</i></div><div>地方<i>422</i></div><div>港澳<i>7</i></div>
+        </div>
+        <div class="row on"><span class="num">01</span><span class="logo" style="background:#1F7A63"></span>
+          <span><div class="nm">央视一套（综合）</div><div class="sm">晚间新闻</div></span><span class="right">4 线路</span></div>
+        <div class="row"><span class="num">02</span><span class="logo" style="background:#2F6FD0"></span>
+          <span><div class="nm">央视二套（财经）</div><div class="sm">光华录(7)</div></span><span class="right">5 线路</span></div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h3>C · 竖排左栏</h3>
+      <p>最像老电视 / EPG：分类竖着排在左边一条窄轨里，右边整块给频道。地方台省份还能出第二级。</p>
+      <div class="panel">
+        <div class="head"><b>频道</b><span>599 个台</span><em>返回 关闭</em></div>
+        <div class="split">
+          <div class="rail">
+            <div class="on">央视<i>32</i></div><div>卫视<i>47</i></div><div>地方<i>422</i></div><div>港澳<i>7</i></div><div>台湾<i>3</i></div>
+          </div>
+          <div class="side">
+            <div class="row on"><span class="num">01</span><span class="logo" style="background:#1F7A63"></span>
+              <span><div class="nm">央视一套（综合）</div><div class="sm">晚间新闻</div></span></div>
+            <div class="row"><span class="num">02</span><span class="logo" style="background:#2F6FD0"></span>
+              <span><div class="nm">央视二套（财经）</div><div class="sm">光华录(7)</div></span></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h3>D · 实心色块</h3>
+      <p>当前项整块填强调色（不描边、不圆角），其余纯文字。远看最清楚，但颜色用得重，和台标会抢。</p>
+      <div class="panel">
+        <div class="head"><b>频道</b><span>599 个台 · 央视 32</span><em>返回 关闭</em></div>
+        <div class="tabs-block">
+          <div class="on">央视 32</div><div>卫视 47</div><div>地方 422</div><div>港澳 7</div>
+        </div>
+        <div class="row on"><span class="num">01</span><span class="logo" style="background:#1F7A63"></span>
+          <span><div class="nm">央视一套（综合）</div><div class="sm">晚间新闻</div></span><span class="right">4 线路</span></div>
+        <div class="row"><span class="num">02</span><span class="logo" style="background:#2F6FD0"></span>
+          <span><div class="nm">央视二套（财经）</div><div class="sm">光华录(7)</div></span><span class="right">5 线路</span></div>
+      </div>
+    </div>
+  </div>
+
+  <h2>二、「收藏 / 最近」放哪<span class="tag">选一个</span></h2>
+  <p class="note">它们本质不是「分类」，混在央视 / 卫视里排就是抢位置。三种处理都能撤掉两枚胶囊。</p>
+
+  <div class="grid">
+    <div class="card">
+      <h3>1 · 收进标题行的两个小开关<span class="pill">推荐</span></h3>
+      <p>标题行右侧放 <code>★ 收藏</code> <code>⌚ 最近</code>，按下去列表就地切换成那个列表，再按一次回来。分类行只剩真分类。</p>
+      <div class="panel">
+        <div class="head"><b>频道</b><span>599 个台 · 央视 32</span>
+          <span class="tool"><b class="on">★ 收藏</b><b>最近 9</b></span></div>
+        <div class="tabs-underline"><div class="on">央视<i>32</i></div><div>卫视<i>47</i></div><div>地方<i>422</i></div></div>
+        <div class="row on"><span class="num">13</span><span class="logo" style="background:#8C3346"></span>
+          <span><div class="nm">央视十三套（新闻）</div><div class="sm">24 小时</div></span></div>
+        <div class="row"><span class="num">05</span><span class="logo" style="background:#C25A22"></span>
+          <span><div class="nm">央视五套（体育）</div><div class="sm">天下足球</div></span></div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h3>2 · 挂在分类行最右</h3>
+      <p>仍然是两枚胶囊，但排在所有分类之后：不占开头、不需要额外入口，滑动到最右才看见。</p>
+      <div class="panel">
+        <div class="head"><b>频道</b><span>599 个台 · 央视 32</span><em>返回 关闭</em></div>
+        <div class="tabs-underline"><div class="on">央视<i>32</i></div><div>卫视<i>47</i></div><div>地方<i>422</i></div><div>…</div><div>最近<i>9</i></div></div>
+        <div class="row on"><span class="num">01</span><span class="logo" style="background:#1F7A63"></span>
+          <span><div class="nm">央视一套（综合）</div><div class="sm">晚间新闻</div></span></div>
+        <div class="row"><span class="num">02</span><span class="logo" style="background:#2F6FD0"></span>
+          <span><div class="nm">央视二套（财经）</div><div class="sm">光华录(7)</div></span></div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h3>3 · 列表顶部的两段</h3>
+      <p>不占分类行：频道列表最上面先铺「我的收藏」「最近看过」两小段（各 3~5 台，可继续展开），往下才是分类。</p>
+      <div class="panel">
+        <div class="head"><b>频道</b><span>599 个台 · 央视 32</span><em>返回 关闭</em></div>
+        <div class="tabs-underline"><div class="on">央视<i>32</i></div><div>卫视<i>47</i></div><div>地方<i>422</i></div></div>
+        <div class="row"><span class="num" style="width:44px;color:var(--accent)">收藏 3</span><span class="logo" style="background:#8C3346"></span>
+          <span><div class="nm">央视十三套（新闻）</div><div class="sm">24 小时</div></span></div>
+        <div class="row"><span class="num" style="width:44px;color:var(--text3)">最近 2</span><span class="logo" style="background:#C25A22"></span>
+          <span><div class="nm">央视五套（体育）</div><div class="sm">天下足球</div></span></div>
+        <div class="row on"><span class="num">01</span><span class="logo" style="background:#1F7A63"></span>
+          <span><div class="nm">央视一套（综合）</div><div class="sm">晚间新闻</div></span></div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h3>4 · 全部移出面板</h3>
+      <p>频道面板只做「换台」。收藏与最近进「我的」（现在已经有「观看记录」页）。最干净，但要多点一次。</p>
+      <div class="panel">
+        <div class="head"><b>频道</b><span>599 个台 · 央视 32</span><em>返回 关闭</em></div>
+        <div class="tabs-underline"><div class="on">央视<i>32</i></div><div>卫视<i>47</i></div><div>地方<i>422</i></div><div>港澳<i>7</i></div></div>
+        <div class="row on"><span class="num">01</span><span class="logo" style="background:#1F7A63"></span>
+          <span><div class="nm">央视一套（综合）</div><div class="sm">晚间新闻</div></span></div>
+        <div class="row"><span class="num">02</span><span class="logo" style="background:#2F6FD0"></span>
+          <span><div class="nm">央视二套（财经）</div><div class="sm">光华录(7)</div></span></div>
+      </div>
+    </div>
+  </div>
+
+  <h2>三、台标：为什么一半是字牌</h2>
+  <p class="note">已经查了内置「优选」源：774 条里 567 条自带 tvg-logo，剩下 207 条集中在区县台（天津津南、重庆铜梁、河北青县…）
+    和境外台，这些台在公共台标库里也没有图。真正能补的是「多源合并时把别的源的台标继承下来」和「拿到一次就永久落盘」。</p>
+  <table>
+    <tr><th>问题</th><th>现在的做法</th><th>本轮改动</th></tr>
+    <tr><td>合并多源后没台标</td><td>只保留画质最高那条的属性，它的 logo 为空就丢了</td>
+      <td class="good">整组里只要有一条带 logo 就继承下来</td></tr>
+    <tr><td>台标只有图片库缓存</td><td>Coil 内存 + 磁盘，容量有限、会被系统清</td>
+      <td class="good">落盘到 <code>files/logos/&lt;台名哈希&gt;.png</code>，断网也在</td></tr>
+    <tr><td>源里根本没写 logo</td><td>直接字牌</td>
+      <td class="good">按台名去公共台标库（CCSH/IPTV，jsDelivr 镜像）补一张</td></tr>
+    <tr><td>区县台 / 境外小台</td><td>字牌</td><td>字牌，但字号与底色按台名取色，不再像空白方块</td></tr>
+  </table>
+</div>
+</body>
+</html>

@@ -5,6 +5,7 @@ import UniformTypeIdentifiers
 import LumaContentCore
 import LumaDomain
 import LumaMobileKit
+import LumaSourceKit
 
 /// 电视页：接入的直播源直接展开成频道墙。
 /// 直播按 mac 的分组与顺序排，进入时顺带测一轮线路延迟；
@@ -47,6 +48,8 @@ struct PhoneTVView: View {
     }
     /// 当前分组方式下的可选分组：只在频道或分组方式变化时重算。
     @State private var groupOptions: [String] = []
+    /// 所在地省份（IP 归属地）：地方台面板把它排在第一位，与 mac / 电视端一致。
+    @State private var homeProvince: String? = TVHomeRegion.cached
     /// 拉取失败过的源：自动换源时跳过，避免在几个坏源之间来回跳。
     @State private var failedPlaylists: Set<UUID> = []
     @State private var showImporter = false
@@ -93,6 +96,8 @@ struct PhoneTVView: View {
     @State private var catchupTask: Task<Void, Never>?
     /// 当前频道在节目单里到底有没有排期：区分「这天没有」与「这个台没对上」。
     @State private var catchupChannelMatched = false
+    /// 央视官方回看的查询计数：查完一天就自增，让「可回看」角标重算一次。
+    @State private var cntvTick = 0
     /// 正在算当前频道的节目：给一屏骨架，别先闪一下「这一天没有节目单」。
     @State private var isLoadingCatchup = false
 
@@ -312,6 +317,17 @@ struct PhoneTVView: View {
         }
         .task(id: loadSignature) { await loadChannels() }
         .task(id: epgTaskKey) { await loadEPGIfNeeded() }
+        .task {
+            // 地方台面板的「所在地置顶」：与 mac 同一套规则，缓存命中就立即生效。
+            if homeProvince == nil {
+                if let cached = TVHomeRegion.cached {
+                    homeProvince = cached
+                } else {
+                    homeProvince = await TVHomeRegion.detectIfNeeded()
+                }
+                rebuildGroupOptions()
+            }
+        }
         .onChange(of: filterKey) { _, _ in
             visibleCount = 80
             catchupRailLimit = 40
@@ -591,10 +607,10 @@ struct PhoneTVView: View {
                                 }
                                 Spacer(minLength: 0)
                             }
-                            chipCloud(["全部"] + groupOptions,
-                                      selected: group ?? "全部") { picked in
+                            chipCloud(groupMode == .province ? groupOptions : ["全部"] + groupOptions,
+                                      selected: group ?? (groupMode == .province ? "" : "全部")) { picked in
                                 withAnimation(.easeOut(duration: 0.18)) {
-                                    group = picked == "全部" ? nil : picked
+                                    group = (picked == "全部" || picked == group) ? nil : picked
                                     visibleCount = 80
                                 }
                             }
@@ -780,9 +796,14 @@ struct PhoneTVView: View {
         if !groupNames.isEmpty {
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 6) {
-                    PhoneChip(text: "全部", selected: group == nil) { group = nil }
+                    // 地方台面板不给「全部」：第一颗就是所在地省份，再点一次取消。
+                    if groupMode != .province {
+                        PhoneChip(text: "全部", selected: group == nil) { group = nil }
+                    }
                     ForEach(groupNames, id: \.self) { name in
-                        PhoneChip(text: name, selected: group == name) { group = name }
+                        PhoneChip(text: name, selected: group == name) {
+                            group = group == name ? nil : name
+                        }
                     }
                 }
                 .padding(.horizontal, PhoneSpacing.page)
@@ -821,10 +842,28 @@ struct PhoneTVView: View {
     /// 当前分组方式下的分组清单：只列出这个源里真实存在的分组。
     private func rebuildGroupOptions() {
         var names = Set<String>()
-        for channel in channels { names.insert(groupName(for: channel)) }
+        var minNumber: [String: Int] = [:]
+        for channel in channels {
+            let name = groupName(for: channel)
+            names.insert(name)
+            if let value = channel.tv.channelNumberValue {
+                minNumber[name] = min(minNumber[name] ?? value, value)
+            }
+        }
         groupOptions = names.sorted { lhs, rhs in
-            let left = groupRank(lhs), right = groupRank(rhs)
-            return left == right ? lhs < rhs : left < right
+            // 清单写死台号时按组内最小台号排：这就是电视端的分组顺序（直辖市 → 省份 → 港澳台）。
+            let left = minNumber[lhs], right = minNumber[rhs]
+            if let left, let right, left != right { return left < right }
+            if left != nil && right == nil { return true }
+            if left == nil && right != nil { return false }
+            let leftRank = groupRank(lhs), rightRank = groupRank(rhs)
+            return leftRank == rightRank ? lhs < rhs : leftRank < rightRank
+        }
+        // 所在地省份置顶：与 mac 一致，地方台面板第一颗就是「我在的省」。
+        if groupMode == .province, let home = homeProvince,
+           let index = groupOptions.firstIndex(of: home), index > 0 {
+            groupOptions.remove(at: index)
+            groupOptions.insert(home, at: 0)
         }
     }
 
@@ -1085,7 +1124,9 @@ struct PhoneTVView: View {
 
     /// channels 变化后统一重建缓存：分组、可回看频道、今晚节目。
     private func rebuildChannelCaches() {
-        catchupChannels = channels.filter { $0.tv.catchUpSource?.isEmpty == false }
+        catchupChannels = channels.filter {
+            $0.tv.catchUpSource?.isEmpty == false || TVCNTVCatchUp.supports($0.tv)
+        }
         rebuildGroupOptions()
         if let group, !groupOptions.contains(group) { self.group = nil }
         refreshCatchupPrograms()
@@ -1440,7 +1481,9 @@ struct PhoneTVView: View {
         case .doc:
             return Self.docWords.contains { title.contains($0) }
         case .pick:
-            return entry.channel.tv.catchUpSource?.isEmpty == false || entry.program.isLive
+            return entry.channel.tv.catchUpSource?.isEmpty == false
+                || TVCNTVCatchUp.supports(entry.channel.tv)
+                || entry.program.isLive
         }
     }
 
@@ -1489,7 +1532,8 @@ struct PhoneTVView: View {
 
                 if entry.program.isLive {
                     liveBadge
-                } else if entry.channel.tv.catchUpSource?.isEmpty == false {
+                } else if entry.channel.tv.catchUpSource?.isEmpty == false
+                    || TVCNTVCatchUp.canCatchUp(channel: entry.channel.tv, program: entry.program) {
                     HStack(spacing: 3) {
                         Image(systemName: "clock.arrow.circlepath")
                             .font(.system(size: 10))
@@ -1551,6 +1595,12 @@ struct PhoneTVView: View {
             let day = catchupDay
             let matched = await Self.catchupMatch(channel.tv, epg: epg)
             if Task.isCancelled { return }
+            // 央视官方回看：按「频道 + 日期」查一次，下面才敢在行内标「可回看」。
+            if let key = TVCNTVCatchUp.channelKey(name: channel.name, tvgID: channel.tv.tvgID) {
+                await TVCNTVCatchUp.vodStarts(channelKey: key, day: day)
+                if Task.isCancelled { return }
+                cntvTick &+= 1
+            }
             isLoadingCatchup = false
             catchupChannelMatched = !matched.isEmpty
             catchupPrograms = matched
@@ -1580,7 +1630,7 @@ struct PhoneTVView: View {
                            channelName: channel?.name ?? "",
                            start: program.start,
                            end: program.end,
-                           catchUpAvailable: channel?.tv.catchUpSource?.isEmpty == false)
+                           catchUpAvailable: channel.map { TVCNTVCatchUp.supports($0.tv) } ?? false)
     }
 
     private var catchupContent: some View {
@@ -1789,7 +1839,8 @@ struct PhoneTVView: View {
     private func catchupRow(_ program: TVEPGProgram, channel: MobileChannel) -> some View {
         let live = program.isLive
         let past = program.end <= Date()
-        let canCatchUp = past && channel.tv.catchUpSource?.isEmpty == false
+        let canCatchUp = TVCNTVCatchUp.canCatchUp(channel: channel.tv, program: program)
+        _ = cntvTick
         let future = program.start > Date()
         let reminded = reminders.isReminded(programID: program.id)
         let followed = reminders.isSubscribed(title: program.title)
@@ -1862,8 +1913,7 @@ struct PhoneTVView: View {
     }
 
     private func primaryAction(_ program: TVEPGProgram, channel: MobileChannel) {
-        let past = program.end <= Date()
-        let canCatchUp = past && channel.tv.catchUpSource?.isEmpty == false
+        let canCatchUp = TVCNTVCatchUp.canCatchUp(channel: channel.tv, program: program)
         if program.isLive || canCatchUp {
             playProgram(program, channel: channel)
         } else if program.start > Date() {
@@ -1927,25 +1977,29 @@ struct PhoneTVView: View {
                                    epgURLString: playlist.flatMap { MobileEPG.feedURLs(for: [$0]).first })
     }
 
-    /// 正在播的节目直接看直播，过去的节目走 catchup-source 回看。
+    /// 正在播的节目直接看直播，过去的节目走回看（源模板或央视官方 VOD）。
     private func playProgram(_ program: TVEPGProgram, channel: MobileChannel) {
         if program.isLive || program.start > Date() {
             play(channel)
             return
         }
-        guard let target = MobilePlaybackTarget.tvCatchUp(channel: channel,
-                                                          program: program,
-                                                          wall: channels,
-                                                          playlists: loadTargets,
-                                                          epgURLString: guide(for: channel).epgURLString,
-                                                          window: timeRange(program)) else {
-            toast.show(channel.tv.catchUpSource?.isEmpty == false
-                       ? "回看地址展开失败"
-                       : "\(channel.name) 没有回看地址，只能看直播")
-            return
+        Task { @MainActor in
+            guard let target = await MobilePlaybackTarget.tvCatchUpResolved(channel: channel,
+                                                                            program: program,
+                                                                            wall: channels,
+                                                                            playlists: loadTargets,
+                                                                            epgURLString: guide(for: channel).epgURLString,
+                                                                            window: timeRange(program)) else {
+                toast.show(channel.tv.catchUpSource?.isEmpty == false
+                           ? "回看地址展开失败"
+                           : TVCNTVCatchUp.supports(channel.tv)
+                           ? "这档节目没有央视官方回看"
+                           : "\(channel.name) 没有回看地址，只能看直播")
+                return
+            }
+            recordVisit(channel)
+            player.play(target)
         }
-        recordVisit(channel)
-        player.play(target)
     }
 
     private func timeRange(_ program: TVEPGProgram) -> String {

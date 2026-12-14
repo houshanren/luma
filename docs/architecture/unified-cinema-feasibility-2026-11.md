@@ -7,7 +7,7 @@
 | 版本 | v1.0 |
 | 日期 | 2026-11-30 |
 | 状态 | 评估稿，不改代码 |
-| 关联文档 | [统一聚合影院设计报告](file:///Users/lijialong/Documents/gitlab/photos/docs/design/unified-cinema-design-2026-11.md)、[模块化与公共抽象建议](file:///Users/lijialong/Documents/gitlab/photos/docs/architecture/modularization-abstraction-2026-11.md) |
+| 关联文档 | [统一聚合影院设计报告](../design/unified-cinema-design-2026-11.md)、[模块化与公共抽象建议](modularization-abstraction-2026-11.md) |
 | 核心结论 | **可行，且成本低于直觉**。影院的模型 / UI / 刮削 / 播放 / 续播六个网盘本来就共用同一套实现，「独立」的只是作用域、索引键与侧边栏入口；聚合影院雏形（`CloudStoragesCinemaView`）已存在。真正的缺口是聚合层控制台降级、聚合在视图层重算、入口分散三件事 |
 
 ---
@@ -26,13 +26,13 @@
 
 当前网络存储区的产品形态：
 
-- 侧边栏每个网盘挂载行主点击即打开**该盘的影院**（[CloudMountSidebarRow.swift](file:///Users/lijialong/Documents/gitlab/photos/Sources/Luma/Features/Sidebar/CloudMountSidebarRow.swift) L191-194 → `store.sourceHub.activate(.mountCinema(mount.id))`）。
-- 网络存储 Hub（[CloudStoragesHub.swift](file:///Users/lijialong/Documents/gitlab/photos/Sources/Luma/Features/Cloud/CloudStoragesHub.swift) L10：网盘管理 / 图库 / 影院 / 续播四分页）里另有一个**聚合影院分页**。
+- 侧边栏每个网盘挂载行主点击即打开**该盘的影院**（[CloudMountSidebarRow.swift](../../Sources/Luma/Features/Sidebar/CloudMountSidebarRow.swift) L191-194 → `store.sourceHub.activate(.mountCinema(mount.id))`）。
+- 网络存储 Hub（[CloudStoragesHub.swift](../../Sources/Luma/Features/Cloud/CloudStoragesHub.swift) L10：网盘管理 / 图库 / 影院 / 续播四分页）里另有一个**聚合影院分页**。
 
 问题：
 
 1. 两个影院入口并存（每盘一个 + 聚合一个），用户要在 N 个盘的影院之间来回切换才能看到全部影片；
-2. 聚合影院是**降级体验**：筛选只有 3 档（全部 / 有海报 / 最近 30 天）、排序只有 3 种（[CloudCinemaModels.swift](file:///Users/lijialong/Documents/gitlab/photos/Sources/Luma/Features/Cloud/CloudCinemaModels.swift) L34-77），而单盘影院有观看状态 / 分辨率 / DV·HDR·Atmos·HFR 规格 / 时长 / 评分完整筛选与 6 种排序（[CinemaModels.swift](file:///Users/lijialong/Documents/gitlab/photos/Sources/LumaDomain/CinemaModels.swift) L392-471）；
+2. 聚合影院是**降级体验**：筛选只有 3 档（全部 / 有海报 / 最近 30 天）、排序只有 3 种（[CloudCinemaModels.swift](../../Sources/Luma/Features/Cloud/CloudCinemaModels.swift) L34-77），而单盘影院有观看状态 / 分辨率 / DV·HDR·Atmos·HFR 规格 / 时长 / 评分完整筛选与 6 种排序（[CinemaModels.swift](../../Sources/LumaDomain/CinemaModels.swift) L392-471）；
 3. 同一部剧分散在多个盘时（115 存一份、夸克存一份），没有任何合并或线索。
 
 目标：**一个影院**。界面为影院原始界面的复刻（同一套控制台、视图形态、详情页），叠加聚合带来的新内容（来源徽章、跨盘续看、按盘汇总、跨盘版本合并）。
@@ -47,12 +47,12 @@
 
 | 层 | 是否按网盘拆分 | 事实 |
 | --- | --- | --- |
-| 数据模型 | ❌ 共用 | `CinemaEntry` / `CinemaSeries` / `CinemaFile`（[CinemaModels.swift](file:///Users/lijialong/Documents/gitlab/photos/Sources/LumaDomain/CinemaModels.swift) L1098-1601）无任何网盘分支 |
-| 影院 UI | ❌ 共用 | `CinemaLibraryView(mountID:)`（[CinemaLibraryView.swift](file:///Users/lijialong/Documents/gitlab/photos/Sources/Luma/Features/Cinema/CinemaLibraryView.swift) L10）+ 21 个扩展文件，`mountID` 仅用于推导 `CinemaScope` |
+| 数据模型 | ❌ 共用 | `CinemaEntry` / `CinemaSeries` / `CinemaFile`（[CinemaModels.swift](../../Sources/LumaDomain/CinemaModels.swift) L1098-1601）无任何网盘分支 |
+| 影院 UI | ❌ 共用 | `CinemaLibraryView(mountID:)`（[CinemaLibraryView.swift](../../Sources/Luma/Features/Cinema/CinemaLibraryView.swift) L10）+ 21 个扩展文件，`mountID` 仅用于推导 `CinemaScope` |
 | 刮削 | ❌ 共用 | `CinemaScraper`（TMDB / 豆瓣 / TVDB），产出按 scope 存 `cinemaIndexes` |
-| 持久化 | ⚠️ 分键 | `cinema_index`（本地）/ `cinema_index_<mountUUID>`（每盘），见 [LibraryStore+Cinema.swift](file:///Users/lijialong/Documents/gitlab/photos/Sources/Luma/Store/Cinema/LibraryStore+Cinema.swift) L90-97 |
+| 持久化 | ⚠️ 分键 | `cinema_index`（本地）/ `cinema_index_<mountUUID>`（每盘），见 [LibraryStore+Cinema.swift](../../Sources/Luma/Store/Cinema/LibraryStore+Cinema.swift) L90-97 |
 | 播放 | ❌ 共用 | `PlaybackTarget.provider(.mountCinema(uuid))` → `CloudService.stream` 按 kind 分发 |
-| 流解析 | ✅ 分支 | 唯一真正差异点：[CloudProviders.swift](file:///Users/lijialong/Documents/gitlab/photos/Sources/Luma/Services/Cloud/CloudProviders.swift) L1037-1164 的 switch |
+| 流解析 | ✅ 分支 | 唯一真正差异点：[CloudProviders.swift](../../Sources/Luma/Services/Cloud/CloudProviders.swift) L1037-1164 的 switch |
 | 入口 | ✅ 每盘一个 | 侧边栏 `.cloudCinema(UUID)` 路由 |
 
 **结论：所谓「抽离成一个影院」，工程上是把「多入口 + 视图层聚合」改成「单入口 + 作用域聚合」，不涉及任何网盘协议改造。**
@@ -77,19 +77,19 @@
 | | 网盘影院（刮削影院） | 网络影院（NetworkCinema） |
 | --- | --- | --- |
 | 数据来源 | 网盘 / 本地**文件** → 刮削（TMDB / 豆瓣 / TVDB） | 苹果 CMS 等在线源实时拉取 |
-| 主模型 | `CinemaEntry` / `CinemaSeries` | `NetworkCinemaItem`（[NetworkCinemaModels.swift](file:///Users/lijialong/Documents/gitlab/photos/Sources/LumaDomain/NetworkCinemaModels.swift) 文件头明确声明两套体系独立） |
+| 主模型 | `CinemaEntry` / `CinemaSeries` | `NetworkCinemaItem`（[NetworkCinemaModels.swift](../../Sources/LumaDomain/NetworkCinemaModels.swift) 文件头明确声明两套体系独立） |
 | 播放 | `.provider(.mountCinema/.localCinema)` | `.provider(.catalog)` |
 
 两者已有桥接点：`store.searchOnlineCinema(_:)`（影院 → 网络影院搜索）与 `cinemaEntry(tmdbID:kind:)` 反查。**聚合影院不合并这两套数据层**（详见风险节）。
 
 ### 2.4 已就位的六层聚合基础
 
-1. **UI 聚合雏形**：`CloudStoragesCinemaView`（[CloudStoragesCinemaView.swift](file:///Users/lijialong/Documents/gitlab/photos/Sources/Luma/Features/Cloud/CloudStoragesCinemaView.swift)）已实现 `buildWall()` 跨盘聚合、内联复用 `CinemaDetailView` / `CinemaSeriesDetailView`、打开 / 续看时先 `activateCinemaScope(.mount)` 再走原链路（L1100-1142）。
-2. **源注册**：`SourceHubModel` + [LibraryStore+SourceRegistry.swift](file:///Users/lijialong/Documents/gitlab/photos/Sources/Luma/Store/Shared/LibraryStore+SourceRegistry.swift) L109-138 已把「本地影院 + 每盘影院」注册为 `SourceDescriptor(kind: .cinemaFeed)`。
+1. **UI 聚合雏形**：`CloudStoragesCinemaView`（[CloudStoragesCinemaView.swift](../../Sources/Luma/Features/Cloud/CloudStoragesCinemaView.swift)）已实现 `buildWall()` 跨盘聚合、内联复用 `CinemaDetailView` / `CinemaSeriesDetailView`、打开 / 续看时先 `activateCinemaScope(.mount)` 再走原链路（L1100-1142）。
+2. **源注册**：`SourceHubModel` + [LibraryStore+SourceRegistry.swift](../../Sources/Luma/Store/Shared/LibraryStore+SourceRegistry.swift) L109-138 已把「本地影院 + 每盘影院」注册为 `SourceDescriptor(kind: .cinemaFeed)`。
 3. **统一内容仓库**：`CinemaContentRepository`（ContentRepositories.swift L294）按单 scope 实现，天然可多实例并行聚合。
 4. **统一播放**：`PlaybackContract` / `PlaybackCoordinator` / `LibraryPlaybackProvider` 全源收敛。
 5. **统一续播**：`CinemaProgressRecord.mountID`（CinemaModels.swift L1411-1413）+ `cloudMountContinueRecords` 已天然跨盘。
-6. **AI 工具**：`list_cinema_scopes` / `cinema_health_report`（[AILibraryCinemaTools.swift](file:///Users/lijialong/Documents/gitlab/photos/Sources/LumaAI/AILibraryCinemaTools.swift)）已按「作用域集合」而非「单个盘」设计。
+6. **AI 工具**：`list_cinema_scopes` / `cinema_health_report`（[AILibraryCinemaTools.swift](../../Sources/LumaAI/AILibraryCinemaTools.swift)）已按「作用域集合」而非「单个盘」设计。
 
 ---
 
@@ -117,7 +117,7 @@
 
 **Store 层（可行，中等改动）**
 
-- `cinemaAggregate(for:)` / `cinemaEntries(for:)` / `cinemaSeries(for:)`（[LibraryStore+CinemaBrowse.swift](file:////Users/lijialong/Documents/gitlab/photos/Sources/Luma/Store/Cinema/LibraryStore+CinemaBrowse.swift)）在 `.allMounts` 分支合并各盘字典。合并为纯内存拼接，条目量级 = 各盘刮削条目之和（数千级以内），性能可控。
+- `cinemaAggregate(for:)` / `cinemaEntries(for:)` / `cinemaSeries(for:)`（[LibraryStore+CinemaBrowse.swift](../../Sources/Luma/Store/Cinema/LibraryStore+CinemaBrowse.swift)）在 `.allMounts` 分支合并各盘字典。合并为纯内存拼接，条目量级 = 各盘刮削条目之和（数千级以内），性能可控。
 - 必须按 AGENTS.md §11 缓存：聚合快照以「各 scope 索引版本 + mounts 列表」为缓存键，刮削写回时失效。
 - `cinemaPassesFilters` 等筛选函数作用于条目本身，与 scope 无关，天然可复用。
 
@@ -154,7 +154,7 @@
 
 按 AGENTS.md §15 / §16 要求，以下文件需随方案同步：
 
-- [AGENTS.md](file:///Users/lijialong/Documents/gitlab/photos/AGENTS.md) §10「网盘侧边栏的树结构…影院（网盘自有）」的描述；
+- [AGENTS.md](../../AGENTS.md) §10「网盘侧边栏的树结构…影院（网盘自有）」的描述；
 - `README.md` 影院相关章节；
 - `Tools/testkit/screens/screens.json` 与 `TestKitHarness.screens`（若聚合影院页 ID / 标题变化）；
 - 超限文件清单（AGENTS.md §3）：`CloudStoragesCinemaView` 2272 行 → 退役后移出清单。
@@ -195,4 +195,4 @@
 - 保留 `.mountCinema` 作用域与 `.cloudCinema(UUID)` 路由作为兼容层，删除的只是「每个盘一个影院页面」的用户感知，不删除任何能力。
 - 主要工程风险集中在 Store 层聚合缓存与跨盘 ID 复合键，均为常规工程问题，无协议 / 无第三方依赖引入，符合 AGENTS.md 全部硬约束。
 
-设计层面（页面结构、控制台规格、卡片 / 书架 / 详情的聚合增量、交互与状态）见《[统一聚合影院设计报告](file:///Users/lijialong/Documents/gitlab/photos/docs/design/unified-cinema-design-2026-11.md)》。
+设计层面（页面结构、控制台规格、卡片 / 书架 / 详情的聚合增量、交互与状态）见《[统一聚合影院设计报告](../design/unified-cinema-design-2026-11.md)》。

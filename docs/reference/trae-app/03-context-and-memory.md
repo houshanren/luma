@@ -68,7 +68,7 @@ v3_solo_coder_cumulative_compaction_strategy
 2. **压缩后恢复**：`domain/plan/context_obtainer/post_compact_restore` + `ralph_loop/restore` + `v3_solo_coder_compaction_restore_char_budget`——压缩不是"删掉就完事"，而是要把**当前范围、正在看的对象、计划、成果物、用户约束**重新注入；
 3. **注入式自检**：`~/.trae/.../checkpoint.sh` 里只有一句中文提示，要求模型在每次调用工具前自问"我的上下文里还有没有 RFC 全文（而不是摘要）？没有就重新读原文件"。这是"压缩导致原始约束丢失"的廉价补丁，思路可以借鉴（不一定用脚本，放在每轮 system 提醒里同样有效）。
 
-> Luma 现状（A 级证据）：[LibraryStore+AITurn.swift](file:///Users/lijialong/Documents/gitlab/photos/Sources/Luma/Store/AI/LibraryStore+AITurn.swift#L287-L289) 里历史是 `aiMessages.dropLast().suffix(max(2, historyRounds * 2))`——**按轮数截断，没有 token 计量、没有摘要、没有压缩后恢复**。长任务里第 1 轮定下的范围与约束会在第 N 轮悄悄消失，而且截断点可能切断 `tool_call` 与 `tool_result` 的配对。
+> Luma 现状（A 级证据）：[LibraryStore+AITurn.swift](../../../Sources/Luma/Store/AI/LibraryStore+AITurn.swift#L287-L289) 里历史是 `aiMessages.dropLast().suffix(max(2, historyRounds * 2))`——**按轮数截断，没有 token 计量、没有摘要、没有压缩后恢复**。长任务里第 1 轮定下的范围与约束会在第 N 轮悄悄消失，而且截断点可能切断 `tool_call` 与 `tool_result` 的配对。
 
 ## 3. 工具结果也要有预算
 
@@ -119,7 +119,7 @@ description: 用于调试需要采集运行时证据的复杂、可复现问题�
 
 还有 `enable_compact_skill_content`：技能正文也可以被压缩，避免"装了技能反而挤掉任务上下文"。
 
-> Luma 现状（A 级证据）：[AISkillLibrary.swift](file:///Users/lijialong/Documents/gitlab/photos/Sources/Luma/Services/AI/AISkillLibrary.swift#L21-L40) 是一个 `static let skills: [AISkill]`，字段是 `title/summary/prompt/writes`，`prompt` 是完整指令。它解决的是"用户点一下怎么说"，不是"模型按需装载能力"。结果是：技能不能分模块装载、不能灰度、不能只注入描述、也没法给高风险技能设门槛。
+> Luma 现状（A 级证据）：[AISkillLibrary.swift](../../../Sources/Luma/Services/AI/AISkillLibrary.swift#L21-L40) 是一个 `static let skills: [AISkill]`，字段是 `title/summary/prompt/writes`，`prompt` 是完整指令。它解决的是"用户点一下怎么说"，不是"模型按需装载能力"。结果是：技能不能分模块装载、不能灰度、不能只注入描述、也没法给高风险技能设门槛。
 
 ## 5. 记忆：三层 + 检索注入
 
@@ -142,7 +142,7 @@ memory/
 2. **检索而不是全量注入**：`topics.md` 是索引，命中关键词后再下钻 `session_memory_*.jsonl`；Rust 侧有 `contextfs/memory_provider`、`shallow_memento`、`condense_shallow_memento`（浅记忆压缩）；
 3. **模型可写**：`manage_core_memory` 工具让模型自己决定"这条值得长期记住"，并落成文件；`project_memento_cut_length` / `refresh_project_memento_mode` 控制写入策略。
 
-> Luma 现状（A 级证据）：[LibraryStore+AIMemory.swift](file:///Users/lijialong/Documents/gitlab/photos/Sources/Luma/Store/AI/LibraryStore+AIMemory.swift#L25-L60) 是单文件 `memory.json`，最多 20 条，上限 200 字，全部拼进提示词。它更像"用户偏好便签"，缺**图库级记忆**（这个库的命名习惯、常用相簿、家庭成员、雷区）与**会话摘要**（上次聊到哪）。
+> Luma 现状（A 级证据）：[LibraryStore+AIMemory.swift](../../../Sources/Luma/Store/AI/LibraryStore+AIMemory.swift#L25-L60) 是单文件 `memory.json`，最多 20 条，上限 200 字，全部拼进提示词。它更像"用户偏好便签"，缺**图库级记忆**（这个库的命名习惯、常用相簿、家庭成员、雷区）与**会话摘要**（上次聊到哪）。
 
 ## 6. 成果物：版本化 + 可固定
 

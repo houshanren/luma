@@ -501,13 +501,11 @@
  },
  "http://38.75.136.137:98/gslb/dsdqpub/hnwshd.m3u8?auth=testpub": {
   "url": "http://38.75.136.137:98/gslb/dsdqpub/hnwshd.m3u8?auth=testpub",
-  "ok": true,
-  "startup": 3.76,
-  "played": 180.1,
-  "wall": 187.3,
-  "lag": 18.1,
-  "errors": 0,
-  "tail": ""
+  "ok": false,
+  "startup": 6.33,
+  "played": 57.4,
+  "lag": 5.23,
+  "errors": 0
  },
  "http://38.75.136.137:98/gslb/dsdqbv/gzwshd.m3u8?auth=test20251009": {
   "url": "http://38.75.136.137:98/gslb/dsdqbv/gzwshd.m3u8?auth=test20251009",
@@ -1249,13 +1247,13 @@
  },
  "http://38.75.136.137:98/gslb/dsdqbv/nxws.m3u8?auth=test20251009": {
   "url": "http://38.75.136.137:98/gslb/dsdqbv/nxws.m3u8?auth=test20251009",
-  "ok": true,
-  "startup": 3.31,
-  "played": 60.1,
-  "wall": 62.8,
-  "lag": 2.19,
-  "errors": 0,
-  "tail": ""
+  "ok": false,
+  "startup": null,
+  "played": 0.0,
+  "wall": 0.5,
+  "lag": 0.0,
+  "errors": 4,
+  "tail": "[tcp @ 0x12a404460] Connection to tcp://204.12.242.162:82 failed: Connection refused\n[in#0 @ 0x12a306070] Error opening input: Connection refused\nError opening input file http://38.75.136.137:98/gslb/dsdqbv/nxws.m3u8?auth=test20251009.\nError opening input files: Connection refused\n"
  },
  "http://38.75.136.137:98/gslb/dsdqpub/bjwshd.m3u8?auth=testpub": {
   "url": "http://38.75.136.137:98/gslb/dsdqpub/bjwshd.m3u8?auth=testpub",
@@ -6542,5 +6540,45 @@
   "played": 60.1,
   "lag": 0.33,
   "errors": 0
+ },
+ "http://38.75.136.137:98/gslb/dsdqbv/xjws.m3u8?auth=test20251009": {
+  "url": "http://38.75.136.137:98/gslb/dsdqbv/xjws.m3u8?auth=test20251009",
+  "ok": true,
+  "startup": 6.6,
+  "played": 60.1,
+  "wall": 80.7,
+  "lag": 5.49,
+  "errors": 0,
+  "tail": ""
+ },
+ "http://38.64.72.148/hls/modn/list/4012/chunklist1.m3u8": {
+  "ok": true,
+  "startup": 4.97,
+  "played": 60.1,
+  "wall": 79.0,
+  "lag": 3.9,
+  "errors": 19,
+  "url": "http://38.64.72.148/hls/modn/list/4012/chunklist1.m3u8",
+  "tail": ""
+ },
+ "http://38.64.72.148/hls/modn/list/4027/chunklist1.m3u8": {
+  "ok": true,
+  "startup": 3.19,
+  "played": 60.1,
+  "wall": 79.1,
+  "lag": 2.09,
+  "errors": 19,
+  "url": "http://38.64.72.148/hls/modn/list/4027/chunklist1.m3u8",
+  "tail": ""
+ },
+ "http://38.64.72.148/hls/modn/list/4010/chunklist1.m3u8": {
+  "ok": true,
+  "startup": 2.05,
+  "played": 60.1,
+  "wall": 78.9,
+  "lag": 0.95,
+  "errors": 19,
+  "url": "http://38.64.72.148/hls/modn/list/4010/chunklist1.m3u8",
+  "tail": ""
  }
 }

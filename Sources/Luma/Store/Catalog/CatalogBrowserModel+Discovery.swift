@@ -338,23 +338,36 @@ extension CatalogBrowserModel {
         }
         isSpotlightLoading = true
         Task { [weak self] in
-            await CatalogRequestScope.$isBackground.withValue(true) {
+            let groups = await CatalogRequestScope.$isBackground.withValue(true) {
                 var groups: [[CatalogSpotlightItem]] = []
-                for source in targets {
-                    guard let provider = CatalogProviders.provider(for: source.kind) else { continue }
-                    guard let page = try? await provider.home(source: source, page: 1),
-                          !page.items.isEmpty else { continue }
-                    groups.append(page.items.prefix(4).map {
-                        CatalogSpotlightItem(sourceID: source.id, sourceName: source.name, item: $0)
-                    })
+                // 所有源都回空页时（站点限流 / 挑战页）自动重取两次：
+                // 期间保持 isLoading，界面显示「正在汇总各源…」，而不是直接落成「没有可用内容」。
+                var attempt = 0
+                while true {
+                    groups = []
+                    for source in targets {
+                        guard let provider = CatalogProviders.provider(for: source.kind) else { continue }
+                        guard let page = try? await provider.home(source: source, page: 1),
+                              !page.items.isEmpty else { continue }
+                        groups.append(page.items.prefix(4).map {
+                            CatalogSpotlightItem(sourceID: source.id, sourceName: source.name, item: $0)
+                        })
+                    }
+                    guard groups.isEmpty, attempt < 2, !Task.isCancelled else { break }
+                    attempt += 1
+                    try? await Task.sleep(nanoseconds: attempt == 1 ? 400_000_000 : 1_200_000_000)
                 }
-                guard let self else { return }
-                let items = Self.interleave(groups)
-                self.spotlightByDomain[domain] = items
-                self.isSpotlightLoading = false
-                self.spotlightLoadedDomains.insert(domain)
-                self.persistSpotlight(items, domain: domain)
+                return groups
             }
+            guard let self else { return }
+            let items = Self.interleave(groups)
+            self.spotlightByDomain[domain] = items
+            self.isSpotlightLoading = false
+            // 空结果不记「已加载」：下次进榜单会重新汇总，而不是一直看到空榜。
+            if !items.isEmpty {
+                self.spotlightLoadedDomains.insert(domain)
+            }
+            self.persistSpotlight(items, domain: domain)
         }
     }
 
@@ -369,26 +382,37 @@ extension CatalogBrowserModel {
         }
         isSpotlightHotLoading = true
         Task { [weak self] in
-            await CatalogRequestScope.$isBackground.withValue(true) {
+            let groups = await CatalogRequestScope.$isBackground.withValue(true) {
                 var groups: [[CatalogSpotlightItem]] = []
-                for source in targets {
-                    guard let provider = CatalogProviders.provider(for: source.kind),
-                          let hot = self?.hotCategory(for: source) else { continue }
-                    guard let page = try? await provider.category(source: source, category: hot,
-                                                                  sort: .hot, page: 1),
-                          !page.items.isEmpty else { continue }
-                    groups.append(page.items.prefix(4).map {
-                        CatalogSpotlightItem(sourceID: source.id, sourceName: source.name, item: $0)
-                    })
+                // 与「最新」同一套：全部源都空时自动重取两次，期间界面保持「正在汇总各源…」。
+                var attempt = 0
+                while true {
+                    groups = []
+                    for source in targets {
+                        guard let provider = CatalogProviders.provider(for: source.kind),
+                              let hot = self?.hotCategory(for: source) else { continue }
+                        guard let page = try? await provider.category(source: source, category: hot,
+                                                                      sort: .hot, page: 1),
+                              !page.items.isEmpty else { continue }
+                        groups.append(page.items.prefix(4).map {
+                            CatalogSpotlightItem(sourceID: source.id, sourceName: source.name, item: $0)
+                        })
+                    }
+                    guard groups.isEmpty, attempt < 2, !Task.isCancelled else { break }
+                    attempt += 1
+                    try? await Task.sleep(nanoseconds: attempt == 1 ? 400_000_000 : 1_200_000_000)
                 }
-                guard let self else { return }
-                let items = Self.interleave(groups)
-                self.spotlightHotByDomain[domain] = items
-                self.isSpotlightHotLoading = false
-                self.spotlightHotLoadedDomains.insert(domain)
-                if let data = try? JSONEncoder().encode(items) {
-                    CatalogStore.set(data, forKey: Self.spotlightHotKey(for: domain))
-                }
+                return groups
+            }
+            guard let self else { return }
+            let items = Self.interleave(groups)
+            self.spotlightHotByDomain[domain] = items
+            self.isSpotlightHotLoading = false
+            // 空榜不写盘、也不记「已加载」：一次限流不会让热榜一直空着。
+            guard !items.isEmpty else { return }
+            self.spotlightHotLoadedDomains.insert(domain)
+            if let data = try? JSONEncoder().encode(items) {
+                CatalogStore.set(data, forKey: Self.spotlightHotKey(for: domain))
             }
         }
     }

@@ -969,7 +969,13 @@ private fun TvShell(
             prefs.lastChannelName = ""
         }
         exitArmed = false
-        activity?.finish()
+        runCatching { activity?.finishAffinity() }
+        // 电视与盒子都是 MTK：一个进程只给两只 AVC 硬解实例。播放器偶发 release 不干净时，
+        // 只 finish Activity 进程还活着，重新打开仍是同一个进程 —— 于是又提示「解码器被占满」，
+        // 只有强制停止才能恢复。所以「确定退出」必须真的结束进程，下次打开才是干净的。
+        android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
+            runCatching { android.os.Process.killProcess(android.os.Process.myPid()) }
+        }, 300L)
     }
 
     BackHandler {

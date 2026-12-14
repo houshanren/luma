@@ -57,7 +57,19 @@ final class CatalogBrowserModel {
     var items: [CatalogItem] = []
     var isLoading = false
     var isLoadingMore = false
+    /// 首屏拿到空页后正在自动重试第几次：给界面显示「正在重试（1/2）」。
+    private(set) var emptyRetryAttempt = 0
     var hasMore = false
+    /// 列表页统一的加载阶段：加载 / 重试 / 空 / 失败。所有内容页共用同一套状态展示。
+    var listPhase: LumaListPhase {
+        if isLoading {
+            return emptyRetryAttempt > 0
+                ? .retrying(attempt: emptyRetryAttempt, total: 2)
+                : .loading
+        }
+        if let error { return .failed(error) }
+        return .empty
+    }
     /// 已加载到第几页：底部翻页提示用。
     var loadedPage: Int { page }
     var error: String?
@@ -1212,6 +1224,7 @@ final class CatalogBrowserModel {
         requestToken &+= 1
         let token = requestToken
         isLoadingMore = false
+        emptyRetryAttempt = 0
         guard let source = selectedSource else {
             items = []
             hasMore = false
@@ -1276,7 +1289,8 @@ final class CatalogBrowserModel {
         })
     }
 
-    private func load(page: Int, source: CatalogSource, token: Int) async {
+    private func load(page: Int, source: CatalogSource, token: Int,
+                      allowEmptyRetry: Bool = true) async {
         // 只让「当前这一代」请求收尾：被取消 / 已被替换的请求不能动标志位，
         // 更不能把新请求的 isLoading 提前置 false。
         defer {
@@ -1313,6 +1327,19 @@ final class CatalogBrowserModel {
             }
 
             guard !Task.isCancelled, token == requestToken else { return }
+            // 首屏拿到 0 条：站点偶发被限流 / 缓存回源会返回一个「正常但空」的页面。
+            // 以前这种空结果会被当成有效数据缓存 2 分钟，用户看到的就是「没有内容」，
+            // 点几次刷新（refresh 会清缓存）才恢复。现在自动重取两次（400ms / 1.2s 退避），
+            // 期间界面一直显示「正在重试（n/2）」，两次都空才落到空态。
+            if page == 1, result.items.isEmpty, allowEmptyRetry, emptyRetryAttempt < 2 {
+                emptyRetryAttempt += 1
+                cachedPages[cacheKey(source: source, page: 1)] = nil
+                let delay: UInt64 = emptyRetryAttempt == 1 ? 400_000_000 : 1_200_000_000
+                try? await Task.sleep(nanoseconds: delay)
+                guard token == requestToken, !Task.isCancelled else { return }
+                return await load(page: 1, source: source, token: token)
+            }
+            emptyRetryAttempt = 0
             // 浏览过的分类顺手记下首图，侧边栏下次直接用真实缩略图。
             if page == 1, case .category(let id) = section,
                let cover = result.items.first(where: { !$0.coverURL.isEmpty })?.coverURL {
@@ -1365,7 +1392,10 @@ final class CatalogBrowserModel {
             if page == 1 { listSnapshotAt = nil }
             applyLocalSortIfNeeded()
             let key = cacheKey(source: source, page: page)
-            cachedPages[key] = CachedPage(page: result, fetchedAt: Date())
+            // 空页不进缓存：一次限流不应该污染接下来两分钟的列表。
+            cachedPages[key] = result.items.isEmpty
+                ? nil
+                : CachedPage(page: result, fetchedAt: Date())
             if page == 1 {
                 storeSnapshot(result, for: key)
             }

@@ -11,5 +11,6 @@ runSubtitleChecks()
 runDanmakuChecks()
 runHLSRelayChecks()
 runImportChecks()
+runTorrentSearchChecks()
 
 CheckRecorder.shared.finish()

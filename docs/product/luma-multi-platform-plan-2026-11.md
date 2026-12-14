@@ -518,10 +518,10 @@ Windows 端**明确边界**：只提供 `/v1`，不连其他主机；HDR / 杜�
 | 端 | 子文档 | 原型 | 覆盖重点 |
 | --- | --- | --- | --- |
 | 跨端规则 | [六端跨端规则](luma-cross-platform-rules-2026-11.md) | — | 功能拾起、技能码、双主机、设备状态、七分类、主题、Logo、iPad 侧栏 |
-| iPhone + iPad | [iOS / iPad 实现方案](luma-ios-ipad-implementation-2026-11.md)、[iPhone 开发规格](luma-iphone-spec-2026-11.md) | [iPhone](file:///Users/lijialong/Documents/gitlab/photos/docs/design/ui/luma-iphone-prototype/index.html)、[iPad](file:///Users/lijialong/Documents/gitlab/photos/docs/design/ui/luma-ipad-prototype/index.html) | Swift 资产复用、五标签 / 三栏、相册回传、影院详情全量、回看与夜航 |
-| Android TV | [Android TV 实现方案](luma-android-tv-implementation-2026-11.md) | [Android TV](file:///Users/lijialong/Documents/gitlab/photos/docs/design/ui/luma-android-tv-prototype/index.html) | 芝杜海报墙 + Infuse 播放器、筛选、D-pad 焦点、直播 / 回看 / 时移、只读放映墙 |
-| Android 手机 | [Android 手机实现方案](luma-android-phone-implementation-2026-11.md) | [Android 手机](file:///Users/lijialong/Documents/gitlab/photos/docs/design/ui/luma-android-phone-prototype/index.html) | 首版影院 + IPTV、详情页对齐 iPhone 全量、相册回传与编辑、电视遥控、Material You |
-| Windows | [Windows 实现方案](luma-windows-implementation-2026-11.md) | [Windows](file:///Users/lijialong/Documents/gitlab/photos/docs/design/ui/luma-windows-prototype/index.html) | **只做主机**：目录图库、`/v1` 读接口、配对鉴权；本机 UI 与影院详情后置 |
+| iPhone + iPad | [iOS / iPad 实现方案](luma-ios-ipad-implementation-2026-11.md)、[iPhone 开发规格](luma-iphone-spec-2026-11.md) | [iPhone](../design/ui/luma-iphone-prototype/index.html)、[iPad](../design/ui/luma-ipad-prototype/index.html) | Swift 资产复用、五标签 / 三栏、相册回传、影院详情全量、回看与夜航 |
+| Android TV | [Android TV 实现方案](luma-android-tv-implementation-2026-11.md) | [Android TV](../design/ui/luma-android-tv-prototype/index.html) | 芝杜海报墙 + Infuse 播放器、筛选、D-pad 焦点、直播 / 回看 / 时移、只读放映墙 |
+| Android 手机 | [Android 手机实现方案](luma-android-phone-implementation-2026-11.md) | [Android 手机](../design/ui/luma-android-phone-prototype/index.html) | 首版影院 + IPTV、详情页对齐 iPhone 全量、相册回传与编辑、电视遥控、Material You |
+| Windows | [Windows 实现方案](luma-windows-implementation-2026-11.md) | [Windows](../design/ui/luma-windows-prototype/index.html) | **只做主机**：目录图库、`/v1` 读接口、配对鉴权；本机 UI 与影院详情后置 |
 | Mac（基线） | [统一影院设计](../design/unified-cinema-design-2026-11.md) | 现有 Mac App | 影院详情 14 / 10 区块基线、数据与规则唯一来源 |
 
 ### 11.3 本轮已拍板

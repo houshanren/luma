@@ -182,7 +182,7 @@ fi
 if [ -n "$BUILD_APP" ]; then
   echo "== 打包 Luma.app"
   # 上一次签名会把 Resources/lib 里的 dylib 变成只读，cp 会 Permission denied。
-  chmod -R u+w Luma.app/Contents/Resources/lib 2>/dev/null || true
+  chmod -R u+w build/Luma.app/Contents/Resources/lib 2>/dev/null || true
   if ./build.sh debug > "$LOG_DIR/.pipeline_app.log" 2>&1; then
     tail -3 "$LOG_DIR/.pipeline_app.log"
   else

@@ -6,8 +6,13 @@
 - `docs/product/tv-live-package-report-2026-12-12.md` —— 验收报告（数字由 `final_doc.py` 回填）
 - `docs/product/频道线路矩阵-2026-12-12.md` / `.csv` —— 总表：台号 / 台名 / 分组 / 源数 / 线路数 / 每条分辨率码率帧率 / 排序 / 节目单 / 回看（`python3 matrix.py` 生成）
 
-2026-12-12 那一轮的结果：**330 台 / 489 条线路 / 22 台带显式回看模板**；
-清单内 452 条有 3 分钟（或 1 分钟）连播验收记录且全部跑满，另外 37 条是央视 1080 面板线按 45 秒复测。
+2026-12-13 定稿：**331 台 / 458 条线路 / 22 台带显式回看模板**。身份（台名 / 台号 / 台标）由
+`normalize.py` 写死进清单，App 与 `matrix.py` 都直接读 `tvg-chno`，不再各自算一套。
+428 条里有 **340 条带连播验收记录**（3 分钟 / 1 分钟 / 45 秒）且全部跑满，湖南卫视另按真机 254 秒复测通过。
+
+清单分两个 item：`优选 · 全国频道`（地区 `mainland`，301 台，台号 01…364，带 EPG 与回看）和
+`优选 · 美国频道`（地区 `usa`，30 台，台号 901…930，直连 HLS、暂无 EPG）。台号在整份文件内唯一，
+数字键直选不会因地区撞号；`check_tv_source.py` 按地区分别核台数（`EXPECTED_BY_REGION`）。
 
 ## 目录
 
@@ -57,14 +62,44 @@ swiftc -O bin/video_size.swift -o bin/video_size
 | 6. 试回看 | `python3 build_catchup.py` | `catchup_ok.json` | 约 10 分钟 |
 | 7. 央视 1080 补线 | `python3 cctv_hd.py` | `data/cctv_hd.json` | 约 20 分钟 |
 | 8. 选线 + 写资产 | `python3 pick.py` | `select_report.json` + **覆盖 luma_tv.json** | 秒级 |
-| 9. 连播验收 | `SSL_CERT_FILE=/etc/ssl/cert.pem python3 accept2.py main`<br>`SSL_CERT_FILE=/etc/ssl/cert.pem python3 accept2.py rest` | `accept2.json` | 共约 50 分钟 |
-| 10. 失败项复测 | `SSL_CERT_FILE=/etc/ssl/cert.pem python3 accept3.py` | `accept3.json` | 约 45 分钟 |
-| 11. 补核入选线路 | `python3 ocr_sel.py` | `ocr_sel.json` | 约 10 分钟 |
-| 12. 回填报告 | `python3 final_doc.py` | 改 `docs/product/…-report-2026-12-12.md` | 秒级 |
+| 9. 定稿身份 | `python3 normalize.py` | **覆盖 luma_tv.json** + `data/channel_identities.json` | 秒级 |
+| 10. 同步台标 | `python3 sync_logos.py` | 重命名/新下载 `assets/tvlogo/*.png` + 重写 `index.txt` | 秒级~1 分钟 |
+| 11. 连播验收 | `SSL_CERT_FILE=/etc/ssl/cert.pem python3 accept2.py main`<br>`SSL_CERT_FILE=/etc/ssl/cert.pem python3 accept2.py rest` | `accept2.json` | 共约 50 分钟 |
+| 12. 失败项复测 | `SSL_CERT_FILE=/etc/ssl/cert.pem python3 accept3.py` | `accept3.json` | 约 45 分钟 |
+| 13. 补核入选线路 | `python3 ocr_sel.py` | `ocr_sel.json` | 约 10 分钟 |
+| 14. 生成矩阵 | `python3 matrix.py` | `docs/product/频道线路矩阵-*.md` / `.csv` | 秒级 |
+| 15. 缺台巡检 | `python3 watch_missing.py` | 屏幕输出（不落盘） | 2~3 分钟 |
+| 16. 导出 Apple 分享包 | `python3 export_source.py` | **覆盖** `StreamSource/Luma-网络电视.json` | 秒级 |
 
 **只想改选线规则**：把 `data/*.json` 和上一次的 `pool.json`、`probe.json` 放进 `work/`，直接跳到第 8 步。
 
+**加台 / 加线之后**：跑第 9 步 `normalize.py` 就行。它读上一版清单里的 `tvg-chno`，**同一个台沿用旧号**，
+只有新台才分配号（先用按位置算出的号，被占则追加当前最大号 +1）。排序插在中间也不会让后面的台整体漂移。
+之后第 10 步 `sync_logos.py`：已有台标改名成 `台号-台名.png`，**新台会自动从清单的 `tvg-logo` 下载一张**
+存进 assets 并写进 `index.txt`（下载不到就跳过，App 仍会按远程地址拉）；第 14 步重生成矩阵。
+App / TV 不用改代码——三端读的是同一个 `tvg-chno`，台标查找键是 `TvLogoKit.fileName`（央视折 CCTVn）。
+
+**台标地址**：`live.fanmingming.com` / `live.fanmingming.cn` 已下线（2026-12 实测 DNS 无响应，130 台受影响），
+清单里的 `tvg-logo` 已统一改到 jsDelivr 镜像 `cdn.jsdelivr.net/gh/fanmingming/live@main/tv/`；
+生成器 `pick.py` 会做同样的改写，macOS / iPhone / iPad 运行时也会把老地址换到镜像（`TVLogoURL.normalized`），
+老源不重新导入也能出图。
+
+**重跑前先对齐快照**：`pick.py` 依赖 `work/` 里的一批实测文件，中间态变了台数会漂（实测过 298 → 299 / 331）。
+所以定稿后用 `lock.py` 存一份快照：
+
+```bash
+python3 lock.py save      # 当前清单 + identities → data/lock/
+python3 lock.py check     # 逐台比对台名 / 台号 / 线路，有差异返回 1
+python3 lock.py restore   # 出问题时用快照恢复，再自动跑 normalize
+```
+
 **看节目单覆盖**：`python3 epg_cov2.py <epg1.xml> <epg2.xml>`（要和 App 里那几份 EPG 一样才准）。
+
+**Apple 端（Mac / iPhone / iPad）不内置这份清单**：跑第 16 步 `export_source.py` 生成
+`StreamSource/Luma-网络电视.json`，在 App 里「导入拾光分享包」即可。三端吃的是同一份 m3u：
+台号读 `tvg-chno`、显示顺序读清单行序、回看读 `catchup-*`、节目单读 `epgURLString`。
+脚本会先自检（每台都有台号、台号唯一、与 `data/channel_identities.json` 逐台一致），
+不一致直接退出 1，不会导出半成品。
 
 ## 选线规则（`pick.py`）
 
@@ -114,11 +149,22 @@ swiftc -O bin/video_size.swift -o bin/video_size
   返回 2096 段 / 174 分钟的 ENDLIST 清单（那是个点播视频）。所以 `defaultCatchUpTemplate()` 只对**带 query 的面板地址**
   兜底；探测也只认「回看响应自身是 VOD 形态」，不拿「直播首行 ≠ 回看首行」猜（滑窗片序号每 5 秒就变）。
 - **`epg.aptv.app/xml` 已失效**：2026-12-12 实测 403 + HTML 落地页（不是 XML），带浏览器 UA 也一样；
-  `cdn.jsdelivr.net` 本机直连被 reset，换 `fastly.jsdelivr.net` 可下；`liliu.serv00.net/epg/cn.xml.gz` 的内容其实是 epg.pw 的数据。
-- **线路/台数口径**：当前 `luma_tv.json` 是 **330 台 / 489 条线路**（1 条 202 台、2 条 99 台、3 条 27 台、4 条 2 台）。
-  写文档前先 `python3` 数一遍，不要沿用旧快照（历史上出现过 349 / 467 这类过期数字）。
+  `cdn.jsdelivr.net` 本机直连被 reset，换 `fastly.jsdelivr.net` 可下。
+- **`liliu.serv00.net` 已从清单移除**（2026-12-13）：间歇 403 + 335KB 要拉 40 秒级，
+  内容本来就是 epg.pw 的数据；节目单源只留 `fanmingming/live` 的 `e.xml` 与 `epg.pw` 两份。
+- **线路/台数口径**：定稿清单 **301 台 / 428 条线路**（1 条 203 台、2 条 71 台、3 条 25 台、4 条 2 台）。
+  写文档前先 `python3 matrix.py` 数一遍，不要沿用旧快照（历史上出现过 349 / 467 这类过期数字）。
+- **身份必须写死在清单里**：`normalize.py` 会把跨省重名台合并、同一条流的不同写法去重，
+  再按「央视 → 卫视 → 地方（省台→省会→地市→区县）→ 港澳 → 台湾 → …」排序，并给每行写
+  `tvg-chno`。App（`M3UPlaylist` / `TvLive`）与 `matrix.py` 都优先读 `tvg-chno`；
+  以后加台只追加新号，老台号不再漂移。
+- **台标跟着台号走**：`sync_logos.py` 把 `assets/tvlogo/*.png` 重命名成 `<台号>-<台名>.png`，
+  并同步 `index.txt`。改了清单不跑这一步，目录里的号就会和电视对不上。
 - **蜻蜓FM 不是电视台**：`ls.qingting.fm` 的 HLS 大多只有 aac 音轨（个别带电台直播间画面），
   挂在电视台名下就是黑屏放声音。`pick.py` 的 `AUDIO_HOSTS` 会拦掉。
+- **湖南卫视只有 H.264 那条能用**：咪咕 `HNWSZGST` 是 4K HEVC，ffmpeg 正常，但 Media3 1.5.1 的 `H265Reader` 会抛 `SampleQueue IllegalArgumentException`；
+  `38.75` 的 `hnwshd`（H.264 720p）2026-12-12 真机复测连播 254 秒 0 卡顿（早先「15 秒重缓冲」的样本已不复现）。
+  不要因为 ffmpeg 跑满 60 秒就认为电视也能看，也不要拿一次卡顿样本当永久结论。
 - **`112.123.243.37` 的编号是错位的**：CCTV10 给的是 `0011`（CCTV11），实测 60 秒只播 20 秒；
   已在 `pick.py` 的 `BAD_HOSTS` 里整台拉黑。
 - **点播录像会冒充直播**：湖南卫视曾把 `txmov2.a.kwimgs.com` 的 175 分钟点播片排在 `#1`。

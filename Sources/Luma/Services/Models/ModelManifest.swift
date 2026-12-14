@@ -10,8 +10,13 @@ struct ModelManifest: Codable {
             let urls: [String]
             let size: Int64
             let sha256: String
-            /// 目前只支持 zip，用系统 ditto 解压。
+            /// zip / tgz 用系统工具解压；留空表示文件原样落盘（如 whisper 的 .bin、OPUS-MT 的 .onnx），
+            /// `name` 可以带子目录来还原组件目录结构。
             let archive: String?
+            /// 压缩包内要取出的成员路径（目录也可以），相对压缩包根目录。
+            let member: String?
+            /// 落盘后是否要加可执行位（rqbit 这类独立进程）。
+            let executable: Bool?
         }
 
         let id: String

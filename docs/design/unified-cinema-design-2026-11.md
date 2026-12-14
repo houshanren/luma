@@ -7,7 +7,7 @@
 | 版本 | v1.1 |
 | 日期 | 2026-11-30 |
 | 状态 | 设计稿，不改代码 |
-| 关联文档 | [可行性报告](file:///Users/lijialong/Documents/gitlab/photos/docs/architecture/unified-cinema-feasibility-2026-11.md)（方案 B）、[影院海报墙对标研究](file:///Users/lijialong/Documents/gitlab/photos/docs/design/cinema-poster-wall/index.html)、[UI 设计系统](file:///Users/lijialong/Documents/gitlab/photos/docs/ui-design-system.md) |
+| 关联文档 | [可行性报告](../architecture/unified-cinema-feasibility-2026-11.md)（方案 B）、[影院海报墙对标研究](cinema-poster-wall/index.html)、[UI 设计系统](../ui-design-system.md) |
 | 设计原则 | **复刻优先、增量克制**：影院还是用户认识的那个影院（同一控制台 / 视图形态 / 详情页），聚合只带来「来源」这一新维度 |
 | 修订 | v1.1（2026-11-30）：拍板两项入口决策——①**全局唯一影院入口**（每盘树内「影院」子行删除，网盘行主点击 / 右键保留一键直达）；②**顶部栏 100% 复刻现影院控制台**，唯一新增控件为来源选择器（方案 A，样式沿用控制台现有组件语言，不另起新视觉） |
 
@@ -29,7 +29,7 @@
 
 | 入口 | 现状 | 设计后 |
 | --- | --- | --- |
-| 每盘树内「影院」子行（[CloudMountDetailView.swift](file:///Users/lijialong/Documents/gitlab/photos/Sources/Luma/Features/Sidebar/CloudMountDetailView.swift) L127-175 `cinemaRow`，每盘一个） | 展开即露出，每盘树默认唯一可见入口 | **删除**。每盘树简化为 媒体类型 → 更多项目 → 场景 → 相簿（与系统图库分区平齐）；原行上的已识别数徽章与刮削进度移入 §5.4 每存储汇总行 |
+| 每盘树内「影院」子行（[CloudMountDetailView.swift](../../Sources/Luma/Features/Sidebar/CloudMountDetailView.swift) L127-175 `cinemaRow`，每盘一个） | 展开即露出，每盘树默认唯一可见入口 | **删除**。每盘树简化为 媒体类型 → 更多项目 → 场景 → 相簿（与系统图库分区平齐）；原行上的已识别数徽章与刮削进度移入 §5.4 每存储汇总行 |
 | 侧边栏网盘行主点击 | 打开该盘影院（`.cloudCinema(id)`） | 保留一键直达，进**聚合影院并锁定该盘**（控制台来源选择器选中它；界面与原单盘影院一致，肌肉记忆不变） |
 | 侧边栏网盘行右键「打开影院」 | 同上 | 保留（文案不变，语义变为「在聚合影院中查看此盘」） |
 | 侧边栏网盘行右键「刮削这个网盘的视频」 | 单盘刮削 | 不变 |
@@ -79,7 +79,7 @@ CinemaScope（扩展）
 
 ## 3. 控制台规格
 
-**基线（已拍板，v1.1）**：聚合影院顶部栏 **100% 复刻**现单盘影院控制台（[CinemaToolbarConsole.swift](file:///Users/lijialong/Documents/gitlab/photos/Sources/Luma/Features/Cinema/CinemaToolbarConsole.swift)）——组件、形态、顺序、文案、间距全部不变。唯一新增控件为**来源选择器**（方案 A：置于控制台首位，样式沿用控制台现有 `Menu` / 胶囊组件语言，不另起新视觉）：
+**基线（已拍板，v1.1）**：聚合影院顶部栏 **100% 复刻**现单盘影院控制台（[CinemaToolbarConsole.swift](../../Sources/Luma/Features/Cinema/CinemaToolbarConsole.swift)）——组件、形态、顺序、文案、间距全部不变。唯一新增控件为**来源选择器**（方案 A：置于控制台首位，样式沿用控制台现有 `Menu` / 胶囊组件语言，不另起新视觉）：
 
 ### 3.1 来源选择器（新增，置于控制台首位）
 
@@ -105,7 +105,7 @@ CinemaScope（扩展）
 
 ### 3.3 统计条
 
-沿用聚合影院现有读数条样式（[CloudStoragesCinemaView.swift](file:///Users/lijialong/Documents/gitlab/photos/Sources/Luma/Features/Cloud/CloudStoragesCinemaView.swift) L186-228 `compactStats`）：已识别 / 电影 / 剧集 / 待识别 / 续看五格，随来源选择器联动（全部 = 跨盘合计，锁定 = 单盘数）。
+沿用聚合影院现有读数条样式（[CloudStoragesCinemaView.swift](../../Sources/Luma/Features/Cloud/CloudStoragesCinemaView.swift) L186-228 `compactStats`）：已识别 / 电影 / 剧集 / 待识别 / 续看五格，随来源选择器联动（全部 = 跨盘合计，锁定 = 单盘数）。
 
 ---
 
@@ -230,11 +230,11 @@ CinemaScope（扩展）
 
 | 改动 | 文件 | 性质 |
 | --- | --- | --- |
-| `CinemaScope` 增聚合 case | [CinemaModels.swift](file:///Users/lijialong/Documents/gitlab/photos/Sources/LumaDomain/CinemaModels.swift) L146-149 | Domain，package 可见 |
+| `CinemaScope` 增聚合 case | [CinemaModels.swift](../../Sources/LumaDomain/CinemaModels.swift) L146-149 | Domain，package 可见 |
 | 聚合快照 + 缓存 + 跨盘筛选 | `Store/Cinema/LibraryStore+CinemaBrowse.swift` 新增 aggregate 分支（建议拆 `+CinemaAggregate.swift` 新文件） | Store |
 | 影院页支持聚合作用域 + 来源徽章 | `Features/Cinema/CinemaLibraryView.swift` 及扩展（徽章组件建议 `CinemaAggregateBadges.swift` 新文件） | UI |
 | 控制台来源选择器 | `CinemaToolbarConsole.swift`（新增段位，注意行数） | UI |
-| 侧边栏入口收敛（每盘「影院」行删除 + 分区层「影院」固定行 + 主点击 / 右键直达） | [CloudMountSidebarRow.swift](file:///Users/lijialong/Documents/gitlab/photos/Sources/Luma/Features/Sidebar/CloudMountSidebarRow.swift) L191-194（主点击重定向）、[CloudMountDetailView.swift](file:///Users/lijialong/Documents/gitlab/photos/Sources/Luma/Features/Sidebar/CloudMountDetailView.swift)（删 `cinemaRow` L127-175 及 L21-22 树注释）、`SidebarView`（网络存储分区固定行） | UI |
+| 侧边栏入口收敛（每盘「影院」行删除 + 分区层「影院」固定行 + 主点击 / 右键直达） | [CloudMountSidebarRow.swift](../../Sources/Luma/Features/Sidebar/CloudMountSidebarRow.swift) L191-194（主点击重定向）、[CloudMountDetailView.swift](../../Sources/Luma/Features/Sidebar/CloudMountDetailView.swift)（删 `cinemaRow` L127-175 及 L21-22 树注释）、`SidebarView`（网络存储分区固定行） | UI |
 | Hub 影院分页指向聚合视图 | `CloudStoragesHub.swift` L52-70 | UI |
 | `.cloudCinema` 重定向 | `GalleryView+Content.swift` `.cloudCinema` 分发 | UI |
 | 刮削队列 | `LibraryStore+Cinema.swift`（`startCinemaScrape` 扩展聚合入口） | Store |

@@ -27,7 +27,7 @@ import time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-DEFAULT_APP = ROOT / "Luma.app"
+DEFAULT_APP = ROOT / "build/Luma.app"
 DEFAULT_SCENES = "grid-square,grid-actual,grid-masonry,cinema-wall,catalog-channel"
 DEFAULT_LOG = Path.home() / "Library/Logs/Luma/diagnostics.log"
 

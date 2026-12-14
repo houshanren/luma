@@ -79,6 +79,10 @@ final class IPTVBrowserModel {
     var channelSourceFilterID: UUID?
     /// 按省份聚合时的省份筛选；与 `groupFilter` 互斥，切分组方式时清空。
     var provinceFilter: String?
+    /// 所在地省份（IP 归属地）：地方台面板把它排在第一位，与电视端一致。
+    var homeProvince: String?
+    /// 归属地正在联网探测：只用来防重复请求，不参与界面刷新。
+    @ObservationIgnored var isLoadingHomeRegion = false
     /// 按国家 / 地区聚合时的国家筛选；与另外两种分组方式互斥。
     var countryFilter: String?
     /// 频道墙分组方式，写进 SQLite，下次进入沿用。
@@ -169,6 +173,8 @@ final class IPTVBrowserModel {
     @ObservationIgnored var knownLinesRevision = -1
     /// EPG 数据版本：节目单刷新后清空按频道 / 按天的节目缓存。
     var epgRevision = 0
+    /// 正在预热的「央视频道|日期」：避免节目单页反复触发同一批官方回看请求。
+    @ObservationIgnored var cntvPrefetching = Set<String>()
     /// 频道 id -> 命中的 EPG 频道 id 列表。
     @ObservationIgnored var epgKeyCache: [String: [String]] = [:]
     /// 频道 id -> 合并后的节目。

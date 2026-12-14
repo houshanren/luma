@@ -180,10 +180,14 @@ extension VideoPlayerStage {
             }
             videoSize = probe.size
             waitingStage = .starting
+            // 直播 HLS 也要标成 live：否则回看/直播会跑片尾、剩余预热与进度写回。
+            if playbackMode == .live { playbackSession.playbackMode = .live }
             model.load(url: source.url, options: assetOptions, probe: probe, autoplay: autoplay,
                        loop: settings.loopVideoByDefault, muted: settings.muteVideoByDefault,
                        startAt: resumeOffset, forwardBufferDuration: startupForwardBuffer,
-                       startsImmediately: playbackMode == .live)
+                       startsImmediately: playbackMode == .live,
+                       // 直播停在离实播边缘 9 秒（电视端同一口径）；回看不设，回看要能贴着自己选的时间播。
+                       liveEdgeOffset: tvPlaybackChannel.map { $0.isCatchUp ? nil : LivePlaybackTuning.edgeOffset } ?? nil)
             playbackSession.markResumeApplied(playbackSession.resumeIsProgress && (resumeOffset ?? 0) > 3)
             hasLoadedVideo = true
             isPreparing = false

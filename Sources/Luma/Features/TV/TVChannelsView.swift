@@ -79,6 +79,10 @@ struct TVChannelsView: View {
             // 侧边栏已经指定了源时，页内的源筛选没有意义，清掉避免「两个源」互相打架。
             tv.channelSourceFilterID = nil
         }
+        .task {
+            // 地方台面板的「所在地置顶」：缓存命中就立即生效，过期了再后台探测。
+            tv.loadHomeRegionIfNeeded()
+        }
     }
 
     /// 页内源筛选后的分区：保留原来的分组与排序，只把别的源剔掉。
@@ -189,7 +193,11 @@ struct TVChannelsView: View {
                             .fill(TVBrand.hairline)
                             .frame(width: 1, height: 16)
                             .padding(.horizontal, 2)
-                        filterChip(nil)
+                        // 地方台面板不给「全部」胶囊：第一颗就是所在地省份，
+                        // 再点一次已选中的省份即回到「全部省份」。
+                        if tv.effectiveGroupingMode != .province {
+                            filterChip(nil)
+                        }
                         ForEach(tv.filterOptions, id: \.self) { option in
                             filterChip(option)
                         }
@@ -330,7 +338,8 @@ struct TVChannelsView: View {
                 tv.quickFilter = nil
                 switch mode {
                 case .province:
-                    tv.provinceFilter = option
+                    // 没有「全部」胶囊：再点一次当前省份就取消筛选。
+                    tv.provinceFilter = tv.provinceFilter == option ? nil : option
                 case .country:
                     tv.countryFilter = option
                 case .category:
@@ -466,7 +475,7 @@ struct TVChannelsView: View {
                                         TVChannelTile(store: store,
                                                       tv: tv,
                                                       channel: channel,
-                                                      number: tv.channelNumber(for: channel),
+                                                      number: tv.channelNumberLabel(for: channel),
                                                       isPlaying: playingChannelID == channel.id,
                                                       isCursor: cursorChannelID == channel.id)
                                             .equatable()
@@ -519,7 +528,7 @@ struct TVChannelsView: View {
                             if !collapsedGroups.contains(section.group) { VStack(spacing: 1) {
                                 ForEach(section.channels) { channel in
                                     TVChannelRow(channel: channel,
-                                                 number: tv.channelNumber(for: channel),
+                                                 number: tv.channelNumberLabel(for: channel),
                                                  isPlaying: playingChannelID == channel.id,
                                                  isCursor: cursorChannelID == channel.id) {
                                         store.openTVChannel(channel)
@@ -616,7 +625,8 @@ struct TVChannelsView: View {
 struct TVChannelRow: View {
     @Environment(IPTVBrowserModel.self) private var tv
     let channel: TVChannel
-    let number: Int
+    /// 清单里写死的台号（`05+` 这类直接显示原文）。
+    let number: String
     let isPlaying: Bool
     /// 键盘游标停在这一行：底色与左侧竖条高亮，回车 / 空格播放。
     let isCursor: Bool
@@ -657,7 +667,7 @@ struct TVChannelRow: View {
                 .fill(isPlaying ? TVBrand.wave : (isCursor ? TVBrand.gold : Color.clear))
                 .frame(width: 2, height: 22)
 
-            Text(String(format: "%02d", number))
+            Text(number)
                 .font(.system(size: 10, weight: .bold, design: .monospaced))
                 .foregroundStyle(isPlaying ? TVBrand.wave : Color.secondary)
                 .frame(width: 30, alignment: .leading)

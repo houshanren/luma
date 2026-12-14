@@ -12,9 +12,6 @@ import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -50,14 +47,12 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -81,7 +76,7 @@ import java.util.Locale
 
 /// 直播时左右键各开一块贴在左边的面板，三者互斥；「我的」仍然在右侧。
 /// 信号源单独成块（只做换线），节目单是另一块（一条时间线看已播 / 直播 / 待播）。
-enum class LivePanel { Channels, Signal, Guide }
+enum class LivePanel { Channels, Signal, Guide, Tonight }
 
 /// 台标：先读本地仓库（`files/logos`），没有才按「源里的 tvg-logo → 公共台标库」下一次并存盘。
 /// 源里一半台标是白色 / 浅色透明 PNG，固定底色必然撞色：
@@ -94,7 +89,12 @@ fun ChannelLogo(url: String?, name: String, size: Dp, corner: Dp = 9.dp) {
     // 本地文件优先：换源、断网、清图片缓存之后，台标都还在。
     var file by remember(name) { mutableStateOf(TvLogoStore.cached(context, name)) }
     // true = 亮台标（要深底）；false = 暗台标（要浅底）；null = 还没采样 / 没有可见像素。
-    var bright by remember(name) { mutableStateOf(file?.let { LogoPlate.bright(it.absolutePath) }) }
+    // 采样要解一张图，别放在首帧里做——节目指南一打开就要用它，解图会把这一帧拖住。
+    var bright by remember(name) { mutableStateOf<Boolean?>(null) }
+    LaunchedEffect(file) {
+        val current = file ?: return@LaunchedEffect
+        bright = withContext(Dispatchers.IO) { LogoPlate.bright(current.absolutePath) }
+    }
     LaunchedEffect(name, url) {
         if (file != null) return@LaunchedEffect
         val saved = withContext(Dispatchers.IO) {
@@ -105,10 +105,7 @@ fun ChannelLogo(url: String?, name: String, size: Dp, corner: Dp = 9.dp) {
                 listOfNotNull(url?.takeIf { it.isNotBlank() }) + TvLogoKit.urlsFor(name),
             )
         }
-        if (saved != null) {
-            file = saved
-            bright = withContext(Dispatchers.IO) { LogoPlate.bright(saved.absolutePath) }
-        }
+        if (saved != null) file = saved
     }
     val monogram = file == null
     val tint = remember(name) { monogramColor(name) }
@@ -204,50 +201,6 @@ private val MONOGRAM_TINTS = listOf(
 private fun monogramColor(name: String): Color {
     val index = (name.hashCode().absoluteValue) % MONOGRAM_TINTS.size
     return parseHexColor(MONOGRAM_TINTS[index]) ?: Color(0xFF2F6FD0)
-}
-
-/// 直播时的右上角入口：只留一个「我的」，不再把「我 / 菜单键」三样东西堆在一起。
-@Composable
-fun TvMeChip(onOpen: () -> Unit, modifier: Modifier = Modifier, focusable: Boolean = true) {
-    val palette = LocalTvPalette.current
-    var focused by remember { mutableStateOf(false) }
-    Row(
-        modifier
-            .clip(RoundedCornerShape(999.dp))
-            .background(if (focused) palette.accent else Color(0x99000000))
-            .border(1.5.dp, if (focused) Color.White else Color(0x33FFFFFF), RoundedCornerShape(999.dp))
-            // 面板打开时这颗胶囊被盖在下面：它不能再是焦点目标，
-            // 否则右键会把焦点吸到看不见的它身上（选择框回不来）。
-            // 注意 clickable 自带可聚焦，所以关闭时要整块换成只响应触摸的 pointerInput。
-            .then(
-                if (focusable) {
-                    Modifier.clickable(
-                        indication = null,
-                        interactionSource = remember { MutableInteractionSource() },
-                        onClick = onOpen,
-                    )
-                } else {
-                    Modifier.pointerInput(Unit) { detectTapGestures { onOpen() } }
-                },
-            )
-            .onFocusChanged { focused = it.isFocused }
-            .padding(horizontal = 14.dp, vertical = 7.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Box(
-            Modifier
-                .size(8.dp)
-                .clip(CircleShape)
-                .background(if (focused) palette.accentInk else Color.White),
-        )
-        Spacer(Modifier.width(7.dp))
-        Text(
-            "我的",
-            fontSize = 11.sp,
-            fontWeight = FontWeight.SemiBold,
-            color = if (focused) palette.accentInk else Color.White,
-        )
-    }
 }
 
 /// 直播顶部「正在播放」：平铺在画面上，不做卡片、不做渐变阴影。
@@ -397,7 +350,7 @@ fun TvBookingReminder(
 @Composable
 fun TvKeyCoachBar(modifier: Modifier = Modifier) {
     Row(modifier, verticalAlignment = Alignment.CenterVertically) {
-        listOf("↑↓ 换台", "长按 ↑ 回上一个台", "← 频道", "→ 信号源（连按换线）", "OK 节目单", "音效键 声音", "菜单 我的").forEachIndexed { index, text ->
+        listOf("↑↓ 换台", "长按 ↑ 回上一个台", "← 频道", "→ 节目指南（按住 信号源）", "OK 节目单", "音效键 声音", "菜单 我的").forEachIndexed { index, text ->
             if (index > 0) {
                 Text("·", fontSize = 10.sp, color = Color(0x66FFFFFF), modifier = Modifier.padding(horizontal = 8.dp))
             }

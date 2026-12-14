@@ -9,7 +9,7 @@
 
   <ItemGroup>
     <!-- 契约单一真源：由 Tools/contract/gen_csharp.py 从 LumaDomain 的 Codable 生成，不手写。 -->
-    <Compile Include="..\..\Contract\csharp\LumaContract.cs" Link="Contract\LumaContract.cs" />
+    <Compile Include="..\..\Generated\Contract\csharp\LumaContract.cs" Link="Contract\LumaContract.cs" />
   </ItemGroup>
 
 </Project>

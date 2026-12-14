@@ -18,6 +18,10 @@ public struct M3UEntry: Hashable, Sendable {
     public var catchUpSource: String?
     /// 回看天数（`catchup-days`）。
     public var catchUpDays: Int?
+    /// 清单里写死的台号（`tvg-chno` / `channel-number`）：显示顺序、台卡与数字键直选都以它为准。
+    public var channelNumber: String?
+    /// 节目单相对本地时间的平移分钟数（`tvg-shift`，有些地方台的 EPG 按别的时区排）。
+    public var epgShiftMinutes: Int?
 
     public init(name: String,
                 rawName: String? = nil,
@@ -28,7 +32,9 @@ public struct M3UEntry: Hashable, Sendable {
                 headers: [String: String] = [:],
                 isHLS: Bool = false,
                 catchUpSource: String? = nil,
-                catchUpDays: Int? = nil) {
+                catchUpDays: Int? = nil,
+                channelNumber: String? = nil,
+                epgShiftMinutes: Int? = nil) {
         self.name = name
         self.rawName = rawName ?? name
         self.tvgID = tvgID
@@ -39,6 +45,8 @@ public struct M3UEntry: Hashable, Sendable {
         self.isHLS = isHLS
         self.catchUpSource = catchUpSource
         self.catchUpDays = catchUpDays
+        self.channelNumber = channelNumber
+        self.epgShiftMinutes = epgShiftMinutes
     }
 }
 
@@ -127,7 +135,9 @@ public enum M3UPlaylist {
                                     headers: item.headers,
                                     isHLS: isHLS(line),
                                     catchUpSource: item.catchUpSource,
-                                    catchUpDays: item.catchUpDays))
+                                    catchUpDays: item.catchUpDays,
+                                    channelNumber: item.channelNumber,
+                                    epgShiftMinutes: item.epgShiftMinutes))
         }
         return entries
     }
@@ -142,6 +152,8 @@ public enum M3UPlaylist {
         var headers: [String: String] = [:]
         var catchUpSource: String?
         var catchUpDays: Int?
+        var channelNumber: String?
+        var epgShiftMinutes: Int?
     }
 
     /// `#EXTM3U` 头部声明的全局回看默认值。
@@ -180,12 +192,24 @@ public enum M3UPlaylist {
         pending.groupTitle = values["group-title"].flatMap { $0.isEmpty ? nil : $0 }
         pending.catchUpSource = values["catchup-source"].flatMap { $0.isEmpty ? nil : $0 }
         pending.catchUpDays = values["catchup-days"].flatMap { Int($0) }
+        // 台号写死在清单里：显示顺序、台卡与数字键直选共用这一个号，App 不再按列表下标算。
+        pending.channelNumber = (values["tvg-chno"] ?? values["channel-number"])
+            .flatMap { $0.trimmingCharacters(in: .whitespaces) }
+            .flatMap { $0.isEmpty ? nil : $0 }
+        // 有的地方台 EPG 按别的时区排：`tvg-shift="-60"` 表示节目单整体提前一小时。
+        pending.epgShiftMinutes = values["tvg-shift"].flatMap { Int($0.trimmingCharacters(in: .whitespaces)) }
         // APTV 等列表把 UA / Referer 直接写在 EXTINF 属性里，与 EXTVLCOPT 等价。
         if let userAgent = values["http-user-agent"], !userAgent.isEmpty {
             pending.headers["User-Agent"] = userAgent
+        } else if let catchupAgent = values["catchup-user-agent"], !catchupAgent.isEmpty {
+            // 回看专用 UA：清单只给回看声明时也带上，省得回看地址 403。
+            pending.headers["User-Agent"] = catchupAgent
         }
         if let referer = values["http-referer"] ?? values["http-referrer"], !referer.isEmpty {
             pending.headers["Referer"] = referer
+        } else if let catchupReferer = values["catchup-referrer"] ?? values["catchup-referer"],
+                  !catchupReferer.isEmpty {
+            pending.headers["Referer"] = catchupReferer
         }
         return pending
     }
@@ -253,10 +277,14 @@ public enum M3UPlaylist {
     /// 保留评分最高的作为主线路，其余按分数排序放进 `alternateEntries` 供播放失败顺延。
     public static func bestChannels(from entries: [M3UEntry]) -> [M3UChannelCandidate] {
         var grouped: [String: [M3UChannelCandidate]] = [:]
+        // 清单行序就是展示顺序（台号也是按这个顺序发的）：记住每台第一次出现的位次，
+        // 输出时按它排，不按台名重排——否则「按台号显示的顺序」在解析这一步就被打乱了。
+        var order: [String: Int] = [:]
         for entry in entries {
             guard isPlayableURL(entry.url) else { continue }
             let quality = qualityValue(entry.rawName)
             let key = dedupeKey(entry)
+            if order[key] == nil { order[key] = order.count }
             let candidate = M3UChannelCandidate(key: key,
                                                 name: entry.name,
                                                 groupTitle: entry.groupTitle,
@@ -281,6 +309,14 @@ public enum M3UPlaylist {
                 if best.entry.catchUpDays == nil { best.entry.catchUpDays = donor.entry.catchUpDays }
                 if best.entry.tvgID == nil { best.entry.tvgID = donor.entry.tvgID }
             }
+            // 台号 / 节目单平移属于频道：挑中的线路没写就从同台其它线路补。
+            if best.entry.channelNumber == nil,
+               let donor = sorted.first(where: { ($0.entry.channelNumber ?? "").isEmpty == false }) {
+                best.entry.channelNumber = donor.entry.channelNumber
+            }
+            if best.entry.epgShiftMinutes == nil {
+                best.entry.epgShiftMinutes = sorted.compactMap(\.entry.epgShiftMinutes).first
+            }
             var seen = Set<String>([best.entry.url])
             var alternates: [M3UEntry] = []
             for candidate in sorted.dropFirst() where seen.insert(candidate.entry.url).inserted {
@@ -291,10 +327,7 @@ public enum M3UPlaylist {
             best.lineCount = max(1, 1 + alternates.count)
             result.append(best)
         }
-        return result.sorted {
-            if $0.name != $1.name { return $0.name.localizedStandardCompare($1.name) == .orderedAscending }
-            return $0.key < $1.key
-        }
+        return result.sorted { (order[$0.key] ?? Int.max) < (order[$1.key] ?? Int.max) }
     }
 
     /// 回看模板按「声明它的线路」展开：`?playseek=…` 这类相对写法必须以那条线路的

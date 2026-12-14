@@ -376,8 +376,9 @@ struct NetworkCinemaHubView: View {
                 } else {
                     filterBar
                     statusLine
-                    if model.isLoading && model.items.isEmpty {
-                        loadingState("正在读取各影视源…")
+                    if model.items.isEmpty, model.listPhase.isLoading {
+                        // 加载 / 空页自动重试共用同一句提示。
+                        loadingState(model.listPhase.note ?? "正在读取各影视源…")
                     } else if let error = model.error, visibleItems.isEmpty {
                         errorState(error)
                     } else if visibleItems.isEmpty {
@@ -433,8 +434,11 @@ struct NetworkCinemaHubView: View {
                                                              symbol: "arrow.clockwise") {
                                        retryFocusedSearch()
                                    }])
-                } else if model.isLoading && model.items.isEmpty {
-                    focusedSkeleton
+                } else if model.items.isEmpty, model.listPhase.isLoading {
+                    // 与网络资源频道页同一套：骨架 + 「正在加载 / 正在重试（n/2）」。
+                    LumaListLoadingState(phase: model.listPhase) {
+                        focusedSkeleton
+                    }
                 } else if let error = model.error, visibleItems.isEmpty {
                     focusedErrorState(error)
                 } else if visibleItems.isEmpty, model.isSourceSearchActive {
@@ -447,8 +451,8 @@ struct NetworkCinemaHubView: View {
                                    }])
                 } else if visibleItems.isEmpty {
                     LumaEmptyState(symbol: "rectangle.on.rectangle.slash",
-                                   title: "这一页没有内容",
-                                   message: "可以换一个分类，或点右上角刷新重试。",
+                                   title: "站点这次没有返回内容",
+                                   message: "已经自动重试两次，多半是被站点限流；点「重试」再拉一次。",
                                    actions: [LumaEmptyAction(title: "重试",
                                                              symbol: "arrow.clockwise") {
                                        reloadFocused(force: true)
@@ -943,15 +947,29 @@ struct NetworkCinemaHubView: View {
             Image(systemName: "film.stack")
                 .font(.system(size: 38, weight: .ultraLight))
                 .foregroundStyle(.tertiary)
-            Text("这个分页暂时没有内容")
+            Text("站点这次没有返回内容")
                 .font(.system(size: 15, weight: .semibold))
-            Text("换个分页、清除筛选，或到「网络资源」里检查源是否返回了对应分类。")
+            Text("已经自动重试两次，多半是被站点限流；点「重试」再拉一次。")
                 .font(.system(size: 12))
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
                 .frame(maxWidth: 440)
             if activeFilterCount > 0 {
                 Button("清除筛选") { clearFilters() }
+            } else {
+                Button("重试") {
+                    if let source = focusedSource {
+                        model.reloadFocused(source: source,
+                                            category: focusedSelectedCategory,
+                                            tmdb: store.tmdbClient(),
+                                            force: true)
+                    } else {
+                        model.reload(sources: activeSources,
+                                     tab: store.networkCinemaTab,
+                                     tmdb: store.tmdbClient(),
+                                     force: true)
+                    }
+                }
             }
         }
         .frame(maxWidth: .infinity)

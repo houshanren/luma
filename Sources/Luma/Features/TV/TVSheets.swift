@@ -110,7 +110,7 @@ struct TVMultiviewSheet: View {
                            startPoint: .top, endPoint: .center)
                 .allowsHitTesting(false)
             HStack(spacing: 6) {
-                Text(String(format: "%02d", tv.channelNumber(for: channel)))
+                Text(tv.channelNumberLabel(for: channel))
                     .font(.system(size: 10, weight: .bold, design: .monospaced))
                     .foregroundStyle(focused ? TVBrand.gold : .white.opacity(0.7))
                 Text(channel.name)
@@ -359,7 +359,7 @@ struct TVSubscriptionsSheet: View {
     private func subscriptionRow(channel: TVChannel, program: TVEPGProgram) -> some View {
         let live = program.isLive
         let past = program.end <= Date()
-        let canCatchUp = past && !(channel.catchUpSource ?? "").isEmpty
+        let canCatchUp = tv.canCatchUp(channel, program)
         let reminded = tv.isReminded(program)
         return HStack(spacing: 12) {
             VStack(spacing: 1) {

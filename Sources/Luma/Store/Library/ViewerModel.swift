@@ -19,8 +19,6 @@ final class ViewerModel {
     var videoQuarterTurns = 0
     /// 电视节目单抽屉：窗口工具栏与画面内 OSD 共用同一份开合状态。
     var tvGuideShown = false
-    /// 电视时移：暂停直播后回看刚过去的画面；窗口工具栏与画面 OSD 共用。
-    var tvTimeshiftActive = false
     /// 睡眠定时剩余分钟：nil 表示未开启；窗口工具栏与画面 OSD 共用。
     var tvSleepMinutes: Int?
     /// 查看器级后台任务（目前只有睡眠定时）统一登记在这里。
@@ -34,7 +32,7 @@ final class ViewerModel {
         playbackSession = PlaybackSession(engine: player, environment: .luma)
     }
 
-    // MARK: - 电视直播：时移 / 睡眠
+    // MARK: - 电视直播：睡眠
 
     /// 睡眠定时：30 / 60 / 90 分钟后渐隐音量并暂停。
     func startTVSleepTimer(minutes: Int) {

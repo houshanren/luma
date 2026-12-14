@@ -86,6 +86,8 @@ extension GalleryView {
             case .networkCinema:
                 NetworkCinemaHubView()
                     .environment(store.networkCinemaModel)
+            case .torrents:
+                TorrentPage()
             case .atlas:
                 AtlasHubView()
             case .people, .systemPeople:

@@ -31,16 +31,16 @@
 
 | 模块 | 落地内容 | 证据 |
 | --- | --- | --- |
-| 视频运行时 | 发布包优先打包 ffmpeg-full 9.0.2 + libplacebo + MoltenVK（含全部 dylib）；缺失时回退静态 8.0.git | [build.sh](file:///Users/lijialong/Documents/gitlab/photos/build.sh#L105-L132)、`Vendor/ffmpeg-dv/VERSIONS.txt` |
-| 杜比视界 P5 | libplacebo 链应用 DOVI RPU（`apply_dolbyvision=1`），并在 GPU 内顺带缩放 | [PlaybackFilters.swift](file:///Users/lijialong/Documents/gitlab/photos/Sources/PlaybackCore/PlaybackFilters.swift#L20-L37) |
-| Vulkan 初始化 | 子进程注入 `VK_ICD_FILENAMES`；启动 2 秒后后台预热一次 libplacebo 滤镜图 | [VideoSupport.swift](file:///Users/lijialong/Documents/gitlab/photos/Sources/Luma/Services/Media/VideoSupport.swift#L62-L92)、[FFmpegPrewarm.swift](file:///Users/lijialong/Documents/gitlab/photos/Sources/Luma/Services/Media/FFmpegPrewarm.swift#L1-L45) |
-| 转码档位 | `TranscodeProfile` 按「宽 × 高 × 帧率」限制输出像素率，4K60 降到 1440p；码率随输出高度查表 | [TranscodeProfile.swift](file:///Users/lijialong/Documents/gitlab/photos/Sources/PlaybackCore/TranscodeProfile.swift#L1-L83) |
-| 播放 / 离线转码 | 两条链路都改用 `h264_videotoolbox` + `TranscodeProfile`；非 HDR 转码也按档位缩放 | [StreamPlanner.swift](file:///Users/lijialong/Documents/gitlab/photos/Sources/PlaybackCore/StreamPlanner.swift#L205-L242)、[VideoSupport.swift](file:///Users/lijialong/Documents/gitlab/photos/Sources/Luma/Services/Media/VideoSupport.swift#L795-L845) |
-| 杜比视界策略 | HDR 屏 `automatic` 保留 `dvh1` 交给系统解码；SDR 屏才映射。系统拒绝时按起流失败自动降级 | [VideoPlayback.swift](file:///Users/lijialong/Documents/gitlab/photos/Sources/Luma/Features/Viewer/VideoPlayback.swift#L1308-L1338) |
-| zscale 回退修复 | 色调映射前用 `setparams` 把探测到的色彩参数写回帧；修复 ffmpeg 9 下 `no path between colorspaces` | [PlaybackFilters.swift](file:///Users/lijialong/Documents/gitlab/photos/Sources/PlaybackCore/PlaybackFilters.swift#L20-L58) |
-| 音频直通 | `copyableAudioCodecs` 已加入 `ac3 / eac3`；DTS / TrueHD 仍重编码 | [StreamPlanner.swift](file:///Users/lijialong/Documents/gitlab/photos/Sources/PlaybackCore/StreamPlanner.swift#L96-L100) |
-| 网络缓冲 | 省流 / 均衡 / 流畅三档；默认流畅；远端按实测吞吐自适应降档 / 恢复 | [BufferProfile.swift](file:///Users/lijialong/Documents/gitlab/photos/Sources/PlaybackCore/BufferProfile.swift)、[BufferAdaptationState.swift](file:///Users/lijialong/Documents/gitlab/photos/Sources/PlaybackCore/BufferAdaptationState.swift) |
-| 测试 | `LumaCoreChecks` 增加降档、码率、libplacebo 链尺寸、`setparams`、AC-3 直通断言 | [main.swift](file:///Users/lijialong/Documents/gitlab/photos/Tests/LumaCoreChecks/main.swift#L422-L470) |
+| 视频运行时 | 发布包优先打包 ffmpeg-full 9.0.2 + libplacebo + MoltenVK（含全部 dylib）；缺失时回退静态 8.0.git | [build.sh](../../build.sh#L105-L132)、`Vendor/ffmpeg-dv/VERSIONS.txt` |
+| 杜比视界 P5 | libplacebo 链应用 DOVI RPU（`apply_dolbyvision=1`），并在 GPU 内顺带缩放 | [PlaybackFilters.swift](../../Sources/PlaybackCore/PlaybackFilters.swift#L20-L37) |
+| Vulkan 初始化 | 子进程注入 `VK_ICD_FILENAMES`；启动 2 秒后后台预热一次 libplacebo 滤镜图 | [VideoSupport.swift](../../Sources/Luma/Services/Media/VideoSupport.swift#L62-L92)、[FFmpegPrewarm.swift](../../Sources/Luma/Services/Media/FFmpegPrewarm.swift#L1-L45) |
+| 转码档位 | `TranscodeProfile` 按「宽 × 高 × 帧率」限制输出像素率，4K60 降到 1440p；码率随输出高度查表 | [TranscodeProfile.swift](../../Sources/PlaybackCore/TranscodeProfile.swift#L1-L83) |
+| 播放 / 离线转码 | 两条链路都改用 `h264_videotoolbox` + `TranscodeProfile`；非 HDR 转码也按档位缩放 | [StreamPlanner.swift](../../Sources/PlaybackCore/StreamPlanner.swift#L205-L242)、[VideoSupport.swift](../../Sources/Luma/Services/Media/VideoSupport.swift#L795-L845) |
+| 杜比视界策略 | HDR 屏 `automatic` 保留 `dvh1` 交给系统解码；SDR 屏才映射。系统拒绝时按起流失败自动降级 | [VideoPlayback.swift](../../Sources/Luma/Features/Viewer/VideoPlayback.swift#L1308-L1338) |
+| zscale 回退修复 | 色调映射前用 `setparams` 把探测到的色彩参数写回帧；修复 ffmpeg 9 下 `no path between colorspaces` | [PlaybackFilters.swift](../../Sources/PlaybackCore/PlaybackFilters.swift#L20-L58) |
+| 音频直通 | `copyableAudioCodecs` 已加入 `ac3 / eac3`；DTS / TrueHD 仍重编码 | [StreamPlanner.swift](../../Sources/PlaybackCore/StreamPlanner.swift#L96-L100) |
+| 网络缓冲 | 省流 / 均衡 / 流畅三档；默认流畅；远端按实测吞吐自适应降档 / 恢复 | [BufferProfile.swift](../../Sources/PlaybackCore/BufferProfile.swift)、[BufferAdaptationState.swift](../../Sources/PlaybackCore/BufferAdaptationState.swift) |
+| 测试 | `LumaCoreChecks` 增加降档、码率、libplacebo 链尺寸、`setparams`、AC-3 直通断言 | [main.swift](../../Tests/LumaCoreChecks/main.swift#L422-L470) |
 
 **仍未落地**：`HDRPlaybackPlan`、硬件解码、多码率 ABR、云端自动挂载字幕。
 
@@ -145,27 +145,27 @@
 
 | 事实 | 位置 |
 | --- | --- |
-| ffmpeg 参数唯一构造点；重编码码率来自 `TranscodeProfile` | [StreamPlanner.swift](file:///Users/lijialong/Documents/gitlab/photos/Sources/PlaybackCore/StreamPlanner.swift#L118-L260) |
-| 可拷贝音频仅 `aac` / `alac` | [StreamPlanner.swift](file:///Users/lijialong/Documents/gitlab/photos/Sources/PlaybackCore/StreamPlanner.swift#L80-L98) |
-| 像素率降档：4K60 → 1440p；码率按输出高度查表 | [TranscodeProfile.swift](file:///Users/lijialong/Documents/gitlab/photos/Sources/PlaybackCore/TranscodeProfile.swift#L15-L83) |
-| 色调映射链支持输出尺寸；libplacebo 链内联 `w/h` | [PlaybackFilters.swift](file:///Users/lijialong/Documents/gitlab/photos/Sources/PlaybackCore/PlaybackFilters.swift#L20-L37) |
-| 缓存键仍只有 `photoID + burnSuffix`（尚未加策略签名） | [VideoStreamSession.swift](file:///Users/lijialong/Documents/gitlab/photos/Sources/PlaybackCore/VideoStreamSession.swift#L415-L427) |
-| 生成提前量 >600s 挂起、<180s 恢复 | [VideoStreamSession.swift](file:///Users/lijialong/Documents/gitlab/photos/Sources/PlaybackCore/VideoStreamSession.swift#L217-L251) |
-| 前向缓冲固定 8 秒 | [VideoPlayerModel.swift](file:///Users/lijialong/Documents/gitlab/photos/Sources/PlaybackCore/VideoPlayerModel.swift#L247-L251) |
-| readrate 本地 12 / 远端 6 | [StreamPlanner.swift](file:///Users/lijialong/Documents/gitlab/photos/Sources/PlaybackCore/StreamPlanner.swift#L125-L132) |
-| 远端 Range 代理：8MB 分块、预取 6、并发 6 | [RemoteRangeSource.swift](file:///Users/lijialong/Documents/gitlab/photos/Sources/PlaybackCore/RemoteRangeSource.swift#L20-L35) |
-| 卡顿自愈：12s 轻推、40s 重建流 | [PlaybackSession.swift](file:///Users/lijialong/Documents/gitlab/photos/Sources/PlaybackCore/PlaybackSession.swift#L230-L270) |
-| HDR 策略入口（含 DV P5 判断） | [VideoPlayback.swift](file:///Users/lijialong/Documents/gitlab/photos/Sources/Luma/Features/Viewer/VideoPlayback.swift#L1302-L1317) |
-| 离线转码已切 `h264_videotoolbox` + `TranscodeProfile` | [VideoSupport.swift](file:///Users/lijialong/Documents/gitlab/photos/Sources/Luma/Services/Media/VideoSupport.swift#L795-L838) |
-| 内置 ffmpeg 查找顺序与 MoltenVK 环境变量 | [VideoSupport.swift](file:///Users/lijialong/Documents/gitlab/photos/Sources/Luma/Services/Media/VideoSupport.swift#L45-L125) |
-| 启动后 libplacebo 预热 | [FFmpegPrewarm.swift](file:///Users/lijialong/Documents/gitlab/photos/Sources/Luma/Services/Media/FFmpegPrewarm.swift#L1-L45) |
-| 播放会话把帧率与源尺寸传给 `StreamRequest` | [PlaybackSession.swift](file:///Users/lijialong/Documents/gitlab/photos/Sources/PlaybackCore/PlaybackSession.swift#L370-L385) |
-| 仅按帧率切刷新率，不动 HDR 模式 | [DisplayModeMatcher.swift](file:///Users/lijialong/Documents/gitlab/photos/Sources/Luma/Services/Video/DisplayModeMatcher.swift#L14-L61) |
-| 画面只有「适应 / 填充」 | [VideoPlayback.swift](file:///Users/lijialong/Documents/gitlab/photos/Sources/Luma/Features/Viewer/VideoPlayback.swift#L1676-L1705) |
-| 内嵌字幕只挑「zh* / chi / zho / chs / cht / cn」，否则第一条 | [VideoPlayback.swift](file:///Users/lijialong/Documents/gitlab/photos/Sources/Luma/Features/Viewer/VideoPlayback.swift#L1264-L1279) |
-| 外挂字幕取文件名最短者 | [SubtitleLoader.swift](file:///Users/lijialong/Documents/gitlab/photos/Sources/Luma/Services/Video/SubtitleLoader.swift#L20-L45) |
-| 在线字幕搜索语言写死 `zh-cn,zh-tw` | [OpenSubtitlesClient.swift](file:///Users/lijialong/Documents/gitlab/photos/Sources/Luma/Services/Cinema/OpenSubtitlesClient.swift#L85-L100) |
-| 探测结构里没有 `field_order`、字幕 `disposition`、`forced` | [PlaybackModels.swift](file:///Users/lijialong/Documents/gitlab/photos/Sources/PlaybackCore/PlaybackModels.swift#L131-L163) |
+| ffmpeg 参数唯一构造点；重编码码率来自 `TranscodeProfile` | [StreamPlanner.swift](../../Sources/PlaybackCore/StreamPlanner.swift#L118-L260) |
+| 可拷贝音频仅 `aac` / `alac` | [StreamPlanner.swift](../../Sources/PlaybackCore/StreamPlanner.swift#L80-L98) |
+| 像素率降档：4K60 → 1440p；码率按输出高度查表 | [TranscodeProfile.swift](../../Sources/PlaybackCore/TranscodeProfile.swift#L15-L83) |
+| 色调映射链支持输出尺寸；libplacebo 链内联 `w/h` | [PlaybackFilters.swift](../../Sources/PlaybackCore/PlaybackFilters.swift#L20-L37) |
+| 缓存键仍只有 `photoID + burnSuffix`（尚未加策略签名） | [VideoStreamSession.swift](../../Sources/PlaybackCore/VideoStreamSession.swift#L415-L427) |
+| 生成提前量 >600s 挂起、<180s 恢复 | [VideoStreamSession.swift](../../Sources/PlaybackCore/VideoStreamSession.swift#L217-L251) |
+| 前向缓冲固定 8 秒 | [VideoPlayerModel.swift](../../Sources/PlaybackCore/VideoPlayerModel.swift#L247-L251) |
+| readrate 本地 12 / 远端 6 | [StreamPlanner.swift](../../Sources/PlaybackCore/StreamPlanner.swift#L125-L132) |
+| 远端 Range 代理：8MB 分块、预取 6、并发 6 | [RemoteRangeSource.swift](../../Sources/PlaybackCore/RemoteRangeSource.swift#L20-L35) |
+| 卡顿自愈：12s 轻推、40s 重建流 | [PlaybackSession.swift](../../Sources/PlaybackCore/PlaybackSession.swift#L230-L270) |
+| HDR 策略入口（含 DV P5 判断） | [VideoPlayback.swift](../../Sources/Luma/Features/Viewer/VideoPlayback.swift#L1302-L1317) |
+| 离线转码已切 `h264_videotoolbox` + `TranscodeProfile` | [VideoSupport.swift](../../Sources/Luma/Services/Media/VideoSupport.swift#L795-L838) |
+| 内置 ffmpeg 查找顺序与 MoltenVK 环境变量 | [VideoSupport.swift](../../Sources/Luma/Services/Media/VideoSupport.swift#L45-L125) |
+| 启动后 libplacebo 预热 | [FFmpegPrewarm.swift](../../Sources/Luma/Services/Media/FFmpegPrewarm.swift#L1-L45) |
+| 播放会话把帧率与源尺寸传给 `StreamRequest` | [PlaybackSession.swift](../../Sources/PlaybackCore/PlaybackSession.swift#L370-L385) |
+| 仅按帧率切刷新率，不动 HDR 模式 | [DisplayModeMatcher.swift](../../Sources/Luma/Services/Video/DisplayModeMatcher.swift#L14-L61) |
+| 画面只有「适应 / 填充」 | [VideoPlayback.swift](../../Sources/Luma/Features/Viewer/VideoPlayback.swift#L1676-L1705) |
+| 内嵌字幕只挑「zh* / chi / zho / chs / cht / cn」，否则第一条 | [VideoPlayback.swift](../../Sources/Luma/Features/Viewer/VideoPlayback.swift#L1264-L1279) |
+| 外挂字幕取文件名最短者 | [SubtitleLoader.swift](../../Sources/Luma/Services/Video/SubtitleLoader.swift#L20-L45) |
+| 在线字幕搜索语言写死 `zh-cn,zh-tw` | [OpenSubtitlesClient.swift](../../Sources/Luma/Services/Cinema/OpenSubtitlesClient.swift#L85-L100) |
+| 探测结构里没有 `field_order`、字幕 `disposition`、`forced` | [PlaybackModels.swift](../../Sources/PlaybackCore/PlaybackModels.swift#L131-L163) |
 
 ---
 
@@ -173,9 +173,9 @@
 
 ### 2.1 现状
 
-- 探测层已经能拿到：`color_primaries / color_transfer / color_space / color_range / codec_tag / DOVI side data / dv_profile`；Matroska 的 DOVI 配置还会用 ffmpeg 读一次文件头补齐 profile（[VideoSupport.swift](file:///Users/lijialong/Documents/gitlab/photos/Sources/Luma/Services/Media/VideoSupport.swift#L409-L468)）。
-- 色调映射：PQ / HLG 用 `zscale → linear → tonemap=hable → bt709`；杜比视界只有 `libplacebo` 才会应用 RPU（[PlaybackFilters.swift](file:///Users/lijialong/Documents/gitlab/photos/Sources/PlaybackCore/PlaybackFilters.swift#L5-L20)）。
-- 决策：`keepHDR` 直接保持原样；`toneMapSDR` 强制映射；`automatic` 在「DV P5 / 屏幕无 EDR」时映射（[VideoPlayback.swift](file:///Users/lijialong/Documents/gitlab/photos/Sources/Luma/Features/Viewer/VideoPlayback.swift#L1302-L1317)）。
+- 探测层已经能拿到：`color_primaries / color_transfer / color_space / color_range / codec_tag / DOVI side data / dv_profile`；Matroska 的 DOVI 配置还会用 ffmpeg 读一次文件头补齐 profile（[VideoSupport.swift](../../Sources/Luma/Services/Media/VideoSupport.swift#L409-L468)）。
+- 色调映射：PQ / HLG 用 `zscale → linear → tonemap=hable → bt709`；杜比视界只有 `libplacebo` 才会应用 RPU（[PlaybackFilters.swift](../../Sources/PlaybackCore/PlaybackFilters.swift#L5-L20)）。
+- 决策：`keepHDR` 直接保持原样；`toneMapSDR` 强制映射；`automatic` 在「DV P5 / 屏幕无 EDR」时映射（[VideoPlayback.swift](../../Sources/Luma/Features/Viewer/VideoPlayback.swift#L1302-L1317)）。
 - 已知事实与约束：
   1. **发布包已内置 libplacebo**（ffmpeg-full 9.0.2 + MoltenVK），DV P5 走 `libplacebo=apply_dolbyvision=1`；只有回退到静态 8.0.git 时才没有 RPU 映射。
   2. 决策仍写在 `VideoPlayback.needsToneMapping`：DV 且无 libplacebo 时直接返回 false（保持原样并提示），不会烘错颜色。
@@ -542,7 +542,7 @@ photoID + burnSuffix + plan.signature + version
 
 **顺序**：`bwdif → tone map → subtitles`。字幕烧录放在去隔行与色调映射之后，避免 SDR 字幕被二次映射变暗。
 
-> 当前代码仍是「字幕 → tone map」（[StreamPlanner.swift](file:///Users/lijialong/Documents/gitlab/photos/Sources/PlaybackCore/StreamPlanner.swift#L197-L221)），上表是待实现的目标顺序；改成「先映射、后烧录」后，HDR 烧录场景的字幕亮度会变化，需要目视验收。
+> 当前代码仍是「字幕 → tone map」（[StreamPlanner.swift](../../Sources/PlaybackCore/StreamPlanner.swift#L197-L221)），上表是待实现的目标顺序；改成「先映射、后烧录」后，HDR 烧录场景的字幕亮度会变化，需要目视验收。
 
 ### 5.3 画面比例
 
@@ -812,7 +812,7 @@ score = 语言排名权重 + 来源权重 + forced 权重 + default 权重
 
 | 编号 | 待验证项 | 方法 | 影响 | 状态 |
 | --- | --- | --- | --- | --- |
-| T1 | AVPlayer 对 fMP4 HLS 中 AC-3 / E-AC-3 的支持 | 生成 10s 片段，`AVPlayerItem` 检查 `audioOptions` 与实际出声 | 决定 AC-3 直通默认开关 | 已通过（轨道层面）：`itemTracks` 显示 `soun:ac-3` / `soun:ec-3` 且起播；见 [组合实测](file:///Users/lijialong/Documents/gitlab/photos/docs/playback/video-media-matrix-2026-11.md) |
+| T1 | AVPlayer 对 fMP4 HLS 中 AC-3 / E-AC-3 的支持 | 生成 10s 片段，`AVPlayerItem` 检查 `audioOptions` 与实际出声 | 决定 AC-3 直通默认开关 | 已通过（轨道层面）：`itemTracks` 显示 `soun:ac-3` / `soun:ec-3` 且起播；见 [组合实测](video-media-matrix-2026-11.md) |
 | T2 | E-AC-3 JOC（Atmos）元数据是否在 fMP4 中保留 | `ffprobe` 看 `profile` / side data；AVPlayer 实际输出 | 决定 Atmos 是否宣传为支持 | 待实测 |
 | T3 | `hevc_videotoolbox main10` 在目标 Mac 上的编码速度 | 4K HDR 样片 `-benchmark` | 决定性能 / 低功耗档默认编码器 | 待实测 |
 | T4 | `-hwaccel videotoolbox` + `hwdownload` 的净收益 | 同一 4K 样片对比软解 | 决定是否默认开启硬解 | 待实测 |
@@ -838,7 +838,7 @@ score = 语言排名权重 + 来源权重 + forced 权重 + default 权重
 | 2026-11-22 | T8 实测：AVPlayer 保留 DV RPU；DV P5 在 HDR 屏改为保留 remux；zscale 前置 `setparams` 修复；补 4K60 / HDR10 / 1080i / 音频样片基线；AC-3 / E-AC-3 直通白名单同步 |
 | 2026-11-22 | 网络缓冲三档落地：省流 / 均衡 / 流畅，默认流畅；前向缓冲、readrate、提前量、Range 预取全部由档位驱动，设置页可切换 |
 | 2026-11-22 | 远端缓冲自适应：按 Range 实测吞吐 + 生成领先量降档，恢复后升回设置档位；带冷却与滞回，本地盘 / SMB 不参与 |
-| 2026-11-22 | 组合实测后的修复：hev1 原生直读判定；多音轨 `LANGUAGE`；离线转码真实帧率；单音轨直通无音轨回退；`HTTPByteRange` 后缀 / HEAD；SDR 屏拒绝 HDR 缓存；播放中缓存不被容量清理删除；详见 [组合实测](file:///Users/lijialong/Documents/gitlab/photos/docs/playback/video-media-matrix-2026-11.md) |
+| 2026-11-22 | 组合实测后的修复：hev1 原生直读判定；多音轨 `LANGUAGE`；离线转码真实帧率；单音轨直通无音轨回退；`HTTPByteRange` 后缀 / HEAD；SDR 屏拒绝 HDR 缓存；播放中缓存不被容量清理删除；详见 [组合实测](video-media-matrix-2026-11.md) |
 | 2026-11-22 | 边界复核修复：上游 206 缺 `Content-Range` 不再把分片长度当总长；ffmpeg 非零退出不再被误判为源失败（保留 remux→transcode 降级）；缓存 SDR 判定改用播放器内生效的 HDR 策略；ffmpeg stderr 落盘失败改为 `nullDevice`；`stop()` 改用 `wasServingCache`；§4 音频状态与实测对齐（AC-3 / E-AC-3 / ALAC 直通、DTS/TrueHD→AC-3） |
 | 2026-11-22 | 音频逐轨策略 + 降混：`AudioPlaybackPlan` 逐条决定 copy / AC-3 / AAC，混合编码同会话（实测 master CODECS 为 `ac-3,mp4a.40.2`）；新增「自动 / 立体声」降混开关。转码编码可选 H.264 / HEVC / 低功耗 HEVC（实测 1080p60 4s 素材：H.264 1.92s、HEVC 3.49s、HEVC 低功耗 1.79s；HEVC fMP4 HLS 输出 `hvc1` / Main10 / `yuv420p10le`）。字幕偏好收尾：外挂候选按语言排序、在线搜索语言参数、forced / default 识别、按影片记忆手动选择；缓存键升至 v5 |
 | 2026-11-22 | 画面比例与显示方式：`VideoFramingGeometry` 纯几何布局；适应 / 填充 / 拉伸 / 原始像素 1:1；比例预设 16:9 / 4:3 / 2.35:1 / 1:1 + 上下左右平移与居中；控制条与顶栏共用画面菜单，A 键仍切适应 / 填充；布局断言全部通过 |

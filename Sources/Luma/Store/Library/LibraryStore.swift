@@ -573,6 +573,8 @@ final class LibraryStore {
     var showLibraryInfo = false
     var showKeywordManager = false
     var showShortcutHelp = false
+    /// 「打开磁力链接…」：走应用内的卡片，不再弹系统 NSAlert。
+    var showMagnetPrompt = false
     var showSlideshow = false {
         didSet {
             // 图集 / 地图这类外部上下文只在一次放映里有效，退出后清掉，避免下一次
@@ -1062,6 +1064,12 @@ final class LibraryStore {
     /// 当前从影院打开的视频条目：查看器内的播放进度会写回这条记录。
     var cinemaPlaybackEntry: CinemaEntry?
 
+    /// 直播自动字幕（识别 + 英译中）：整个 App 只维持一路，换台即停。
+    let liveSubtitle = LiveSubtitleController()
+
+    /// 功能依赖的统一闸门：缺运行时 / 模型时先提示，下载后自动开启。
+    let dependencyGate = DependencyGate()
+
     /// 网盘状态独立成模型（模型在 `AppEnvironment`）；这里保留同名转发，Store 扩展方法无需改动。
     var cloudModel: CloudBrowserModel { environment.cloudModel }
     /// 网络资源（影视源）状态：与网盘并列，但不参与图库索引与扫描。
@@ -1187,12 +1195,19 @@ final class LibraryStore {
     var tvLineTokens: [UUID: Int] = [:]
     /// 每个直播频道的固定目录三轮重试状态；回看与其他视频不创建。
     var tvLiveRetryStates: [UUID: TVLiveLineRetryState] = [:]
+    /// 本次播放累计的卡顿次数：播放器频道舱与信号页用来回答「这个台到底卡不卡」。
+    var tvLiveStallCounts: [UUID: Int] = [:]
+    /// 「小卡不断」已经主动换过一次线路的频道：每台只换一次，避免在几条烂线之间来回跳。
+    var tvSlowSwitchDone: Set<UUID> = []
     /// 每条线路的失败原因：失败卡片逐条列出「我的 IPTV · 线路 2 返回 403」。
     var tvLineFailureNotes: [UUID: [String: String]] = [:]
     /// 每条线路的请求头与协议：跨源并入的同名频道和主线路可能不同（HLS / HTTP-FLV）。
     var tvLineMetadata: [String: TVLineMetadata] = [:]
     /// 播放器可切换的线路清单：带平台归属与序号，按打开时的顺序稳定排列。
     var tvLineCatalogs: [UUID: [TVLineInfo]] = [:]
+    /// 换线后重新装片时跳过「最快线路」测速：测速结果会覆写状态机给的下一条，
+    /// 并把失败计数清零，导致永远走不到「全部线路已尝试」。
+    var tvSkipNextProbe: Set<UUID> = []
     /// 续播起播秒数：等播放器载入新分集后消费一次。
     var catalogPendingSeek: Double?
     /// 从网络资源详情页起播时记下的返回目标：关闭播放器后回到该详情，而不是频道列表。

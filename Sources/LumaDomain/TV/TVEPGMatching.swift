@@ -21,19 +21,19 @@ package enum TVEPGMatching {
                 base = String(base[..<dot])
             }
         }
-        return base.lowercased().filter { $0.isLetter || $0.isNumber }
+        return ChineseChannelNames.simplified(base).lowercased().filter { $0.isLetter || $0.isNumber }
     }
 
     /// 台名归一：去空白、连接符、括号说明与画质后缀，方便跨节目单比对。
     package static func nameKey(_ raw: String) -> String {
-        var value = raw.lowercased()
+        var value = ChineseChannelNames.simplified(raw).lowercased()
         value = value.replacingOccurrences(of: #"[（(][^）)]*[）)]"#,
                                            with: "",
                                            options: .regularExpression)
         for token in [" ", "-", "_", "　", "·", "高清", "超清", "标清", "hd", "sd"] {
             value = value.replacingOccurrences(of: token, with: "")
         }
-        return value
+        return ChineseChannelNames.canonical(value)
     }
 
     /// `short` 是否是 `long` 的前缀，且后面紧跟的是中文而不是字母 / 数字。
@@ -87,7 +87,17 @@ package enum TVEPGMatching {
         guard !data.programs.isEmpty else { return [] }
         let ids = channelIDs(for: channel, in: data)
         guard !ids.isEmpty else { return [] }
-        return dedupe(data.programs.filter { ids.contains($0.channelID) })
+        let programs = dedupe(data.programs.filter { ids.contains($0.channelID) })
+        // 源里声明了 `tvg-shift` 的频道，节目单整体平移：不跟着挪的话，
+        // 时间轴上的「正在播」会差一两个小时。
+        guard let shift = channel.epgShiftMinutes, shift != 0 else { return programs }
+        let offset = TimeInterval(shift * 60)
+        return programs.map { program in
+            var shifted = program
+            shifted.start = program.start.addingTimeInterval(offset)
+            shifted.end = program.end.addingTimeInterval(offset)
+            return shifted
+        }
     }
 
     /// 频道在节目单里对应的所有 channel id，按可信度排序。

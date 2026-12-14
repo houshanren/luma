@@ -67,7 +67,18 @@ class TvChannelMarks(private val context: Context) {
 class TvChannelNumbers(private val context: Context) {
 
     private val key = "tv.numbers"
+    private val sigKey = "tv.numbers.sig"
     private val maxRecords = 2000
+
+    /// 按清单指纹取台号：清单换版（删台 / 加线 / 改顺序）就重排一次。
+    /// 台号本来是按清单顺序算出来的，沿用旧号会让电视上按数字键跳到的台和文档对不上。
+    fun loadFor(signature: String): Map<String, Int> {
+        val prefs = livePrefs(context)
+        if (prefs.getString(sigKey, null) != signature) {
+            prefs.edit().remove(key).putString(sigKey, signature).apply()
+        }
+        return load()
+    }
 
     fun load(): Map<String, Int> = runCatching {
         val raw = livePrefs(context).getString(key, null)

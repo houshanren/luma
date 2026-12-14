@@ -698,9 +698,9 @@ extension GalleryView {
                         .font(.system(size: 26, weight: .light))
                         .frame(width: 56, height: 56)
                         .background(.regularMaterial, in: Circle())
-                    Text("松开以导入照片")
+                    Text("松开以继续")
                         .font(.system(size: 14, weight: .semibold))
-                    Text("支持照片、视频与文件夹")
+                    Text("支持照片、视频、文件夹与 .torrent 种子")
                         .font(.system(size: 11))
                         .foregroundStyle(.secondary)
                 }
@@ -714,6 +714,7 @@ extension GalleryView {
         let group = DispatchGroup()
         let lock = NSLock()
         var urls: [URL] = []
+        var magnetText: String?
         for provider in providers {
             group.enter()
             _ = provider.loadObject(ofClass: URL.self) { url, _ in
@@ -721,11 +722,40 @@ extension GalleryView {
                     lock.lock()
                     urls.append(url)
                     lock.unlock()
+                    group.leave()
+                } else if provider.hasItemConformingToTypeIdentifier(UTType.plainText.identifier) {
+                    // 从浏览器 / 备忘录拖来的磁力文本没有 file URL，只能按纯文本读。
+                    _ = provider.loadObject(ofClass: NSString.self) { object, _ in
+                        if let text = object as? String {
+                            lock.lock()
+                            if magnetText == nil { magnetText = text }
+                            lock.unlock()
+                        }
+                        group.leave()
+                    }
+                } else {
+                    group.leave()
                 }
-                group.leave()
             }
         }
         group.notify(queue: .main) {
+            // 种子 / 磁力优先：它们不是图库素材，不能进导入队列。
+            let torrents = urls.filter { $0.pathExtension.lowercased() == "torrent" }
+            let magnets: [String] = urls.filter { $0.scheme?.lowercased() == "magnet" }.map(\.absoluteString)
+                + [magnetText ?? ""].filter { $0.lowercased().hasPrefix("magnet:?") }
+            if !torrents.isEmpty || !magnets.isEmpty {
+                for url in torrents {
+                    TorrentPlayback.shared.play(torrentFile: url, in: store)
+                }
+                for text in magnets {
+                    TorrentPlayback.shared.play(magnet: text, in: store)
+                }
+                let rest = urls.filter {
+                    $0.pathExtension.lowercased() != "torrent" && $0.scheme?.lowercased() != "magnet"
+                }
+                if !rest.isEmpty { store.prepareImport(rest) }
+                return
+            }
             store.prepareImport(urls)
         }
         return true

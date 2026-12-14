@@ -1,0 +1,42 @@
+name: verify
+
+# 最小门禁：PR 上跑「不编译的纯门禁」+ Mac 上的 Swift 编译与断言。
+# 全端编译（Android 两端、iOS 两 scheme）仍在本地 `make verify-full`，
+# 等 runner 装好 JDK / Android SDK / XcodeGen 后再拆成独立 job。
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+concurrency:
+  group: verify-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  gates:
+    name: 门禁（版本 / 清单 / 契约 / 文档）
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: 纯门禁
+        run: make gates
+      - name: 生成物必须干净
+        run: |
+          if [ -n "$(git status --porcelain Generated)" ]; then
+            echo "契约生成物与 Swift 真源不一致，请跑 gen_kotlin.py / gen_csharp.py 并提交"
+            git diff -- Generated
+            exit 1
+          fi
+
+  swift:
+    name: Mac 编译与断言
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: 工具链
+        run: swift --version
+      - name: 编译与三组断言
+        run: make verify

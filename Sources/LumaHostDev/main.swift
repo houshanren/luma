@@ -137,7 +137,7 @@ if let enginePath = flagValue("--torrent-engine", in: arguments) {
     do {
         try engine.start()
         torrentEngineHolder = engine
-        torrentServiceHolder = HostTorrentService(engine: engine)
+        torrentServiceHolder = HostTorrentService(engine: engine, search: TorrentSearchService())
         torrentServiceHolder?.register(on: server)
         print("BT 引擎：\(enginePath) · 127.0.0.1:\(engine.port)")
     } catch {

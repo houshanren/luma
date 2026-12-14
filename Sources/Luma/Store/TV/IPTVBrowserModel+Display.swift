@@ -1,5 +1,6 @@
 import Foundation
 import LumaContentCore
+import LumaSourceKit
 
 extension IPTVBrowserModel {
     // MARK: - 展示
@@ -136,8 +137,10 @@ extension IPTVBrowserModel {
         }
     }
 
-    /// 频道号按当前源的完整频道列表编号；筛选后仍保持稳定。
+    /// 频道号：清单里写死 `tvg-chno` 的优先用它——Mac / iPhone / iPad / 电视读的是同一个号，
+    /// 加台、并台、换源都不会让老台号漂；只有用户自接的第三方源（没写台号）才按列表位置算。
     func channelNumber(for channel: TVChannel) -> Int {
+        if let value = channel.channelNumberValue { return value }
         let key = "\(channelRevision)-\(focusedPlaylistID?.uuidString ?? "-")"
         guard key != channelNumberIndexKey else { return channelNumberIndex[channel.id] ?? 0 }
         var index: [String: Int] = [:]
@@ -149,6 +152,24 @@ extension IPTVBrowserModel {
         return channelNumberIndex[channel.id] ?? 0
     }
 
+    /// 台卡上显示的号：清单写的是 `05+` 就显示 `05+`（折成 05 会和 CCTV-5 撞号）。
+    func channelNumberLabel(for channel: TVChannel) -> String {
+        channel.channelNumberLabel ?? String(format: "%02d", channelNumber(for: channel))
+    }
+
+    /// 地方台面板的「所在地置顶」：先读缓存，过期后再探测一次。
+    /// 进频道页时调一次即可，失败不影响面板（只是不置顶）。
+    func loadHomeRegionIfNeeded() {
+        guard homeProvince == nil, !isLoadingHomeRegion else { return }
+        if let cached = TVHomeRegion.cached { homeProvince = cached }
+        guard homeProvince == nil else { return }
+        isLoadingHomeRegion = true
+        Task { @MainActor in
+            defer { isLoadingHomeRegion = false }
+            homeProvince = await TVHomeRegion.detectIfNeeded()
+        }
+    }
+
     var groupedChannels: [(group: String, channels: [TVChannel])] {
         let list = visibleChannels
         guard visibleCacheKey != groupedCacheKey else { return groupedCache }
@@ -156,20 +177,27 @@ extension IPTVBrowserModel {
         switch effectiveGroupingMode {
         case .category:
             let grouped = Dictionary(grouping: list, by: \.group)
-            result = grouped.keys.sorted { TVGrouping.rank($0) < TVGrouping.rank($1) }
+            result = TVChannelWall.groupOrder(grouped)
                 .map { ($0, grouped[$0] ?? []) }
         case .province:
             let grouped = Dictionary(grouping: list, by: { section(for: $0) })
-            result = grouped.keys.sorted { provinceSectionRank($0) < provinceSectionRank($1) }
+            // 省份顺序按清单（台号）排：直辖市在前、再按省份、最后港澳台，
+            // 和电视端的地方台面板是同一个顺序。
+            result = TVChannelWall.groupOrder(grouped)
                 .map { key in
-                    // 省内排序：卫视在前，其余按频道名，避免城市台压过省台。
-                    let list = (grouped[key] ?? []).sorted { left, right in
+                    let channels = grouped[key] ?? []
+                    // 组内沿用清单行序（省台 → 省会 → 地市 → 区县已经写进行序）；
+                    // 没有台号的第三方源才按「卫视优先 + 台名」兜底。
+                    guard !channels.allSatisfy({ $0.channelNumberValue != nil }) else {
+                        return (key, channels)
+                    }
+                    let sorted = channels.sorted { left, right in
                         let leftSatellite = TVProvinces.isSatellite(left.name)
                         let rightSatellite = TVProvinces.isSatellite(right.name)
                         if leftSatellite != rightSatellite { return leftSatellite }
                         return left.name.localizedStandardCompare(right.name) == .orderedAscending
                     }
-                    return (key, list)
+                    return (key, sorted)
                 }
         case .country:
             let grouped = Dictionary(grouping: list, by: { TVCountries.country(for: $0) })
@@ -181,13 +209,6 @@ extension IPTVBrowserModel {
         return result
     }
 
-    /// 省份分区的顺序：省市按行政区排；海外频道没有省份，退回按频道类型顺序排在后面。
-    func provinceSectionRank(_ section: String) -> Int {
-        let index = TVProvinces.rank(section)
-        guard index >= TVProvinces.ordered.count else { return index }
-        return TVProvinces.ordered.count + TVGrouping.rank(section)
-    }
-
     /// 频道墙上「筛选胶囊」的可选项，跟随当前分组方式。
     /// 「按国家」固定列出全部国家 / 地区：源里暂时没有的也保留入口，
     /// 换源或补源之后不用重新找位置。
@@ -197,11 +218,20 @@ extension IPTVBrowserModel {
         } ?? channelsForFocusedSource
         switch effectiveGroupingMode {
         case .category:
-            return Array(Set(scoped.map(\.group)))
-                .sorted { TVGrouping.rank($0) < TVGrouping.rank($1) }
+            let grouped = Dictionary(grouping: scoped, by: \.group)
+            return TVChannelWall.groupOrder(grouped)
         case .province:
-            return Array(Set(scoped.map { section(for: $0) }))
-                .sorted { provinceSectionRank($0) < provinceSectionRank($1) }
+            let sections = TVChannelWall.groupOrder(Dictionary(grouping: scoped, by: { section(for: $0) }))
+            // 所在地省份置顶：地方台面板第一颗就是「我在的省」，和电视端一致。
+            // 面板不再给「全部」胶囊，所以这里把所在地从原来的位置挪到最前，其余顺序不动。
+            guard let home = homeProvince, let index = sections.firstIndex(of: home) else {
+                return sections
+            }
+            guard index > 0 else { return sections }
+            var ordered = sections
+            ordered.remove(at: index)
+            ordered.insert(home, at: 0)
+            return ordered
         case .country:
             return TVCountries.order
         }

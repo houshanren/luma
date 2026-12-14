@@ -104,6 +104,10 @@ def parse(path):
             continue
         if pend:
             u = line
+            # 有的源把两条地址用分号粘在一行（`...?zxinjd;http://...`），播放器会拿到一个
+            # 谁也解析不了的 URL；按第一条取。
+            if ';http' in u:
+                u = u.split(';http', 1)[0]
             if u.startswith('http'):
                 out.append((pend['name'], pend['tvg'], pend['group'], pend['logo'], u,
                             pend['ua'], pend['ref'], pend['catchup']))

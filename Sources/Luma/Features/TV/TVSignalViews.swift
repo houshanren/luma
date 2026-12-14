@@ -7,7 +7,8 @@ import LumaContentCore
 /// 信号卡：真实截帧 + 媒体参数。失败时明确写「无法截帧」并给出原因。
 struct TVSignalCard: View {
     let channel: TVChannel
-    let number: Int
+    /// 清单里写死的台号（`05+` 这类直接显示原文）。
+    let number: String
     let report: TVProbeReport?
     let state: TVProbeState
     let isFavorite: Bool
@@ -140,7 +141,7 @@ struct TVSignalCard: View {
 
     private var nameRow: some View {
         HStack(alignment: .firstTextBaseline, spacing: 5) {
-            Text(String(format: "%02d", number))
+            Text(number)
                 .font(.system(size: 9.5, weight: .bold, design: .monospaced))
                 .foregroundStyle(.tertiary)
             Text(channel.name)
@@ -241,7 +242,7 @@ struct TVSignalDetailView: View {
 
     @State private var copied = false
 
-    private var number: Int { tv.channelNumber(for: channel) }
+    private var number: String { tv.channelNumberLabel(for: channel) }
 
     private var statusText: String {
         if let report {
@@ -281,7 +282,7 @@ struct TVSignalDetailView: View {
 
     private var header: some View {
         HStack(spacing: 8) {
-            Text(String(format: "%02d", number))
+            Text(number)
                 .font(.system(size: 12, weight: .bold, design: .monospaced))
                 .foregroundStyle(TVBrand.wave)
             Text(channel.name)

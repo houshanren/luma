@@ -212,6 +212,8 @@ final class ModelInstaller: ObservableObject {
             }
 
             ModelRegistry.setEnabled(true, for: id)
+            // 装好了才清下载缓存；中途失败留着，下次开关重试直接续上。
+            Self.cleanupDownloads(id, files: entry.files)
             // 之前可能加载失败过（例如模型还没下载），这里清掉缓存让下次重新读盘。
             SigLIPEngine.shared.invalidateModels()
             states[id] = InstallState(phase: .idle,
@@ -234,6 +236,8 @@ final class ModelInstaller: ObservableObject {
                                  for id: ModelComponentID,
                                  part: URL) async throws -> URL {
         let archive = archiveURL(for: id)
+        // 上次已经下完但安装失败时，压缩包还留着：直接用，不再重下。
+        if entry.size > 0, fileSize(archive) == entry.size { return archive }
         let existing = fileSize(part)
         if entry.size > 0, existing > entry.size {
             // 清单换了新版本，旧半成品比新包还大，无法续传，直接丢弃。
@@ -365,25 +369,29 @@ final class ModelInstaller: ObservableObject {
         var base: Int64 = 0
         for file in files {
             let part = ModelRegistry.downloadsRoot
-                .appendingPathComponent("\(id.rawValue)-\(file.name).part")
+                .appendingPathComponent("\(id.rawValue)-\(file.name.replacingOccurrences(of: "/", with: "-")).part")
             states[id] = InstallState(phase: .downloading,
                                       received: base + fileSize(part),
                                       total: entry.size,
                                       version: entry.version)
-            let archive = try await downloadFile(file, part: part, id: id, base: base, total: entry.size)
+            let payload = try await downloadFile(file, part: part, id: id, base: base, total: entry.size)
             states[id] = InstallState(phase: .verifying,
                                       received: base + file.size,
                                       total: entry.size,
                                       version: entry.version)
-            let digest = try Self.sha256(of: archive)
-            guard digest.caseInsensitiveCompare(file.sha256) == .orderedSame else {
-                try? fileManager.removeItem(at: archive)
-                throw InstallError.checksumMismatch
+            if !file.sha256.isEmpty {
+                let digest = try Self.sha256(of: payload)
+                guard digest.caseInsensitiveCompare(file.sha256) == .orderedSame else {
+                    try? fileManager.removeItem(at: payload)
+                    throw InstallError.checksumMismatch
+                }
             }
-            try Self.extract(archive, into: staging)
-            try? fileManager.removeItem(at: archive)
+            try Self.installPayload(payload, file: file, into: staging)
             base += file.size
         }
+
+        // 用户下载的文件带 quarantine 时，dlopen / 执行会被系统拒绝。
+        try? Self.stripQuarantine(staging)
 
         states[id] = InstallState(phase: .installing,
                                   received: entry.size,
@@ -391,8 +399,10 @@ final class ModelInstaller: ObservableObject {
                                   version: entry.version)
         // 上游分发的是 .mlpackage，运行时编译成 .mlmodelc，后续加载路径保持不变。
         try Self.compilePackages(in: staging)
-        // 词表、标签向量与分词器随 App 内置，安装时并入组件目录。
-        try Self.copyBundledAssets(into: staging)
+        if descriptor.id == .siglip2 {
+            // 词表、标签向量与分词器随 App 内置，安装时并入组件目录。
+            try Self.copyBundledAssets(into: staging)
+        }
         for name in descriptor.requiredEntries {
             guard fileManager.fileExists(atPath: staging.appendingPathComponent(name).path) else {
                 try? fileManager.removeItem(at: staging)
@@ -412,7 +422,9 @@ final class ModelInstaller: ObservableObject {
                               base: Int64,
                               total: Int64) async throws -> URL {
         let archive = ModelRegistry.downloadsRoot
-            .appendingPathComponent("\(id.rawValue)-\(file.name).zip")
+            .appendingPathComponent("\(id.rawValue)-\(file.name.replacingOccurrences(of: "/", with: "-")).zip")
+        // 上次已经下完但安装失败时，文件还留着：直接用，不再重下。
+        if file.size > 0, fileSize(archive) == file.size { return archive }
         let existing = fileSize(part)
         if file.size > 0, existing == file.size {
             try? FileManager.default.removeItem(at: archive)
@@ -464,6 +476,69 @@ final class ModelInstaller: ObservableObject {
         let process = Process()
         process.executableURL = URL(fileURLWithPath: "/usr/bin/ditto")
         process.arguments = ["-x", "-k", archive.path, directory.path]
+        try process.run()
+        process.waitUntilExit()
+        guard process.terminationStatus == 0 else { throw InstallError.extractFailed }
+    }
+
+    /// 把下载到的文件按清单落到 staging：
+    /// 原文件直接移入；zip / tgz 先解到临时目录，再按 `member` 取文件或目录。
+    private nonisolated static func installPayload(_ payload: URL,
+                                                   file: ModelManifest.Component.File,
+                                                   into staging: URL) throws {
+        let fileManager = FileManager.default
+        let destination = staging.appendingPathComponent(file.name)
+        try fileManager.createDirectory(at: destination.deletingLastPathComponent(),
+                                         withIntermediateDirectories: true)
+        if file.archive == nil {
+            // 复制而不是移动：安装失败时下载缓存还在，重试不用从头下。
+            try? fileManager.removeItem(at: destination)
+            try fileManager.copyItem(at: payload, to: destination)
+        } else {
+            let temp = staging.appendingPathComponent(".extract-\(UUID().uuidString)", isDirectory: true)
+            try? fileManager.removeItem(at: temp)
+            try fileManager.createDirectory(at: temp, withIntermediateDirectories: true)
+            defer { try? fileManager.removeItem(at: temp) }
+            if file.archive == "tgz" {
+                try run("/usr/bin/tar", ["-xzf", payload.path, "-C", temp.path])
+            } else {
+                try run("/usr/bin/ditto", ["-x", "-k", payload.path, temp.path])
+            }
+            if let member = file.member {
+                let source = temp.appendingPathComponent(member)
+                guard fileManager.fileExists(atPath: source.path) else {
+                    throw InstallError.payloadIncomplete(member)
+                }
+                try? fileManager.removeItem(at: destination)
+                try fileManager.copyItem(at: source, to: destination)
+            } else {
+                for item in try fileManager.contentsOfDirectory(at: temp,
+                                                                includingPropertiesForKeys: nil) {
+                    let target = staging.appendingPathComponent(item.lastPathComponent)
+                    try? fileManager.removeItem(at: target)
+                    try fileManager.moveItem(at: item, to: target)
+                }
+            }
+            // 压缩包留着：安装失败时重试可以直接复用，成功后再统一清理。
+        }
+        if file.executable == true {
+            try? fileManager.setAttributes([.posixPermissions: 0o755],
+                                           ofItemAtPath: destination.path)
+        }
+    }
+
+    private nonisolated static func stripQuarantine(_ directory: URL) throws {
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: "/usr/bin/xattr")
+        process.arguments = ["-dr", "com.apple.quarantine", directory.path]
+        try process.run()
+        process.waitUntilExit()
+    }
+
+    private nonisolated static func run(_ path: String, _ arguments: [String]) throws {
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: path)
+        process.arguments = arguments
         try process.run()
         process.waitUntilExit()
         guard process.terminationStatus == 0 else { throw InstallError.extractFailed }
@@ -629,7 +704,8 @@ final class ModelInstaller: ObservableObject {
         let target = ModelRegistry.modelsRoot.appendingPathComponent(descriptor.directoryName)
         let backup = ModelRegistry.stagingRoot.appendingPathComponent(descriptor.directoryName + ".old")
         try? fileManager.removeItem(at: backup)
-        try fileManager.createDirectory(at: ModelRegistry.modelsRoot, withIntermediateDirectories: true)
+        try fileManager.createDirectory(at: target.deletingLastPathComponent(),
+                                        withIntermediateDirectories: true)
         if fileManager.fileExists(atPath: target.path) {
             try fileManager.moveItem(at: target, to: backup)
         }
@@ -653,6 +729,23 @@ final class ModelInstaller: ObservableObject {
 
     private func archiveURL(for id: ModelComponentID) -> URL {
         ModelRegistry.downloadsRoot.appendingPathComponent("\(id.rawValue).zip")
+    }
+
+    /// 安装成功后清掉该组件的下载缓存（断点续传的 .part / 复用包 / 分段目录）。
+    private nonisolated static func cleanupDownloads(_ id: ModelComponentID,
+                                                     files: [ModelManifest.Component.File]?) {
+        let root = ModelRegistry.downloadsRoot
+        let fileManager = FileManager.default
+        try? fileManager.removeItem(at: root.appendingPathComponent("\(id.rawValue).part"))
+        try? fileManager.removeItem(at: root.appendingPathComponent("\(id.rawValue).zip"))
+        for file in files ?? [] {
+            let stem = "\(id.rawValue)-\(file.name.replacingOccurrences(of: "/", with: "-"))"
+            try? fileManager.removeItem(at: root.appendingPathComponent("\(stem).part"))
+            try? fileManager.removeItem(at: root.appendingPathComponent("\(stem).zip"))
+            // 分段目录名带两层前缀（segmentedDownload 用 id + part 文件名）。
+            try? fileManager.removeItem(at: root.appendingPathComponent("\(stem).part.segs"))
+            try? fileManager.removeItem(at: root.appendingPathComponent("\(id.rawValue)-\(stem).part.segs"))
+        }
     }
 
     private func fileSize(_ url: URL) -> Int64 {

@@ -11,6 +11,14 @@ import LumaSourceKit
 import LumaRemoteClient
 import PlaybackCore
 
+/// 本机回环地址不能再套一层 HLS 中转（主机 /v1 或已经中转过的播放列表）。
+enum MobileRelayPolicy {
+    static func isLoopback(_ url: URL) -> Bool {
+        guard let host = url.host?.lowercased() else { return false }
+        return host == "127.0.0.1" || host == "localhost" || host == "::1" || host == "[::1]"
+    }
+}
+
 /// 一条播放目标：普通 URL + 请求头。主机票据只是可选来源，本端源直连同样走这里。
 struct MobilePlaybackTarget: Identifiable, Hashable {
     var title: String
@@ -64,7 +72,8 @@ extension MobilePlaybackTarget {
                        wall: [MobileChannel],
                        playlists: [TVPlaylist],
                        epgURLString: String?) -> MobilePlaybackTarget {
-        let number = (wall.firstIndex { $0.id == channel.id } ?? 0) + 1
+        let number = channel.tv.channelNumberValue
+            ?? (wall.firstIndex { $0.id == channel.id } ?? 0) + 1
         var target = MobilePlaybackTarget(title: channel.name,
                                           subtitle: channel.group,
                                           url: channel.url,
@@ -99,18 +108,80 @@ extension MobilePlaybackTarget {
                           playlists: [TVPlaylist],
                           epgURLString: String?,
                           window: String) -> MobilePlaybackTarget? {
-        guard let template = channel.tv.catchUpSource, !template.isEmpty,
-              let url = TVCatchupTemplate.build(template: template,
-                                                program: program,
-                                                channel: channel.tv) else { return nil }
-        let number = (wall.firstIndex { $0.id == channel.id } ?? 0) + 1
+        guard let template = channel.tv.catchUpSource, !template.isEmpty else { return nil }
+        // 回看也按每条直播线路各拼一份：主镜像挂了还能换，不必退回节目单。
+        var lines: [MobileTVLine] = []
+        var seen = Set<String>()
+        for line in MobileIPTVClient.playbackLines(for: channel, playlists: playlists) {
+            var variant = channel.tv
+            variant.streamURL = line.url
+            variant.headers = line.headers
+            guard let built = TVCatchupTemplate.build(template: template,
+                                                      program: program,
+                                                      channel: variant)?.absoluteString,
+                  seen.insert(built).inserted else { continue }
+            lines.append(MobileTVLine(url: built,
+                                      headers: line.headers,
+                                      isHLS: true,
+                                      sourceName: line.sourceName,
+                                      quality: line.quality))
+        }
+        guard let primary = lines.first else { return nil }
+        let number = channel.tv.channelNumberValue
+            ?? (wall.firstIndex { $0.id == channel.id } ?? 0) + 1
         var target = MobilePlaybackTarget(title: channel.name,
                                           subtitle: "\(window) 回看",
-                                          url: url.absoluteString,
-                                          headers: channel.headers,
+                                          url: primary.url,
+                                          headers: primary.headers.isEmpty ? channel.headers : primary.headers,
                                           guide: MobilePlaybackGuide(channelName: channel.name,
                                                                      tv: channel.tv,
                                                                      epgURLString: epgURLString))
+        target.lines = lines
+        target.tv = MobileTVPlaybackContext(channel: channel,
+                                            number: number,
+                                            isCatchUp: true,
+                                            catchUpTitle: program.title,
+                                            catchUpWindow: window,
+                                            wall: wall,
+                                            playlists: playlists,
+                                            epgURLString: epgURLString)
+        return target
+    }
+
+    /// 回看入口：源声明了 `catchup-source` 就走模板；央视 1–17 / 5+ 走官方 VOD。
+    /// 官方回看要先按节目 vid 换地址，所以整条链路是 async；解析失败返回 nil 交给调用方提示。
+    static func tvCatchUpResolved(channel: MobileChannel,
+                                  program: TVEPGProgram,
+                                  wall: [MobileChannel],
+                                  playlists: [TVPlaylist],
+                                  epgURLString: String?,
+                                  window: String) async -> MobilePlaybackTarget? {
+        if let target = tvCatchUp(channel: channel,
+                                  program: program,
+                                  wall: wall,
+                                  playlists: playlists,
+                                  epgURLString: epgURLString,
+                                  window: window) {
+            return target
+        }
+        guard let key = TVCNTVCatchUp.channelKey(name: channel.name, tvgID: channel.tv.tvgID),
+              let url = await TVCNTVCatchUp.resolveURL(channelKey: key, start: program.start)
+        else { return nil }
+        let headers = TVCNTVCatchUp.headers()
+        let number = channel.tv.channelNumberValue
+            ?? (wall.firstIndex { $0.id == channel.id } ?? 0) + 1
+        var target = MobilePlaybackTarget(title: channel.name,
+                                          subtitle: "\(window) 回看",
+                                          url: url,
+                                          headers: headers,
+                                          guide: MobilePlaybackGuide(channelName: channel.name,
+                                                                     tv: channel.tv,
+                                                                     epgURLString: epgURLString))
+        target.lines = [MobileTVLine(url: url,
+                                     headers: headers,
+                                     isHLS: true,
+                                     sourceName: "央视官方回看",
+                                     quality: nil)]
         target.tv = MobileTVPlaybackContext(channel: channel,
                                             number: number,
                                             isCatchUp: true,
@@ -191,6 +262,12 @@ final class MobilePlayerModel {
     /// 画面显示方式：和 Mac 共用同一套 `VideoFramingMode`，手机只开放「适应 / 填充」两档。
     var framingMode: VideoFramingMode { isFit ? .fill : .fit }
     var isReady = false
+    /// 本次播放累计的卡顿次数：频道舱显示「卡 N 次」，用户反馈时一眼能看到。
+    var liveStallCount = 0
+    /// 「小卡不断」已经主动换过一次线路：每台只换一次，避免在几条烂线之间来回跳。
+    private var slowSwitchDone = false
+    /// 断网恢复监听：直播停住后网络回来自动重试当前线路。
+    private var networkRecovery: NetworkRecoveryMonitor?
     /// 画面是竖的（手机竖拍 / 竖屏短剧）：进播放器就保持竖屏，不再一律转横屏。
     var isPortraitVideo = false
     /// 已经量到画面尺寸；换片时会先归零，拿到新画面再纠正方向。
@@ -219,6 +296,17 @@ final class MobilePlayerModel {
     private var statusObservation: NSKeyValueObservation?
     private var rateObservation: NSKeyValueObservation?
     private var endObserver: NSObjectProtocol?
+    /// 直播断流：AVPlayerItem 不会进 .failed，只会发这个通知；不接就永远停在最后一帧。
+    private var failedEndObserver: NSObjectProtocol?
+    /// 直播看门狗：连上但不说话的死线路不会报错，只能按数据是否在动判死。
+    private var liveWatchdog: Task<Void, Never>?
+    /// 整轮重试：全部线路试完算一轮，带退避最多再来两轮，60 秒内有效。
+    private var lineRounds = 0
+    private var recoverySince: Date?
+    /// 同一次故障只允许一个入口推进线路（看门狗 / status / 断流通知可能同时到）。
+    private var lastAdvanceAt = Date.distantPast
+    /// 手动换线路：下一次 load 保留已失败线路，避免自动顺延又回到刚失败的那条。
+    private var keepFailuresOnNextLoad = false
     private var currentURL: String?
     /// 当前真正在播的地址：自动换线路后 target.url 还是用户点的那条，界面读数要跟这里走。
     private(set) var activeURL: String?
@@ -288,10 +376,28 @@ final class MobilePlayerModel {
         currentURL = target.url
         activeURL = target.url
         currentTarget = target
-        if !isAutoRetry { failedLineURLs.removeAll() }
+        if !isAutoRetry {
+            // 换台 / 重新点播才算新的一台：小卡换线与卡顿计数都从零开始。
+            slowSwitchDone = false
+            liveStallCount = 0
+        }
+        if !isAutoRetry {
+            if keepFailuresOnNextLoad {
+                keepFailuresOnNextLoad = false
+            } else {
+                failedLineURLs.removeAll()
+                lineRounds = 0
+                recoverySince = nil
+            }
+            lastAdvanceAt = .distantPast
+        }
         // 同一个地址只换上下文（例如换台后线路没变 / 直播切到同一档）：
         // 顶栏信息要跟着更新，但不必重新装片。
         guard !sameURL else { return }
+        liveWatchdog?.cancel()
+        liveWatchdog = nil
+        networkRecovery?.stop()
+        networkRecovery = nil
         // 起播就留一条足迹：历史里「点开过」不取决于看了多久，
         // 后面的进度再按秒数补上，看完则自动清掉。
         if let sourceID = target.progressSourceID, let itemID = target.progressItemID {
@@ -325,8 +431,10 @@ final class MobilePlayerModel {
                             useRelay: !isExternalPlaybackActive,
                             allowLocalProxy: !isExternalPlaybackActive)
         item.audioTimePitchAlgorithm = .spectral
-        // 缓冲档位与 Mac 共用设置键：省流 / 均衡 / 流畅对应不同的前向缓冲秒数。
-        item.preferredForwardBufferDuration = bufferProfile.forwardBufferDuration
+        // 直播：不攒 16 秒缓冲（否则画面比直播慢十几秒），拿到首段就出画；
+        // 点播 / 回看保持长缓冲，和 Mac 端一致。
+        let live = isLiveTarget(target)
+        applyLiveTuning(to: item, live: live)
         previewTask?.cancel()
         previewImage = nil
         lastPreviewRequest = -1
@@ -340,6 +448,23 @@ final class MobilePlayerModel {
         isPlaying = true
         // 起播前先转圈：片源首帧常常要等几秒，不给反馈就像点了没反应。
         isBuffering = true
+        startLiveWatchdog(for: item, target: target)
+        startNetworkRecovery()
+    }
+
+    /// 断网恢复：直播停住后网络回来，自动重试当前线路（与电视端行为一致）。
+    /// 正在播的不打断，只在「真的停住 / 报错」时重试一次。
+    private func startNetworkRecovery() {
+        networkRecovery?.stop()
+        networkRecovery = nil
+        guard let target = currentTarget, isLiveTarget(target) else { return }
+        networkRecovery = NetworkRecoveryMonitor { [weak self] in
+            guard let self, let target = self.currentTarget, self.isLiveTarget(target) else { return }
+            let stuck = self.errorText != nil || self.isBuffering || !self.isReady
+            guard stuck else { return }
+            NSLog("[LumaTV] 网络恢复，重试当前直播线路 %@", target.title)
+            self.retry()
+        }
     }
 
     /// 按场景组装 `AVPlayerItem`：
@@ -352,12 +477,11 @@ final class MobilePlayerModel {
                           useRelay: Bool,
                           allowLocalProxy: Bool) -> AVPlayerItem {
         let isHLS = target.url.lowercased().contains(".m3u8")
-        // 带 UA / Referer 的 HLS 一律走本机中转：iOS 26 上
-        // `AVURLAssetHTTPHeaderFieldsKey` 会被整条拒绝，直连又带不上请求头。
-        // 以前只中转 https，http 的 IPTV 线路会先报一次「unsupported URL」再退回裸地址。
-        let needsHeaderRelay = !target.headers.isEmpty
-        let shouldRelay = url.scheme?.lowercased() == "https" || needsHeaderRelay
-        if useRelay, isHLS, shouldRelay {
+        // 远端 HLS 一律走本机中转：既补 UA / Referer，也用中转的并行预取。
+        // 本机回环地址（主机 /v1 或已在别处中转过的）不能再套一层。
+        let scheme = url.scheme?.lowercased() ?? ""
+        let remote = (scheme == "http" || scheme == "https") && !MobileRelayPolicy.isLoopback(url)
+        if useRelay, isHLS, remote {
             let relay = HLSRelay(headers: target.headers)
             if let local = try? relay.localURL(for: url) {
                 hlsRelay = relay
@@ -398,7 +522,8 @@ final class MobilePlayerModel {
         suppressResumeOnce = true
         let item = makeItem(for: target, url: url, useRelay: !active, allowLocalProxy: !active)
         item.audioTimePitchAlgorithm = .spectral
-        item.preferredForwardBufferDuration = bufferProfile.forwardBufferDuration
+        let live = isLiveTarget(target)
+        applyLiveTuning(to: item, live: live)
         player.replaceCurrentItem(with: item)
         observe(item)
         resolveOrientation(item)
@@ -419,6 +544,24 @@ final class MobilePlayerModel {
         return BufferProfile(rawValue: raw) ?? .defaultProfile
     }
 
+    /// 直播台（不是回看）：直播不攒长缓冲，拿到首段就出画。
+    private func isLiveTarget(_ target: MobilePlaybackTarget) -> Bool {
+        guard let tv = target.tv else { return false }
+        return !tv.isCatchUp
+    }
+
+    /// 装载直播 / 点播的缓冲策略。
+    /// 直播额外停在离实播边缘 9 秒：这些源分片 8~17 秒、单段要下 3~6 秒，
+    /// 贴边只剩不到一个分片储备，一抖就欠载。与电视端 `targetOffsetMs` 同一口径。
+    private func applyLiveTuning(to item: AVPlayerItem, live: Bool) {
+        item.preferredForwardBufferDuration = live ? 0 : bufferProfile.forwardBufferDuration
+        player.automaticallyWaitsToMinimizeStalling = !live
+        guard live else { return }
+        item.configuredTimeOffsetFromLive = CMTime(seconds: LivePlaybackTuning.edgeOffset,
+                                                   preferredTimescale: 600)
+        item.automaticallyPreservesTimeOffsetFromLive = true
+    }
+
     private func configureAudioSession() {
         let session = AVAudioSession.sharedInstance()
         try? session.setCategory(.playback, mode: .moviePlayback)
@@ -426,6 +569,9 @@ final class MobilePlayerModel {
     }
 
     private func observe(_ item: AVPlayerItem) {
+        // 换片会重建观察者：旧的必须先摘掉，否则断流通知会打到上一部片上。
+        if let endObserver { NotificationCenter.default.removeObserver(endObserver) }
+        if let failedEndObserver { NotificationCenter.default.removeObserver(failedEndObserver) }
         statusObservation = item.observe(\.status, options: [.new, .initial]) { [weak self] item, _ in
             Task { @MainActor in
                 guard let self else { return }
@@ -452,13 +598,7 @@ final class MobilePlayerModel {
                 case .failed:
                     // 自动换线路后旧 item 的失败回调可能晚到：只认当前装片。
                     guard self.player.currentItem === item else { return }
-                    if self.retryWithoutHeadersIfNeeded() { return }
-                    // 与 Mac 一致：一条线路不通就顺延到下一条同名线路，
-                    // 不让用户点进央视台先看到一张失败卡片。
-                    if self.advanceToNextLine() { return }
-                    self.isBuffering = false
-                    self.errorText = item.error?.localizedDescription ?? "播放失败"
-                    self.isPlaying = false
+                    self.handleLineFailure(item.error)
                 default:
                     break
                 }
@@ -475,6 +615,18 @@ final class MobilePlayerModel {
             Task { @MainActor in
                 self?.isPlaying = false
                 self?.position = self?.duration ?? 0
+            }
+        }
+        // 直播断流不会让 status 变 failed，只会发这个通知：不接就永远转圈。
+        failedEndObserver = NotificationCenter.default.addObserver(
+            forName: .AVPlayerItemFailedToPlayToEndTime,
+            object: item,
+            queue: .main
+        ) { [weak self] note in
+            Task { @MainActor in
+                guard let self, self.player.currentItem === item else { return }
+                let error = note.userInfo?[AVPlayerItemFailedToPlayToEndTimeErrorKey] as? Error
+                self.handleLineFailure(error)
             }
         }
     }
@@ -494,26 +646,202 @@ final class MobilePlayerModel {
         return true
     }
 
-    /// 一条线路播不了：自动顺延到同名频道的下一条线路。
-    /// Mac 早就有这套三轮顺延；移动端以前只弹卡片让人手动点，央视这类
-    /// 公共源里混着失效镜像时就会「一点进来就播不了」。
-    private func advanceToNextLine() -> Bool {
-        guard let target = currentTarget, target.lines.count > 1 else { return false }
+    /// 一条线路播不了：自动顺延到同名频道的下一条线路；全部试完再带退避重来，
+    /// 最多 3 轮 / 60 秒，避免在死源上无限重连。
+    @discardableResult
+    private func advanceToNextLine(reason: String = "线路不通") -> Bool {
+        guard let target = currentTarget,
+              target.tv != nil,
+              !target.lines.isEmpty else { return false }
+        let now = Date()
+        guard now.timeIntervalSince(lastAdvanceAt) > 0.6 else { return false }
+        lastAdvanceAt = now
+        if recoverySince == nil { recoverySince = now }
         failedLineURLs.insert(target.url)
         let failedSources = Set(target.lines
             .filter { failedLineURLs.contains($0.url) }
             .map(\.sourceName))
         let untried = target.lines.filter { !failedLineURLs.contains($0.url) }
         // 先换到「还没失败的源」：同一源的镜像往往一起失效，逐个试只是多等几秒。
-        guard let next = untried.first(where: { !failedSources.contains($0.sourceName) })
-                ?? untried.first else { return false }
-        var retry = target
-        retry.url = next.url
-        retry.headers = next.headers
-        didFallbackToPlainURL = false
-        load(retry, isAutoRetry: true)
-        resumeHint = "线路不通，已切到 \(next.sourceName)"
+        if let next = untried.first(where: { !failedSources.contains($0.sourceName) })
+            ?? untried.first {
+            var retry = target
+            retry.url = next.url
+            retry.headers = next.headers
+            didFallbackToPlainURL = false
+            load(retry, isAutoRetry: true)
+            resumeHint = "\(reason)，已切到 \(next.sourceName)"
+            return true
+        }
+        // 一轮试完：60 秒内最多再来两轮，轮间留 1.2 秒给源站恢复。
+        let elapsed = now.timeIntervalSince(recoverySince ?? now)
+        guard lineRounds < 2, elapsed < 60 else { return false }
+        lineRounds += 1
+        failedLineURLs.removeAll()
+        let round = lineRounds + 1
+        Task { @MainActor [weak self] in
+            try? await Task.sleep(nanoseconds: 1_200_000_000)
+            guard let self, let target = self.currentTarget else { return }
+            // 期间自己恢复了就不打断。
+            guard self.errorText != nil || !self.isReady else { return }
+            let first = target.lines.first
+            var retry = target
+            retry.url = first?.url ?? target.url
+            retry.headers = first?.headers ?? target.headers
+            self.didFallbackToPlainURL = false
+            self.resumeHint = "正在重试第 \(round) 轮"
+            self.load(retry, isAutoRetry: true)
+        }
         return true
+    }
+
+    /// status.failed / 断流通知 / 看门狗共用：先试裸地址，再换线，最后才亮错误卡片。
+    private func handleLineFailure(_ error: Error?, reason: String? = nil) {
+        let text = reason ?? failureReason(error)
+        if retryWithoutHeadersIfNeeded() { return }
+        if advanceToNextLine(reason: text) { return }
+        isBuffering = false
+        errorText = text
+        isPlaying = false
+    }
+
+    /// 错误码 → 用户能看懂的一行原因。
+    private func failureReason(_ error: Error?) -> String {
+        guard let error = error as NSError? else { return "无响应" }
+        if let status = Self.httpStatus(in: error) { return "返回 \(status)" }
+        switch error.code {
+        case -1001: return "超时"
+        case -1004, -1005, -1009: return "无法连接"
+        case -11800, -11828, -12927: return "编码不兼容"
+        default: return error.domain == NSURLErrorDomain ? "网络错误" : "无响应"
+        }
+    }
+
+    private static func httpStatus(in error: NSError) -> Int? {
+        let text = error.localizedDescription
+        guard let range = text.range(of: #"HTTP \d{3}"#, options: .regularExpression) else { return nil }
+        return Int(text[range].drop { !$0.isNumber })
+    }
+
+    /// 直播 / 回看看门狗：3.5 秒无数据 / 24 秒未出画 / 直播出画后 8 秒不前进，都推进到换线。
+    /// 与 Mac 的 `runLiveWatchdog` 同一套账本：单次卡顿 ≥2 秒记一次，120 秒内卡满 3 次换线；
+    /// 落后实播边缘 >20 秒追帧；每 30 秒留一行诊断。
+    private func startLiveWatchdog(for item: AVPlayerItem, target: MobilePlaybackTarget) {
+        guard let tv = target.tv, !target.lines.isEmpty else { return }
+        let isCatchup = tv.isCatchUp
+        liveWatchdog = Task { @MainActor [weak self] in
+            guard let self else { return }
+            try? await Task.sleep(nanoseconds: 300_000_000)
+            let started = Date()
+            var lastDataAt = started
+            var lastTime = item.currentTime().seconds
+            if !lastTime.isFinite { lastTime = 0 }
+            var lastBuffered = Self.bufferedEnd(item)
+            var sawData = false
+            var stallBeganAt: Date?
+            var stallStarts: [Date] = []
+            var lastCatchUpAt = Date.distantPast
+            var heartbeatAt = started
+            while !Task.isCancelled {
+                try? await Task.sleep(nanoseconds: 500_000_000)
+                guard !Task.isCancelled, self.player.currentItem === item else { return }
+                guard self.errorText == nil else { return }
+                // 用户暂停：位置本来就不动，重置计时。
+                guard self.isPlaying || self.isBuffering else {
+                    lastDataAt = Date()
+                    lastTime = item.currentTime().seconds
+                    lastBuffered = Self.bufferedEnd(item)
+                    stallBeganAt = nil
+                    continue
+                }
+                let now = Date()
+                let time = item.currentTime().seconds
+                let buffered = Self.bufferedEnd(item)
+                var moving = false
+                if time.isFinite, time > lastTime + 0.01 {
+                    lastTime = time
+                    moving = true
+                }
+                if buffered > lastBuffered + 0.01 {
+                    lastBuffered = buffered
+                    moving = true
+                }
+                if moving {
+                    lastDataAt = now
+                    sawData = true
+                    // 数据重新动起来 = 一次卡顿结束；够长才记账。
+                    if let began = stallBeganAt {
+                        let cost = now.timeIntervalSince(began)
+                        if cost >= LivePlaybackTuning.slowStallSeconds {
+                            self.liveStallCount += 1
+                            stallStarts.append(now)
+                            stallStarts.removeAll {
+                                now.timeIntervalSince($0) > LivePlaybackTuning.slowStallWindow
+                            }
+                            if !isCatchup, !self.slowSwitchDone,
+                               stallStarts.count >= LivePlaybackTuning.slowStallLimit {
+                                self.slowSwitchDone = true
+                                NSLog("[LumaTV] %@ 两分钟内卡 %d 次，换下一条线路",
+                                      target.title, stallStarts.count)
+                                self.handleLineFailure(nil, reason: "连续卡顿")
+                                return
+                            }
+                        }
+                        stallBeganAt = nil
+                    }
+                } else if stallBeganAt == nil {
+                    stallBeganAt = now
+                }
+                if self.isReady {
+                    if !isCatchup, now.timeIntervalSince(lastDataAt) >= 8 {
+                        self.handleLineFailure(nil, reason: "画面卡住")
+                        return
+                    }
+                    // 追帧：落后实播边缘太多就跳到边缘前一段（AVPlayer 不会自己追）。
+                    if !isCatchup,
+                       now.timeIntervalSince(lastCatchUpAt) >= LivePlaybackTuning.catchUpCooldown {
+                        let edge = Self.seekableEnd(item)
+                        let behind = edge - time
+                        if edge > 0, time.isFinite, behind > LivePlaybackTuning.behindLiveLimit {
+                            lastCatchUpAt = now
+                            NSLog("[LumaTV] %@ 落后实播 %.0fs，追到边缘前 %.0fs",
+                                  target.title, behind, LivePlaybackTuning.edgeOffset)
+                            await self.player.seek(to: CMTime(seconds: max(0, edge - LivePlaybackTuning.edgeOffset),
+                                                            preferredTimescale: 600),
+                                                 toleranceBefore: .zero, toleranceAfter: .zero)
+                        }
+                    }
+                } else if !sawData, now.timeIntervalSince(started) >= (isCatchup ? 8 : 3.5) {
+                    self.handleLineFailure(nil, reason: "无响应")
+                    return
+                } else if now.timeIntervalSince(started) >= 24 {
+                    self.handleLineFailure(nil, reason: "起播超时")
+                    return
+                }
+                if now.timeIntervalSince(heartbeatAt) >= 30 {
+                    heartbeatAt = now
+                    NSLog("[LumaTV] %@ 运行 %.0fs · 卡顿 %d 次 · %@",
+                          target.title, now.timeIntervalSince(started),
+                          self.liveStallCount, self.activeURL ?? target.url)
+                }
+            }
+        }
+    }
+
+    private static func bufferedEnd(_ item: AVPlayerItem) -> Double {
+        guard let range = item.loadedTimeRanges.last?.timeRangeValue else { return 0 }
+        let end = range.end.seconds
+        return end.isFinite ? end : 0
+    }
+
+    /// 可 seek 区间末尾 = 实播边缘：直播追帧据此判断落后了多少。
+    private static func seekableEnd(_ item: AVPlayerItem) -> Double {
+        let ends = item.seekableTimeRanges.compactMap { value -> Double? in
+            let range = value.timeRangeValue
+            let end = CMTimeGetSeconds(CMTimeAdd(range.start, range.duration))
+            return end.isFinite ? end : nil
+        }
+        return ends.max() ?? 0
     }
 
     /// 按视频真实宽高判断横竖：竖屏素材（短剧 / 竖拍）就留在竖屏，横屏影视才转过去。
@@ -595,8 +923,13 @@ final class MobilePlayerModel {
     func seek(to seconds: Double) {
         // 统一走共享时间轴：NaN / 无穷大与越界都在这里被夹住。
         let target = PlaybackTimeline().clamp(seconds, duration: duration)
+        // 播放中放宽到 0.1 秒容差：精确落帧在 HLS 上要等关键帧解码，拖动明显变慢；
+        // 暂停时才保持精确，保证截图 / 字幕对齐。
+        let tolerance: CMTime = player.rate > 0
+            ? CMTime(seconds: 0.1, preferredTimescale: 600)
+            : .zero
         player.seek(to: CMTime(seconds: target, preferredTimescale: 600),
-                    toleranceBefore: .zero, toleranceAfter: .zero)
+                    toleranceBefore: tolerance, toleranceAfter: tolerance)
         position = target
     }
 
@@ -688,8 +1021,14 @@ final class MobilePlayerModel {
         }
     }
 
+    /// 手动换线：下一次 load 不清空已失败线路，自动顺延不会又回到刚失败的那条。
+    func preserveFailedLinesOnNextLoad() {
+        keepFailuresOnNextLoad = true
+    }
+
     func retry() {
         guard currentURL != nil else { return }
+        keepFailuresOnNextLoad = false
         let target = currentTarget ?? MobilePlaybackTarget(title: "", subtitle: nil, url: currentURL ?? "")
         currentURL = nil
         load(target)
@@ -729,6 +1068,12 @@ final class MobilePlayerModel {
         pipController = nil
         if let endObserver { NotificationCenter.default.removeObserver(endObserver) }
         endObserver = nil
+        if let failedEndObserver { NotificationCenter.default.removeObserver(failedEndObserver) }
+        failedEndObserver = nil
+        liveWatchdog?.cancel()
+        liveWatchdog = nil
+        networkRecovery?.stop()
+        networkRecovery = nil
         externalObservation = nil
         player.pause()
         player.replaceCurrentItem(with: nil)
@@ -944,6 +1289,8 @@ struct MobilePlayerView: View {
     @State private var showVolumeSlider = false
     @State private var guideData: TVEPGData?
     @State private var guideLoading = false
+    /// 央视官方回看的查询计数：查完一次自增，节目行里的「回看」角标重算一次。
+    @State private var cntvTick = 0
     /// 节目单里未来时段的「预约」：本地通知，不用主机在线。
     @State private var reminders = MobileTVReminders.shared
     /// 预约结果提示：播放器没有 toast，就地露两秒。
@@ -1509,7 +1856,7 @@ struct MobilePlayerView: View {
     /// 台号 + 台标 + 台名 + 直播/回看 + 节目名与时间，点一下打开频道带换台。
     private func tvDeck(_ tv: MobileTVPlaybackContext) -> some View {
         HStack(spacing: 7) {
-            Text(String(format: "%02d", tv.number))
+            Text(tv.channel.tv.channelNumberLabel ?? String(format: "%02d", tv.number))
                 .font(.system(size: 19, weight: .black, design: .rounded))
                 .monospacedDigit()
                 .foregroundStyle(MobileBrand.gold)
@@ -1571,6 +1918,13 @@ struct MobilePlayerView: View {
                         Text("直播中")
                             .font(.system(size: 10.5))
                             .foregroundStyle(.white.opacity(0.55))
+                        // 卡顿计数：本次播放卡过几次，反馈时一眼能看到。
+                        if model.liveStallCount > 0 {
+                            Text("· 卡 \(model.liveStallCount) 次")
+                                .font(.system(size: 9))
+                                .foregroundStyle(Color.orange.opacity(0.9))
+                                .fixedSize()
+                        }
                     }
                 }
             }
@@ -2130,6 +2484,8 @@ struct MobilePlayerView: View {
         var next = target
         next.url = line.url
         next.headers = line.headers
+        // 手动换线后仍保留「哪些线路已经失败」：自动顺延不能再回到刚失败的那条。
+        model.preserveFailedLinesOnNextLoad()
         onPlayTarget?(next)
         bumpChrome()
     }
@@ -2456,7 +2812,10 @@ struct MobilePlayerView: View {
         let live = program.isLive
         let ended = program.end <= now
         let future = program.start > now
-        let catchupable = ended && (target.guide?.tv.catchUpSource?.isEmpty == false)
+        let catchupable = target.guide.map {
+            TVCNTVCatchUp.canCatchUp(channel: $0.tv, program: program)
+        } ?? false
+        _ = cntvTick
         let reminded = reminders.isReminded(programID: program.id)
         let formatter = DateFormatter()
         formatter.locale = Locale(identifier: "zh_CN")
@@ -2522,7 +2881,7 @@ struct MobilePlayerView: View {
                                      channelName: guide.channelName,
                                      start: program.start,
                                      end: program.end,
-                                     catchUpAvailable: guide.tv.catchUpSource?.isEmpty == false)
+                                     catchUpAvailable: TVCNTVCatchUp.supports(guide.tv))
         Task {
             let message = await reminders.toggleReminder(ref)
             guideNotice = message
@@ -2537,30 +2896,45 @@ struct MobilePlayerView: View {
             + "–" + Self.tvClock.string(from: program.end)
         closePanels()
         // 直播进来的：把频道墙一起带到回看 target，顶栏仍显示台号 / 台标，回看也还能换台。
-        if let tv = target.tv,
-           let next = MobilePlaybackTarget.tvCatchUp(channel: tv.channel,
-                                                     program: program,
-                                                     wall: tv.wall,
-                                                     playlists: tv.playlists,
-                                                     epgURLString: tv.epgURLString,
-                                                     window: window) {
-            onPlayTarget?(next)
+        if let tv = target.tv {
+            Task { @MainActor in
+                guard let next = await MobilePlaybackTarget.tvCatchUpResolved(channel: tv.channel,
+                                                                              program: program,
+                                                                              wall: tv.wall,
+                                                                              playlists: tv.playlists,
+                                                                              epgURLString: tv.epgURLString,
+                                                                              window: window) else {
+                    guideNotice = "这档节目暂时不能回看"
+                    return
+                }
+                onPlayTarget?(next)
+            }
             return
         }
-        // 旧路径兜底：没有频道墙上下文时仍按节目单回看。
-        guard let template = guide.tv.catchUpSource, !template.isEmpty,
-              let url = TVCatchupTemplate.build(template: template,
-                                                program: program,
-                                                channel: guide.tv)
-        else {
-            guideNotice = "这档节目暂时不能回看"
-            return
+        // 旧路径兜底：没有频道墙上下文时仍按节目单回看（央视走官方 VOD）。
+        Task { @MainActor in
+            if let template = guide.tv.catchUpSource, !template.isEmpty,
+               let url = TVCatchupTemplate.build(template: template,
+                                                 program: program,
+                                                 channel: guide.tv) {
+                onPlayTarget?(MobilePlaybackTarget(title: guide.channelName,
+                                                   subtitle: "\(window) 回看",
+                                                   url: url.absoluteString,
+                                                   headers: guide.tv.headers,
+                                                   guide: guide))
+                return
+            }
+            guard let key = TVCNTVCatchUp.channelKey(name: guide.channelName, tvgID: guide.tv.tvgID),
+                  let url = await TVCNTVCatchUp.resolveURL(channelKey: key, start: program.start) else {
+                guideNotice = "这档节目暂时不能回看"
+                return
+            }
+            onPlayTarget?(MobilePlaybackTarget(title: guide.channelName,
+                                               subtitle: "\(window) 回看",
+                                               url: url,
+                                               headers: TVCNTVCatchUp.headers(),
+                                               guide: guide))
         }
-        onPlayTarget?(MobilePlaybackTarget(title: guide.channelName,
-                                           subtitle: "\(window) 回看",
-                                           url: url.absoluteString,
-                                           headers: guide.tv.headers,
-                                           guide: guide))
     }
 
     private func loadGuide(_ guide: MobilePlaybackGuide) async {
@@ -2578,6 +2952,15 @@ struct MobilePlayerView: View {
         if let data = await MobileEPG.refreshIfNeeded(urlString: urlString),
            !data.programs.isEmpty {
             guideData = data
+        }
+        // 央视官方回看：把当前频道近三天的回放清单预热一遍，节目行才敢标「回看」。
+        if let key = TVCNTVCatchUp.channelKey(name: guide.channelName, tvgID: guide.tv.tvgID) {
+            let today = Calendar.current.startOfDay(for: Date())
+            for offset in 0...2 {
+                guard let day = Calendar.current.date(byAdding: .day, value: -offset, to: today) else { continue }
+                await TVCNTVCatchUp.vodStarts(channelKey: key, day: day)
+            }
+            cntvTick &+= 1
         }
     }
 

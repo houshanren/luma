@@ -43,12 +43,23 @@ final class TorrentPlayback {
     }
 
     func play(magnet: String, in store: LibraryStore) {
+        guard engineAvailable(in: store, retry: { [weak self] in self?.play(magnet: magnet, in: store) })
+        else { return }
         add(magnet: magnet, playNow: true, in: store)
     }
 
     /// 搜索结果里的「加入任务」：只建任务，不进播放页。
     func add(magnet: String, in store: LibraryStore) {
+        guard engineAvailable(in: store, retry: { [weak self] in self?.add(magnet: magnet, in: store) })
+        else { return }
         add(magnet: magnet, playNow: false, in: store)
+    }
+
+    /// 引擎不在时先走统一下载确认；装好后自动继续原来的动作。
+    private func engineAvailable(in store: LibraryStore, retry: @escaping () -> Void) -> Bool {
+        guard HostServerController.torrentExecutableURL() == nil else { return true }
+        store.dependencyGate.ensure(.torrent, action: retry)
+        return false
     }
 
     private func add(magnet: String, playNow: Bool, in store: LibraryStore) {

@@ -22,7 +22,7 @@
 
 ## P0-1 上下文预算与压缩
 
-**现状**（A 级）：[LibraryStore+AITurn.swift](file:///Users/lijialong/Documents/gitlab/photos/Sources/Luma/Store/AI/LibraryStore+AITurn.swift#L287-L289) 用 `suffix(max(2, historyRounds * 2))` 取最近若干轮。没有 token 估算，截断点可能切断 `tool_call` / `tool_result`，长任务首轮的范围与约束会静默丢失。
+**现状**（A 级）：[LibraryStore+AITurn.swift](../../../Sources/Luma/Store/AI/LibraryStore+AITurn.swift#L287-L289) 用 `suffix(max(2, historyRounds * 2))` 取最近若干轮。没有 token 估算，截断点可能切断 `tool_call` / `tool_result`，长任务首轮的范围与约束会静默丢失。
 
 **借鉴**（Trae）：`micro_compacted` / `summarized_above` / `truncated_above` / `accumulated_summary` 四态；压缩后 `post_compact_restore` 重新注入关键上下文；异步压缩不阻塞当前回合。dsh：压缩后重建 system head，并把动态上下文以快照重新落盘。
 
@@ -49,13 +49,13 @@
 - 同一 ref 在同一轮内二次 `get` 返回"自第 N 轮未变化"或字段级 delta；
 - 图片理解按配额抽样，不被抽中的图用文字标签补位。
 
-**落点**：[AICapabilityTools.swift](file:///Users/lijialong/Documents/gitlab/photos/Sources/LumaAI/AICapabilityTools.swift) 的返回投影层；[LibraryStore+AICapabilities.swift](file:///Users/lijialong/Documents/gitlab/photos/Sources/Luma/Store/AI/LibraryStore+AICapabilities.swift)；[LibraryStore+AIRef.swift](file:///Users/lijialong/Documents/gitlab/photos/Sources/Luma/Store/AI/LibraryStore+AIRef.swift)。
+**落点**：[AICapabilityTools.swift](../../../Sources/LumaAI/AICapabilityTools.swift) 的返回投影层；[LibraryStore+AICapabilities.swift](../../../Sources/Luma/Store/AI/LibraryStore+AICapabilities.swift)；[LibraryStore+AIRef.swift](../../../Sources/Luma/Store/AI/LibraryStore+AIRef.swift)。
 
 **验收**：单轮工具结果 token ≤ 预算；重复 `get` 命中时上下文零增长；常用操作（浏览、搜索、播放）无性能回归。
 
 ## P0-3 技能文件化与渐进披露
 
-**现状**（A 级）：[AISkillLibrary.swift](file:///Users/lijialong/Documents/gitlab/photos/Sources/Luma/Services/AI/AISkillLibrary.swift#L21-L40) 是 `static let skills`，字段 `title/summary/prompt/writes`，`prompt` 为完整指令；技能只能"点按钮填入输入框"，不能按需装载、不能设门槛、不能灰度。
+**现状**（A 级）：[AISkillLibrary.swift](../../../Sources/Luma/Services/AI/AISkillLibrary.swift#L21-L40) 是 `static let skills`，字段 `title/summary/prompt/writes`，`prompt` 为完整指令；技能只能"点按钮填入输入框"，不能按需装载、不能设门槛、不能灰度。
 
 **借鉴**：Trae 的 `SKILL.md`——frontmatter 只有 `name` + `description`；正文按需读取；高风险技能先过"意图/选择/复杂度"三道 gate；试用技能只在本轮有效；`enable_compact_skill_content` 控制正文压缩。
 
@@ -105,7 +105,7 @@ persona → 能力总则（边界口诀）→ 当前上下文（范围/选中/�
 
 ## P1-2 审批流水线与自动复核
 
-**现状**（A 级）：[LibraryStore+AITurn.swift](file:///Users/lijialong/Documents/gitlab/photos/Sources/Luma/Store/AI/LibraryStore+AITurn.swift#L805-L920) 有 `requestAIApproval` 与 `aiApprovalPreview`，三档策略 + 风险分级；但没有规则库、"总是允许"不沉淀、没有自动复核。
+**现状**（A 级）：[LibraryStore+AITurn.swift](../../../Sources/Luma/Store/AI/LibraryStore+AITurn.swift#L805-L920) 有 `requestAIApproval` 与 `aiApprovalPreview`，三档策略 + 风险分级；但没有规则库、"总是允许"不沉淀、没有自动复核。
 
 **借鉴**：Trae 的 profile + `commandRules`（模式 → approval/execEnv）；`onRestrict: request_permission_retry_sandbox`（沙箱拒绝转人工重试）；AutoReview `verdict(rationale/risk_level/circuit_breaker)` 且**失败即转人工**；dsh 的 `tools/pre-execute → guard → execute → post-execute → result` 单调流水线。
 
@@ -117,7 +117,7 @@ persona → 能力总则（边界口诀）→ 当前上下文（范围/选中/�
 
 ## P1-3 记忆分层与检索注入
 
-**现状**（A 级）：[LibraryStore+AIMemory.swift](file:///Users/lijialong/Documents/gitlab/photos/Sources/Luma/Store/AI/LibraryStore+AIMemory.swift#L25-L60) 单文件、20 条、200 字上限，全部拼进提示词。
+**现状**（A 级）：[LibraryStore+AIMemory.swift](../../../Sources/Luma/Store/AI/LibraryStore+AIMemory.swift#L25-L60) 单文件、20 条、200 字上限，全部拼进提示词。
 
 **借鉴**：Trae 的 `user_profile.md`（跨项目）+ `project_memory.md`（项目规则）+ 每日 `topics.md` + `session_memory_*.jsonl`（可下钻）；dsh 的 `ctx.goals` 与 memory provider。
 
@@ -129,7 +129,7 @@ persona → 能力总则（边界口诀）→ 当前上下文（范围/选中/�
 
 ## P1-4 成果物版本化
 
-**现状**：[LibraryStore+AIArtifacts.swift](file:///Users/lijialong/Documents/gitlab/photos/Sources/Luma/Store/AI/LibraryStore+AIArtifacts.swift) 的成果物是单份，重新生成即覆盖。
+**现状**：[LibraryStore+AIArtifacts.swift](../../../Sources/Luma/Store/AI/LibraryStore+AIArtifacts.swift) 的成果物是单份，重新生成即覆盖。
 
 **借鉴**：Trae `local_artifact` + `local_artifact_version`（hash / mtime / size / writer_turn），可 pin；回滚是阶段化、允许部分成功。
 

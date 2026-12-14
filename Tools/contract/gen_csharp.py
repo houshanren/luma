@@ -20,7 +20,7 @@ import sys
 
 from gen_kotlin import ContractError, ROOT, SOURCE_DIR, parse_file
 
-OUTPUT = ROOT / "Contract" / "csharp" / "LumaContract.cs"
+OUTPUT = ROOT / "Generated" / "Contract" / "csharp" / "LumaContract.cs"
 CSHARP_NAMESPACE = "Luma.Contract"
 
 # Swift 标量 -> (C# 类型, 是否引用类型)

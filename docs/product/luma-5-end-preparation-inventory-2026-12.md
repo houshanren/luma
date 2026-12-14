@@ -18,7 +18,9 @@
 | Android 手机 | — | — | — | ❌ 不存在 |
 | Android TV | — | — | — | ❌ 不存在 |
 
-另外两处硬缺口：
+> **这份表是 2026-12-01 的起点快照，已过时。** 当前事实见 [§9.3 现状校正（2026-12-13）](#93-现状校正2026-12-13)：五端工程都在仓库里，`Apps/` 已入库，CI 已建立（`.github/workflows/verify.yml`），版本与发版入口见 `version.json` / `Makefile` / `docs/release/`。
+
+另外两处硬缺口（均已在 2026-12-13 解决，保留记录）：
 
 - **`Apps/` 整个目录未纳入 git**（`git status` 显示 `?? Apps/`），iOS 工程随时可能丢；
 - **没有 CI**（`.github/`、`.gitlab-ci.yml` 都没有），所有验证靠手动。
@@ -237,3 +239,28 @@ iOS 构建注意：**不要加 `CODE_SIGNING_ALLOWED=NO`**。未签名的模拟�
 9. 播放器：`/v1/playback` 票据 → Android `ExoPlayer` / iOS `AVPlayer`；
 10. 图标 / 启动页 / Android release keystore / iOS 真机签名 / Windows MSIX；
 11. CI 第一条流水线 + UI 自动化冒烟（XCUITest / Compose UI Test）。
+
+---
+
+### 9.3 现状校正（2026-12-13）
+
+上面的 §9.1 / §9.2 是 2026-12-01 的收口记录，保留作为过程档案；**当前事实以本节为准**。
+
+| 端 | 现在的事实 | 入口 |
+| --- | --- | --- |
+| macOS | 完整主机与客户端；直播调教（9s 目标延迟、连续卡顿换线、断网恢复、落后自动追帧）已与 TV 对齐 | `make mac-build` |
+| iPhone / iPad | `LumaMobile` / `LumaPad` 已接播放、影院、电视、资源与回传；`Apps/` 与 `project.yml` 均已入库 | `make ios` / `make ios-ipa` |
+| Android 手机 | `:mobile` 已有影院 / IPTV / 回传 / 遥控；release 与 TV 一样沿用 debug 签名，可直接侧载 | `make android-release` |
+| Android TV | `:tv` 已归档直播 / 影院 / EPG / 播放器与本地台标；清单 301 台 | `make smoke-android-tv` |
+| Windows | **仓库里只有 `Luma.Windows.Core` 与 `Luma.Windows.Checks`**；`Luma.Windows.App` 已不存在，文档不再承诺客户端 | VM 内 `dotnet build` |
+
+工程化层面新增（本次收口）：
+
+- `version.json` + `Tools/release/version.py`：六端版本唯一真源（当前 2.3.0）；
+- `Makefile`：`gates` / `verify` / `verify-full` / `build-all` / `release` / `smoke-all` 一条线；
+- `Tools/release/package.py`：`dist/<版本>/` + `SHA256SUMS` + `release.json`；
+- `Tools/dev/check_tv_source.py`：电视清单一致性门禁（301 台 / 台号唯一 / 首台 01）；
+- `.github/workflows/verify.yml` 与 PR 模板：门禁自动化；
+- 发版与分发的四份手册：`docs/release/`。
+
+§9.2 里「接口总表 / 每端构建手册 / CI 第一条流水线」三项的落点：构建手册见 `docs/development.md` §18.2，CI 见 `.github/workflows/verify.yml`，端上验收见 `docs/release/qa-matrix.md`。

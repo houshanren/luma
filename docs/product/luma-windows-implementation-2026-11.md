@@ -11,7 +11,7 @@
 | 状态 | 设计稿，不改现有 Mac 代码 |
 | 范围 | Windows 10 1903+ / Windows 11；WebView2 Runtime |
 | 基线 | Mac 的 `RootView` / `CinemaDetailView` / `CinemaSeriesDetailView` |
-| 原型 | [Windows](file:///Users/lijialong/Documents/gitlab/photos/docs/design/ui/luma-windows-prototype/index.html) |
+| 原型 | [Windows](../design/ui/luma-windows-prototype/index.html) |
 | 真实素材 | `docs/design/assets/cinema/`（12 部真实影视）、`docs/design/assets/photos/`（40 张真实照片） |
 
 ---
@@ -61,7 +61,7 @@
 
 - **代价**：UI 需要按 Mac 的三栏布局、工具栏控制台、影院详情 14 / 10 区块重新实现一遍；
 - **补偿**：交互规则、视觉规格、功能开关、技能码流程全部复用跨端文档，不复用代码只复用规则；
-- **契约**：DTO 不手写，由 `Tools/contract/gen_csharp.py` 从 `Sources/LumaDomain/RemoteContract/*.swift` 生成 `Contract/csharp/LumaContract.cs`，与 Kotlin 生成物同源。
+- **契约**：DTO 不手写，由 `Tools/contract/gen_csharp.py` 从 `Sources/LumaDomain/RemoteContract/*.swift` 生成 `Generated/Contract/csharp/LumaContract.cs`，与 Kotlin 生成物同源。
 
 推荐工程结构：
 
@@ -76,7 +76,7 @@ Luma.Windows/（.NET 9 + Windows App SDK）
 ├─ Luma.Windows.Core/         无 UI 依赖，可在 macOS 上编译
 │  ├─ Host/                   主机：目录图库、设备表、socket HTTP 服务、配对鉴权
 │  ├─ Network/                `/v1` 路由常量与地址解析
-│  └─ Contract/               由生成器产出的 LumaContract.cs
+│  └─ Contract/               由生成器产出的 LumaContract.cs（真源在 Generated/Contract/）
 └─ Luma.Windows.Checks/       命令行断言：self / serve
 ```
 
@@ -84,7 +84,7 @@ Luma.Windows/（.NET 9 + Windows App SDK）
 
 | 工程 | 目标框架 | 说明 |
 | --- | --- | --- |
-| `Luma.Windows.Core` | `net9.0` | 契约（链接 `Contract/csharp/LumaContract.cs`）、目录图库、设备表、`/v1` 主机服务与配对鉴权。不依赖 WinUI，macOS 上也能 `dotnet build` 校验 |
+| `Luma.Windows.Core` | `net9.0` | 契约（链接 `Generated/Contract/csharp/LumaContract.cs`）、目录图库、设备表、`/v1` 主机服务与配对鉴权。不依赖 WinUI，macOS 上也能 `dotnet build` 校验 |
 | `Luma.Windows.App` | `net9.0-windows10.0.19041.0` | WinUI 3 主机控制台，非打包（`WindowsPackageType=None`）+ `WindowsAppSDKSelfContained` |
 | `Luma.Windows.Checks` | `net9.0` | 命令行断言：`self` 离线自检、`serve 图库目录 [端口]` 起真实主机走 HTTP 全链路 |
 

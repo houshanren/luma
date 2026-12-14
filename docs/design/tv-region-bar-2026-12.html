@@ -1,0 +1,464 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>拾光 TV · 地区胶囊条（形态 B：常驻一行）</title>
+<style>
+  :root{
+    --page:#0b0c10; --card:#111319; --line:rgba(255,255,255,.08); --line2:rgba(255,255,255,.14);
+    --text:#f3efe6; --text2:rgba(243,239,230,.68); --text3:rgba(243,239,230,.44);
+    --accent:#e4602b; --accent-soft:rgba(228,96,43,.16);
+    /* 浅色屏 */
+    --l-bg:#fff9f0; --l-bar:#fffdf8; --l-ink:#1c1a17; --l-ink2:#6f6a62; --l-ink3:#9a948b;
+    --l-line:rgba(28,26,23,.10); --l-line2:rgba(28,26,23,.18); --l-accent:#d2471c;
+    /* 深色屏 */
+    --d-bg:#0e0f13; --d-bar:#14161c; --d-ink:#f3efe6; --d-ink2:rgba(243,239,230,.66); --d-ink3:rgba(243,239,230,.42);
+    --d-line:rgba(255,255,255,.09); --d-line2:rgba(255,255,255,.18); --d-accent:#e4602b;
+  }
+  *{box-sizing:border-box;-webkit-font-smoothing:antialiased}
+  html,body{margin:0}
+  body{
+    font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Helvetica Neue",Arial,sans-serif;
+    color:var(--text);
+    background:
+      radial-gradient(1000px 560px at 12% -8%, rgba(228,96,43,.14), transparent 60%),
+      radial-gradient(900px 620px at 100% 0%, rgba(96,140,220,.08), transparent 55%),
+      var(--page);
+    padding:44px 28px 80px;
+  }
+  .page{max-width:1360px;margin:0 auto}
+  .eyebrow{display:flex;align-items:center;gap:10px;font-size:11px;letter-spacing:.2em;color:#e8935f;text-transform:uppercase}
+  .eyebrow::before{content:"";width:26px;height:1px;background:#e8935f;opacity:.7}
+  h1{font-size:32px;line-height:1.25;margin:14px 0 10px;font-weight:700;letter-spacing:-.01em}
+  h1 em{font-style:normal;color:#f0a578}
+  .lede{max-width:820px;color:var(--text2);font-size:14px;line-height:1.85;margin:0}
+  .chips{display:flex;flex-wrap:wrap;gap:8px;margin:20px 0 0}
+  .chip{font-size:12px;color:var(--text2);background:rgba(255,255,255,.05);border:1px solid var(--line);
+        padding:6px 12px;border-radius:999px}
+  .chip b{color:var(--text);font-weight:600}
+
+  section{margin-top:42px}
+  h2{font-size:16px;margin:0 0 6px;letter-spacing:.02em}
+  h2 span{color:var(--text3);font-weight:400;font-size:12px;margin-left:8px}
+  .hint{color:var(--text3);font-size:12px;line-height:1.8;margin:0 0 16px}
+
+  /* ---------- 空间账 ---------- */
+  .ledger{display:grid;grid-template-columns:1.4fr 1fr;gap:18px}
+  .panel{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:18px 20px}
+  .bar{display:flex;height:56px;border-radius:10px;overflow:hidden;border:1px solid var(--line2);margin:14px 0 10px}
+  .bar i{display:flex;align-items:center;justify-content:center;font-style:normal;font-size:11px;letter-spacing:.04em}
+  .bar .b1{background:rgba(255,255,255,.10);color:#fff;flex:0 0 56px}
+  .bar .b2{background:rgba(228,96,43,.30);color:#ffd9c6;flex:0 0 36px}
+  .bar .b3{background:rgba(255,255,255,.04);color:var(--text3);flex:1}
+  .legend{display:flex;gap:16px;flex-wrap:wrap;font-size:11px;color:var(--text3)}
+  .legend b{color:var(--text);font-weight:600}
+  .kv{display:grid;grid-template-columns:auto 1fr;gap:8px 14px;font-size:12px;line-height:1.7;margin:0}
+  .kv dt{color:var(--text3)}
+  .kv dd{margin:0;color:var(--text2)}
+
+  /* ---------- TV 屏 ---------- */
+  figure{margin:0}
+  .tvframe{position:relative;width:100%;aspect-ratio:16/9;border-radius:14px;overflow:hidden;
+    box-shadow:0 26px 70px -30px rgba(0,0,0,.85),0 0 0 1px rgba(255,255,255,.09)}
+  .tv{position:absolute;top:0;left:0;width:1280px;height:720px;transform-origin:0 0;overflow:hidden}
+  figcaption{margin-top:12px;font-size:12px;color:var(--text3);line-height:1.8}
+  figcaption b{color:var(--text2);font-weight:600}
+
+  /* 浅色 */
+  .light{background:var(--l-bg);color:var(--l-ink)}
+  .light::before{content:"";position:absolute;inset:0;background:
+    radial-gradient(700px 380px at 14% -6%, rgba(210,71,28,.10), transparent 62%),
+    radial-gradient(600px 400px at 96% 100%, rgba(28,26,23,.05), transparent 60%);pointer-events:none}
+  /* 深色 */
+  .dark{background:var(--d-bg);color:var(--d-ink)}
+  .dark::before{content:"";position:absolute;inset:0;background:
+    radial-gradient(700px 380px at 14% -6%, rgba(228,96,43,.13), transparent 62%);pointer-events:none}
+  .tv > *{position:relative}
+
+  /* 顶栏 */
+  .topbar{height:56px;display:flex;align-items:center;padding:0 22px 0 18px;gap:14px}
+  /* 顶栏与地区条之间不画分隔线：两者是同一块导航区 */
+  .light .topbar{background:var(--l-bar)}
+  .dark .topbar{background:var(--d-bar)}
+  .tools{display:flex;align-items:center;gap:2px;height:34px;padding:0 8px;border-radius:999px}
+  .light .tools{background:#fff;border:1px solid rgba(28,26,23,.10);box-shadow:0 2px 8px rgba(28,26,23,.05)}
+  .dark .tools{background:rgba(255,255,255,.06);border:1px solid var(--d-line)}
+  .ico{width:30px;height:30px;display:grid;place-items:center;border-radius:999px;opacity:.82}
+  .ico svg{width:15px;height:15px;stroke:currentColor;fill:none;stroke-width:1.7;stroke-linecap:round}
+  .ico.dot{position:relative}
+  .ico.dot::after{content:"";position:absolute;top:6px;right:6px;width:5px;height:5px;border-radius:50%;background:var(--l-accent)}
+  .dark .ico.dot::after{background:var(--d-accent)}
+  .tabs{display:flex;align-items:center;gap:4px;margin-left:6px}
+  .tab{font-size:14px;letter-spacing:.02em;padding:6px 13px;border-radius:999px;white-space:nowrap;color:inherit;opacity:.72}
+  .tab em{font-style:normal;font-size:10px;opacity:.5;margin-left:4px}
+  .tab.on{color:#fff;background:var(--l-accent);opacity:1;font-weight:600;box-shadow:0 6px 16px -6px rgba(210,71,28,.7)}
+  .dark .tab.on{background:var(--d-accent);box-shadow:0 6px 16px -6px rgba(228,96,43,.8)}
+  .tab.on em{color:#fff;opacity:.72}
+  .right{margin-left:auto;display:flex;align-items:center;gap:14px;font-size:12px;opacity:.72}
+  .ava{width:24px;height:24px;border-radius:50%;
+    background:linear-gradient(140deg,rgba(255,255,255,.5),rgba(255,255,255,.12));border:1px solid var(--l-line2)}
+  .dark .ava{border-color:var(--d-line2)}
+
+  /* 地区条 */
+  .regionrow{height:36px;display:flex;align-items:center;gap:7px;padding:0 26px;
+    border-bottom:1px solid transparent}
+  .light .regionrow{background:var(--l-bar)}
+  .dark .regionrow{background:var(--d-bar)}
+  .rg{font-size:12px;line-height:1;padding:7px 12px;border-radius:999px;white-space:nowrap;
+      color:inherit;opacity:.74;border:1px solid transparent}
+  .light .rg{border-color:rgba(28,26,23,.14)}
+  .dark .rg{border-color:rgba(255,255,255,.14)}
+  .rg.on{opacity:1;font-weight:600;color:#fff;background:var(--l-accent);border-color:var(--l-accent)}
+  .dark .rg.on{background:var(--d-accent);border-color:var(--d-accent)}
+  .rg.focus{opacity:1;border:2px solid #fff;padding:6px 11px;transform:scale(1.05);
+    box-shadow:0 0 0 3px rgba(255,255,255,.18)}
+  .light .rg.focus{box-shadow:0 0 0 3px rgba(28,26,23,.14)}
+  .rg .n{font-size:9px;opacity:.55;margin-left:5px}
+  .rg.more{opacity:.5;border-style:dashed}
+  .fade{flex:1}
+  .navhair{height:1px;margin:0 26px}
+  .light .navhair{background:rgba(28,26,23,.10)}
+  .dark .navhair{background:rgba(255,255,255,.08)}
+
+  /* 海报墙 */
+  .grid{padding:8px 26px 0;display:grid;grid-template-columns:repeat(6,1fr);gap:12px 10px;
+    position:absolute;left:0;right:0;top:92px;bottom:0;overflow:hidden}
+  .p{position:relative;border-radius:10px;overflow:hidden;aspect-ratio:2/3;background:rgba(0,0,0,.08)}
+  .p img{width:100%;height:100%;object-fit:cover;display:block}
+  .p::after{content:"";position:absolute;inset:auto 0 0 0;height:44%;background:linear-gradient(transparent,rgba(8,8,10,.72))}
+  .p .t{position:absolute;left:8px;right:8px;bottom:7px;z-index:2;font-size:11px;line-height:1.35;color:#fff;
+        text-shadow:0 1px 6px rgba(0,0,0,.6)}
+  .p .t i{font-style:normal;display:block;font-size:9px;opacity:.66;margin-top:2px}
+  .p .badge{position:absolute;left:7px;top:7px;z-index:2;font-size:9px;padding:2px 6px;border-radius:999px;
+        background:rgba(8,8,10,.55);color:#fff;backdrop-filter:blur(6px)}
+  .p.sel{outline:2px solid var(--l-accent);outline-offset:3px;transform:scale(1.02)}
+  .dark .p.sel{outline-color:var(--d-accent)}
+
+  /* 焦点路径 */
+  .path{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:10px}
+  .pnode{font-size:12px;padding:8px 14px;border-radius:999px;background:rgba(255,255,255,.05);
+          border:1px solid var(--line2);color:var(--text2)}
+  .pnode.hot{border-color:rgba(228,96,43,.55);background:var(--accent-soft);color:#ffd9c6}
+  .parrow{color:#5b5b62;font-size:12px}
+
+  table{width:100%;border-collapse:collapse;font-size:12.5px}
+  th,td{text-align:left;padding:10px 12px;border-bottom:1px solid var(--line);vertical-align:top;line-height:1.7}
+  th{color:var(--text3);font-weight:500;font-size:11px;letter-spacing:.06em}
+  td b{color:var(--text);font-weight:600}
+  td span{color:var(--text3)}
+  .two{display:grid;grid-template-columns:1fr 1fr;gap:18px}
+  .note{font-size:12px;color:var(--text3);line-height:1.9;margin:14px 0 0}
+  .note b{color:var(--text2)}
+  @media (max-width:900px){.ledger,.two{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<div class="page">
+
+  <header>
+    <div class="eyebrow">Shiguang TV · Cinema</div>
+    <h1>地区胶囊条 <em>形态 B</em>：常驻一行，把高度还给内容</h1>
+    <p class="lede">
+      地区是最高频的一次筛选，但现在藏在「筛选 → 地区 → 完成」三步里。这版把它抬到频道条下面常驻一行，
+      和频道条共用同一块导航底色，读起来是一整块二级导航；海报墙的顶部内边距同步收掉，净增高度不到十分之一行海报。
+    </p>
+    <div class="chips">
+      <span class="chip"><b>+36dp</b> 地区条</span>
+      <span class="chip"><b>−10dp</b> 海报墙顶部内边距</span>
+      <span class="chip">净占用 <b>26dp / 720dp</b></span>
+      <span class="chip">仅分类频道出现，推荐首页不加</span>
+      <span class="chip">零新接口，复用 <b>area</b> 参数</span>
+    </div>
+  </header>
+
+  <!-- 空间账 -->
+  <section>
+    <h2>空间账 <span>为什么这一行不显得挤</span></h2>
+    <div class="ledger">
+      <div class="panel">
+        <div class="bar">
+          <i class="b1">56</i><i class="b2">36</i><i class="b3">628 · 海报墙</i>
+        </div>
+        <div class="legend">
+          <span><b>56dp</b> 频道条（现状）</span>
+          <span><b>36dp</b> 地区条（新增）</span>
+          <span><b>628dp</b> 内容区（海报墙顶部内边距 16 → 6）</span>
+        </div>
+        <p class="note">
+          净增 26dp，在 720dp 画布上不到十分之一行海报；两行共用同一块底色、中间不加分隔线，
+          视觉上是一条 92dp 的导航区，而不是两条工具条。
+        </p>
+      </div>
+      <div class="panel">
+        <dl class="kv">
+          <dt>出现范围</dt><dd>电影 / 电视剧 / 综艺 / 纪录片 / 短剧 / 动漫 / 少儿；推荐首页不出现</dd>
+          <dt>地区来源</dt><dd>当前栏目真实有内容的地区（分类树 ∩ 静态表），0 部的地区直接不出现</dd>
+          <dt>记忆</dt><dd>每个栏目各记上次选中的地区</dd>
+          <dt>同步</dt><dd>「套用到全部栏目」时连同地区一起同步</dd>
+          <dt>筛选台</dt><dd>移除「地区」组，只留类型 / 年份 / 排序，避免两个入口</dd>
+        </dl>
+      </div>
+    </div>
+  </section>
+
+  <!-- 屏 1 -->
+  <section>
+    <h2>屏 1 · 浅色 · 地区=全部，焦点停在「韩国」<span>左右扫过即生效，不用再按 OK</span></h2>
+    <figure>
+      <div class="tvframe">
+        <div class="tv light">
+          <div class="topbar">
+            <div class="tools">
+              <span class="ico"><svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></svg></span>
+              <span class="ico"><svg viewBox="0 0 24 24"><rect x="4" y="4" width="6" height="6" rx="1"/><rect x="14" y="4" width="6" height="6" rx="1"/><rect x="4" y="14" width="6" height="6" rx="1"/><rect x="14" y="14" width="6" height="6" rx="1"/></svg></span>
+              <span class="ico dot"><svg viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2.2"/><circle cx="8" cy="17" r="2.2"/></svg></span>
+              <span class="ico"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="M20 20l-3.6-3.6"/></svg></span>
+            </div>
+            <div class="tabs">
+              <span class="tab">推荐<em>146</em></span>
+              <span class="tab">电影<em>823</em></span>
+              <span class="tab on">电视剧<em>619</em></span>
+              <span class="tab">综艺<em>294</em></span>
+              <span class="tab">纪录片<em>6</em></span>
+              <span class="tab">短剧<em>126</em></span>
+              <span class="tab">体育<em>56</em></span>
+              <span class="tab">少儿<em>45</em></span>
+              <span class="tab">动漫<em>504</em></span>
+            </div>
+            <div class="right"><span>13:05</span><span class="ava"></span></div>
+          </div>
+
+          <div class="regionrow">
+            <span class="rg on">全部</span>
+            <span class="rg">大陆<em class="n">512</em></span>
+            <span class="rg">香港</span>
+            <span class="rg">台湾</span>
+            <span class="rg">美国</span>
+            <span class="rg focus">韩国</span>
+            <span class="rg">日本</span>
+            <span class="rg">泰国</span>
+            <span class="rg">英国</span>
+            <span class="rg">印度</span>
+            <span class="rg more">更多 ›</span>
+            <span class="fade"></span>
+          </div>
+          <div class="navhair"></div>
+
+          <div class="grid">
+            <div class="p"><span class="badge">多源 · 新</span><img src="https://coresg-normal.trae.ai/api/ide/v1/text_to_image?prompt=cinematic%20tv%20drama%20poster%2C%20rainy%20modern%20city%20street%20at%20night%2C%20two%20figures%20with%20umbrellas%2C%20teal%20and%20amber%20light%2C%20no%20text&image_size=portrait_16_9" alt=""><span class="t">无声的证词<i>2026 · 全 16 集</i></span></div>
+            <div class="p"><span class="badge">多源</span><img src="https://coresg-normal.trae.ai/api/ide/v1/text_to_image?prompt=cinematic%20korean%20historical%20drama%20poster%2C%20hanbok%2C%20palace%20courtyard%2C%20golden%20hour%2C%20no%20text&image_size=portrait_16_9" alt=""><span class="t">春日宫阙<i>2025 · 全 20 集</i></span></div>
+            <div class="p"><span class="badge">新</span><img src="https://coresg-normal.trae.ai/api/ide/v1/text_to_image?prompt=cinematic%20korean%20romance%20poster%2C%20soft%20backlight%2C%20river%20at%20dusk%2C%20warm%20pastel%20tones%2C%20no%20text&image_size=portrait_16_9" alt=""><span class="t">夏夜信笺<i>2026 · 更新至 12 集</i></span></div>
+            <div class="p"><span class="badge">多源</span><img src="https://coresg-normal.trae.ai/api/ide/v1/text_to_image?prompt=cinematic%20korean%20thriller%20poster%2C%20dark%20alley%2C%20neon%20sign%2C%20single%20silhouette%2C%20no%20text&image_size=portrait_16_9" alt=""><span class="t">第七码头<i>2025 · 全 12 集</i></span></div>
+            <div class="p"><img src="https://coresg-normal.trae.ai/api/ide/v1/text_to_image?prompt=cinematic%20medical%20drama%20poster%2C%20hospital%20corridor%2C%20cool%20blue%20light%2C%20doctor%20walking%2C%20no%20text&image_size=portrait_16_9" alt=""><span class="t">白色呼吸<i>2024 · 全 24 集</i></span></div>
+            <div class="p"><img src="https://coresg-normal.trae.ai/api/ide/v1/text_to_image?prompt=cinematic%20comedy%20drama%20poster%2C%20bright%20apartment%2C%20friends%20laughing%2C%20warm%20daylight%2C%20no%20text&image_size=portrait_16_9" alt=""><span class="t">一起吃饭吧<i>2026 · 更新至 8 集</i></span></div>
+            <div class="p"><img src="https://coresg-normal.trae.ai/api/ide/v1/text_to_image?prompt=cinematic%20crime%20drama%20poster%2C%20interrogation%20room%2C%20harsh%20light%2C%20muted%20olive%20tones%2C%20no%20text&image_size=portrait_16_9" alt=""><span class="t">审讯室<i>2025 · 全 10 集</i></span></div>
+            <div class="p"><img src="https://coresg-normal.trae.ai/api/ide/v1/text_to_image?prompt=cinematic%20fantasy%20drama%20poster%2C%20misty%20mountain%2C%20lone%20figure%20in%20dark%20coat%2C%20cold%20palette%2C%20no%20text&image_size=portrait_16_9" alt=""><span class="t">雾中行<i>2024 · 全 14 集</i></span></div>
+            <div class="p"><img src="https://coresg-normal.trae.ai/api/ide/v1/text_to_image?prompt=cinematic%20sci-fi%20drama%20poster%2C%20blue%20neon%20city%20skyline%2C%20no%20text&image_size=portrait_16_9" alt=""><span class="t">明日边界<i>2026 · 更新至 6 集</i></span></div>
+            <div class="p"><img src="https://coresg-normal.trae.ai/api/ide/v1/text_to_image?prompt=cinematic%20school%20drama%20poster%2C%20sunset%20rooftop%2C%20two%20students%2C%20nostalgic%20tones%2C%20no%20text&image_size=portrait_16_9" alt=""><span class="t">我们的季节<i>2025 · 全 16 集</i></span></div>
+            <div class="p"><img src="https://coresg-normal.trae.ai/api/ide/v1/text_to_image?prompt=cinematic%20legal%20drama%20poster%2C%20courtroom%2C%20wood%20and%20brass%2C%20dramatic%20light%2C%20no%20text&image_size=portrait_16_9" alt=""><span class="t">辩护人<i>2024 · 全 18 集</i></span></div>
+            <div class="p"><img src="https://coresg-normal.trae.ai/api/ide/v1/text_to_image?prompt=cinematic%20family%20drama%20poster%2C%20warm%20kitchen%2C%20dinner%20table%2C%20soft%20window%20light%2C%20no%20text&image_size=portrait_16_9" alt=""><span class="t">周末的家<i>2026 · 更新至 20 集</i></span></div>
+          </div>
+        </div>
+      </div>
+      <figcaption><b>焦点态</b>：白描边 + 3px 外发光 + 1.05 放大；选中态是强调色实底，和频道 tab 同一套规则，扫过就知道当前在哪。</figcaption>
+    </figure>
+  </section>
+
+  <!-- 屏 2 -->
+  <section>
+    <h2>屏 2 · 浅色 · 地区=韩国<span>网格原地淡出 → 淡入 140ms，频道条与导航区完全不动</span></h2>
+    <figure>
+      <div class="tvframe">
+        <div class="tv light">
+          <div class="topbar">
+            <div class="tools">
+              <span class="ico"><svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></svg></span>
+              <span class="ico"><svg viewBox="0 0 24 24"><rect x="4" y="4" width="6" height="6" rx="1"/><rect x="14" y="4" width="6" height="6" rx="1"/><rect x="4" y="14" width="6" height="6" rx="1"/><rect x="14" y="14" width="6" height="6" rx="1"/></svg></span>
+              <span class="ico dot"><svg viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2.2"/><circle cx="8" cy="17" r="2.2"/></svg></span>
+              <span class="ico"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="M20 20l-3.6-3.6"/></svg></span>
+            </div>
+            <div class="tabs">
+              <span class="tab">推荐<em>146</em></span>
+              <span class="tab">电影<em>823</em></span>
+              <span class="tab on">电视剧<em>619</em></span>
+              <span class="tab">综艺<em>294</em></span>
+              <span class="tab">纪录片<em>6</em></span>
+              <span class="tab">短剧<em>126</em></span>
+              <span class="tab">体育<em>56</em></span>
+              <span class="tab">少儿<em>45</em></span>
+              <span class="tab">动漫<em>504</em></span>
+            </div>
+            <div class="right"><span>13:07</span><span class="ava"></span></div>
+          </div>
+
+          <div class="regionrow">
+            <span class="rg">全部</span>
+            <span class="rg">大陆</span>
+            <span class="rg">香港</span>
+            <span class="rg">台湾</span>
+            <span class="rg">美国</span>
+            <span class="rg on">韩国<em class="n">128</em></span>
+            <span class="rg">日本</span>
+            <span class="rg">泰国</span>
+            <span class="rg">英国</span>
+            <span class="rg">印度</span>
+            <span class="rg more">更多 ›</span>
+            <span class="fade"></span>
+          </div>
+          <div class="navhair"></div>
+
+          <div class="grid">
+            <div class="p sel"><span class="badge">多源 · 新</span><img src="https://coresg-normal.trae.ai/api/ide/v1/text_to_image?prompt=cinematic%20korean%20romance%20poster%2C%20soft%20backlight%2C%20river%20at%20dusk%2C%20warm%20pastel%20tones%2C%20no%20text&image_size=portrait_16_9" alt=""><span class="t">夏夜信笺<i>2026 · 更新至 12 集</i></span></div>
+            <div class="p"><img src="https://coresg-normal.trae.ai/api/ide/v1/text_to_image?prompt=cinematic%20korean%20thriller%20poster%2C%20dark%20alley%2C%20neon%20sign%2C%20single%20silhouette%2C%20no%20text&image_size=portrait_16_9" alt=""><span class="t">第七码头<i>2025 · 全 12 集</i></span></div>
+            <div class="p"><img src="https://coresg-normal.trae.ai/api/ide/v1/text_to_image?prompt=cinematic%20korean%20historical%20drama%20poster%2C%20hanbok%2C%20palace%20courtyard%2C%20golden%20hour%2C%20no%20text&image_size=portrait_16_9" alt=""><span class="t">春日宫阙<i>2025 · 全 20 集</i></span></div>
+            <div class="p"><img src="https://coresg-normal.trae.ai/api/ide/v1/text_to_image?prompt=cinematic%20medical%20drama%20poster%2C%20hospital%20corridor%2C%20cool%20blue%20light%2C%20doctor%20walking%2C%20no%20text&image_size=portrait_16_9" alt=""><span class="t">白色呼吸<i>2024 · 全 24 集</i></span></div>
+            <div class="p"><img src="https://coresg-normal.trae.ai/api/ide/v1/text_to_image?prompt=cinematic%20comedy%20drama%20poster%2C%20bright%20apartment%2C%20friends%20laughing%2C%20warm%20daylight%2C%20no%20text&image_size=portrait_16_9" alt=""><span class="t">一起吃饭吧<i>2026 · 更新至 8 集</i></span></div>
+            <div class="p"><img src="https://coresg-normal.trae.ai/api/ide/v1/text_to_image?prompt=cinematic%20crime%20drama%20poster%2C%20interrogation%20room%2C%20harsh%20light%2C%20muted%20olive%20tones%2C%20no%20text&image_size=portrait_16_9" alt=""><span class="t">审讯室<i>2025 · 全 10 集</i></span></div>
+            <div class="p"><img src="https://coresg-normal.trae.ai/api/ide/v1/text_to_image?prompt=cinematic%20fantasy%20drama%20poster%2C%20misty%20mountain%2C%20lone%20figure%20in%20dark%20coat%2C%20cold%20palette%2C%20no%20text&image_size=portrait_16_9" alt=""><span class="t">雾中行<i>2024 · 全 14 集</i></span></div>
+            <div class="p"><img src="https://coresg-normal.trae.ai/api/ide/v1/text_to_image?prompt=cinematic%20sci-fi%20drama%20poster%2C%20blue%20neon%20city%20skyline%2C%20no%20text&image_size=portrait_16_9" alt=""><span class="t">明日边界<i>2026 · 更新至 6 集</i></span></div>
+            <div class="p"><img src="https://coresg-normal.trae.ai/api/ide/v1/text_to_image?prompt=cinematic%20school%20drama%20poster%2C%20sunset%20rooftop%2C%20two%20students%2C%20nostalgic%20tones%2C%20no%20text&image_size=portrait_16_9" alt=""><span class="t">我们的季节<i>2025 · 全 16 集</i></span></div>
+            <div class="p"><img src="https://coresg-normal.trae.ai/api/ide/v1/text_to_image?prompt=cinematic%20legal%20drama%20poster%2C%20courtroom%2C%20wood%20and%20brass%2C%20dramatic%20light%2C%20no%20text&image_size=portrait_16_9" alt=""><span class="t">辩护人<i>2024 · 全 18 集</i></span></div>
+            <div class="p"><img src="https://coresg-normal.trae.ai/api/ide/v1/text_to_image?prompt=cinematic%20family%20drama%20poster%2C%20warm%20kitchen%2C%20dinner%20table%2C%20soft%20window%20light%2C%20no%20text&image_size=portrait_16_9" alt=""><span class="t">周末的家<i>2026 · 更新至 20 集</i></span></div>
+            <div class="p"><img src="https://coresg-normal.trae.ai/api/ide/v1/text_to_image?prompt=cinematic%20tv%20drama%20poster%2C%20rainy%20modern%20city%20street%20at%20night%2C%20two%20figures%20with%20umbrellas%2C%20teal%20and%20amber%20light%2C%20no%20text&image_size=portrait_16_9" alt=""><span class="t">无声的证词<i>2026 · 全 16 集</i></span></div>
+          </div>
+        </div>
+      </div>
+      <figcaption><b>选中后</b>：胶囊变成实底并把数量写进角标；海报墙整体淡出再淡入，导航区一行像素都不动。</figcaption>
+    </figure>
+  </section>
+
+  <!-- 屏 3 -->
+  <section>
+    <h2>屏 3 · 深色 · 同一状态<span>两套主题共用同一套尺寸与焦点规则</span></h2>
+    <figure>
+      <div class="tvframe">
+        <div class="tv dark">
+          <div class="topbar">
+            <div class="tools">
+              <span class="ico"><svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></svg></span>
+              <span class="ico"><svg viewBox="0 0 24 24"><rect x="4" y="4" width="6" height="6" rx="1"/><rect x="14" y="4" width="6" height="6" rx="1"/><rect x="4" y="14" width="6" height="6" rx="1"/><rect x="14" y="14" width="6" height="6" rx="1"/></svg></span>
+              <span class="ico dot"><svg viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2.2"/><circle cx="8" cy="17" r="2.2"/></svg></span>
+              <span class="ico"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="M20 20l-3.6-3.6"/></svg></span>
+            </div>
+            <div class="tabs">
+              <span class="tab">推荐<em>146</em></span>
+              <span class="tab">电影<em>823</em></span>
+              <span class="tab on">电视剧<em>619</em></span>
+              <span class="tab">综艺<em>294</em></span>
+              <span class="tab">纪录片<em>6</em></span>
+              <span class="tab">短剧<em>126</em></span>
+              <span class="tab">体育<em>56</em></span>
+              <span class="tab">少儿<em>45</em></span>
+              <span class="tab">动漫<em>504</em></span>
+            </div>
+            <div class="right"><span>13:09</span><span class="ava"></span></div>
+          </div>
+
+          <div class="regionrow">
+            <span class="rg">全部</span>
+            <span class="rg">大陆</span>
+            <span class="rg">香港</span>
+            <span class="rg focus">台湾</span>
+            <span class="rg">美国</span>
+            <span class="rg on">韩国<em class="n">128</em></span>
+            <span class="rg">日本</span>
+            <span class="rg">泰国</span>
+            <span class="rg">英国</span>
+            <span class="rg">印度</span>
+            <span class="rg more">更多 ›</span>
+            <span class="fade"></span>
+          </div>
+          <div class="navhair"></div>
+
+          <div class="grid">
+            <div class="p"><img src="https://coresg-normal.trae.ai/api/ide/v1/text_to_image?prompt=cinematic%20korean%20historical%20drama%20poster%2C%20hanbok%2C%20palace%20courtyard%2C%20golden%20hour%2C%20no%20text&image_size=portrait_16_9" alt=""><span class="t">春日宫阙<i>2025 · 全 20 集</i></span></div>
+            <div class="p"><span class="badge">多源</span><img src="https://coresg-normal.trae.ai/api/ide/v1/text_to_image?prompt=cinematic%20korean%20romance%20poster%2C%20soft%20backlight%2C%20river%20at%20dusk%2C%20warm%20pastel%20tones%2C%20no%20text&image_size=portrait_16_9" alt=""><span class="t">夏夜信笺<i>2026 · 更新至 12 集</i></span></div>
+            <div class="p"><img src="https://coresg-normal.trae.ai/api/ide/v1/text_to_image?prompt=cinematic%20korean%20thriller%20poster%2C%20dark%20alley%2C%20neon%20sign%2C%20single%20silhouette%2C%20no%20text&image_size=portrait_16_9" alt=""><span class="t">第七码头<i>2025 · 全 12 集</i></span></div>
+            <div class="p"><img src="https://coresg-normal.trae.ai/api/ide/v1/text_to_image?prompt=cinematic%20medical%20drama%20poster%2C%20hospital%20corridor%2C%20cool%20blue%20light%2C%20doctor%20walking%2C%20no%20text&image_size=portrait_16_9" alt=""><span class="t">白色呼吸<i>2024 · 全 24 集</i></span></div>
+            <div class="p"><img src="https://coresg-normal.trae.ai/api/ide/v1/text_to_image?prompt=cinematic%20comedy%20drama%20poster%2C%20bright%20apartment%2C%20friends%20laughing%2C%20warm%20daylight%2C%20no%20text&image_size=portrait_16_9" alt=""><span class="t">一起吃饭吧<i>2026 · 更新至 8 集</i></span></div>
+            <div class="p"><img src="https://coresg-normal.trae.ai/api/ide/v1/text_to_image?prompt=cinematic%20crime%20drama%20poster%2C%20interrogation%20room%2C%20harsh%20light%2C%20muted%20olive%20tones%2C%20no%20text&image_size=portrait_16_9" alt=""><span class="t">审讯室<i>2025 · 全 10 集</i></span></div>
+            <div class="p"><img src="https://coresg-normal.trae.ai/api/ide/v1/text_to_image?prompt=cinematic%20fantasy%20drama%20poster%2C%20misty%20mountain%2C%20lone%20figure%20in%20dark%20coat%2C%20cold%20palette%2C%20no%20text&image_size=portrait_16_9" alt=""><span class="t">雾中行<i>2024 · 全 14 集</i></span></div>
+            <div class="p"><img src="https://coresg-normal.trae.ai/api/ide/v1/text_to_image?prompt=cinematic%20sci-fi%20drama%20poster%2C%20blue%20neon%20city%20skyline%2C%20no%20text&image_size=portrait_16_9" alt=""><span class="t">明日边界<i>2026 · 更新至 6 集</i></span></div>
+            <div class="p"><img src="https://coresg-normal.trae.ai/api/ide/v1/text_to_image?prompt=cinematic%20school%20drama%20poster%2C%20sunset%20rooftop%2C%20two%20students%2C%20nostalgic%20tones%2C%20no%20text&image_size=portrait_16_9" alt=""><span class="t">我们的季节<i>2025 · 全 16 集</i></span></div>
+            <div class="p"><img src="https://coresg-normal.trae.ai/api/ide/v1/text_to_image?prompt=cinematic%20legal%20drama%20poster%2C%20courtroom%2C%20wood%20and%20brass%2C%20dramatic%20light%2C%20no%20text&image_size=portrait_16_9" alt=""><span class="t">辩护人<i>2024 · 全 18 集</i></span></div>
+            <div class="p"><img src="https://coresg-normal.trae.ai/api/ide/v1/text_to_image?prompt=cinematic%20family%20drama%20poster%2C%20warm%20kitchen%2C%20dinner%20table%2C%20soft%20window%20light%2C%20no%20text&image_size=portrait_16_9" alt=""><span class="t">周末的家<i>2026 · 更新至 20 集</i></span></div>
+            <div class="p"><img src="https://coresg-normal.trae.ai/api/ide/v1/text_to_image?prompt=cinematic%20tv%20drama%20poster%2C%20rainy%20modern%20city%20street%20at%20night%2C%20two%20figures%20with%20umbrellas%2C%20teal%20and%20amber%20light%2C%20no%20text&image_size=portrait_16_9" alt=""><span class="t">无声的证词<i>2026 · 全 16 集</i></span></div>
+          </div>
+        </div>
+      </div>
+      <figcaption><b>深色</b>：导航条与内容共用同一块暗场底，地区胶囊的描边降到 14% 白，焦点环改用纯白，避免在暗背景上糊掉。</figcaption>
+    </figure>
+  </section>
+
+  <!-- 焦点与按键 -->
+  <section>
+    <h2>焦点路径 <span>不新增按键层级</span></h2>
+    <div class="path">
+      <span class="pnode">频道 tab（← → 切频道）</span><span class="parrow">→</span>
+      <span class="pnode hot">地区胶囊（扫过即生效）</span><span class="parrow">→</span>
+      <span class="pnode">海报墙（↑ 回地区，再 ↑ 回 tab）</span>
+    </div>
+    <p class="note">
+      从 tab 按「右」直接进地区区，不用先按下；地区区按「上」回 tab。长按 OK 在任一地区胶囊上 = 回到「全部」。
+      推荐首页没有地区条，tab 按「下」直接进内容，和现在完全一致。
+    </p>
+  </section>
+
+  <!-- 排序与规则 -->
+  <section>
+    <h2>排序与规则</h2>
+    <div class="two">
+      <div class="panel">
+        <h3 style="font-size:13px;margin:0 0 8px">地区顺序</h3>
+        <div class="path" style="margin-top:0">
+          <span class="pnode hot">全部</span>
+          <span class="pnode">大陆</span><span class="pnode">香港</span><span class="pnode">台湾</span>
+          <span class="pnode">美国</span><span class="pnode">韩国</span><span class="pnode">日本</span>
+          <span class="pnode">泰国</span><span class="pnode">英国</span><span class="pnode">印度</span>
+          <span class="pnode">其它</span>
+        </div>
+        <p class="note">华语三地按地理相邻放最前；非华语按国内引进量与平台采购量排：美国 &gt; 韩国 &gt; 日本 &gt; 泰国 &gt; 英国 &gt; 印度。</p>
+      </div>
+      <div class="panel">
+        <h3 style="font-size:13px;margin:0 0 8px">边界</h3>
+        <dl class="kv">
+          <dt>0 部</dt><dd>该地区在当前栏目没有内容 → 整个胶囊不出现，不留空位</dd>
+          <dt>溢出</dt><dd>只放 8 个 + 「更多 ›」，两端 24dp 渐隐，不显示滚动条</dd>
+          <dt>记忆</dt><dd>每栏目独立记忆；换栏目时地区条原地变形，不重置滚动位置</dd>
+          <dt>空结果</dt><dd>显示「这个地区暂时没有内容 · 看全部」，OK 直接回「全部」</dd>
+        </dl>
+      </div>
+    </div>
+  </section>
+
+  <!-- 动效 -->
+  <section>
+    <h2>动效 <span>三条，全部 200ms 内</span></h2>
+    <table>
+      <tr><th style="width:26%">触发</th><th>表现</th><th style="width:14%">时长</th></tr>
+      <tr><td><b>切频道</b></td><td>地区条旧内容淡出 120ms → 新频道地区淡入（同时位移 6dp 上移落位），海报墙走现有骨架，不做整屏白闪</td><td>160ms</td></tr>
+      <tr><td><b>切地区</b></td><td>海报墙整体淡出 → 重排 → 淡入；导航区完全不动，滚动位置回到顶部</td><td>140ms</td></tr>
+      <tr><td><b>从首页进分类</b></td><td>地区条从频道条底边向下展开（高度 0→36，内容区同步让位，一次性完成，不做每帧动画）</td><td>180ms</td></tr>
+    </table>
+    <p class="note">
+      原则：<b>导航区只在「进出分类页」时改变高度，其余任何操作都不改变布局</b>；切频道 / 切地区只做透明度与内容替换。
+    </p>
+  </section>
+
+</div>
+
+<script>
+  // 把 1280×720 的稿子按容器宽度等比缩放
+  function fit(){
+    document.querySelectorAll('.tvframe').forEach(function(frame){
+      var tv = frame.querySelector('.tv');
+      var s = frame.clientWidth / 1280;
+      tv.style.transform = 'scale(' + s + ')';
+    });
+  }
+  window.addEventListener('resize', fit);
+  fit();
+</script>
+</body>
+</html>

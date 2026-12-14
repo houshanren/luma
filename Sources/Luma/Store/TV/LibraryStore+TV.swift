@@ -4,6 +4,7 @@ import SwiftUI
 import PlaybackCore
 import LumaContentCore
 import LumaCore
+import LumaSourceKit
 
 /// 网络电视播放：把频道接成查看器里的一个虚拟视频。
 /// 直播不看续播、不写进度；关闭查看器即释放上下文。
@@ -155,6 +156,8 @@ extension LibraryStore {
         tvPlaybackPhotos = photos
         tvPlaybackChannels = channels
         for photoID in channels.keys { resetTVLiveRetry(for: photoID) }
+        // 新打开频道：允许首播前的测速选线。
+        tvSkipNextProbe = []
         openViewer(target.id, context: photos)
     }
 
@@ -188,9 +191,30 @@ extension LibraryStore {
         tvPlaybackChannels = [:]
         tvCatchupPhotoIDs = []
         tvLiveRetryStates = [:]
+        tvLiveStallCounts = [:]
+        tvSlowSwitchDone = []
         tvLineFailureNotes = [:]
         tvLineMetadata = [:]
         tvLineCatalogs = [:]
+        tvSkipNextProbe = []
+    }
+
+    /// 直播卡顿计数：单次卡顿 ≥2 秒由播放页记一次，频道舱显示「卡 N 次」。
+    func noteTVLiveStall(for photoID: UUID) {
+        tvLiveStallCounts[photoID, default: 0] += 1
+    }
+
+    func tvLiveStallCount(for photoID: UUID) -> Int {
+        tvLiveStallCounts[photoID] ?? 0
+    }
+
+    /// 因为「小卡不断」已经换过一次线路：跨装片代次记着，每台只换一次。
+    func hasTVSlowSwitched(for photoID: UUID) -> Bool {
+        tvSlowSwitchDone.contains(photoID)
+    }
+
+    func markTVSlowSwitched(for photoID: UUID) {
+        tvSlowSwitchDone.insert(photoID)
     }
 
     // MARK: - 线路切换
@@ -278,7 +302,7 @@ extension LibraryStore {
 
     /// 失败卡片的手动重试：从当前线路重新计算完整三轮，并用新 token 重新装片。
     func retryTVLivePlayback(for photoID: UUID) {
-        guard let channel = tvPlaybackChannels[photoID], !channel.isCatchUp else { return }
+        guard let channel = tvPlaybackChannels[photoID] else { return }
         resetTVLiveRetry(for: photoID)
         applyTVLine(url: channel.streamURL, for: photoID)
     }
@@ -302,11 +326,12 @@ extension LibraryStore {
             : "当前线路已尝试 \(state.maxRounds) 次，仍无法播放"
     }
 
-    /// 只接受当前直播装片的失败；三轮包含首次尝试，单线路也会重新装片三次。
+    /// 只接受当前装片的失败；三轮包含首次尝试，单线路也会重新装片三次。
+    /// 回看也走同一套：每条直播线路各自拼出的回看地址互为备用。
     @discardableResult
     func advanceTVLineAfterFailure(for photoID: UUID, token: Int, url: String,
                                    reason: String? = nil) -> TVLiveLineRetryFailure {
-        guard let channel = tvPlaybackChannels[photoID], !channel.isCatchUp,
+        guard let channel = tvPlaybackChannels[photoID],
               channel.streamURL == url,
               tvLineTokens[photoID, default: 0] == token,
               var state = tvLiveRetryStates[photoID],
@@ -336,7 +361,7 @@ extension LibraryStore {
     }
 
     private func resetTVLiveRetry(for photoID: UUID, startURL: String? = nil) {
-        guard let channel = tvPlaybackChannels[photoID], !channel.isCatchUp else {
+        guard let channel = tvPlaybackChannels[photoID] else {
             tvLiveRetryStates.removeValue(forKey: photoID)
             return
         }
@@ -376,33 +401,63 @@ extension LibraryStore {
         }
         // 代次自增 → VideoPlayerStage 的 loadKey 变化，重新装片。
         tvLineTokens[photoID, default: 0] += 1
+        // 换线不是首次起播：这次重新装片不要再用测速结果改写线路。
+        tvSkipNextProbe.insert(photoID)
         Diagnostics.record("电视换线 \(channel.name) → \(tvLineLabel(for: photoID, url: url))")
     }
 
     /// 从节目单 / 回看页打开一档过去的节目。
-    /// 回看走单条点播上下文，不把频道列表装进播放器，避免误触换台。
+    /// 源声明了 `catchup-source` 就按模板拼；央视 1–17 / 5+ 没有模板，改走央视官方 VOD。
     func openTVCatchup(_ channel: TVChannel, program: TVEPGProgram) {
-        guard let template = channel.catchUpSource,
-              let url = TVCatchupTemplate.build(template: template,
-                                                program: program,
-                                                channel: channel) else {
+        if let template = channel.catchUpSource, !template.isEmpty {
+            openTVCatchup(channel, program: program, template: template)
             return
         }
+        guard let key = TVCNTVCatchUp.channelKey(name: channel.name, tvgID: channel.tvgID) else {
+            showToast("\(channel.name) 未提供回看")
+            return
+        }
+        // 官方回看要先查节目的 vid 再换地址，只能异步；播放器等这一步完成再打开。
+        Task { @MainActor in
+            guard let url = await TVCNTVCatchUp.resolveURL(channelKey: key, start: program.start) else {
+                showToast("这档节目没有央视官方回看")
+                return
+            }
+            self.openTVCNTVCatchup(channel, program: program, url: url)
+        }
+    }
+
+    /// 回看走单条点播上下文，不把频道列表装进播放器，避免误触换台。
+    private func openTVCatchup(_ channel: TVChannel, program: TVEPGProgram, template: String) {
         finishTVPlayback()
 
+        // 回看也按直播线路各拼一份：主镜像挂了还能换，不必退回节目单重进。
+        // catchup-source 基本都是 HLS，协议统一按 HLS 处理。
+        var catchupLines: [(url: String, headers: [String: String])] = []
+        var seen = Set<String>()
+        for line in channel.streamLines {
+            var variant = channel
+            variant.streamURL = line
+            guard let built = TVCatchupTemplate.build(template: template,
+                                                     program: program,
+                                                     channel: variant)?.absoluteString,
+                  seen.insert(built).inserted else { continue }
+            catchupLines.append((built, channel.headers))
+        }
+        guard let primary = catchupLines.first else { return }
+
         var catchupChannel = channel
-        catchupChannel.streamURL = url.absoluteString
+        catchupChannel.streamURL = primary.url
         catchupChannel.isCatchUp = true
         // catchup-source 基本都是 HLS（playseek 模板），地址里不一定带 .m3u8。
         // 不标成 HLS 会被当成直播 FLV 走转封装滑动窗口：回看没有真实时长，
         // 分片很快被挤掉，播放器就会不断重连、跳着播。
-        let target = url.absoluteString.lowercased()
-        catchupChannel.isHLS = !(target.contains(".flv") || target.contains(".mp4")
-                                 || target.contains(".ts"))
-        // 回看地址是单独拼出来的，直播线路在这里没有意义：
-        // 留着会让「线路 N/M」菜单和失败顺延把回看切回直播地址。
-        catchupChannel.alternateStreamURLs = []
-        catchupChannel.lineCount = 1
+        catchupChannel.isHLS = true
+        catchupChannel.alternateStreamURLs = catchupLines.dropFirst().map(\.url)
+        catchupChannel.lineCount = catchupLines.count
+        for line in catchupLines {
+            tvLineMetadata[line.url] = TVLineMetadata(headers: line.headers, isHLS: true)
+        }
 
         var photo = PhotoItem(filename: "tv-catchup-\(program.id).m3u8",
                               originalName: program.title,
@@ -413,7 +468,7 @@ extension LibraryStore {
                               kind: .video)
         photo.title = program.title
         photo.source = .cloud
-        photo.cloudPath = url.absoluteString
+        photo.cloudPath = primary.url
         // 节目单时长：播放器还没解析出真实片长时，回看进度条用它兜底，
         // 否则顶栏读数会一直停在 `00:00`，进度条也画不出比例。
         if program.duration > 1 { photo.duration = program.duration }
@@ -421,6 +476,54 @@ extension LibraryStore {
         tvPlaybackPhotos = [photo]
         tvPlaybackChannels = [photo.id: catchupChannel]
         tvCatchupPhotoIDs = [photo.id]
+        tvLineCatalogs[photo.id] = catchupLines.enumerated().map { index, line in
+            TVLineInfo(url: line.url,
+                       sourceID: channel.playlistID,
+                       sourceName: tvModel.playlistName(for: channel.playlistID),
+                       channelName: program.title,
+                       lineIndex: index + 1,
+                       lineCount: catchupLines.count)
+        }
+        resetTVLiveRetry(for: photo.id)
+        openViewer(photo.id, context: [photo])
+    }
+
+    /// 央视官方回看：地址由 `TVCNTVCatchUp` 解析好，只有一条线，必须带 Referer / UA。
+    private func openTVCNTVCatchup(_ channel: TVChannel, program: TVEPGProgram, url: String) {
+        finishTVPlayback()
+        let headers = TVCNTVCatchUp.headers()
+
+        var catchupChannel = channel
+        catchupChannel.streamURL = url
+        catchupChannel.headers = headers
+        catchupChannel.isCatchUp = true
+        catchupChannel.isHLS = true
+        catchupChannel.alternateStreamURLs = []
+        catchupChannel.lineCount = 1
+        tvLineMetadata[url] = TVLineMetadata(headers: headers, isHLS: true)
+
+        var photo = PhotoItem(filename: "tv-catchup-\(program.id).m3u8",
+                              originalName: program.title,
+                              capturedAt: program.start,
+                              pixelWidth: 1920,
+                              pixelHeight: 1080,
+                              fileSize: 0,
+                              kind: .video)
+        photo.title = program.title
+        photo.source = .cloud
+        photo.cloudPath = url
+        if program.duration > 1 { photo.duration = program.duration }
+
+        tvPlaybackPhotos = [photo]
+        tvPlaybackChannels = [photo.id: catchupChannel]
+        tvCatchupPhotoIDs = [photo.id]
+        tvLineCatalogs[photo.id] = [TVLineInfo(url: url,
+                                               sourceID: channel.playlistID,
+                                               sourceName: tvModel.playlistName(for: channel.playlistID),
+                                               channelName: program.title,
+                                               lineIndex: 1,
+                                               lineCount: 1)]
+        resetTVLiveRetry(for: photo.id)
         openViewer(photo.id, context: [photo])
     }
 
@@ -434,7 +537,9 @@ extension LibraryStore {
         // 它的 FLV 也几乎不响应，而 227.97 的 FLV 正常）。按列表顺序 / 上次锁定的线路固定播，
         // 就会一直卡在一台坏主机上。这里每次起播前并发抓一次首字节：
         // HLS 优先（能原生秒开），没有可用的 HLS 再比 FLV；选中的线路记成偏好。
-        if !channel.isCatchUp,
+        // 换线后的重新装片：只按状态机给的线路播，不再测速覆写。
+        let skipProbe = tvSkipNextProbe.remove(photoID) != nil
+        if !channel.isCatchUp, !skipProbe,
            let fastest = await fastestTVLiveLine(for: channel),
            fastest != channel.streamURL {
             channel.streamURL = fastest

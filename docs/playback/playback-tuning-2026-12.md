@@ -418,3 +418,50 @@ Mac（拾光 App 内真实适配器 + 中转 + AVPlayer）：
 效果：站点限流造成的「空页」现在表现为骨架 + 「正在重试（1/2）」→「（2/2）」，最多约 1.6 秒后自动恢复；只有两次都空才提示「站点这次没有返回内容」，并直接带「重试」按钮。iPhone / iPad 上表现为延长一点的「正在拾光…」骨架，同样不会先闪空态。
 
 验证：`LUMA_AUDIT_SOURCES=fofo` 审计首页/详情/播放均正常，说明挑战页识别不会误伤正常页面。
+---
+
+## 12. 直播卡顿：与电视端（ExoPlayer）对齐（2026-12-13）
+
+电视端这套「直播驾驶」是逐台实测调出来的，Mac / iPhone 之前只搬了看门狗，缺了几个直接决定卡不卡的参数。
+
+### 12.1 三端现状对照
+
+| 能力 | 电视端 | Mac / iPhone（本轮之前） | 现在 |
+|---|---|---|---|
+| 起播 3.5s 无数据 / 24s 未出画 → 换线 | ✅ | ✅ 已有 | 保持 |
+| 出画后 8s 位置不动 → 换线 | ✅ | ✅ 已有 | 保持 |
+| 直播停在离实播边缘 9 秒 | ✅ `targetOffsetMs` | ❌ 默认贴边 | ✅ `configuredTimeOffsetFromLive` |
+| 单次小卡记账、120s 内卡 3 次换线 | ✅ | ❌ 只有单次卡满 8s | ✅ 每台只换一次 |
+| 落后实播 >20s 追帧 | ✅ 播放器自动 | ❌ 越落越远 | ✅ 跳到边缘前 9s，60s 冷却 |
+| 断网恢复自动重试当前线路 | ✅ `NetworkCallback` | ❌ 要手动点重试 | ✅ `NWPathMonitor` |
+| 卡顿次数 / 运行时长诊断 | ✅ 每 30s 一行 | ❌ 只有零散事件 | ✅ 频道舱「卡 N 次」+ 30s 日志 |
+
+### 12.2 参数（`Sources/PlaybackCore/LivePlaybackTuning.swift`）
+
+| 参数 | 值 | 为什么 |
+|---|---|---|
+| `edgeOffset` | 9s | 源分片 8~17s、单段下 3~6s，贴边只剩不到一个分片储备，一抖就欠载；退到 edge 后约一个分片 |
+| `slowStallSeconds` | 2s | 半秒抖动不算卡；「每 20 秒卡 3 秒」这种源才需要换线 |
+| `slowStallWindow / Limit` | 120s / 3 次 | 电视端实测口径；每台最多换一次，避免在几条烂线之间来回跳 |
+| `behindLiveLimit` | 20s | 长时间挂着 / 切回来会越落越远，超过就追到边缘前 9s |
+| `catchUpCooldown` | 60s | 追帧不能来回跳 |
+
+### 12.3 落地位置
+
+- `Sources/PlaybackCore/VideoPlayerModel.swift`：`load(... liveEdgeOffset:)` 设置 `configuredTimeOffsetFromLive`；新增 `seekableEndTime`（实播边缘）。
+- `Sources/PlaybackCore/NetworkRecoveryMonitor.swift`：断网恢复只回调一次，Mac / iPhone 共用。
+- `Sources/Luma/Features/Viewer/VideoPlayerStage.swift`：看门狗加卡顿账本、追帧、30s 心跳；`TVPlaybackOverlay` 频道舱显示「卡 N 次」。
+- `Sources/LumaMobileUI/MobilePlayer.swift`：同一套账本；频道舱同步显示；顺带把台号改成读清单 `tvg-chno`（原来用列表下标）。
+
+### 12.4 没有照搬的
+
+- **ABR 锁码率**：电视端是固定线路，AVPlayer 直播多码率会自动降档（变糊但流畅）。没有公开 API 强制锁档，不做。
+- **播放线程僵死重建播放器**：MTK 老固件 + ExoPlayer 的问题，AVPlayer 不适用。
+- **连接 / 读超时 3s / 6s**：AVPlayer 不暴露这两个超时，3.5s 无数据看门狗已经等效覆盖。
+
+### 12.5 验证
+
+- `swift build --target Luma`：Build complete。
+- `swift run LumaContentChecks` / `LumaDataChecks`：全部通过。
+- `xcodebuild -scheme LumaMobileUI`（iOS Simulator）：BUILD SUCCEEDED。
+- 真机/电视的实际卡顿次数，等下一轮用「频道舱卡 N 次 + 日志心跳」采样对比。

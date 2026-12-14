@@ -2,33 +2,88 @@
   <defs>
     <clipPath id="sq"><rect x="68" y="68" width="888" height="888" rx="210"/></clipPath>
     <clipPath id="inner"><rect x="369" y="317" width="306" height="306" rx="70"/></clipPath>
+
+    <linearGradient id="bg" gradientUnits="userSpaceOnUse" x1="512" y1="68" x2="512" y2="956">
+      <stop offset="0" stop-color="#FCFBF8"/>
+      <stop offset="0.55" stop-color="#F1EFE9"/>
+      <stop offset="1" stop-color="#DFDCD4"/>
+    </linearGradient>
+    <linearGradient id="gloss" gradientUnits="userSpaceOnUse" x1="512" y1="68" x2="512" y2="520">
+      <stop offset="0" stop-color="#FFFFFF" stop-opacity="0.60"/>
+      <stop offset="1" stop-color="#FFFFFF" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="floor" gradientUnits="userSpaceOnUse" x1="512" y1="660" x2="512" y2="956">
+      <stop offset="0" stop-color="#6A665C" stop-opacity="0"/>
+      <stop offset="1" stop-color="#6A665C" stop-opacity="0.20"/>
+    </linearGradient>
+    <radialGradient id="vignette" gradientUnits="userSpaceOnUse" cx="512" cy="470" r="640">
+      <stop offset="0.55" stop-color="#000000" stop-opacity="0"/>
+      <stop offset="1" stop-color="#000000" stop-opacity="0.10"/>
+    </radialGradient>
+
+    <linearGradient id="inkMetal" gradientUnits="userSpaceOnUse" x1="380" y1="310" x2="700" y2="660">
+      <stop offset="0" stop-color="#565A70"/>
+      <stop offset="0.42" stop-color="#2C2D3A"/>
+      <stop offset="1" stop-color="#101119"/>
+    </linearGradient>
+    <linearGradient id="insetTop" gradientUnits="userSpaceOnUse" x1="512" y1="317" x2="512" y2="430">
+      <stop offset="0" stop-color="#000000" stop-opacity="0.16"/>
+      <stop offset="1" stop-color="#000000" stop-opacity="0"/>
+    </linearGradient>
+
+    <filter id="cardShadow" x="-50%" y="-50%" width="200%" height="200%">
+      <feDropShadow dx="0" dy="16" stdDeviation="18" flood-color="#3A352B" flood-opacity="0.26"/>
+    </filter>
+    <filter id="frameShadow" x="-60%" y="-60%" width="220%" height="220%">
+      <feDropShadow dx="0" dy="26" stdDeviation="26" flood-color="#2A2620" flood-opacity="0.42"/>
+    </filter>
+    <filter id="glyphShadow" x="-60%" y="-60%" width="220%" height="220%">
+      <feDropShadow dx="0" dy="8" stdDeviation="9" flood-color="#8E2F14" flood-opacity="0.28"/>
+    </filter>
   </defs>
+
   <g clip-path="url(#sq)">
-    <rect width="1024" height="1024" fill="#F6F3EC"/>
+    <rect width="1024" height="1024" fill="url(#bg)"/>
+    <rect width="1024" height="1024" fill="url(#gloss)"/>
+    <rect width="1024" height="1024" fill="url(#floor)"/>
+    <rect width="1024" height="1024" fill="url(#vignette)"/>
 
-    <line x1="170" y1="742" x2="330" y2="700" stroke="#232430" stroke-width="26" stroke-linecap="round" opacity="0.34"/>
+    <g transform="translate(512 512) scale(1.32) translate(-512 -512)">
+      <line x1="212" y1="744" x2="330" y2="700" stroke="#FF6B35" stroke-width="28" stroke-linecap="round"/>
 
-    <path d="M751.2 363 A105 105 0 0 1 751.2 535" fill="none" stroke="#232430" stroke-width="26" stroke-linecap="round"/>
-    <path d="M802.8 289.3 A195 195 0 0 1 802.8 608.7" fill="none" stroke="#232430" stroke-width="17" stroke-linecap="round" opacity="0.30"/>
-
-    <!-- 一叠相纸，最上面那张里有风景 -->
-    <g transform="rotate(-7 522 470) translate(-80 80)">
-      <rect x="352" y="300" width="340" height="340" rx="84" fill="#FFFFFF" stroke="#232430" stroke-width="7" stroke-opacity="0.38"/>
-    </g>
-    <g transform="rotate(-7 522 470) translate(-40 40)">
-      <rect x="352" y="300" width="340" height="340" rx="84" fill="#FFFFFF" stroke="#232430" stroke-width="7" stroke-opacity="0.52"/>
-    </g>
-
-    <g transform="rotate(-7 522 470)">
-      <rect x="352" y="300" width="340" height="340" rx="84" fill="#FFFFFF"/>
-      <g clip-path="url(#inner)">
-        <circle cx="578" cy="386" r="22" fill="#EF6A2E"/>
-        <path d="M369 596 H675" stroke="#232430" stroke-width="12" stroke-opacity="0.22"/>
-        <path d="M369 618 C434 594 504 616 562 604 C612 594 650 600 675 596 V623 H369 Z" fill="#232430" fill-opacity="0.09"/>
+      <g filter="url(#cardShadow)">
+        <g transform="rotate(-7 522 470) translate(-80 80)">
+          <rect x="352" y="300" width="340" height="340" rx="84" fill="#F4F0E6" stroke="#232430" stroke-width="7" stroke-opacity="0.28"/>
+        </g>
       </g>
-      <rect x="352" y="300" width="340" height="340" rx="84" fill="none" stroke="#232430" stroke-width="34"/>
-    </g>
+      <g filter="url(#cardShadow)">
+        <g transform="rotate(-7 522 470) translate(-40 40)">
+          <rect x="352" y="300" width="340" height="340" rx="84" fill="#FFFDF8" stroke="#232430" stroke-width="7" stroke-opacity="0.42"/>
+        </g>
+      </g>
 
-    <polygon points="440,380 440,560 620,470" fill="#EF6A2E"/>
+      <path d="M737.9 383.5 A80 80 0 0 1 737.9 514.5" fill="none" stroke="#E93BAE" stroke-width="30" stroke-linecap="round"/>
+      <path d="M767.7 340.9 A132 132 0 0 1 767.7 557.1" fill="none" stroke="#E93BAE" stroke-width="20" stroke-linecap="round" opacity="0.75"/>
+
+      <g filter="url(#frameShadow)">
+        <g transform="rotate(-7 522 470)">
+          <rect x="352" y="300" width="340" height="340" rx="84" fill="#FFFFFF"/>
+          <g clip-path="url(#inner)">
+            <rect x="369" y="317" width="306" height="306" fill="url(#insetTop)"/>
+            <path d="M369 596 H675" stroke="#E93BAE" stroke-width="14" stroke-opacity="0.55"/>
+            <path d="M369 620 C434 596 504 618 562 606 C612 596 650 602 675 598 V623 H369 Z" fill="#232430" fill-opacity="0.07"/>
+          </g>
+          <rect x="352" y="300" width="340" height="340" rx="84" fill="none" stroke="url(#inkMetal)" stroke-width="36"/>
+          <rect x="370" y="318" width="304" height="304" rx="68" fill="none" stroke="#FFFFFF" stroke-width="5" stroke-opacity="0.26"/>
+          <path d="M370 470 V386 A68 68 0 0 1 438 318 H474" fill="none" stroke="#FFFFFF" stroke-width="7" stroke-opacity="0.60" stroke-linecap="round"/>
+          <path d="M550 622 H606 A68 68 0 0 0 674 554 V516" fill="none" stroke="#000000" stroke-width="8" stroke-opacity="0.38" stroke-linecap="round"/>
+        </g>
+      </g>
+
+      <g filter="url(#glyphShadow)">
+        <polygon points="440,380 440,560 620,470" fill="#FF6B35"/>
+      </g>
+      <polygon points="440,470 440,560 620,470" fill="#000000" opacity="0.12"/>
+    </g>
   </g>
 </svg>

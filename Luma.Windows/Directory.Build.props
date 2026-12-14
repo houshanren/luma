@@ -4,7 +4,7 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <!-- 版本号与 Mac 端 Bundle 版本分开走；先在 csproj 里固定，打包阶段再统一注入。 -->
-    <Version>2.4.0</Version>
+    <Version>2.4.1</Version>
     <NeutralLanguage>zh-Hans</NeutralLanguage>
   </PropertyGroup>
 </Project>

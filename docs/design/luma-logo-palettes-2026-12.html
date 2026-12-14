@@ -1,0 +1,178 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>拾光 · 五套整体配色</title>
+<style>
+  :root{--ink:#232430; --bg:#EFEBE2; --dim:rgba(35,36,48,.60); --faint:rgba(35,36,48,.38); --line:rgba(35,36,48,.10)}
+  *{box-sizing:border-box;margin:0;padding:0}
+  html{-webkit-font-smoothing:antialiased}
+  body{background:var(--bg); color:var(--ink); padding:56px 40px 88px;
+    font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Helvetica Neue",sans-serif}
+  .wrap{max-width:1120px; margin:0 auto}
+  .eyebrow{display:inline-flex; align-items:center; gap:8px; padding:7px 14px; border-radius:999px;
+    border:1px solid var(--line); background:rgba(255,255,255,.72); font-size:12px; letter-spacing:.06em; color:var(--dim)}
+  .eyebrow i{width:6px;height:6px;border-radius:50%;background:var(--ink);display:block}
+  h1{font-size:36px; line-height:1.2; letter-spacing:-.02em; font-weight:600; margin:20px 0 10px}
+  p.lede{font-size:14px; line-height:1.85; color:var(--dim); max-width:840px}
+  p.lede b{color:var(--ink)}
+
+  .rules{display:grid; grid-template-columns:repeat(3,1fr); gap:14px; margin-top:26px}
+  @media (max-width:860px){.rules{grid-template-columns:1fr}body{padding:36px 20px}}
+  .rules div{border:1px solid var(--line); border-radius:14px; padding:14px 16px; background:rgba(255,255,255,.8)}
+  .rules h4{font-size:12px; font-weight:600; margin-bottom:5px}
+  .rules p{font-size:11.5px; line-height:1.7; color:var(--dim)}
+
+  .list{display:grid; gap:16px; margin-top:36px}
+  .item{border:1px solid var(--line); border-radius:20px; background:rgba(255,255,255,.86); padding:20px 22px;
+    display:grid; grid-template-columns:1fr 300px; gap:24px; align-items:center}
+  @media (max-width:900px){.item{grid-template-columns:1fr}}
+  .item h3{font-size:15px; font-weight:600; margin-bottom:2px}
+  .item h3 code{font-family:ui-monospace,Menlo,monospace; font-size:10.5px; color:var(--faint); margin-left:8px}
+  .item p{font-size:12px; line-height:1.75; color:var(--dim); margin-top:8px}
+  .item p b{color:var(--ink)}
+  .sw{display:flex; gap:8px; margin-top:12px; flex-wrap:wrap}
+  .sw span{display:flex; align-items:center; gap:6px; font-size:10.5px; color:var(--dim);
+    border:1px solid var(--line); border-radius:999px; padding:3px 9px 3px 4px; background:#fff}
+  .sw i{width:16px; height:16px; border-radius:5px; display:block; box-shadow:inset 0 1px 0 rgba(255,255,255,.35)}
+  .dock{display:flex; align-items:flex-end; gap:16px; padding:14px 16px; border-radius:14px;
+    background:linear-gradient(180deg, rgba(255,255,255,.7), rgba(176,209,226,.8));
+    box-shadow:inset 0 1px 0 rgba(255,255,255,.9); justify-content:center}
+  .dock figure{display:flex; flex-direction:column; align-items:center; gap:6px}
+  .dock img{border-radius:22.5%; box-shadow:0 5px 12px -7px rgba(10,30,50,.5)}
+  .dock figcaption{font-size:9px; color:rgba(20,40,60,.5); font-variant-numeric:tabular-nums}
+
+  .pick{margin-top:38px; border:1px solid var(--line); border-radius:18px; padding:20px 22px; background:rgba(255,255,255,.88)}
+  .pick h3{font-size:13px; font-weight:600; margin-bottom:8px}
+  .pick p{font-size:12.5px; line-height:1.85; color:var(--dim)}
+  .pick b{color:var(--ink)}
+  footer{margin-top:32px; font-size:11.5px; color:var(--faint)}
+  footer code{font-family:ui-monospace,Menlo,monospace; font-size:11px; background:rgba(35,36,48,.06);
+    padding:2px 6px; border-radius:5px; color:var(--dim)}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <div class="eyebrow"><i></i>PALETTE SYSTEM</div>
+  <h1>为什么上一版不协调，以及五套重做的配色</h1>
+  <p class="lede">
+    上一版的问题是<b>四个色相、四种明度、四种饱和度</b>同时出现：琥珀很亮、珊瑚偏红、紫很深、青偏冷，四个都在抢「我是重点」。
+    重做的规则只有三条，颜色数量不增加，但关系变清楚了。
+  </p>
+
+  <div class="rules">
+    <div><h4>1 · 只有一个颜色做动作</h4><p>播放键是全图唯一的强色，其余颜色一律降级成氛围（透明度 ≤ 0.6 或换成同色系深一档）。</p></div>
+    <div><h4>2 · 最多两个色相</h4><p>暖调就全暖，冷调就全冷；第三种色相只在需要「对比」时出现，且面积不超过 15%。</p></div>
+    <div><h4>3 · 明度对齐</h4><p>参与对比的几个颜色压到接近的明度（L*≈50–58），避免一亮一暗互相打架。</p></div>
+  </div>
+
+  <div class="list">
+
+    <div class="item">
+      <div>
+        <h3>P1 琥珀单色<code>p1-amber-mono</code></h3>
+        <p>一个色相走到底：琥珀只出现在「光」的三处——时间线、地平线、播放键，信号波退回墨色。<b>最稳、最像大厂单色标</b>。</p>
+        <div class="sw">
+          <span><i style="background:#232430"></i>墨 #232430</span>
+          <span><i style="background:#D9822B"></i>琥珀 #D9822B</span>
+          <span><i style="background:#F2EEE6"></i>纸米 #F2EEE6</span>
+        </div>
+      </div>
+      <div class="dock">
+        <figure><img src="luma-logo-2026-12/p1-amber-mono.svg" width="44" height="44" alt=""><figcaption>44</figcaption></figure>
+        <figure><img src="luma-logo-2026-12/p1-amber-mono.svg" width="64" height="64" alt=""><figcaption>64</figcaption></figure>
+        <figure><img src="luma-logo-2026-12/p1-amber-mono.svg" width="96" height="96" alt=""><figcaption>96</figcaption></figure>
+      </div>
+    </div>
+
+    <div class="item">
+      <div>
+        <h3>P2 暖调三阶<code>p2-warm</code></h3>
+        <p>琥珀 → 陶土 → 砖红，同一个暖色家族里取三档，明度压平。像老照片褪色后的调子，<b>最有「时光」味</b>。</p>
+        <div class="sw">
+          <span><i style="background:#232430"></i>墨 #232430</span>
+          <span><i style="background:#D9822B"></i>琥珀 #D9822B</span>
+          <span><i style="background:#C2542F"></i>砖红 #C2542F</span>
+          <span><i style="background:#A9602B"></i>陶土 #A9602B</span>
+        </div>
+      </div>
+      <div class="dock">
+        <figure><img src="luma-logo-2026-12/p2-warm.svg" width="44" height="44" alt=""><figcaption>44</figcaption></figure>
+        <figure><img src="luma-logo-2026-12/p2-warm.svg" width="64" height="64" alt=""><figcaption>64</figcaption></figure>
+        <figure><img src="luma-logo-2026-12/p2-warm.svg" width="96" height="96" alt=""><figcaption>96</figcaption></figure>
+      </div>
+    </div>
+
+    <div class="item">
+      <div>
+        <h3>P3 冷调三阶<code>p3-cool</code></h3>
+        <p>靛蓝 → 蓝 → 青，全冷。科技感最强，也最适合「网络电视 / 直播」这条线；代价是照片的温度没了。</p>
+        <div class="sw">
+          <span><i style="background:#232430"></i>墨 #232430</span>
+          <span><i style="background:#4F5BD5"></i>靛 #4F5BD5</span>
+          <span><i style="background:#2C7FB8"></i>蓝 #2C7FB8</span>
+          <span><i style="background:#2C9C9C"></i>青 #2C9C9C</span>
+        </div>
+      </div>
+      <div class="dock">
+        <figure><img src="luma-logo-2026-12/p3-cool.svg" width="44" height="44" alt=""><figcaption>44</figcaption></figure>
+        <figure><img src="luma-logo-2026-12/p3-cool.svg" width="64" height="64" alt=""><figcaption>64</figcaption></figure>
+        <figure><img src="luma-logo-2026-12/p3-cool.svg" width="96" height="96" alt=""><figcaption>96</figcaption></figure>
+      </div>
+    </div>
+
+    <div class="item">
+      <div>
+        <h3>P4 暖主冷辅<code>p4-balanced</code></h3>
+        <p>琥珀做主角（播放键 + 时间线），青只做信号波这一处对比。两个色相、面积约 85:15，<b>既有暖又有「直播」的意思</b>。</p>
+        <div class="sw">
+          <span><i style="background:#232430"></i>墨 #232430</span>
+          <span><i style="background:#D9822B"></i>琥珀 #D9822B</span>
+          <span><i style="background:#2F8FA8"></i>青 #2F8FA8</span>
+        </div>
+      </div>
+      <div class="dock">
+        <figure><img src="luma-logo-2026-12/p4-balanced.svg" width="44" height="44" alt=""><figcaption>44</figcaption></figure>
+        <figure><img src="luma-logo-2026-12/p4-balanced.svg" width="64" height="64" alt=""><figcaption>64</figcaption></figure>
+        <figure><img src="luma-logo-2026-12/p4-balanced.svg" width="96" height="96" alt=""><figcaption>96</figcaption></figure>
+      </div>
+    </div>
+
+    <div class="item">
+      <div>
+        <h3>P5 莫兰迪<code>p5-muted</code></h3>
+        <p>陶土 + 灰绿，饱和度整体压到一半，和墨框、冷中性底最贴。<b>最安静、最耐看</b>，但在 Dock 里也最容易被忽略。</p>
+        <div class="sw">
+          <span><i style="background:#3A3B3C"></i>墨 #3A3B3C</span>
+          <span><i style="background:#A9603F"></i>陶土 #A9603F</span>
+          <span><i style="background:#6C7F72"></i>灰绿 #6C7F72</span>
+          <span><i style="background:#EAE6DC"></i>纸灰 #EAE6DC</span>
+        </div>
+      </div>
+      <div class="dock">
+        <figure><img src="luma-logo-2026-12/p5-muted.svg" width="44" height="44" alt=""><figcaption>44</figcaption></figure>
+        <figure><img src="luma-logo-2026-12/p5-muted.svg" width="64" height="64" alt=""><figcaption>64</figcaption></figure>
+        <figure><img src="luma-logo-2026-12/p5-muted.svg" width="96" height="96" alt=""><figcaption>96</figcaption></figure>
+      </div>
+    </div>
+
+  </div>
+
+  <div class="pick">
+    <h3>我的建议</h3>
+    <p>
+      主图标选 <b>P4 暖主冷辅</b>：一个暖色讲「时光」，一个冷色讲「直播」，两个色相分工清楚，26px 时也能读出「框 / 三角 / 波」三层。<br>
+      如果更想要「老照片」的气质，选 <b>P2 暖调三阶</b>，它和暖白纸底是同一族，整体最协调。<br>
+      <b>P1</b> 最保险但偏素；<b>P3</b> 适合电视端的深色界面；<b>P5</b> 好看但抗不过 Dock 的对比。
+    </p>
+  </div>
+
+  <footer>
+    源文件：<code>p1-amber-mono.svg</code> · <code>p2-warm.svg</code> · <code>p3-cool.svg</code> · <code>p4-balanced.svg</code> · <code>p5-muted.svg</code>，都在 <code>docs/design/luma-logo-2026-12/</code>。
+  </footer>
+
+</div>
+</body>
+</html>

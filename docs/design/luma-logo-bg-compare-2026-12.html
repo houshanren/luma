@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>拾光 · 图标底色对比</title>
+<style>
+  :root{--ink:#232430; --paper:#F6F3EC; --bg:#EFEBE2; --amber:#EF6A2E;
+    --dim:rgba(35,36,48,.60); --faint:rgba(35,36,48,.38); --line:rgba(35,36,48,.10)}
+  *{box-sizing:border-box;margin:0;padding:0}
+  html{-webkit-font-smoothing:antialiased}
+  body{background:var(--bg); color:var(--ink); padding:56px 40px 88px;
+    font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Helvetica Neue",sans-serif}
+  .wrap{max-width:1080px; margin:0 auto}
+  .eyebrow{display:inline-flex; align-items:center; gap:8px; padding:7px 14px; border-radius:999px;
+    border:1px solid var(--line); background:rgba(255,255,255,.72); font-size:12px; letter-spacing:.06em; color:var(--dim)}
+  .eyebrow i{width:6px;height:6px;border-radius:50%;background:var(--ink);display:block}
+  h1{font-size:36px; line-height:1.2; letter-spacing:-.02em; font-weight:600; margin:20px 0 10px}
+  p.lede{font-size:14px; line-height:1.85; color:var(--dim); max-width:800px}
+
+  .grid{display:grid; grid-template-columns:repeat(2,1fr); gap:18px; margin-top:36px}
+  @media (max-width:880px){.grid{grid-template-columns:1fr}body{padding:36px 20px}}
+  .card{border:1px solid var(--line); border-radius:20px; padding:18px 20px 16px; background:rgba(255,255,255,.86)}
+  .head{display:flex; align-items:center; justify-content:space-between; margin-bottom:12px}
+  .head h2{font-size:14px; font-weight:600}
+  .head code{font-family:ui-monospace,Menlo,monospace; font-size:10.5px; color:var(--faint);
+    background:rgba(35,36,48,.05); padding:2px 6px; border-radius:5px}
+  .dock{display:flex; align-items:flex-end; gap:20px; padding:16px 18px; border-radius:14px;
+    background:linear-gradient(180deg, rgba(255,255,255,.7), rgba(176,209,226,.8));
+    box-shadow:inset 0 1px 0 rgba(255,255,255,.9)}
+  .dock figure{display:flex; flex-direction:column; align-items:center; gap:6px}
+  .dock img{border-radius:22.5%; box-shadow:0 5px 12px -7px rgba(10,30,50,.5)}
+  .dock figcaption{font-size:9px; color:rgba(20,40,60,.5); font-variant-numeric:tabular-nums}
+  .card p{font-size:12px; line-height:1.8; color:var(--dim); margin-top:12px}
+  .card p b{color:var(--ink)}
+
+  .rec{margin-top:40px; border:1px solid var(--line); border-radius:18px; padding:22px 24px; background:rgba(255,255,255,.88)}
+  .rec h3{font-size:13px; font-weight:600; margin-bottom:8px}
+  .rec p{font-size:12.5px; line-height:1.85; color:var(--dim)}
+  .rec b{color:var(--ink)}
+  footer{margin-top:28px; font-size:11.5px; color:var(--faint)}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <div class="eyebrow"><i></i>ICON BACKGROUND</div>
+  <h1>底色换成什么比较好</h1>
+  <p class="lede">
+    同一个图形（图形放大 18% 的版本），只换底。四档 Dock 真实尺寸 44 / 52 / 64 / 96，背景按 Dock 的浅蓝玻璃取色。
+    图形本身不动，所以这一轮只是在选「这枚图标看起来属于哪一类产品」。
+  </p>
+
+  <div class="grid">
+
+    <div class="card">
+      <div class="head"><h2>A 暖白纸（现在用）</h2><code>#F6F3EC</code></div>
+      <div class="dock">
+        <figure><img src="luma-logo-2026-12/b4-dock.svg" width="44" height="44" alt=""><figcaption>44</figcaption></figure>
+        <figure><img src="luma-logo-2026-12/b4-dock.svg" width="52" height="52" alt=""><figcaption>52</figcaption></figure>
+        <figure><img src="luma-logo-2026-12/b4-dock.svg" width="64" height="64" alt=""><figcaption>64</figcaption></figure>
+        <figure><img src="luma-logo-2026-12/b4-dock.svg" width="96" height="96" alt=""><figcaption>96</figcaption></figure>
+      </div>
+      <p>最安静，也最像「一张纸」。代价是 <b>在深色 Dock 上偏空</b>，同排里容易读成便签。</p>
+    </div>
+
+    <div class="card">
+      <div class="head"><h2>B 暖米</h2><code>#FBF1DE</code></div>
+      <div class="dock">
+        <figure><img src="luma-logo-2026-12/bg-cream.svg" width="44" height="44" alt=""><figcaption>44</figcaption></figure>
+        <figure><img src="luma-logo-2026-12/bg-cream.svg" width="52" height="52" alt=""><figcaption>52</figcaption></figure>
+        <figure><img src="luma-logo-2026-12/bg-cream.svg" width="64" height="64" alt=""><figcaption>64</figcaption></figure>
+        <figure><img src="luma-logo-2026-12/bg-cream.svg" width="96" height="96" alt=""><figcaption>96</figcaption></figure>
+      </div>
+      <p>只暖了一档，但和橙色播放键连成一片，<b>「光」的感觉更足</b>；仍然克制，不会抢邻座。</p>
+    </div>
+
+    <div class="card">
+      <div class="head"><h2>C 雾蓝灰</h2><code>#E9EEF4</code></div>
+      <div class="dock">
+        <figure><img src="luma-logo-2026-12/bg-mist.svg" width="44" height="44" alt=""><figcaption>44</figcaption></figure>
+        <figure><img src="luma-logo-2026-12/bg-mist.svg" width="52" height="52" alt=""><figcaption>52</figcaption></figure>
+        <figure><img src="luma-logo-2026-12/bg-mist.svg" width="64" height="64" alt=""><figcaption>64</figcaption></figure>
+        <figure><img src="luma-logo-2026-12/bg-mist.svg" width="96" height="96" alt=""><figcaption>96</figcaption></figure>
+      </div>
+      <p>最「系统感」的一版，和 macOS 自带图标同族；代价是<b>品牌温度没了</b>，橙色变得突兀。</p>
+    </div>
+
+    <div class="card">
+      <div class="head"><h2>D 淡紫</h2><code>#F0EBFA</code></div>
+      <div class="dock">
+        <figure><img src="luma-logo-2026-12/bg-lilac.svg" width="44" height="44" alt=""><figcaption>44</figcaption></figure>
+        <figure><img src="luma-logo-2026-12/bg-lilac.svg" width="52" height="52" alt=""><figcaption>52</figcaption></figure>
+        <figure><img src="luma-logo-2026-12/bg-lilac.svg" width="64" height="64" alt=""><figcaption>64</figcaption></figure>
+        <figure><img src="luma-logo-2026-12/bg-lilac.svg" width="96" height="96" alt=""><figcaption>96</figcaption></figure>
+      </div>
+      <p>颜色记忆点最强的一版，但紫和橙是补色，<b>小尺寸下两块颜色会互相抢</b>，容易显脏。</p>
+    </div>
+
+    <div class="card">
+      <div class="head"><h2>E 深墨（反白）</h2><code>#232430</code></div>
+      <div class="dock">
+        <figure><img src="luma-logo-2026-12/bg-ink.svg" width="44" height="44" alt=""><figcaption>44</figcaption></figure>
+        <figure><img src="luma-logo-2026-12/bg-ink.svg" width="52" height="52" alt=""><figcaption>52</figcaption></figure>
+        <figure><img src="luma-logo-2026-12/bg-ink.svg" width="64" height="64" alt=""><figcaption>64</figcaption></figure>
+        <figure><img src="luma-logo-2026-12/bg-ink.svg" width="96" height="96" alt=""><figcaption>96</figcaption></figure>
+      </div>
+      <p>最沉、最有「播放器」气质，在深色 Dock 上<b>会融进去</b>；但电视启动器与深色界面里最稳。</p>
+    </div>
+
+    <div class="card">
+      <div class="head"><h2>F 琥珀底</h2><code>#E89628</code></div>
+      <div class="dock">
+        <figure><img src="luma-logo-2026-12/bg-amber.svg" width="44" height="44" alt=""><figcaption>44</figcaption></figure>
+        <figure><img src="luma-logo-2026-12/bg-amber.svg" width="52" height="52" alt=""><figcaption>52</figcaption></figure>
+        <figure><img src="luma-logo-2026-12/bg-amber.svg" width="64" height="64" alt=""><figcaption>64</figcaption></figure>
+        <figure><img src="luma-logo-2026-12/bg-amber.svg" width="96" height="96" alt=""><figcaption>96</figcaption></figure>
+      </div>
+      <p>全排最亮、最先被找到；但<b>橙底把「光」这个点睛色用掉了</b>，图形只剩墨线，照片感最弱。</p>
+    </div>
+
+  </div>
+
+  <div class="rec">
+    <h3>我的判断</h3>
+    <p>
+      如果要「安静的本地图库」，选 <b>B 暖米</b>：比纯白更有温度，Dock 里不再像便签，橙色也终于有落点。<br>
+      如果要「系统和克制」，选 <b>C 雾蓝灰</b>，但那基本就放弃品牌色了。<br>
+      <b>E 深墨</b> 不要当主图标，留给电视启动器与深色界面更合适——它和大屏的观看环境是一路的。<br>
+      <b>D、F</b> 我都不推荐：一个撞色，一个把强调色提前用掉。
+    </p>
+  </div>
+
+  <footer>
+    变体源：<code>bg-cream.svg</code> · <code>bg-mist.svg</code> · <code>bg-lilac.svg</code> · <code>bg-ink.svg</code> · <code>bg-amber.svg</code>，都在 <code>docs/design/luma-logo-2026-12/</code>。
+  </footer>
+
+</div>
+</body>
+</html>

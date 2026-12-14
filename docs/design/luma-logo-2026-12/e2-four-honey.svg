@@ -1,0 +1,86 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <defs>
+    <clipPath id="sq"><rect x="68" y="68" width="888" height="888" rx="210"/></clipPath>
+    <clipPath id="inner"><rect x="386" y="334" width="272" height="272" rx="52"/></clipPath>
+
+    <!-- 底：上亮下暗，一点点厚度 -->
+    <linearGradient id="bg" gradientUnits="userSpaceOnUse" x1="512" y1="68" x2="512" y2="956">
+      <stop offset="0" stop-color="#FCE4C0"/>
+      <stop offset="0.55" stop-color="#F3CD95"/>
+      <stop offset="1" stop-color="#E4AE6C"/>
+    </linearGradient>
+    <linearGradient id="gloss" gradientUnits="userSpaceOnUse" x1="512" y1="68" x2="512" y2="560">
+      <stop offset="0" stop-color="#FFFFFF" stop-opacity="0.55"/>
+      <stop offset="1" stop-color="#FFFFFF" stop-opacity="0"/>
+    </linearGradient>
+
+    <!-- 相框的立体：左上受光，右下背光 -->
+    <linearGradient id="frameFace" gradientUnits="userSpaceOnUse" x1="360" y1="300" x2="690" y2="640">
+      <stop offset="0" stop-color="#4E5062"/>
+      <stop offset="0.45" stop-color="#2A2B38"/>
+      <stop offset="1" stop-color="#121319"/>
+    </linearGradient>
+    <!-- 播放键的立体 -->
+    <linearGradient id="playFace" gradientUnits="userSpaceOnUse" x1="452" y1="386" x2="616" y2="556">
+      <stop offset="0" stop-color="#FF9A5C"/>
+      <stop offset="0.5" stop-color="#EF6A2E"/>
+      <stop offset="1" stop-color="#C9481A"/>
+    </linearGradient>
+
+    <filter id="frameShadow" x="-40%" y="-40%" width="180%" height="180%">
+      <feDropShadow dx="0" dy="14" stdDeviation="16" flood-color="#7A5A22" flood-opacity="0.30"/>
+    </filter>
+    <filter id="playShadow" x="-40%" y="-40%" width="180%" height="180%">
+      <feDropShadow dx="0" dy="6" stdDeviation="8" flood-color="#7A3A10" flood-opacity="0.28"/>
+    </filter>
+    <filter id="soft" x="-40%" y="-40%" width="180%" height="180%">
+      <feGaussianBlur stdDeviation="6"/>
+    </filter>
+  </defs>
+
+  <g clip-path="url(#sq)">
+    <rect width="1024" height="1024" fill="url(#bg)"/>
+    <rect width="1024" height="1024" fill="url(#gloss)"/>
+
+    <!-- 图形整体放大到接近满版：去掉四周多余留白 -->
+    <g transform="translate(512 512) scale(1.55) translate(-485.5 -501.5)">
+
+      <!-- 时间线：琥珀 -->
+      <line x1="250" y1="700" x2="380" y2="676" stroke="#A85E0E" stroke-width="26" stroke-linecap="round"/>
+      <line x1="250" y1="707" x2="380" y2="683" stroke="#8A4E08" stroke-width="26" stroke-linecap="round" opacity="0.35" filter="url(#soft)"/>
+
+      <!-- 信号：青 -->
+      <path d="M721 386 A82 82 0 0 1 721 512" fill="none" stroke="#0B7DB8" stroke-width="24" stroke-linecap="round"/>
+      <path d="M725 338 A150 150 0 0 1 725 560" fill="none" stroke="#0B7DB8" stroke-width="16" stroke-linecap="round" opacity="0.42"/>
+
+      <!-- 相框：带厚度的黑色环 -->
+      <g filter="url(#frameShadow)">
+        <path d="M436 300 H608 A84 84 0 0 1 692 384 V556 A84 84 0 0 1 608 640 H436 A84 84 0 0 1 352 556 V384 A84 84 0 0 1 436 300 Z
+                 M436 334 H608 A50 50 0 0 1 658 384 V556 A50 50 0 0 1 608 606 H436 A50 50 0 0 1 386 556 V384 A50 50 0 0 1 436 334 Z"
+              fill="url(#frameFace)" fill-rule="evenodd"/>
+
+        <!-- 相纸 -->
+        <rect x="386" y="334" width="272" height="272" rx="52" fill="#FFFDF8"/>
+        <g clip-path="url(#inner)">
+          <circle cx="604" cy="392" r="19" fill="#EF6A2E"/>
+          <path d="M386 560 H658" stroke="#232430" stroke-width="12" stroke-opacity="0.20"/>
+          <path d="M386 582 C444 560 506 578 556 570 C602 562 636 566 658 562 V606 H386 Z" fill="#232430" fill-opacity="0.08"/>
+        </g>
+
+        <!-- 环上的高光与暗边：这才是“凹凸”的关键 -->
+        <path d="M436 334 H608 A50 50 0 0 1 658 384" fill="none" stroke="#FFFFFF" stroke-opacity="0.38" stroke-width="5" stroke-linecap="round"/>
+        <path d="M658 556 A50 50 0 0 1 608 606 H436" fill="none" stroke="#000000" stroke-opacity="0.35" stroke-width="5" stroke-linecap="round"/>
+        <path d="M436 300 H608 A84 84 0 0 1 692 384" fill="none" stroke="#FFFFFF" stroke-opacity="0.30" stroke-width="5" stroke-linecap="round"/>
+      </g>
+
+      <!-- 播放键：带受光与暗面的三角 -->
+      <g filter="url(#playShadow)">
+        <polygon points="452,388 452,552 612,470" fill="url(#playFace)"/>
+      </g>
+    </g>
+
+    <!-- 外沿：压暗一圈，浅底上不飘 -->
+    <rect x="68" y="68" width="888" height="888" rx="210" fill="none" stroke="#8A5A1E" stroke-opacity="0.14" stroke-width="3"/>
+    <path d="M278 68 H746 A210 210 0 0 1 956 278" fill="none" stroke="#FFFFFF" stroke-opacity="0.5" stroke-width="4"/>
+  </g>
+</svg>

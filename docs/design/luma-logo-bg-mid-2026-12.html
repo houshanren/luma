@@ -1,0 +1,153 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>拾光 · 底色中间档</title>
+<style>
+  :root{--ink:#232430; --paper:#F6F3EC; --bg:#EFEBE2; --amber:#EF6A2E;
+    --dim:rgba(35,36,48,.60); --faint:rgba(35,36,48,.38); --line:rgba(35,36,48,.10)}
+  *{box-sizing:border-box;margin:0;padding:0}
+  html{-webkit-font-smoothing:antialiased}
+  body{background:var(--bg); color:var(--ink); padding:56px 40px 88px;
+    font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Helvetica Neue",sans-serif}
+  .wrap{max-width:1080px; margin:0 auto}
+  .eyebrow{display:inline-flex; align-items:center; gap:8px; padding:7px 14px; border-radius:999px;
+    border:1px solid var(--line); background:rgba(255,255,255,.72); font-size:12px; letter-spacing:.06em; color:var(--dim)}
+  .eyebrow i{width:6px;height:6px;border-radius:50%;background:var(--ink);display:block}
+  h1{font-size:36px; line-height:1.2; letter-spacing:-.02em; font-weight:600; margin:20px 0 10px}
+  p.lede{font-size:14px; line-height:1.85; color:var(--dim); max-width:800px}
+  p.lede b{color:var(--ink)}
+
+  .ladder{margin-top:34px; border:1px solid var(--line); border-radius:20px; background:rgba(255,255,255,.86); padding:20px 22px}
+  .row{display:flex; align-items:center; gap:18px; padding:12px 0; border-bottom:1px solid var(--line)}
+  .row:last-child{border-bottom:none}
+  .lbl{width:132px; flex:none}
+  .lbl b{display:block; font-size:12.5px; font-weight:600}
+  .lbl code{font-family:ui-monospace,Menlo,monospace; font-size:10.5px; color:var(--faint)}
+  .dock{display:flex; align-items:flex-end; gap:20px; padding:12px 16px; border-radius:14px; flex:1;
+    background:linear-gradient(180deg, rgba(255,255,255,.7), rgba(176,209,226,.8));
+    box-shadow:inset 0 1px 0 rgba(255,255,255,.9)}
+  .dock figure{display:flex; flex-direction:column; align-items:center; gap:6px}
+  .dock img{border-radius:22.5%; box-shadow:0 5px 12px -7px rgba(10,30,50,.5)}
+  .dock figcaption{font-size:9px; color:rgba(20,40,60,.5); font-variant-numeric:tabular-nums}
+
+  h2{font-size:17px; font-weight:600; margin:46px 0 6px}
+  .note{font-size:12.5px; color:var(--dim); line-height:1.8; margin-bottom:18px}
+  table{width:100%; border-collapse:collapse; font-size:12.5px; background:rgba(255,255,255,.86);
+    border:1px solid var(--line); border-radius:16px; overflow:hidden}
+  th,td{text-align:left; padding:11px 15px; border-bottom:1px solid var(--line)}
+  th{font-size:10.5px; letter-spacing:.12em; color:var(--faint); font-weight:500; background:rgba(246,243,236,.75)}
+  tr:last-child td{border-bottom:none}
+  td.n{font-variant-numeric:tabular-nums; color:var(--dim)}
+  td b{font-weight:600}
+
+  .two{display:grid; grid-template-columns:1fr 1fr; gap:18px; margin-top:18px}
+  @media (max-width:880px){.two{grid-template-columns:1fr}body{padding:36px 20px}}
+  .card{border:1px solid var(--line); border-radius:18px; background:rgba(255,255,255,.86); padding:18px 20px}
+  .card h3{font-size:13px; font-weight:600; margin-bottom:4px}
+  .card p{font-size:12px; color:var(--dim); line-height:1.8; margin-top:8px}
+  .card .dock{margin-top:12px}
+  footer{margin-top:36px; font-size:11.5px; color:var(--faint)}
+  footer code{font-family:ui-monospace,Menlo,monospace; font-size:11px; background:rgba(35,36,48,.06);
+    padding:2px 6px; border-radius:5px; color:var(--dim)}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <div class="eyebrow"><i></i>SHAKE OUT THE MIDDLE</div>
+  <h1>B 和 F 之间：三档暖底</h1>
+  <p class="lede">
+    B `#FBF1DE` 太浅、F `#E89628` 太重，按色相不变、只压明度，在两者之间取三档等距的暖底。
+    同一图形（放大 18%）只换底，44 / 64 / 96 三个 Dock 尺寸。
+  </p>
+
+  <div class="ladder">
+    <div class="row">
+      <div class="lbl"><b>B 暖米</b><code>#FBF1DE</code></div>
+      <div class="dock">
+        <figure><img src="luma-logo-2026-12/bg-cream.svg" width="44" height="44" alt=""><figcaption>44</figcaption></figure>
+        <figure><img src="luma-logo-2026-12/bg-cream.svg" width="64" height="64" alt=""><figcaption>64</figcaption></figure>
+        <figure><img src="luma-logo-2026-12/bg-cream.svg" width="96" height="96" alt=""><figcaption>96</figcaption></figure>
+      </div>
+    </div>
+    <div class="row">
+      <div class="lbl"><b>1 暖沙</b><code>#F6DAB1</code></div>
+      <div class="dock">
+        <figure><img src="luma-logo-2026-12/bg-sand.svg" width="44" height="44" alt=""><figcaption>44</figcaption></figure>
+        <figure><img src="luma-logo-2026-12/bg-sand.svg" width="64" height="64" alt=""><figcaption>64</figcaption></figure>
+        <figure><img src="luma-logo-2026-12/bg-sand.svg" width="96" height="96" alt=""><figcaption>96</figcaption></figure>
+      </div>
+    </div>
+    <div class="row">
+      <div class="lbl"><b>2 蜂蜜</b><code>#F3CD95</code></div>
+      <div class="dock">
+        <figure><img src="luma-logo-2026-12/bg-honey.svg" width="44" height="44" alt=""><figcaption>44</figcaption></figure>
+        <figure><img src="luma-logo-2026-12/bg-honey.svg" width="64" height="64" alt=""><figcaption>64</figcaption></figure>
+        <figure><img src="luma-logo-2026-12/bg-honey.svg" width="96" height="96" alt=""><figcaption>96</figcaption></figure>
+      </div>
+    </div>
+    <div class="row">
+      <div class="lbl"><b>3 陶土</b><code>#F0BF7A</code></div>
+      <div class="dock">
+        <figure><img src="luma-logo-2026-12/bg-clay.svg" width="44" height="44" alt=""><figcaption>44</figcaption></figure>
+        <figure><img src="luma-logo-2026-12/bg-clay.svg" width="64" height="64" alt=""><figcaption>64</figcaption></figure>
+        <figure><img src="luma-logo-2026-12/bg-clay.svg" width="96" height="96" alt=""><figcaption>96</figcaption></figure>
+      </div>
+    </div>
+    <div class="row">
+      <div class="lbl"><b>F 琥珀</b><code>#E89628</code></div>
+      <div class="dock">
+        <figure><img src="luma-logo-2026-12/bg-amber.svg" width="44" height="44" alt=""><figcaption>44</figcaption></figure>
+        <figure><img src="luma-logo-2026-12/bg-amber.svg" width="64" height="64" alt=""><figcaption>64</figcaption></figure>
+        <figure><img src="luma-logo-2026-12/bg-amber.svg" width="96" height="96" alt=""><figcaption>96</figcaption></figure>
+      </div>
+    </div>
+  </div>
+
+  <h2>压到中间后要处理的一个问题</h2>
+  <p class="note">
+    底越暖，橙色播放键和底就越接近——这是「中间档」的代价。下面是实测对比度（WCAG 口径，三角 / 墨线对底）：
+  </p>
+  <table>
+    <thead><tr><th>底</th><th>色值</th><th>橙三角对底</th><th>墨线对底</th><th>结论</th></tr></thead>
+    <tbody>
+      <tr><td><b>B 暖米</b></td><td class="n">#FBF1DE</td><td class="n">2.77</td><td class="n">13.71</td><td>三角勉强，靠色相区分</td></tr>
+      <tr><td><b>1 暖沙</b></td><td class="n">#F6DAB1</td><td class="n">2.30</td><td class="n">11.40</td><td>可用，三角开始变软</td></tr>
+      <tr><td><b>2 蜂蜜</b></td><td class="n">#F3CD95</td><td class="n">2.06</td><td class="n">10.23</td><td>临界，26px 会糊</td></tr>
+      <tr><td><b>3 陶土</b></td><td class="n">#F0BF7A</td><td class="n">1.84</td><td class="n">9.10</td><td>三角不再成立</td></tr>
+      <tr><td><b>F 琥珀</b></td><td class="n">#E89628</td><td class="n">1.30</td><td class="n">6.46</td><td>三角消失，只剩墨线</td></tr>
+    </tbody>
+  </table>
+
+  <h2>解法：在中间档把播放键换成墨色</h2>
+  <p class="note">底一旦上到蜂蜜，就把三角改成墨，白色相纸成为「光」，一样读得通，而且对比度从 2.06 回到 10 以上。</p>
+  <div class="two">
+    <div class="card">
+      <h3>2 蜂蜜 · 琥珀三角</h3>
+      <div class="dock">
+        <figure><img src="luma-logo-2026-12/bg-honey.svg" width="44" height="44" alt=""><figcaption>44</figcaption></figure>
+        <figure><img src="luma-logo-2026-12/bg-honey.svg" width="64" height="64" alt=""><figcaption>64</figcaption></figure>
+        <figure><img src="luma-logo-2026-12/bg-honey.svg" width="96" height="96" alt=""><figcaption>96</figcaption></figure>
+      </div>
+      <p>暖、统一，但播放键弱，小尺寸靠脑补。</p>
+    </div>
+    <div class="card">
+      <h3>2 蜂蜜 · 墨色三角</h3>
+      <div class="dock">
+        <figure><img src="luma-logo-2026-12/bg-honey-ink.svg" width="44" height="44" alt=""><figcaption>44</figcaption></figure>
+        <figure><img src="luma-logo-2026-12/bg-honey-ink.svg" width="64" height="64" alt=""><figcaption>64</figcaption></figure>
+        <figure><img src="luma-logo-2026-12/bg-honey-ink.svg" width="96" height="96" alt=""><figcaption>96</figcaption></figure>
+      </div>
+      <p>对比更强，白相纸成了光的载体；颜色记忆点交给底本身。</p>
+    </div>
+  </div>
+
+  <footer>
+    源文件：<code>bg-sand.svg</code> · <code>bg-honey.svg</code> · <code>bg-honey-ink.svg</code> · <code>bg-clay.svg</code>，都在 <code>docs/design/luma-logo-2026-12/</code>。
+  </footer>
+
+</div>
+</body>
+</html>

@@ -1,0 +1,37 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <defs>
+    <clipPath id="sq"><rect x="68" y="68" width="888" height="888" rx="210"/></clipPath>
+    <clipPath id="inner"><rect x="369" y="317" width="306" height="306" rx="70"/></clipPath>
+  </defs>
+  <g clip-path="url(#sq)">
+    <rect width="1024" height="1024" fill="#FBF1DE"/>
+
+    <g transform="translate(512 512) scale(1.18) translate(-512 -512)">
+
+    <line x1="170" y1="742" x2="330" y2="700" stroke="#232430" stroke-width="26" stroke-linecap="round" opacity="0.34"/>
+
+    <path d="M751.2 363 A105 105 0 0 1 751.2 535" fill="none" stroke="#232430" stroke-width="26" stroke-linecap="round"/>
+    <path d="M802.8 289.3 A195 195 0 0 1 802.8 608.7" fill="none" stroke="#232430" stroke-width="17" stroke-linecap="round" opacity="0.30"/>
+
+    <!-- 一叠相纸，最上面那张里有风景 -->
+    <g transform="rotate(-7 522 470) translate(-80 80)">
+      <rect x="352" y="300" width="340" height="340" rx="84" fill="#FFFFFF" stroke="#232430" stroke-width="7" stroke-opacity="0.38"/>
+    </g>
+    <g transform="rotate(-7 522 470) translate(-40 40)">
+      <rect x="352" y="300" width="340" height="340" rx="84" fill="#FFFFFF" stroke="#232430" stroke-width="7" stroke-opacity="0.52"/>
+    </g>
+
+    <g transform="rotate(-7 522 470)">
+      <rect x="352" y="300" width="340" height="340" rx="84" fill="#FFFFFF"/>
+      <g clip-path="url(#inner)">
+        <circle cx="578" cy="386" r="22" fill="#EF6A2E"/>
+        <path d="M369 596 H675" stroke="#232430" stroke-width="12" stroke-opacity="0.22"/>
+        <path d="M369 618 C434 594 504 616 562 604 C612 594 650 600 675 596 V623 H369 Z" fill="#232430" fill-opacity="0.09"/>
+      </g>
+      <rect x="352" y="300" width="340" height="340" rx="84" fill="none" stroke="#232430" stroke-width="34"/>
+    </g>
+
+    <polygon points="440,380 440,560 620,470" fill="#EF6A2E"/>
+      </g>
+</g>
+</svg>

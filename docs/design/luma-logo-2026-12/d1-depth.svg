@@ -1,0 +1,75 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <defs>
+    <clipPath id="sq"><rect x="68" y="68" width="888" height="888" rx="210"/></clipPath>
+    <clipPath id="inner"><rect x="369" y="317" width="306" height="306" rx="70"/></clipPath>
+
+    <!-- 底色：上亮下暗一点点，给一个“有厚度”的底 -->
+    <linearGradient id="bg" gradientUnits="userSpaceOnUse" x1="512" y1="68" x2="512" y2="956">
+      <stop offset="0" stop-color="#F8DFB9"/>
+      <stop offset="0.55" stop-color="#F3CD95"/>
+      <stop offset="1" stop-color="#ECC086"/>
+    </linearGradient>
+    <!-- 顶部一层极淡的高光，模拟光从上方来 -->
+    <linearGradient id="gloss" gradientUnits="userSpaceOnUse" x1="512" y1="68" x2="512" y2="560">
+      <stop offset="0" stop-color="#FFFFFF" stop-opacity="0.34"/>
+      <stop offset="1" stop-color="#FFFFFF" stop-opacity="0"/>
+    </linearGradient>
+    <!-- 底部内阴影，压住下边缘 -->
+    <linearGradient id="floor" gradientUnits="userSpaceOnUse" x1="512" y1="700" x2="512" y2="956">
+      <stop offset="0" stop-color="#B07A38" stop-opacity="0"/>
+      <stop offset="1" stop-color="#B07A38" stop-opacity="0.16"/>
+    </linearGradient>
+
+    <filter id="cardShadow" x="-40%" y="-40%" width="180%" height="180%">
+      <feDropShadow dx="0" dy="8" stdDeviation="10" flood-color="#9A6520" flood-opacity="0.14"/>
+    </filter>
+    <filter id="frameShadow" x="-40%" y="-40%" width="180%" height="180%">
+      <feDropShadow dx="0" dy="10" stdDeviation="14" flood-color="#9A6520" flood-opacity="0.18"/>
+    </filter>
+  </defs>
+
+  <g clip-path="url(#sq)">
+    <rect width="1024" height="1024" fill="url(#bg)"/>
+    <rect width="1024" height="1024" fill="url(#gloss)"/>
+    <rect width="1024" height="1024" fill="url(#floor)"/>
+
+    <g transform="translate(512 512) scale(1.18) translate(-512 -512)">
+      <line x1="170" y1="742" x2="330" y2="700" stroke="#232430" stroke-width="26" stroke-linecap="round" opacity="0.30"/>
+
+      <!-- 后面两张相纸：各自带一层柔和投影，叠出厚度 -->
+      <g filter="url(#cardShadow)">
+        <g transform="rotate(-7 522 470) translate(-80 80)">
+          <rect x="352" y="300" width="340" height="340" rx="84" fill="#FFFDF7" stroke="#232430" stroke-width="7" stroke-opacity="0.34"/>
+        </g>
+      </g>
+      <g filter="url(#cardShadow)">
+        <g transform="rotate(-7 522 470) translate(-40 40)">
+          <rect x="352" y="300" width="340" height="340" rx="84" fill="#FFFFFF" stroke="#232430" stroke-width="7" stroke-opacity="0.48"/>
+        </g>
+      </g>
+
+      <path d="M751.2 363 A105 105 0 0 1 751.2 535" fill="none" stroke="#232430" stroke-width="26" stroke-linecap="round"/>
+      <path d="M802.8 289.3 A195 195 0 0 1 802.8 608.7" fill="none" stroke="#232430" stroke-width="17" stroke-linecap="round" opacity="0.30"/>
+
+      <!-- 最上面那张：投影 + 内高光 -->
+      <g filter="url(#frameShadow)">
+        <g transform="rotate(-7 522 470)">
+          <rect x="352" y="300" width="340" height="340" rx="84" fill="#FFFFFF"/>
+          <g clip-path="url(#inner)">
+            <circle cx="578" cy="386" r="22" fill="#EF6A2E"/>
+            <path d="M369 596 H675" stroke="#232430" stroke-width="12" stroke-opacity="0.22"/>
+            <path d="M369 618 C434 594 504 616 562 604 C612 594 650 600 675 596 V623 H369 Z" fill="#232430" fill-opacity="0.09"/>
+          </g>
+          <rect x="352" y="300" width="340" height="340" rx="84" fill="none" stroke="#232430" stroke-width="34"/>
+          <rect x="368" y="316" width="308" height="308" rx="70" fill="none" stroke="#FFFFFF" stroke-width="6" stroke-opacity="0.55"/>
+        </g>
+      </g>
+
+      <polygon points="440,380 440,560 620,470" fill="#EF6A2E"/>
+    </g>
+
+    <!-- 边缘：外圈压暗、上沿提亮，和系统图标一个做法 -->
+    <rect x="68" y="68" width="888" height="888" rx="210" fill="none" stroke="#8A5A1E" stroke-opacity="0.10" stroke-width="3"/>
+    <path d="M278 68 H746 A210 210 0 0 1 956 278" fill="none" stroke="#FFFFFF" stroke-opacity="0.35" stroke-width="4"/>
+  </g>
+</svg>

@@ -29,8 +29,29 @@ render() {
 render "$SVG" 2048 "$TMP/master.png"
 scale() { sips -z "$1" "$1" "$TMP/master.png" --out "$2" >/dev/null; }
 
+# qlmanage 会把 SVG 的透明区域填成白底，导出的图标会多出一圈白框。
+# 这里按矢量源里的圆角矩形（68,68,888×888, r=210）重建 alpha 蒙版，把框外压回透明。
+round_mask() {
+    python3 - "$1" <<'PY'
+import sys
+from PIL import Image, ImageDraw
+p = sys.argv[1]
+im = Image.open(p).convert("RGBA")
+w, h = im.size
+k = 4
+m = w * 68 / 1024
+r = w * 210 / 1024
+mask = Image.new("L", (w * k, h * k), 0)
+d = ImageDraw.Draw(mask)
+d.rounded_rectangle([m * k, m * k, (w - m) * k, (h - m) * k], radius=r * k, fill=255)
+im.putalpha(mask.resize((w, h), Image.LANCZOS))
+im.save(p)
+PY
+}
+
 echo "→ macOS 图标"
 scale 1024 "$ROOT/Resources/icon_1024.png"
+round_mask "$ROOT/Resources/icon_1024.png"
 
 ICONSET="$TMP/AppIcon.iconset"
 mkdir -p "$ICONSET"
@@ -40,19 +61,29 @@ for spec in 16:icon_16x16 32:icon_16x16@2x 32:icon_32x32 64:icon_32x32@2x \
     size=${spec%%:*}
     name=${spec#*:}
     scale "$size" "$ICONSET/$name.png"
+    round_mask "$ICONSET/$name.png"
 done
 iconutil -c icns "$ICONSET" -o "$ROOT/Resources/AppIcon.icns"
 
-echo "→ Android TV 图标与横幅"
-for spec in mdpi:48 hdpi:72 xhdpi:96 xxhdpi:144 xxxhdpi:192; do
-    dpi=${spec%%:*}
-    size=${spec#*:}
-    out="$ROOT/Luma.Android/tv/src/main/res/mipmap-$dpi/ic_launcher.png"
-    [ -d "$(dirname "$out")" ] || continue
-    scale "$size" "$out"
+echo "→ Android 图标与横幅"
+for app in mobile tv; do
+    for spec in mdpi:48 hdpi:72 xhdpi:96 xxhdpi:144 xxxhdpi:192; do
+        dpi=${spec%%:*}
+        size=${spec#*:}
+        out="$ROOT/Luma.Android/$app/src/main/res/mipmap-$dpi/ic_launcher.png"
+        [ -d "$(dirname "$out")" ] || mkdir -p "$(dirname "$out")"
+        scale "$size" "$out"
+    done
 done
 
-render "$BANNER" 640 "$TMP/banner.png"
+render "$BANNER" 1280 "$TMP/banner-square.png"
+# 横幅源是 1280×1280（正文在 y=280…1000），这里裁回 16:9 的 1280×720
+python3 - "$TMP/banner-square.png" "$TMP/banner.png" <<'PY'
+import sys
+from PIL import Image
+im = Image.open(sys.argv[1]).convert("RGB")
+im.crop((0, 280, 1280, 1000)).save(sys.argv[2])
+PY
 for spec in xhdpi:320x180 xxhdpi:480x270 xxxhdpi:640x360; do
     dpi=${spec%%:*}
     dims=${spec#*:}
@@ -68,6 +99,8 @@ echo "→ 官网图标"
     render "$SVG" 1024 "$TMP/web.png"
     sips -z 512 512 "$TMP/web.png" --out "$ROOT/website/assets/luma-icon-512.png" >/dev/null
     sips -z 180 180 "$TMP/web.png" --out "$ROOT/website/assets/luma-icon-180.png" >/dev/null
+    round_mask "$ROOT/website/assets/luma-icon-512.png"
+    round_mask "$ROOT/website/assets/luma-icon-180.png"
 }
 
 echo "→ iOS 图标（满版无透明，系统自己上圆角）"

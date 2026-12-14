@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>拾光 · Dock 尺寸对比</title>
+<style>
+  :root{
+    --ink:#232430; --paper:#F6F3EC; --bg:#EFEBE2; --amber:#EF6A2E;
+    --dim:rgba(35,36,48,.60); --faint:rgba(35,36,48,.38); --line:rgba(35,36,48,.10);
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html{-webkit-font-smoothing:antialiased}
+  body{background:var(--bg); color:var(--ink); padding:56px 40px 88px;
+    font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Helvetica Neue",sans-serif}
+  .wrap{max-width:1080px; margin:0 auto}
+  .eyebrow{display:inline-flex; align-items:center; gap:8px; padding:7px 14px; border-radius:999px;
+    border:1px solid var(--line); background:rgba(255,255,255,.72); font-size:12px; letter-spacing:.06em; color:var(--dim)}
+  .eyebrow i{width:6px;height:6px;border-radius:50%;background:var(--ink);display:block}
+  h1{font-size:36px; line-height:1.2; letter-spacing:-.02em; font-weight:600; margin:20px 0 10px}
+  p.lede{font-size:14px; line-height:1.85; color:var(--dim); max-width:780px}
+
+  section{margin-top:44px}
+  h2{font-size:15px; font-weight:600; margin-bottom:4px}
+  h2 span{font-size:11.5px; font-weight:400; color:var(--faint); margin-left:8px; letter-spacing:.04em}
+  .dock{
+    margin-top:12px; border-radius:24px; padding:26px 30px; display:flex; align-items:flex-end; gap:30px;
+    background:linear-gradient(180deg, rgba(255,255,255,.72), rgba(176,209,226,.78));
+    box-shadow:inset 0 1px 0 rgba(255,255,255,.9), 0 18px 40px -30px rgba(20,40,60,.6);
+  }
+  .dock figure{display:flex; flex-direction:column; align-items:center; gap:8px}
+  .dock img{border-radius:22.5%; box-shadow:0 6px 14px -8px rgba(10,30,50,.5)}
+  .dock figcaption{font-size:9.5px; color:rgba(20,40,60,.5); font-variant-numeric:tabular-nums}
+
+  .verdict{display:grid; grid-template-columns:repeat(3,1fr); gap:16px; margin-top:36px}
+  @media (max-width:860px){.verdict{grid-template-columns:1fr}body{padding:36px 20px}}
+  .verdict div{border:1px solid var(--line); border-radius:16px; padding:18px 20px; background:rgba(255,255,255,.84)}
+  .verdict h3{font-size:12.5px; font-weight:600; margin-bottom:7px}
+  .verdict p{font-size:12px; line-height:1.8; color:var(--dim)}
+  .verdict b{color:var(--ink)}
+  footer{margin-top:34px; font-size:11.5px; color:var(--faint)}
+  footer code{font-family:ui-monospace,Menlo,monospace; font-size:11px; background:rgba(35,36,48,.06);
+    padding:2px 6px; border-radius:5px; color:var(--dim)}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <div class="eyebrow"><i></i>DOCK SIZE CHECK</div>
+  <h1>放进 Dock 里到底读成什么</h1>
+  <p class="lede">
+    左边是现在发出去的版本，中间是把图形放大 18% 的版本，右边是小尺寸专用版。下面三行都是 Dock 真实尺寸（44 / 52 / 64 / 96），背景按 Dock 的浅蓝玻璃取色。
+  </p>
+
+  <section>
+    <h2>A 现在的图标 <span>b4-stackscene</span></h2>
+    <div class="dock">
+      <figure><img src="luma-logo-2026-12/b4-stackscene.svg" width="44" height="44" alt=""><figcaption>44</figcaption></figure>
+      <figure><img src="luma-logo-2026-12/b4-stackscene.svg" width="52" height="52" alt=""><figcaption>52</figcaption></figure>
+      <figure><img src="luma-logo-2026-12/b4-stackscene.svg" width="64" height="64" alt=""><figcaption>64</figcaption></figure>
+      <figure><img src="luma-logo-2026-12/b4-stackscene.svg" width="96" height="96" alt=""><figcaption>96</figcaption></figure>
+    </div>
+  </section>
+
+  <section>
+    <h2>B 图形放大 18% <span>b4-dock</span></h2>
+    <div class="dock">
+      <figure><img src="luma-logo-2026-12/b4-dock.svg" width="44" height="44" alt=""><figcaption>44</figcaption></figure>
+      <figure><img src="luma-logo-2026-12/b4-dock.svg" width="52" height="52" alt=""><figcaption>52</figcaption></figure>
+      <figure><img src="luma-logo-2026-12/b4-dock.svg" width="64" height="64" alt=""><figcaption>64</figcaption></figure>
+      <figure><img src="luma-logo-2026-12/b4-dock.svg" width="96" height="96" alt=""><figcaption>96</figcaption></figure>
+    </div>
+  </section>
+
+  <section>
+    <h2>C 小尺寸专用 <span>b4-small</span></h2>
+    <div class="dock">
+      <figure><img src="luma-logo-2026-12/b4-small.svg" width="44" height="44" alt=""><figcaption>44</figcaption></figure>
+      <figure><img src="luma-logo-2026-12/b4-small.svg" width="52" height="52" alt=""><figcaption>52</figcaption></figure>
+      <figure><img src="luma-logo-2026-12/b4-small.svg" width="64" height="64" alt=""><figcaption>64</figcaption></figure>
+      <figure><img src="luma-logo-2026-12/b4-small.svg" width="96" height="96" alt=""><figcaption>96</figcaption></figure>
+    </div>
+  </section>
+
+  <div class="verdict">
+    <div><h3>Dock 里最先看到的是“空”</h3>
+      <p>A 在 44–64px 时，叠纸的边和地平线都消失了，只剩<b>一张白纸 + 一个橙色三角</b>，读起来更像便签或播放器，不像照片库。</p></div>
+    <div><h3>图形占比偏小</h3>
+      <p>图标内部图形只占画布宽约 59%，而旁边 Photos、Mail、微信都到 80% 以上；同排里它<b>显得小一号、也显得没做完</b>。</p></div>
+    <div><h3>B 是折中，C 是极端</h3>
+      <p>B 放大 18% 后三角变实、框变粗，白纸不再那么空；C 信息最清楚但丢掉了叠纸与风景，<b>建议 Dock 用 B、列表 ≤32px 用 C</b>。</p></div>
+  </div>
+
+  <footer>
+    对比页源：<code>docs/design/luma-logo-dock-compare-2026-12.html</code>；变体源：<code>b4-dock.svg</code>、<code>b4-small.svg</code>。
+  </footer>
+
+</div>
+</body>
+</html>

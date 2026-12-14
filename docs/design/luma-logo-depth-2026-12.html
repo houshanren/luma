@@ -1,0 +1,136 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>拾光 · 图标厚度</title>
+<style>
+  :root{--ink:#232430; --paper:#F6F3EC; --bg:#EFEBE2; --amber:#EF6A2E;
+    --dim:rgba(35,36,48,.60); --faint:rgba(35,36,48,.38); --line:rgba(35,36,48,.10)}
+  *{box-sizing:border-box;margin:0;padding:0}
+  html{-webkit-font-smoothing:antialiased}
+  body{background:var(--bg); color:var(--ink); padding:56px 40px 88px;
+    font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Helvetica Neue",sans-serif}
+  .wrap{max-width:1080px; margin:0 auto}
+  .eyebrow{display:inline-flex; align-items:center; gap:8px; padding:7px 14px; border-radius:999px;
+    border:1px solid var(--line); background:rgba(255,255,255,.72); font-size:12px; letter-spacing:.06em; color:var(--dim)}
+  .eyebrow i{width:6px;height:6px;border-radius:50%;background:var(--ink);display:block}
+  h1{font-size:36px; line-height:1.2; letter-spacing:-.02em; font-weight:600; margin:20px 0 10px}
+  p.lede{font-size:14px; line-height:1.85; color:var(--dim); max-width:820px}
+  p.lede b{color:var(--ink)}
+
+  .hero{display:grid; grid-template-columns:300px 1fr; gap:40px; align-items:center; margin-top:32px}
+  @media (max-width:820px){.hero{grid-template-columns:1fr}body{padding:36px 20px}}
+  .hero img{width:100%; border-radius:26%; box-shadow:0 30px 60px -30px rgba(60,40,10,.55)}
+  .hero ul{list-style:none; display:grid; gap:10px}
+  .hero li{font-size:12.5px; line-height:1.7; color:var(--dim); padding-left:16px; position:relative}
+  .hero li::before{content:""; position:absolute; left:0; top:8px; width:6px; height:6px; border-radius:50%;
+    background:var(--amber)}
+  .hero li b{color:var(--ink)}
+
+  h2{font-size:17px; font-weight:600; margin:48px 0 6px}
+  .note{font-size:12.5px; color:var(--dim); line-height:1.8; margin-bottom:16px}
+
+  .rows{border:1px solid var(--line); border-radius:20px; background:rgba(255,255,255,.86); padding:8px 22px}
+  .row{display:flex; align-items:center; gap:18px; padding:14px 0; border-bottom:1px solid var(--line)}
+  .row:last-child{border-bottom:none}
+  .lbl{width:150px; flex:none}
+  .lbl b{display:block; font-size:12.5px; font-weight:600}
+  .lbl code{font-family:ui-monospace,Menlo,monospace; font-size:10.5px; color:var(--faint)}
+  .dock{display:flex; align-items:flex-end; gap:20px; padding:14px 18px; border-radius:14px; flex:1;
+    background:linear-gradient(180deg, rgba(255,255,255,.7), rgba(176,209,226,.8));
+    box-shadow:inset 0 1px 0 rgba(255,255,255,.9)}
+  .dock figure{display:flex; flex-direction:column; align-items:center; gap:6px}
+  .dock img{border-radius:22.5%; box-shadow:0 5px 12px -7px rgba(10,30,50,.5)}
+  .dock figcaption{font-size:9px; color:rgba(20,40,60,.5); font-variant-numeric:tabular-nums}
+
+  table{width:100%; border-collapse:collapse; font-size:12.5px; background:rgba(255,255,255,.86);
+    border:1px solid var(--line); border-radius:16px; overflow:hidden; margin-top:14px}
+  th,td{text-align:left; padding:11px 15px; border-bottom:1px solid var(--line)}
+  th{font-size:10.5px; letter-spacing:.12em; color:var(--faint); font-weight:500; background:rgba(246,243,236,.75)}
+  tr:last-child td{border-bottom:none}
+  td b{font-weight:600}
+  td.n{font-variant-numeric:tabular-nums; color:var(--dim)}
+  footer{margin-top:36px; font-size:11.5px; color:var(--faint)}
+  footer code{font-family:ui-monospace,Menlo,monospace; font-size:11px; background:rgba(35,36,48,.06);
+    padding:2px 6px; border-radius:5px; color:var(--dim)}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <div class="eyebrow"><i></i>MATERIAL · 凹凸感</div>
+  <h1>加的不是渐变，是“材质”</h1>
+  <p class="lede">
+    官方那批图标（便签、词典、提示、字体册）底都是接近纯色，但一点都不平——靠的是四件事：
+    <b>上亮下暗的底</b>、<b>上沿一道内高光</b>、<b>下沿一道内阴影</b>、<b>图形自身的柔和投影</b>。
+    这四层都不改颜色，所以不会回到之前那种“花”的状态。
+  </p>
+
+  <div class="hero">
+    <img src="luma-logo-2026-12/d2-depth.svg" alt="D2 厚度版">
+    <ul>
+      <li><b>底</b>：`#FBE2BC → #E7B273` 的竖向渐变，明度差约 12%，看起来像一块有厚度的板，而不是一张纸。</li>
+      <li><b>上沿</b>：内圈 4px 白色高光，只走上半圈，模拟光源在顶部。</li>
+      <li><b>下沿</b>：内圈深琥珀 16% 压暗，让底“落”下去。</li>
+      <li><b>三张相纸</b>：各自一层 dy=12 / blur=16 的暖色投影，叠起来才有前后关系。</li>
+      <li><b>相框</b>：dy=16 / blur=20 的投影 + 内圈白色描边，像一块真压在纸上的卡纸。</li>
+      <li><b>外沿</b>：细描边压暗 16%，导出后在浅色背景上不会“飘”。</li>
+    </ul>
+  </div>
+
+  <h2>三档厚度</h2>
+  <p class="note">同一图形、同一暖底，只调这四层的强度。Dock 尺寸 44 / 64 / 96。</p>
+  <div class="rows">
+    <div class="row">
+      <div class="lbl"><b>现在（平面）</b><code>bg-honey</code></div>
+      <div class="dock">
+        <figure><img src="luma-logo-2026-12/bg-honey.svg" width="44" height="44" alt=""><figcaption>44</figcaption></figure>
+        <figure><img src="luma-logo-2026-12/bg-honey.svg" width="64" height="64" alt=""><figcaption>64</figcaption></figure>
+        <figure><img src="luma-logo-2026-12/bg-honey.svg" width="96" height="96" alt=""><figcaption>96</figcaption></figure>
+      </div>
+    </div>
+    <div class="row">
+      <div class="lbl"><b>D1 轻</b><code>d1-depth</code></div>
+      <div class="dock">
+        <figure><img src="luma-logo-2026-12/d1-depth.svg" width="44" height="44" alt=""><figcaption>44</figcaption></figure>
+        <figure><img src="luma-logo-2026-12/d1-depth.svg" width="64" height="64" alt=""><figcaption>64</figcaption></figure>
+        <figure><img src="luma-logo-2026-12/d1-depth.svg" width="96" height="96" alt=""><figcaption>96</figcaption></figure>
+      </div>
+    </div>
+    <div class="row">
+      <div class="lbl"><b>D2 中（推荐）</b><code>d2-depth</code></div>
+      <div class="dock">
+        <figure><img src="luma-logo-2026-12/d2-depth.svg" width="44" height="44" alt=""><figcaption>44</figcaption></figure>
+        <figure><img src="luma-logo-2026-12/d2-depth.svg" width="64" height="64" alt=""><figcaption>64</figcaption></figure>
+        <figure><img src="luma-logo-2026-12/d2-depth.svg" width="96" height="96" alt=""><figcaption>96</figcaption></figure>
+      </div>
+    </div>
+    <div class="row">
+      <div class="lbl"><b>D3 强</b><code>d3-depth</code></div>
+      <div class="dock">
+        <figure><img src="luma-logo-2026-12/d3-depth.svg" width="44" height="44" alt=""><figcaption>44</figcaption></figure>
+        <figure><img src="luma-logo-2026-12/d3-depth.svg" width="64" height="64" alt=""><figcaption>64</figcaption></figure>
+        <figure><img src="luma-logo-2026-12/d3-depth.svg" width="96" height="96" alt=""><figcaption>96</figcaption></figure>
+      </div>
+    </div>
+  </div>
+
+  <h2>四层分别做什么</h2>
+  <table>
+    <thead><tr><th>层</th><th>做法</th><th>解决什么</th></tr></thead>
+    <tbody>
+      <tr><td><b>底</b></td><td>竖向渐变，明度差 ~12%</td><td>平面 → 一块有厚度的板</td></tr>
+      <tr><td><b>顶部高光</b></td><td>白色 34% 向下淡出</td><td>定光源方向，Dock 里有“受光面”</td></tr>
+      <tr><td><b>底部内阴影</b></td><td>深琥珀 16% 向上淡出</td><td>底“压下去”，不倒扣</td></tr>
+      <tr><td><b>图形投影</b></td><td>两张叠纸 dy8 / 相框 dy16，暖色低透明</td><td>前后关系，立体感主要来自这里</td></tr>
+    </tbody>
+  </table>
+
+  <footer>
+    源文件：<code>d1-depth.svg</code> · <code>d2-depth.svg</code> · <code>d3-depth.svg</code>，都在 <code>docs/design/luma-logo-2026-12/</code>。
+  </footer>
+
+</div>
+</body>
+</html>

@@ -1,0 +1,172 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>拾光 · 八套鲜艳配色</title>
+<style>
+  :root{--ink:#232430; --bg:#EFEBE2; --dim:rgba(35,36,48,.60); --faint:rgba(35,36,48,.38); --line:rgba(35,36,48,.10)}
+  *{box-sizing:border-box;margin:0;padding:0}
+  html{-webkit-font-smoothing:antialiased}
+  body{background:var(--bg); color:var(--ink); padding:56px 40px 88px;
+    font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Helvetica Neue",sans-serif}
+  .wrap{max-width:1120px; margin:0 auto}
+  .eyebrow{display:inline-flex; align-items:center; gap:8px; padding:7px 14px; border-radius:999px;
+    border:1px solid var(--line); background:rgba(255,255,255,.72); font-size:12px; letter-spacing:.06em; color:var(--dim)}
+  .eyebrow i{width:6px;height:6px;border-radius:50%;background:#FF6B35;display:block}
+  h1{font-size:36px; line-height:1.2; letter-spacing:-.02em; font-weight:600; margin:20px 0 10px}
+  p.lede{font-size:14px; line-height:1.85; color:var(--dim); max-width:840px}
+  p.lede b{color:var(--ink)}
+
+  .grid{display:grid; grid-template-columns:repeat(2,1fr); gap:18px; margin-top:34px}
+  @media (max-width:880px){.grid{grid-template-columns:1fr}body{padding:36px 20px}}
+  .card{border:1px solid var(--line); border-radius:20px; background:rgba(255,255,255,.88); padding:18px 20px}
+  .head{display:flex; align-items:center; justify-content:space-between; gap:10px; margin-bottom:12px}
+  .head h2{font-size:14.5px; font-weight:600}
+  .head code{font-family:ui-monospace,Menlo,monospace; font-size:10px; color:var(--faint)}
+  .dock{display:flex; align-items:flex-end; gap:18px; padding:14px 16px; border-radius:14px;
+    background:linear-gradient(180deg, rgba(255,255,255,.7), rgba(176,209,226,.8));
+    box-shadow:inset 0 1px 0 rgba(255,255,255,.9)}
+  .dock figure{display:flex; flex-direction:column; align-items:center; gap:6px}
+  .dock img{border-radius:22.5%; box-shadow:0 5px 12px -7px rgba(10,30,50,.5)}
+  .dock figcaption{font-size:9px; color:rgba(20,40,60,.5); font-variant-numeric:tabular-nums}
+  .sw{display:flex; gap:7px; margin-top:12px; flex-wrap:wrap}
+  .sw span{display:flex; align-items:center; gap:6px; font-size:10.5px; color:var(--dim);
+    border:1px solid var(--line); border-radius:999px; padding:3px 9px 3px 4px; background:#fff}
+  .sw i{width:15px; height:15px; border-radius:5px; display:block; box-shadow:inset 0 1px 0 rgba(255,255,255,.4)}
+  .card p{font-size:12px; line-height:1.75; color:var(--dim); margin-top:10px}
+
+  h2.sect{font-size:17px; font-weight:600; margin:46px 0 12px}
+  .strip{display:flex; align-items:flex-end; gap:16px; padding:18px 20px; border-radius:18px; flex-wrap:wrap;
+    background:linear-gradient(180deg, rgba(255,255,255,.72), rgba(176,209,226,.82));
+    border:1px solid var(--line); box-shadow:inset 0 1px 0 rgba(255,255,255,.9)}
+  .strip figure{display:flex; flex-direction:column; align-items:center; gap:6px}
+  .strip img{border-radius:22.5%; box-shadow:0 6px 14px -8px rgba(10,30,50,.5)}
+  .strip figcaption{font-size:9.5px; color:rgba(20,40,60,.55)}
+  footer{margin-top:34px; font-size:11.5px; color:var(--faint)}
+  footer code{font-family:ui-monospace,Menlo,monospace; font-size:11px; background:rgba(35,36,48,.06);
+    padding:2px 6px; border-radius:5px; color:var(--dim)}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <div class="eyebrow"><i></i>VIVID SET</div>
+  <h1>八套鲜艳配色</h1>
+  <p class="lede">
+    鲜艳不等于花：这八套都守住两条——<b>只用两个色相</b>、<b>两个色相明度对齐（L*≈60）</b>。
+    所以颜色本身很跳，但不会互相打架。墨框保持中性，负责压住它们。
+  </p>
+
+  <div class="grid">
+
+    <div class="card">
+      <div class="head"><h2>V1 橙黄</h2><code>v1-orange</code></div>
+      <div class="dock">
+        <figure><img src="luma-logo-2026-12/v1-orange.svg" width="44" height="44" alt=""><figcaption>44</figcaption></figure>
+        <figure><img src="luma-logo-2026-12/v1-orange.svg" width="64" height="64" alt=""><figcaption>64</figcaption></figure>
+        <figure><img src="luma-logo-2026-12/v1-orange.svg" width="96" height="96" alt=""><figcaption>96</figcaption></figure>
+      </div>
+      <div class="sw"><span><i style="background:#FF6B35"></i>#FF6B35</span><span><i style="background:#FFB020"></i>#FFB020</span></div>
+      <p>最"日"的一套，暖到发亮；在 Dock 里几乎第一时间被看到。</p>
+    </div>
+
+    <div class="card">
+      <div class="head"><h2>V2 莓果</h2><code>v2-berry</code></div>
+      <div class="dock">
+        <figure><img src="luma-logo-2026-12/v2-berry.svg" width="44" height="44" alt=""><figcaption>44</figcaption></figure>
+        <figure><img src="luma-logo-2026-12/v2-berry.svg" width="64" height="64" alt=""><figcaption>64</figcaption></figure>
+        <figure><img src="luma-logo-2026-12/v2-berry.svg" width="96" height="96" alt=""><figcaption>96</figcaption></figure>
+      </div>
+      <div class="sw"><span><i style="background:#FF3D7F"></i>#FF3D7F</span><span><i style="background:#B44BFF"></i>#B44BFF</span></div>
+      <p>粉紫对，年轻、偏社交产品；放在照片类里辨识度很高。</p>
+    </div>
+
+    <div class="card">
+      <div class="head"><h2>V3 青柠</h2><code>v3-lime</code></div>
+      <div class="dock">
+        <figure><img src="luma-logo-2026-12/v3-lime.svg" width="44" height="44" alt=""><figcaption>44</figcaption></figure>
+        <figure><img src="luma-logo-2026-12/v3-lime.svg" width="64" height="64" alt=""><figcaption>64</figcaption></figure>
+        <figure><img src="luma-logo-2026-12/v3-lime.svg" width="96" height="96" alt=""><figcaption>96</figcaption></figure>
+      </div>
+      <div class="sw"><span><i style="background:#8FCF16"></i>#8FCF16</span><span><i style="background:#00C08B"></i>#00C08B</span></div>
+      <p>柠檬 + 薄荷，最"新"的一套；但对照片/时光的温度表达最弱。</p>
+    </div>
+
+    <div class="card">
+      <div class="head"><h2>V4 海盐</h2><code>v4-sea</code></div>
+      <div class="dock">
+        <figure><img src="luma-logo-2026-12/v4-sea.svg" width="44" height="44" alt=""><figcaption>44</figcaption></figure>
+        <figure><img src="luma-logo-2026-12/v4-sea.svg" width="64" height="64" alt=""><figcaption>64</figcaption></figure>
+        <figure><img src="luma-logo-2026-12/v4-sea.svg" width="96" height="96" alt=""><figcaption>96</figcaption></figure>
+      </div>
+      <div class="sw"><span><i style="background:#00B3C4"></i>#00B3C4</span><span><i style="background:#3D6BFF"></i>#3D6BFF</span></div>
+      <p>青 + 蓝，最"荧幕"的一套，和电视/直播这条线最贴。</p>
+    </div>
+
+    <div class="card">
+      <div class="head"><h2>V5 日落</h2><code>v5-sunset</code></div>
+      <div class="dock">
+        <figure><img src="luma-logo-2026-12/v5-sunset.svg" width="44" height="44" alt=""><figcaption>44</figcaption></figure>
+        <figure><img src="luma-logo-2026-12/v5-sunset.svg" width="64" height="64" alt=""><figcaption>64</figcaption></figure>
+        <figure><img src="luma-logo-2026-12/v5-sunset.svg" width="96" height="96" alt=""><figcaption>96</figcaption></figure>
+      </div>
+      <div class="sw"><span><i style="background:#FF6B35"></i>#FF6B35</span><span><i style="background:#E93BAE"></i>#E93BAE</span></div>
+      <p>橙 → 玫红，夕阳的配色；暖得热烈，同时保住"光"的叙事。</p>
+    </div>
+
+    <div class="card">
+      <div class="head"><h2>V6 糖果</h2><code>v6-candy</code></div>
+      <div class="dock">
+        <figure><img src="luma-logo-2026-12/v6-candy.svg" width="44" height="44" alt=""><figcaption>44</figcaption></figure>
+        <figure><img src="luma-logo-2026-12/v6-candy.svg" width="64" height="64" alt=""><figcaption>64</figcaption></figure>
+        <figure><img src="luma-logo-2026-12/v6-candy.svg" width="96" height="96" alt=""><figcaption>96</figcaption></figure>
+      </div>
+      <div class="sw"><span><i style="background:#FF4D8D"></i>#FF4D8D</span><span><i style="background:#00B3C4"></i>#00B3C4</span></div>
+      <p>粉 + 青的强对比，最活泼；但也最"儿童向"，要接受争议。</p>
+    </div>
+
+    <div class="card">
+      <div class="head"><h2>V7 电光</h2><code>v7-electric</code></div>
+      <div class="dock">
+        <figure><img src="luma-logo-2026-12/v7-electric.svg" width="44" height="44" alt=""><figcaption>44</figcaption></figure>
+        <figure><img src="luma-logo-2026-12/v7-electric.svg" width="64" height="64" alt=""><figcaption>64</figcaption></figure>
+        <figure><img src="luma-logo-2026-12/v7-electric.svg" width="96" height="96" alt=""><figcaption>96</figcaption></figure>
+      </div>
+      <div class="sw"><span><i style="background:#7C5CFF"></i>#7C5CFF</span><span><i style="background:#FFB020"></i>#FFB020</span></div>
+      <p>紫 + 琥珀的互补对撞，最"数字"；小尺寸下紫块最实，识别度最高。</p>
+    </div>
+
+    <div class="card">
+      <div class="head"><h2>V8 柑橘苏打</h2><code>v8-soda</code></div>
+      <div class="dock">
+        <figure><img src="luma-logo-2026-12/v8-soda.svg" width="44" height="44" alt=""><figcaption>44</figcaption></figure>
+        <figure><img src="luma-logo-2026-12/v8-soda.svg" width="64" height="64" alt=""><figcaption>64</figcaption></figure>
+        <figure><img src="luma-logo-2026-12/v8-soda.svg" width="96" height="96" alt=""><figcaption>96</figcaption></figure>
+      </div>
+      <div class="sw"><span><i style="background:#FF8A00"></i>#FF8A00</span><span><i style="background:#00C08B"></i>#00C08B</span></div>
+      <p>橙 + 薄荷，清爽但克制；是"活泼"里最不容易看腻的一套。</p>
+    </div>
+
+  </div>
+
+  <h2 class="sect">同一排比一比</h2>
+  <div class="strip">
+    <figure><img src="luma-logo-2026-12/p4-balanced.svg" width="64" height="64" alt=""><figcaption>P4 基准</figcaption></figure>
+    <figure><img src="luma-logo-2026-12/v1-orange.svg" width="64" height="64" alt=""><figcaption>V1</figcaption></figure>
+    <figure><img src="luma-logo-2026-12/v2-berry.svg" width="64" height="64" alt=""><figcaption>V2</figcaption></figure>
+    <figure><img src="luma-logo-2026-12/v3-lime.svg" width="64" height="64" alt=""><figcaption>V3</figcaption></figure>
+    <figure><img src="luma-logo-2026-12/v4-sea.svg" width="64" height="64" alt=""><figcaption>V4</figcaption></figure>
+    <figure><img src="luma-logo-2026-12/v5-sunset.svg" width="64" height="64" alt=""><figcaption>V5</figcaption></figure>
+    <figure><img src="luma-logo-2026-12/v6-candy.svg" width="64" height="64" alt=""><figcaption>V6</figcaption></figure>
+    <figure><img src="luma-logo-2026-12/v7-electric.svg" width="64" height="64" alt=""><figcaption>V7</figcaption></figure>
+    <figure><img src="luma-logo-2026-12/v8-soda.svg" width="64" height="64" alt=""><figcaption>V8</figcaption></figure>
+  </div>
+
+  <footer>
+    源文件：<code>v1-orange.svg</code> … <code>v8-soda.svg</code>，都在 <code>docs/design/luma-logo-2026-12/</code>；对比基准是 <code>p4-balanced.svg</code>。
+  </footer>
+
+</div>
+</body>
+</html>

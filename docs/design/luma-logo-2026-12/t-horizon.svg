@@ -1,0 +1,46 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <defs>
+    <clipPath id="sq"><rect x="68" y="68" width="888" height="888" rx="210"/></clipPath>
+    <clipPath id="above"><rect x="68" y="68" width="888" height="560"/></clipPath>
+    <linearGradient id="bg" gradientUnits="userSpaceOnUse" x1="512" y1="68" x2="512" y2="956">
+      <stop offset="0" stop-color="#FFFFFF"/><stop offset="1" stop-color="#EFEAE1"/>
+    </linearGradient>
+    <radialGradient id="tWarm" gradientUnits="userSpaceOnUse" cx="250" cy="300" r="520">
+      <stop offset="0" stop-color="#FFC46B" stop-opacity="0.34"/><stop offset="1" stop-color="#FFC46B" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="tCool" gradientUnits="userSpaceOnUse" cx="800" cy="800" r="540">
+      <stop offset="0" stop-color="#5ED9FF" stop-opacity="0.24"/><stop offset="1" stop-color="#5ED9FF" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="sun" gradientUnits="userSpaceOnUse" cx="512" cy="628" r="230">
+      <stop offset="0" stop-color="#FFD79A"/><stop offset="0.45" stop-color="#E89628"/>
+      <stop offset="0.78" stop-color="#E45B41"/><stop offset="1" stop-color="#D0338C"/>
+    </radialGradient>
+    <linearGradient id="line" gradientUnits="userSpaceOnUse" x1="180" y1="628" x2="844" y2="628">
+      <stop offset="0" stop-color="#2C2D38" stop-opacity="0"/>
+      <stop offset="0.15" stop-color="#2C2D38" stop-opacity="0.30"/>
+      <stop offset="0.85" stop-color="#2C2D38" stop-opacity="0.30"/>
+      <stop offset="1" stop-color="#2C2D38" stop-opacity="0"/>
+    </linearGradient>
+    <filter id="b1" x="-60%" y="-60%" width="220%" height="220%"><feGaussianBlur stdDeviation="30"/></filter>
+  </defs>
+
+  <g clip-path="url(#sq)">
+    <rect width="1024" height="1024" fill="url(#bg)"/>
+    <rect width="1024" height="1024" fill="url(#tWarm)"/>
+    <rect width="1024" height="1024" fill="url(#tCool)"/>
+
+    <circle cx="512" cy="628" r="330" fill="#FFB877" opacity="0.24" filter="url(#b1)"/>
+
+    <!-- 一轮光正从地平线后面被拾起 -->
+    <g clip-path="url(#above)">
+      <circle cx="512" cy="628" r="212" fill="url(#sun)"/>
+      <circle cx="512" cy="628" r="212" fill="none" stroke="#FFFFFF" stroke-opacity="0.18" stroke-width="3"/>
+    </g>
+
+    <rect x="180" y="620" width="664" height="8" rx="4" fill="url(#line)"/>
+
+    <rect x="392" y="660" width="240" height="10" rx="5" fill="url(#sun)" opacity="0.45"/>
+    <rect x="452" y="700" width="120" height="9" rx="4.5" fill="url(#sun)" opacity="0.24"/>
+  </g>
+  <rect x="68" y="68" width="888" height="888" rx="210" fill="none" stroke="#2C2D38" stroke-opacity="0.07" stroke-width="2"/>
+</svg>

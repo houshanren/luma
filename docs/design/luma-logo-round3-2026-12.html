@@ -1,0 +1,318 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>拾光 Luma · Logo 第三轮（M–T）</title>
+<style>
+  :root{
+    --amber:#E89628; --coral:#E45B41; --pink:#D0338C; --violet:#6440DA; --cyan:#0B7DB8;
+    --paper:#F4F1EA; --ink:#22232B; --dim:rgba(34,35,43,.60); --faint:rgba(34,35,43,.38);
+    --line:rgba(34,35,43,.09);
+    --brand:linear-gradient(90deg,#E89628,#E45B41,#D0338C,#6440DA,#0B7DB8);
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html{-webkit-font-smoothing:antialiased}
+  body{background:var(--paper); color:var(--ink); min-height:100vh; padding:64px 40px 96px;
+    font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Helvetica Neue",sans-serif;
+    position:relative; overflow-x:hidden}
+  body::before{content:""; position:fixed; inset:0; pointer-events:none; z-index:0;
+    background:
+      radial-gradient(760px 540px at 6% 0%, rgba(255,196,107,.24), transparent 68%),
+      radial-gradient(760px 560px at 96% 2%, rgba(168,140,255,.16), transparent 68%),
+      radial-gradient(900px 700px at 50% 106%, rgba(94,217,255,.16), transparent 70%)}
+  .wrap{position:relative; z-index:1; max-width:1240px; margin:0 auto}
+
+  header{margin-bottom:44px}
+  .eyebrow{display:inline-flex; align-items:center; gap:8px; padding:7px 14px; border-radius:999px;
+    border:1px solid var(--line); background:rgba(255,255,255,.7); font-size:12px; letter-spacing:.06em;
+    color:var(--dim); box-shadow:0 1px 2px rgba(34,35,43,.04)}
+  .eyebrow i{width:6px;height:6px;border-radius:50%;background:var(--brand);display:block}
+  h1{font-size:42px; line-height:1.16; letter-spacing:-.02em; margin:22px 0 14px; font-weight:600;
+    background:var(--brand); -webkit-background-clip:text; background-clip:text; color:transparent; width:fit-content}
+  .lede{font-size:14.5px; line-height:1.85; color:var(--dim); max-width:820px}
+  .lede b{color:var(--ink); font-weight:600}
+
+  .grid{display:grid; grid-template-columns:repeat(2,1fr); gap:22px; margin-top:40px}
+  @media (max-width:860px){body{padding:40px 20px 72px}.grid{grid-template-columns:1fr}h1{font-size:32px}}
+
+  .card{border:1px solid var(--line); border-radius:26px; padding:26px 26px 22px; background:rgba(255,255,255,.86);
+    box-shadow:0 1px 2px rgba(34,35,43,.05), 0 18px 40px -28px rgba(34,35,43,.35);
+    transition:transform .35s cubic-bezier(.2,.8,.2,1), box-shadow .35s}
+  .card:hover{transform:translateY(-4px); box-shadow:0 2px 4px rgba(34,35,43,.06), 0 30px 60px -30px rgba(34,35,43,.4)}
+
+  .card-head{display:flex; align-items:baseline; gap:10px; margin-bottom:18px}
+  .key{font-size:11px; font-weight:700; letter-spacing:.12em; color:#fff; background:var(--brand);
+    border-radius:7px; padding:3px 8px}
+  .card-head h2{font-size:16px; font-weight:600; letter-spacing:-.01em}
+  .card-head small{font-size:11px; color:var(--faint); letter-spacing:.1em; text-transform:uppercase}
+
+  .stage{display:flex; align-items:center; gap:20px; margin-bottom:16px}
+  .hero-icon{width:124px;height:124px;flex:none;border-radius:28px;
+    box-shadow:0 18px 34px -14px rgba(34,35,43,.42), 0 0 0 1px rgba(34,35,43,.06)}
+  .sizes{display:flex; align-items:flex-end; gap:14px}
+  .sizes figure{display:flex; flex-direction:column; align-items:center; gap:7px}
+  .sizes img{border-radius:22.5%; box-shadow:0 6px 14px -6px rgba(34,35,43,.4), 0 0 0 1px rgba(34,35,43,.05)}
+  .sizes figcaption{font-size:9.5px; color:var(--faint); font-variant-numeric:tabular-nums}
+
+  .chips{display:flex; flex-wrap:wrap; gap:7px; margin-bottom:16px}
+  .chips span{font-size:10.5px; padding:4px 10px; border-radius:999px; border:1px solid var(--line);
+    color:var(--dim); background:rgba(244,241,234,.8)}
+
+  .darkstrip{display:flex; align-items:center; gap:14px; background:#14151B; border-radius:14px;
+    padding:10px 14px; margin-bottom:18px}
+  .darkstrip img{border-radius:22.5%}
+  .darkstrip span{font-size:10.5px; color:rgba(255,255,255,.42)}
+
+  dl{font-size:12.5px; line-height:1.8}
+  dt{color:var(--faint); font-size:10.5px; letter-spacing:.14em; margin-bottom:3px}
+  dd{color:var(--dim); margin-bottom:12px}
+  dd:last-child{margin-bottom:0}
+  dd strong{color:var(--ink); font-weight:600}
+
+  section.block{margin-top:70px}
+  section.block h3{font-size:20px; font-weight:600; letter-spacing:-.01em; margin-bottom:6px}
+  section.block > p{font-size:12.5px; color:var(--dim); margin-bottom:22px}
+
+  .tvgrid{display:grid; grid-template-columns:repeat(3,1fr); gap:20px}
+  @media (max-width:1080px){.tvgrid{grid-template-columns:repeat(2,1fr)}}
+  @media (max-width:680px){.tvgrid{grid-template-columns:1fr}}
+  .tv{border:1px solid var(--line); border-radius:14px; overflow:hidden; background:#fff;
+    box-shadow:0 1px 2px rgba(34,35,43,.05), 0 18px 40px -30px rgba(34,35,43,.35)}
+  .tvinner{container-type:inline-size; aspect-ratio:16/9; display:flex; align-items:center;
+    justify-content:center; gap:5cqw; padding:0 7cqw;
+    background:
+      radial-gradient(60cqw 40cqw at 8% 0%, rgba(255,196,107,.30), transparent 70%),
+      radial-gradient(60cqw 44cqw at 96% 100%, rgba(94,217,255,.26), transparent 70%),
+      linear-gradient(180deg,#FFFFFF,#F0EBE2)}
+  .tvinner img{width:29cqw; height:29cqw; border-radius:22.5%}
+  .tvtext b{display:block; font-size:11cqw; line-height:1.05; letter-spacing:.02em; font-weight:600;
+    background:var(--brand); -webkit-background-clip:text; background-clip:text; color:transparent}
+  .tvtext i{display:block; font-style:normal; font-size:3.4cqw; letter-spacing:.34em; margin-top:1.4cqw;
+    color:rgba(34,35,43,.52); font-weight:600}
+  .tvmeta{display:flex; align-items:center; justify-content:space-between; padding:11px 14px;
+    border-top:1px solid var(--line); background:rgba(244,241,234,.6); font-size:11.5px}
+  .tvmeta span{color:var(--faint); font-size:10.5px; font-variant-numeric:tabular-nums}
+
+  .allgrid{display:grid; grid-template-columns:repeat(10,1fr); gap:14px;
+    border:1px solid var(--line); border-radius:20px; padding:22px; background:rgba(255,255,255,.8)}
+  @media (max-width:1080px){.allgrid{grid-template-columns:repeat(5,1fr)}}
+  .allgrid figure{display:flex; flex-direction:column; align-items:center; gap:8px}
+  .allgrid img{width:100%; height:auto; border-radius:22.5%;
+    box-shadow:0 8px 18px -10px rgba(34,35,43,.45), 0 0 0 1px rgba(34,35,43,.05)}
+  .allgrid figcaption{font-size:10px; color:var(--faint); letter-spacing:.06em}
+
+  footer{margin-top:44px; font-size:11.5px; line-height:1.8; color:var(--faint)}
+  footer code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace; font-size:11px;
+    background:rgba(34,35,43,.055); padding:2px 7px; border-radius:6px; color:var(--dim)}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <header>
+    <div class="eyebrow"><i></i>ROUND 3 · 造型手法</div>
+    <h1>拾光 · 再补八个方向</h1>
+    <p class="lede">
+      前两轮偏「光」与「动作」，这轮换 <b>造型手法</b>：网格、快门、幕布、翻页、推镜、放映、阶梯、地平线。
+      每个都仍然保持一条行进方向，并继续把 <b>图片 / 视频 / 影院 / 电视</b> 折进同一个符号。
+    </p>
+  </header>
+
+  <section class="grid">
+
+    <article class="card">
+      <div class="card-head"><span class="key">M</span><h2>网格播放</h2><small>Grid → Play</small></div>
+      <div class="stage">
+        <img class="hero-icon" src="luma-logo-2026-12/m-grid.svg" alt="M 网格播放">
+        <div class="sizes">
+          <figure><img src="luma-logo-2026-12/m-grid.svg" width="64" height="64" alt=""><figcaption>64</figcaption></figure>
+          <figure><img src="luma-logo-2026-12/m-grid.svg" width="40" height="40" alt=""><figcaption>40</figcaption></figure>
+          <figure><img src="luma-logo-2026-12/m-grid.svg" width="26" height="26" alt=""><figcaption>26</figcaption></figure>
+        </div>
+      </div>
+      <div class="chips"><span>方向：格 → 三角</span><span>九宫格</span><span>抽出即播放</span></div>
+      <dl>
+        <dt>动作</dt><dd>九宫格里中间一格被抽出来、放大成播放键，向左留两层残影。</dd>
+        <dt>形态</dt><dd>网格 = <strong>图库 / 图片</strong>，三角 = <strong>视频</strong>，抽出 = <strong>拾起</strong>。</dd>
+        <dt>风险</dt><dd>格子多，26px 会糊；小尺寸要退成 2×2 或三条横线。</dd>
+      </dl>
+    </article>
+
+    <article class="card">
+      <div class="card-head"><span class="key">N</span><h2>快门</h2><small>Slats</small></div>
+      <div class="stage">
+        <img class="hero-icon" src="luma-logo-2026-12/n-shutter.svg" alt="N 快门">
+        <div class="sizes">
+          <figure><img src="luma-logo-2026-12/n-shutter.svg" width="64" height="64" alt=""><figcaption>64</figcaption></figure>
+          <figure><img src="luma-logo-2026-12/n-shutter.svg" width="40" height="40" alt=""><figcaption>40</figcaption></figure>
+          <figure><img src="luma-logo-2026-12/n-shutter.svg" width="26" height="26" alt=""><figcaption>26</figcaption></figure>
+        </div>
+      </div>
+      <div class="chips"><span>方向：斜向上扬</span><span>五道斜片</span><span>一片被掀起</span></div>
+      <dl>
+        <dt>动作</dt><dd>五道斜片平铺，中间一片被掀起、错位，是快门开合的一瞬。</dd>
+        <dt>形态</dt><dd>斜片 = <strong>胶片节奏</strong>，开合 = <strong>播放</strong>，整组 = <strong>屏</strong>。</dd>
+        <dt>风险</dt><dd>片数多，小尺寸只留三道；斜向结构需要足够的留白。</dd>
+      </dl>
+    </article>
+
+    <article class="card">
+      <div class="card-head"><span class="key">O</span><h2>帷幕</h2><small>Curtain</small></div>
+      <div class="stage">
+        <img class="hero-icon" src="luma-logo-2026-12/o-curtain.svg" alt="O 帷幕">
+        <div class="sizes">
+          <figure><img src="luma-logo-2026-12/o-curtain.svg" width="64" height="64" alt=""><figcaption>64</figcaption></figure>
+          <figure><img src="luma-logo-2026-12/o-curtain.svg" width="40" height="40" alt=""><figcaption>40</figcaption></figure>
+          <figure><img src="luma-logo-2026-12/o-curtain.svg" width="26" height="26" alt=""><figcaption>26</figcaption></figure>
+        </div>
+      </div>
+      <div class="chips"><span>方向：向两侧拉开</span><span>暖左 / 冷右</span><span>开场</span></div>
+      <dl>
+        <dt>动作</dt><dd>两片幕布向外拉开，光从中间的缝里立着出来。</dd>
+        <dt>形态</dt><dd><strong>影院开场</strong>：幕 = 影院，缝里的光 = 屏幕，拉开 = 开始播放。</dd>
+        <dt>风险</dt><dd>26px 时两片幕会读成两片叶子，需要加宽中缝。</dd>
+      </dl>
+    </article>
+
+    <article class="card">
+      <div class="card-head"><span class="key">P</span><h2>翻页</h2><small>Flipbook</small></div>
+      <div class="stage">
+        <img class="hero-icon" src="luma-logo-2026-12/p-flip.svg" alt="P 翻页">
+        <div class="sizes">
+          <figure><img src="luma-logo-2026-12/p-flip.svg" width="64" height="64" alt=""><figcaption>64</figcaption></figure>
+          <figure><img src="luma-logo-2026-12/p-flip.svg" width="40" height="40" alt=""><figcaption>40</figcaption></figure>
+          <figure><img src="luma-logo-2026-12/p-flip.svg" width="26" height="26" alt=""><figcaption>26</figcaption></figure>
+        </div>
+      </div>
+      <div class="chips"><span>方向：左下轴心外翻</span><span>三帧成叠</span><span>手翻书</span></div>
+      <dl>
+        <dt>动作</dt><dd>三帧沿左下角一起向上翻，最前一帧带播放键。</dd>
+        <dt>形态</dt><dd>帧 = <strong>图片 / 视频</strong>，成叠 = <strong>相册 / 影院</strong>。</dd>
+        <dt>风险</dt><dd>旋转叠加在 26px 会糊，需退化成「两帧 + 三角」。</dd>
+      </dl>
+    </article>
+
+    <article class="card">
+      <div class="card-head"><span class="key">Q</span><h2>推镜</h2><small>Zoom In</small></div>
+      <div class="stage">
+        <img class="hero-icon" src="luma-logo-2026-12/q-zoom.svg" alt="Q 推镜">
+        <div class="sizes">
+          <figure><img src="luma-logo-2026-12/q-zoom.svg" width="64" height="64" alt=""><figcaption>64</figcaption></figure>
+          <figure><img src="luma-logo-2026-12/q-zoom.svg" width="40" height="40" alt=""><figcaption>40</figcaption></figure>
+          <figure><img src="luma-logo-2026-12/q-zoom.svg" width="26" height="26" alt=""><figcaption>26</figcaption></figure>
+        </div>
+      </div>
+      <div class="chips"><span>方向：由外向内</span><span>四层画框</span><span>越里越实</span></div>
+      <dl>
+        <dt>动作</dt><dd>四层画框层层推进，最里面一帧最实，并带播放键。</dd>
+        <dt>形态</dt><dd>帧 / 屏 = <strong>图片与影院</strong>，推进 = <strong>播放与拾起</strong>。</dd>
+        <dt>风险</dt><dd>同心框容易被读成「准星 / 目标」，需要打散对齐。</dd>
+      </dl>
+    </article>
+
+    <article class="card">
+      <div class="card-head"><span class="key">R</span><h2>放映</h2><small>Projector</small></div>
+      <div class="stage">
+        <img class="hero-icon" src="luma-logo-2026-12/r-project.svg" alt="R 放映">
+        <div class="sizes">
+          <figure><img src="luma-logo-2026-12/r-project.svg" width="64" height="64" alt=""><figcaption>64</figcaption></figure>
+          <figure><img src="luma-logo-2026-12/r-project.svg" width="40" height="40" alt=""><figcaption>40</figcaption></figure>
+          <figure><img src="luma-logo-2026-12/r-project.svg" width="26" height="26" alt=""><figcaption>26</figcaption></figure>
+        </div>
+      </div>
+      <div class="chips"><span>方向：左点 → 右屏</span><span>光锥</span><span>放映</span></div>
+      <dl>
+        <dt>动作</dt><dd>光从一点射出、越走越宽，斜落在右侧的屏上。</dd>
+        <dt>形态</dt><dd>光锥 = <strong>放映 / 影院</strong>，屏 = <strong>电视</strong>，起点 = 光本身。</dd>
+        <dt>风险</dt><dd>像通用「投屏」图标，需靠光谱与斜向落点区分。</dd>
+      </dl>
+    </article>
+
+    <article class="card">
+      <div class="card-head"><span class="key">S</span><h2>阶梯</h2><small>Fold</small></div>
+      <div class="stage">
+        <img class="hero-icon" src="luma-logo-2026-12/s-stairs.svg" alt="S 阶梯">
+        <div class="sizes">
+          <figure><img src="luma-logo-2026-12/s-stairs.svg" width="64" height="64" alt=""><figcaption>64</figcaption></figure>
+          <figure><img src="luma-logo-2026-12/s-stairs.svg" width="40" height="40" alt=""><figcaption>40</figcaption></figure>
+          <figure><img src="luma-logo-2026-12/s-stairs.svg" width="26" height="26" alt=""><figcaption>26</figcaption></figure>
+        </div>
+      </div>
+      <div class="chips"><span>方向：右下 → 左上</span><span>四级折升</span><span>折点即时光</span></div>
+      <dl>
+        <dt>动作</dt><dd>一条带子向右折升四级，每个折点嵌一颗光点。</dd>
+        <dt>形态</dt><dd>折线 = <strong>时间线</strong>，每一折 = 一段时光，上行 = <strong>拾起</strong>。</dd>
+        <dt>风险</dt><dd>太像增长曲线，需要靠圆角带与光点去数据感。</dd>
+      </dl>
+    </article>
+
+    <article class="card">
+      <div class="card-head"><span class="key">T</span><h2>地平线</h2><small>Horizon</small></div>
+      <div class="stage">
+        <img class="hero-icon" src="luma-logo-2026-12/t-horizon.svg" alt="T 地平线">
+        <div class="sizes">
+          <figure><img src="luma-logo-2026-12/t-horizon.svg" width="64" height="64" alt=""><figcaption>64</figcaption></figure>
+          <figure><img src="luma-logo-2026-12/t-horizon.svg" width="40" height="40" alt=""><figcaption>40</figcaption></figure>
+          <figure><img src="luma-logo-2026-12/t-horizon.svg" width="26" height="26" alt=""><figcaption>26</figcaption></figure>
+        </div>
+      </div>
+      <div class="chips"><span>方向：自下向上</span><span>半个圆</span><span>拾起一轮光</span></div>
+      <dl>
+        <dt>动作</dt><dd>一轮光从地平线后面升起，下半被地平线切掉，只留上升的那一半。</dd>
+        <dt>形态</dt><dd>日出 = <strong>拾光</strong>，地平线 = <strong>时间线</strong>，圆 = <strong>镜头 / 屏</strong>。</dd>
+        <dt>风险</dt><dd>意象最通用，容易被当成天气或效率类应用。</dd>
+      </dl>
+    </article>
+
+  </section>
+
+  <section class="block">
+    <h3>电视端组合预览（M–T）</h3>
+    <p>16:9 真实比例，图形 + 拾光 / LUMA 横排。定稿后统一导 320×180 / 480×270 / 640×360。</p>
+    <div class="tvgrid">
+      <div class="tv"><div class="tvinner"><img src="luma-logo-2026-12/m-grid.svg" alt=""><div class="tvtext"><b>拾光</b><i>LUMA</i></div></div><div class="tvmeta"><b>M 网格播放</b><span>320 × 180</span></div></div>
+      <div class="tv"><div class="tvinner"><img src="luma-logo-2026-12/n-shutter.svg" alt=""><div class="tvtext"><b>拾光</b><i>LUMA</i></div></div><div class="tvmeta"><b>N 快门</b><span>320 × 180</span></div></div>
+      <div class="tv"><div class="tvinner"><img src="luma-logo-2026-12/o-curtain.svg" alt=""><div class="tvtext"><b>拾光</b><i>LUMA</i></div></div><div class="tvmeta"><b>O 帷幕</b><span>320 × 180</span></div></div>
+      <div class="tv"><div class="tvinner"><img src="luma-logo-2026-12/p-flip.svg" alt=""><div class="tvtext"><b>拾光</b><i>LUMA</i></div></div><div class="tvmeta"><b>P 翻页</b><span>320 × 180</span></div></div>
+      <div class="tv"><div class="tvinner"><img src="luma-logo-2026-12/q-zoom.svg" alt=""><div class="tvtext"><b>拾光</b><i>LUMA</i></div></div><div class="tvmeta"><b>Q 推镜</b><span>320 × 180</span></div></div>
+      <div class="tv"><div class="tvinner"><img src="luma-logo-2026-12/r-project.svg" alt=""><div class="tvtext"><b>拾光</b><i>LUMA</i></div></div><div class="tvmeta"><b>R 放映</b><span>320 × 180</span></div></div>
+      <div class="tv"><div class="tvinner"><img src="luma-logo-2026-12/s-stairs.svg" alt=""><div class="tvtext"><b>拾光</b><i>LUMA</i></div></div><div class="tvmeta"><b>S 阶梯</b><span>320 × 180</span></div></div>
+      <div class="tv"><div class="tvinner"><img src="luma-logo-2026-12/t-horizon.svg" alt=""><div class="tvtext"><b>拾光</b><i>LUMA</i></div></div><div class="tvmeta"><b>T 地平线</b><span>320 × 180</span></div></div>
+    </div>
+  </section>
+
+  <section class="block">
+    <h3>全部二十个方向</h3>
+    <p>三轮放在一起比，缩到同一尺寸看谁还站得住。</p>
+    <div class="allgrid">
+      <figure><img src="luma-logo-2026-12/a-prism.svg" alt=""><figcaption>A 棱镜</figcaption></figure>
+      <figure><img src="luma-logo-2026-12/b-hexring.svg" alt=""><figcaption>B 光孔</figcaption></figure>
+      <figure><img src="luma-logo-2026-12/c-rings.svg" alt=""><figcaption>C 年轮</figcaption></figure>
+      <figure><img src="luma-logo-2026-12/d-window.svg" alt=""><figcaption>D 窗</figcaption></figure>
+      <figure><img src="luma-logo-2026-12/e-monogram.svg" alt=""><figcaption>E 字母</figcaption></figure>
+      <figure><img src="luma-logo-2026-12/f-bars.svg" alt=""><figcaption>F 光谱</figcaption></figure>
+      <figure><img src="luma-logo-2026-12/g-stillflow.svg" alt=""><figcaption>G 停与流</figcaption></figure>
+      <figure><img src="luma-logo-2026-12/h-playframe.svg" alt=""><figcaption>H 播放幕</figcaption></figure>
+      <figure><img src="luma-logo-2026-12/i-lift.svg" alt=""><figcaption>I 拾起</figcaption></figure>
+      <figure><img src="luma-logo-2026-12/j-framepull.svg" alt=""><figcaption>J 抽帧</figcaption></figure>
+      <figure><img src="luma-logo-2026-12/k-signal.svg" alt=""><figcaption>K 信号</figcaption></figure>
+      <figure><img src="luma-logo-2026-12/l-timeline.svg" alt=""><figcaption>L 时间线</figcaption></figure>
+      <figure><img src="luma-logo-2026-12/m-grid.svg" alt=""><figcaption>M 网格</figcaption></figure>
+      <figure><img src="luma-logo-2026-12/n-shutter.svg" alt=""><figcaption>N 快门</figcaption></figure>
+      <figure><img src="luma-logo-2026-12/o-curtain.svg" alt=""><figcaption>O 帷幕</figcaption></figure>
+      <figure><img src="luma-logo-2026-12/p-flip.svg" alt=""><figcaption>P 翻页</figcaption></figure>
+      <figure><img src="luma-logo-2026-12/q-zoom.svg" alt=""><figcaption>Q 推镜</figcaption></figure>
+      <figure><img src="luma-logo-2026-12/r-project.svg" alt=""><figcaption>R 放映</figcaption></figure>
+      <figure><img src="luma-logo-2026-12/s-stairs.svg" alt=""><figcaption>S 阶梯</figcaption></figure>
+      <figure><img src="luma-logo-2026-12/t-horizon.svg" alt=""><figcaption>T 地平线</figcaption></figure>
+    </div>
+  </section>
+
+  <footer>
+    第三轮 8 个（M–T）＋前两轮 12 个，共 20 个方向，源文件都在 <code>docs/design/luma-logo-2026-12/</code>。
+  </footer>
+
+</div>
+</body>
+</html>

@@ -20,8 +20,8 @@ targets:
       path: ../Sources/LumaMobile/Info.plist
       properties:
         CFBundleDisplayName: 拾光
-        CFBundleShortVersionString: "0.2"
-        CFBundleVersion: "3"
+        CFBundleShortVersionString: "2.4.0"
+        CFBundleVersion: "4"
         # 系统开屏与自制「拾光」开屏同色，避免启动瞬间闪一下白。
         UILaunchScreen:
           UIColorName: LaunchBackground
@@ -84,8 +84,8 @@ targets:
       path: ../Sources/LumaPad/Info.plist
       properties:
         CFBundleDisplayName: 拾光
-        CFBundleShortVersionString: "0.2"
-        CFBundleVersion: "2"
+        CFBundleShortVersionString: "2.4.0"
+        CFBundleVersion: "4"
         UILaunchScreen: {}
         UISupportedInterfaceOrientations~ipad:
           - UIInterfaceOrientationPortrait
@@ -146,8 +146,8 @@ targets:
       path: ../Sources/LumaWidgetIOS/Info-Mobile.plist
       properties:
         CFBundleDisplayName: 拾光
-        CFBundleShortVersionString: "0.2"
-        CFBundleVersion: "3"
+        CFBundleShortVersionString: "2.4.0"
+        CFBundleVersion: "4"
         NSExtension:
           NSExtensionPointIdentifier: com.apple.widgetkit-extension
     settings:
@@ -177,8 +177,8 @@ targets:
       path: ../Sources/LumaWidgetIOS/Info-Pad.plist
       properties:
         CFBundleDisplayName: 拾光
-        CFBundleShortVersionString: "0.2"
-        CFBundleVersion: "2"
+        CFBundleShortVersionString: "2.4.0"
+        CFBundleVersion: "4"
         NSExtension:
           NSExtensionPointIdentifier: com.apple.widgetkit-extension
     settings:

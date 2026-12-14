@@ -1,0 +1,58 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 720" width="1280" height="720">
+  <defs>
+    <linearGradient id="bg" gradientUnits="userSpaceOnUse" x1="640" y1="0" x2="640" y2="720">
+      <stop offset="0" stop-color="#FFFFFF"/><stop offset="1" stop-color="#F0EBE2"/>
+    </linearGradient>
+    <radialGradient id="tWarm" gradientUnits="userSpaceOnUse" cx="220" cy="120" r="560">
+      <stop offset="0" stop-color="#FFC46B" stop-opacity="0.30"/><stop offset="1" stop-color="#FFC46B" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="tCool" gradientUnits="userSpaceOnUse" cx="1120" cy="640" r="640">
+      <stop offset="0" stop-color="#5ED9FF" stop-opacity="0.24"/><stop offset="1" stop-color="#5ED9FF" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="tVio" gradientUnits="userSpaceOnUse" cx="1010" cy="90" r="480">
+      <stop offset="0" stop-color="#A88CFF" stop-opacity="0.20"/><stop offset="1" stop-color="#A88CFF" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="tg" gradientUnits="userSpaceOnUse" x1="612" y1="330" x2="972" y2="390">
+      <stop offset="0" stop-color="#E89628"/><stop offset="0.34" stop-color="#E45B41"/>
+      <stop offset="0.62" stop-color="#D0338C"/><stop offset="0.84" stop-color="#6440DA"/>
+      <stop offset="1" stop-color="#0B7DB8"/>
+    </linearGradient>
+    <linearGradient id="beam" gradientUnits="userSpaceOnUse" x1="148" y1="512" x2="336" y2="512">
+      <stop offset="0" stop-color="#F0A63C" stop-opacity="0"/><stop offset="1" stop-color="#F0A63C" stop-opacity="0.9"/>
+    </linearGradient>
+    <linearGradient id="prismFace" gradientUnits="userSpaceOnUse" x1="312" y1="339" x2="712" y2="685">
+      <stop offset="0" stop-color="#2C2D38" stop-opacity="0.02"/><stop offset="1" stop-color="#2C2D38" stop-opacity="0.13"/>
+    </linearGradient>
+    <linearGradient id="prismEdge" gradientUnits="userSpaceOnUse" x1="312" y1="339" x2="712" y2="685">
+      <stop offset="0" stop-color="#2C2D38" stop-opacity="0.55"/><stop offset="1" stop-color="#2C2D38" stop-opacity="0.22"/>
+    </linearGradient>
+    <clipPath id="markClip"><rect x="0" y="0" width="1024" height="1024" rx="210"/></clipPath>
+    <filter id="b1" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="14"/></filter>
+  </defs>
+
+  <rect width="1280" height="720" fill="url(#bg)"/>
+  <rect width="1280" height="720" fill="url(#tWarm)"/>
+  <rect width="1280" height="720" fill="url(#tCool)"/>
+  <rect width="1280" height="720" fill="url(#tVio)"/>
+
+  <g transform="translate(400 360) scale(0.44) translate(-512 -512)">
+    <g clip-path="url(#markClip)">
+      <rect x="150" y="498" width="200" height="28" rx="14" fill="url(#beam)"/>
+      <g stroke-width="18" stroke-linecap="round" opacity="0.9">
+        <line x1="712" y1="512" x2="1060" y2="320" stroke="#F0A63C"/>
+        <line x1="712" y1="512" x2="1090" y2="420" stroke="#EF6A50"/>
+        <line x1="712" y1="512" x2="1090" y2="604" stroke="#E148A0"/>
+        <line x1="712" y1="512" x2="1060" y2="704" stroke="#7C57E8"/>
+      </g>
+      <polygon points="712,512 612,685 412,685 312,512 412,339 612,339" fill="url(#prismFace)"/>
+      <polygon points="712,512 612,685 412,685 312,512 412,339 612,339" fill="none" stroke="url(#prismEdge)" stroke-width="6" stroke-linejoin="round"/>
+      <polygon points="312,512 412,339 612,339 512,512" fill="#FFFFFF" opacity="0.55"/>
+      <circle cx="712" cy="512" r="30" fill="#FFFFFF" opacity="0.9"/>
+      <circle cx="712" cy="512" r="12" fill="#2C2D38" opacity="0.75"/>
+    </g>
+  </g>
+
+  <text x="664" y="372" font-family="PingFang SC, Hiragino Sans GB, Heiti SC, sans-serif" font-size="158" font-weight="600" letter-spacing="6" fill="url(#tg)">拾光</text>
+  <text x="670" y="464" font-family="-apple-system, Helvetica Neue, sans-serif" font-size="44" font-weight="600" letter-spacing="21" fill="#2C2D38" fill-opacity="0.56">LUMA</text>
+  <rect x="670" y="512" width="420" height="3" rx="1.5" fill="#2C2D38" fill-opacity="0.10"/>
+</svg>

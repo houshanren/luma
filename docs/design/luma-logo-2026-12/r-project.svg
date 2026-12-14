@@ -1,0 +1,48 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <defs>
+    <clipPath id="sq"><rect x="68" y="68" width="888" height="888" rx="210"/></clipPath>
+    <linearGradient id="bg" gradientUnits="userSpaceOnUse" x1="512" y1="68" x2="512" y2="956">
+      <stop offset="0" stop-color="#FFFFFF"/><stop offset="1" stop-color="#EFEAE1"/>
+    </linearGradient>
+    <radialGradient id="tWarm" gradientUnits="userSpaceOnUse" cx="250" cy="250" r="500">
+      <stop offset="0" stop-color="#FFC46B" stop-opacity="0.30"/><stop offset="1" stop-color="#FFC46B" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="tCool" gradientUnits="userSpaceOnUse" cx="800" cy="800" r="540">
+      <stop offset="0" stop-color="#5ED9FF" stop-opacity="0.26"/><stop offset="1" stop-color="#5ED9FF" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="bd" gradientUnits="userSpaceOnUse" x1="240" y1="700" x2="960" y2="320">
+      <stop offset="0" stop-color="#E89628"/><stop offset="0.30" stop-color="#E45B41"/>
+      <stop offset="0.56" stop-color="#D0338C"/><stop offset="0.80" stop-color="#6440DA"/>
+      <stop offset="1" stop-color="#0B7DB8"/>
+    </linearGradient>
+    <linearGradient id="cone" gradientUnits="userSpaceOnUse" x1="264" y1="512" x2="706" y2="512">
+      <stop offset="0" stop-color="#E45B41" stop-opacity="0.55"/>
+      <stop offset="0.5" stop-color="#D0338C" stop-opacity="0.24"/>
+      <stop offset="1" stop-color="#5ED9FF" stop-opacity="0.05"/>
+    </linearGradient>
+    <filter id="b1" x="-60%" y="-60%" width="220%" height="220%"><feGaussianBlur stdDeviation="22"/></filter>
+  </defs>
+
+  <g clip-path="url(#sq)">
+    <rect width="1024" height="1024" fill="url(#bg)"/>
+    <rect width="1024" height="1024" fill="url(#tWarm)"/>
+    <rect width="1024" height="1024" fill="url(#tCool)"/>
+
+    <!-- 一束光从点投到屏上 -->
+    <polygon points="264,492 264,532 706,672 706,352" fill="url(#cone)"/>
+
+    <g filter="url(#b1)" opacity="0.4">
+      <polygon points="264,492 264,532 706,672 706,352" fill="url(#cone)"/>
+    </g>
+
+    <line x1="290" y1="470" x2="700" y2="402" stroke="#FFFFFF" stroke-opacity="0.55" stroke-width="8" stroke-linecap="round"/>
+    <line x1="290" y1="554" x2="700" y2="622" stroke="#FFFFFF" stroke-opacity="0.35" stroke-width="6" stroke-linecap="round"/>
+
+    <circle cx="246" cy="512" r="52" fill="url(#bd)" opacity="0.28" filter="url(#b1)"/>
+    <circle cx="246" cy="512" r="26" fill="url(#bd)"/>
+
+    <rect x="702" y="352" width="252" height="320" rx="52" fill="#FFFFFF" fill-opacity="0.55"/>
+    <rect x="702" y="352" width="252" height="320" rx="52" fill="none" stroke="url(#bd)" stroke-width="24"/>
+  </g>
+  <rect x="68" y="68" width="888" height="888" rx="210" fill="none" stroke="#2C2D38" stroke-opacity="0.07" stroke-width="2"/>
+</svg>

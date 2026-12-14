@@ -1,0 +1,63 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 720" width="1280" height="720">
+  <defs>
+    <linearGradient id="bg" gradientUnits="userSpaceOnUse" x1="640" y1="0" x2="640" y2="720">
+      <stop offset="0" stop-color="#FFFFFF"/><stop offset="1" stop-color="#F0EBE2"/>
+    </linearGradient>
+    <radialGradient id="tWarm" gradientUnits="userSpaceOnUse" cx="220" cy="120" r="560">
+      <stop offset="0" stop-color="#FFC46B" stop-opacity="0.30"/><stop offset="1" stop-color="#FFC46B" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="tCool" gradientUnits="userSpaceOnUse" cx="1120" cy="640" r="640">
+      <stop offset="0" stop-color="#5ED9FF" stop-opacity="0.24"/><stop offset="1" stop-color="#5ED9FF" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="tVio" gradientUnits="userSpaceOnUse" cx="1010" cy="90" r="480">
+      <stop offset="0" stop-color="#A88CFF" stop-opacity="0.20"/><stop offset="1" stop-color="#A88CFF" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="tg" gradientUnits="userSpaceOnUse" x1="664" y1="330" x2="1024" y2="390">
+      <stop offset="0" stop-color="#E89628"/><stop offset="0.34" stop-color="#E45B41"/>
+      <stop offset="0.62" stop-color="#D0338C"/><stop offset="0.84" stop-color="#6440DA"/>
+      <stop offset="1" stop-color="#0B7DB8"/>
+    </linearGradient>
+    <linearGradient id="bd" gradientUnits="userSpaceOnUse" x1="200" y1="740" x2="860" y2="260">
+      <stop offset="0" stop-color="#E89628"/><stop offset="0.30" stop-color="#E45B41"/>
+      <stop offset="0.56" stop-color="#D0338C"/><stop offset="0.80" stop-color="#6440DA"/>
+      <stop offset="1" stop-color="#0B7DB8"/>
+    </linearGradient>
+    <linearGradient id="play" gradientUnits="userSpaceOnUse" x1="470" y1="560" x2="620" y2="380">
+      <stop offset="0" stop-color="#E45B41"/><stop offset="0.5" stop-color="#D0338C"/>
+      <stop offset="1" stop-color="#6440DA"/>
+    </linearGradient>
+    <linearGradient id="fadeTail" gradientUnits="userSpaceOnUse" x1="180" y1="716" x2="400" y2="716">
+      <stop offset="0" stop-color="#FFFFFF" stop-opacity="0"/><stop offset="1" stop-color="#FFFFFF"/>
+    </linearGradient>
+    <mask id="tailMask"><rect x="150" y="600" width="260" height="240" fill="url(#fadeTail)"/></mask>
+    <clipPath id="markClip"><rect x="0" y="0" width="1024" height="1024" rx="210"/></clipPath>
+  </defs>
+
+  <rect width="1280" height="720" fill="url(#bg)"/>
+  <rect width="1280" height="720" fill="url(#tWarm)"/>
+  <rect width="1280" height="720" fill="url(#tCool)"/>
+  <rect width="1280" height="720" fill="url(#tVio)"/>
+
+  <g transform="translate(400 360) scale(0.44) translate(-512 -512)">
+    <g clip-path="url(#markClip)">
+      <line x1="196" y1="722" x2="392" y2="672" stroke="url(#bd)" stroke-width="26" stroke-linecap="round" mask="url(#tailMask)"/>
+      <g transform="rotate(-7 522 470) translate(-52 52)">
+        <rect x="352" y="300" width="340" height="340" rx="84" fill="none" stroke="url(#bd)" stroke-width="24" opacity="0.16"/>
+      </g>
+      <g transform="rotate(-7 522 470) translate(-26 26)">
+        <rect x="352" y="300" width="340" height="340" rx="84" fill="none" stroke="url(#bd)" stroke-width="28" opacity="0.30"/>
+      </g>
+      <path d="M751.2 363 A105 105 0 0 1 751.2 535" fill="none" stroke="url(#bd)" stroke-width="26" stroke-linecap="round"/>
+      <path d="M802.8 289.3 A195 195 0 0 1 802.8 608.7" fill="none" stroke="url(#bd)" stroke-width="17" stroke-linecap="round" opacity="0.45"/>
+      <g transform="rotate(-7 522 470)">
+        <rect x="352" y="300" width="340" height="340" rx="84" fill="#FFFFFF" fill-opacity="0.55"/>
+        <rect x="352" y="300" width="340" height="340" rx="84" fill="none" stroke="url(#bd)" stroke-width="34"/>
+      </g>
+      <polygon points="494,398 494,542 608,470" fill="url(#play)"/>
+    </g>
+  </g>
+
+  <text x="664" y="372" font-family="PingFang SC, Hiragino Sans GB, Heiti SC, sans-serif" font-size="158" font-weight="600" letter-spacing="6" fill="url(#tg)">拾光</text>
+  <text x="670" y="464" font-family="-apple-system, Helvetica Neue, sans-serif" font-size="44" font-weight="600" letter-spacing="21" fill="#2C2D38" fill-opacity="0.56">LUMA</text>
+  <rect x="670" y="512" width="420" height="3" rx="1.5" fill="#2C2D38" fill-opacity="0.10"/>
+</svg>

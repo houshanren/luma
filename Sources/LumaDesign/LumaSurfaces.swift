@@ -231,7 +231,7 @@ private struct LumaToolbarPillModifier: ViewModifier {
 
     @ViewBuilder
     func body(content: Content) -> some View {
-        if #available(macOS 26.0, *) {
+        if #available(macOS 26.0, iOS 26.0, *) {
             // Tahoe 起工具条控件就是系统 Liquid Glass：自带高光与折射，不再手写磨砂 + 描边。
             content
                 .glassEffect(.regular, in: Capsule(style: .continuous))

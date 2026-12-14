@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <defs>
+    <clipPath id="sq"><rect x="68" y="68" width="888" height="888" rx="210"/></clipPath>
+  </defs>
+  <g clip-path="url(#sq)">
+    <rect width="1024" height="1024" fill="#2A2B36"/>
+
+    <line x1="196" y1="722" x2="392" y2="672" stroke="#FFFFFF" stroke-width="26" stroke-linecap="round" opacity="0.45"/>
+    <g transform="rotate(-7 522 470) translate(-52 52)">
+      <rect x="352" y="300" width="340" height="340" rx="84" fill="none" stroke="#FFFFFF" stroke-width="24" opacity="0.18"/>
+    </g>
+    <g transform="rotate(-7 522 470) translate(-26 26)">
+      <rect x="352" y="300" width="340" height="340" rx="84" fill="none" stroke="#FFFFFF" stroke-width="28" opacity="0.34"/>
+    </g>
+    <path d="M751.2 363 A105 105 0 0 1 751.2 535" fill="none" stroke="#FFFFFF" stroke-width="26" stroke-linecap="round"/>
+    <path d="M802.8 289.3 A195 195 0 0 1 802.8 608.7" fill="none" stroke="#FFFFFF" stroke-width="17" stroke-linecap="round" opacity="0.45"/>
+    <g transform="rotate(-7 522 470)">
+      <rect x="352" y="300" width="340" height="340" rx="84" fill="none" stroke="#FFFFFF" stroke-width="34"/>
+    </g>
+    <polygon points="440,380 440,560 620,470" fill="#FFC46B"/>
+  </g>
+</svg>

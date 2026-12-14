@@ -1,0 +1,42 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 720" width="1280" height="720">
+  <defs>
+    <linearGradient id="bg" gradientUnits="userSpaceOnUse" x1="640" y1="0" x2="640" y2="720">
+      <stop offset="0" stop-color="#FFFFFF"/><stop offset="1" stop-color="#F0EBE2"/>
+    </linearGradient>
+    <radialGradient id="tWarm" gradientUnits="userSpaceOnUse" cx="220" cy="120" r="560">
+      <stop offset="0" stop-color="#FFC46B" stop-opacity="0.30"/><stop offset="1" stop-color="#FFC46B" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="tCool" gradientUnits="userSpaceOnUse" cx="1120" cy="640" r="640">
+      <stop offset="0" stop-color="#5ED9FF" stop-opacity="0.24"/><stop offset="1" stop-color="#5ED9FF" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="tVio" gradientUnits="userSpaceOnUse" cx="1010" cy="90" r="480">
+      <stop offset="0" stop-color="#A88CFF" stop-opacity="0.20"/><stop offset="1" stop-color="#A88CFF" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="tg" gradientUnits="userSpaceOnUse" x1="612" y1="330" x2="972" y2="390">
+      <stop offset="0" stop-color="#E89628"/><stop offset="0.34" stop-color="#E45B41"/>
+      <stop offset="0.62" stop-color="#D0338C"/><stop offset="0.84" stop-color="#6440DA"/>
+      <stop offset="1" stop-color="#0B7DB8"/>
+    </linearGradient>
+  </defs>
+
+  <rect width="1280" height="720" fill="url(#bg)"/>
+  <rect width="1280" height="720" fill="url(#tWarm)"/>
+  <rect width="1280" height="720" fill="url(#tCool)"/>
+  <rect width="1280" height="720" fill="url(#tVio)"/>
+
+  <g transform="translate(400 360) scale(0.44) translate(-512 -512)">
+    <polygon points="684.1,266.2 810.9,485.8 663.4,474.7 599.2,387.5" fill="#17A874"/>
+    <polygon points="810.9,538.2 684.1,757.8 599.2,636.5 663.4,525.3" fill="#F0A63C"/>
+    <polygon points="638.8,783.9 385.2,783.9 447.7,649.8 576.3,649.8" fill="#EF6A50"/>
+    <polygon points="339.9,757.8 213.1,538.2 360.6,525.3 424.8,636.5" fill="#E148A0"/>
+    <polygon points="213.1,485.8 339.9,266.2 424.8,387.5 360.6,474.7" fill="#7C57E8"/>
+    <polygon points="385.2,240.1 638.8,240.1 576.3,374.2 447.7,374.2" fill="#1290CE"/>
+    <polygon points="385.2,240.1 638.8,240.1 576.3,374.2 447.7,374.2" fill="#FFFFFF" opacity="0.14"/>
+    <polygon points="810.9,538.2 684.1,757.8 599.2,636.5 663.4,525.3" fill="#FFFFFF" opacity="0.10"/>
+    <polygon points="512,476 543,494 543,530 512,548 481,530 481,494" fill="#2C2D38" opacity="0.85"/>
+  </g>
+
+  <text x="664" y="372" font-family="PingFang SC, Hiragino Sans GB, Heiti SC, sans-serif" font-size="158" font-weight="600" letter-spacing="6" fill="url(#tg)">拾光</text>
+  <text x="670" y="464" font-family="-apple-system, Helvetica Neue, sans-serif" font-size="44" font-weight="600" letter-spacing="21" fill="#2C2D38" fill-opacity="0.56">LUMA</text>
+  <rect x="670" y="512" width="420" height="3" rx="1.5" fill="#2C2D38" fill-opacity="0.10"/>
+</svg>

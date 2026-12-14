@@ -1,0 +1,354 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>拾光 Luma · Logo 探索 2026-12</title>
+<style>
+  :root{
+    --amber:#E89628; --coral:#E45B41; --pink:#D0338C;
+    --violet:#6440DA; --cyan:#0B7DB8; --mint:#0E9663;
+    --paper:#F4F1EA; --ink:#22232B; --dim:rgba(34,35,43,.60);
+    --faint:rgba(34,35,43,.38); --line:rgba(34,35,43,.09);
+    --brand:linear-gradient(90deg,#E89628,#E45B41,#D0338C,#6440DA,#0B7DB8);
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html{-webkit-font-smoothing:antialiased}
+  body{
+    background:var(--paper); color:var(--ink); min-height:100vh; padding:64px 40px 96px;
+    font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Helvetica Neue",sans-serif;
+    position:relative; overflow-x:hidden;
+  }
+  body::before{
+    content:""; position:fixed; inset:0; pointer-events:none; z-index:0;
+    background:
+      radial-gradient(760px 540px at 8% 0%, rgba(255,196,107,.24), transparent 68%),
+      radial-gradient(760px 560px at 94% 4%, rgba(168,140,255,.16), transparent 68%),
+      radial-gradient(900px 700px at 50% 106%, rgba(94,217,255,.16), transparent 70%);
+  }
+  .wrap{position:relative; z-index:1; max-width:1240px; margin:0 auto}
+
+  header{margin-bottom:50px}
+  .eyebrow{
+    display:inline-flex; align-items:center; gap:8px; padding:7px 14px; border-radius:999px;
+    border:1px solid var(--line); background:rgba(255,255,255,.7);
+    font-size:12px; letter-spacing:.06em; color:var(--dim);
+    box-shadow:0 1px 2px rgba(34,35,43,.04);
+  }
+  .eyebrow i{width:6px;height:6px;border-radius:50%;background:var(--brand);display:block}
+  h1{
+    font-size:44px; line-height:1.16; letter-spacing:-.02em; margin:22px 0 14px; font-weight:600;
+    background:var(--brand); -webkit-background-clip:text; background-clip:text; color:transparent; width:fit-content;
+  }
+  .lede{font-size:14.5px; line-height:1.85; color:var(--dim); max-width:780px}
+  .lede b{color:var(--ink); font-weight:600}
+  .meta{display:flex; gap:10px; flex-wrap:wrap; margin-top:22px}
+  .meta span{
+    font-size:11.5px; color:var(--dim); border:1px solid var(--line); border-radius:999px;
+    padding:6px 12px; background:rgba(255,255,255,.66);
+  }
+
+  .grid{display:grid; grid-template-columns:repeat(3,1fr); gap:22px}
+  @media (max-width:1080px){.grid{grid-template-columns:repeat(2,1fr)}}
+  @media (max-width:760px){body{padding:40px 20px 72px}.grid{grid-template-columns:1fr}h1{font-size:32px}}
+
+  .card{
+    border:1px solid var(--line); border-radius:26px; padding:26px 24px 22px;
+    background:rgba(255,255,255,.86);
+    box-shadow:0 1px 2px rgba(34,35,43,.05), 0 18px 40px -28px rgba(34,35,43,.35);
+    transition:transform .35s cubic-bezier(.2,.8,.2,1), box-shadow .35s;
+  }
+  .card:hover{transform:translateY(-4px); box-shadow:0 2px 4px rgba(34,35,43,.06), 0 30px 60px -30px rgba(34,35,43,.4)}
+
+  .card-head{display:flex; align-items:baseline; gap:10px; margin-bottom:20px}
+  .key{
+    font-size:11px; font-weight:700; letter-spacing:.12em; color:#fff;
+    background:var(--brand); border-radius:7px; padding:3px 8px;
+  }
+  .card-head h2{font-size:16px; font-weight:600; letter-spacing:-.01em}
+  .card-head small{font-size:11px; color:var(--faint); letter-spacing:.1em; text-transform:uppercase}
+
+  .stage{display:flex; align-items:center; gap:20px; margin-bottom:18px}
+  .hero-icon{width:132px;height:132px;flex:none;border-radius:30px;
+    box-shadow:0 18px 34px -14px rgba(34,35,43,.42), 0 0 0 1px rgba(34,35,43,.06)}
+  .sizes{display:flex; align-items:flex-end; gap:14px}
+  .sizes figure{display:flex; flex-direction:column; align-items:center; gap:7px}
+  .sizes img{border-radius:22.5%; box-shadow:0 6px 14px -6px rgba(34,35,43,.4), 0 0 0 1px rgba(34,35,43,.05)}
+  .sizes figcaption{font-size:9.5px; color:var(--faint); font-variant-numeric:tabular-nums}
+
+  .darkstrip{display:flex; align-items:center; gap:14px; background:#14151B; border-radius:16px;
+    padding:12px 16px; margin-bottom:18px}
+  .darkstrip img{border-radius:22.5%}
+  .darkstrip span{font-size:10.5px; color:rgba(255,255,255,.42); letter-spacing:.04em}
+
+  dl{font-size:12.5px; line-height:1.78}
+  dt{color:var(--faint); font-size:10.5px; letter-spacing:.14em; margin-bottom:3px}
+  dd{color:var(--dim); margin-bottom:13px}
+  dd:last-child{margin-bottom:0}
+  dd strong{color:var(--ink); font-weight:600}
+
+  section.block{margin-top:64px}
+  section.block h3{font-size:20px; font-weight:600; letter-spacing:-.01em; margin-bottom:6px}
+  section.block > p{font-size:12.5px; color:var(--dim); margin-bottom:22px}
+
+  .banners{display:grid; grid-template-columns:repeat(2,1fr); gap:22px}
+  @media (max-width:900px){.banners{grid-template-columns:1fr}}
+  .bcard{border:1px solid var(--line); border-radius:20px; overflow:hidden; background:#fff;
+    box-shadow:0 1px 2px rgba(34,35,43,.05), 0 18px 40px -30px rgba(34,35,43,.35)}
+  .bcard img{display:block; width:100%; height:auto}
+  .bcard .bmeta{display:flex; align-items:center; justify-content:space-between; gap:12px;
+    padding:14px 18px; border-top:1px solid var(--line); background:rgba(244,241,234,.6)}
+  .bmeta b{font-size:13px; font-weight:600}
+  .bmeta span{font-size:10.5px; color:var(--faint); font-variant-numeric:tabular-nums}
+
+  .tvrow{display:flex; align-items:center; gap:26px; flex-wrap:wrap;
+    border:1px solid var(--line); border-radius:20px; padding:20px 24px; margin-bottom:14px; background:rgba(255,255,255,.8)}
+  .tvrow .label{width:132px; flex:none; font-size:11.5px; color:var(--faint); letter-spacing:.08em}
+  .tvrow img{border-radius:6px; box-shadow:0 10px 24px -12px rgba(34,35,43,.45), 0 0 0 1px rgba(34,35,43,.06)}
+
+  table{width:100%; border-collapse:collapse; font-size:12.5px; background:rgba(255,255,255,.8);
+    border:1px solid var(--line); border-radius:16px; overflow:hidden}
+  th,td{text-align:left; padding:12px 16px; border-bottom:1px solid var(--line)}
+  th{font-size:10.5px; letter-spacing:.12em; color:var(--faint); font-weight:500; background:rgba(244,241,234,.7)}
+  tr:last-child td{border-bottom:none}
+  td code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace; font-size:11px;
+    background:rgba(34,35,43,.055); padding:2px 6px; border-radius:5px}
+  td.num{font-variant-numeric:tabular-nums; color:var(--dim)}
+
+  .pick{margin-top:56px; display:grid; grid-template-columns:repeat(3,1fr); gap:18px}
+  @media (max-width:900px){.pick{grid-template-columns:1fr}}
+  .pick div{border:1px solid var(--line); border-radius:20px; padding:20px 22px; background:rgba(255,255,255,.86)}
+  .pick h4{font-size:13px; font-weight:600; margin-bottom:8px}
+  .pick h4 em{font-style:normal; background:var(--brand); -webkit-background-clip:text; background-clip:text; color:transparent}
+  .pick p{font-size:12px; line-height:1.75; color:var(--dim)}
+
+  footer{margin-top:44px; font-size:11.5px; line-height:1.8; color:var(--faint)}
+  footer code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace; font-size:11px;
+    background:rgba(34,35,43,.055); padding:2px 7px; border-radius:6px; color:var(--dim)}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <header>
+    <div class="eyebrow"><i></i>LOGO EXPLORATION · 2026-12</div>
+    <h1>拾光 · 六个图形方向</h1>
+    <p class="lede">
+      原图标是「棱镜光圈」，读起来更像相机/镜头工具，弱化了 <b>「把散落的光一片一片捡回来」</b> 这层叙事，也没有回应 <b>6 端 · 6 模块</b>。
+      下面六个方向统一改为 <b>暖白纸感底</b>（不再是深色底），图形颜色按浅底压深一档，并逐档校验 132 / 64 / 40 / 26 px 与深色界面的表现。
+    </p>
+    <div class="meta">
+      <span>浅色底 · 暖白纸感</span>
+      <span>品牌光谱 amber → cyan</span>
+      <span>方形图标 + 16:9 电视横幅</span>
+    </div>
+  </header>
+
+  <section class="grid">
+
+    <article class="card">
+      <div class="card-head"><span class="key">A</span><h2>棱镜色散</h2><small>Prism</small></div>
+      <div class="stage">
+        <img class="hero-icon" src="luma-logo-2026-12/a-prism.svg" alt="A 棱镜色散">
+        <div class="sizes">
+          <figure><img src="luma-logo-2026-12/a-prism.svg" width="64" height="64" alt=""><figcaption>64</figcaption></figure>
+          <figure><img src="luma-logo-2026-12/a-prism.svg" width="40" height="40" alt=""><figcaption>40</figcaption></figure>
+          <figure><img src="luma-logo-2026-12/a-prism.svg" width="26" height="26" alt=""><figcaption>26</figcaption></figure>
+        </div>
+      </div>
+      <div class="darkstrip">
+        <img src="luma-logo-2026-12/a-prism.svg" width="58" height="58" alt="">
+        <span>深色界面里 · 58px</span>
+      </div>
+      <dl>
+        <dt>意象</dt><dd>一束暖光射入六棱镜，散成六色光谱。</dd>
+        <dt>对应</dt><dd>六端 / 六模块；<strong>光被收拢，再分给每一处</strong>。</dd>
+        <dt>优点</dt><dd>叙事最完整，大尺寸辨识度最高。</dd>
+        <dt>风险</dt><dd>结构最复杂，26px 时射线会糊，需要一版「简化小图」。</dd>
+      </dl>
+    </article>
+
+    <article class="card">
+      <div class="card-head"><span class="key">B</span><h2>六棱光孔</h2><small>Hex Aperture</small></div>
+      <div class="stage">
+        <img class="hero-icon" src="luma-logo-2026-12/b-hexring.svg" alt="B 六棱光孔">
+        <div class="sizes">
+          <figure><img src="luma-logo-2026-12/b-hexring.svg" width="64" height="64" alt=""><figcaption>64</figcaption></figure>
+          <figure><img src="luma-logo-2026-12/b-hexring.svg" width="40" height="40" alt=""><figcaption>40</figcaption></figure>
+          <figure><img src="luma-logo-2026-12/b-hexring.svg" width="26" height="26" alt=""><figcaption>26</figcaption></figure>
+        </div>
+      </div>
+      <div class="darkstrip">
+        <img src="luma-logo-2026-12/b-hexring.svg" width="58" height="58" alt="">
+        <span>深色界面里 · 58px</span>
+      </div>
+      <dl>
+        <dt>意象</dt><dd>六段光弧围成光孔，中心留一点光。</dd>
+        <dt>对应</dt><dd>六端闭环；六块 = 六个可独立拾起的能力。</dd>
+        <dt>优点</dt><dd>块面厚重，缩到 26px 仍是清晰的六边形环，抗糊。</dd>
+        <dt>风险</dt><dd>「六边形 + 光圈」在影像类产品中较常见，区分度中等。</dd>
+      </dl>
+    </article>
+
+    <article class="card">
+      <div class="card-head"><span class="key">C</span><h2>光丝年轮</h2><small>Rings</small></div>
+      <div class="stage">
+        <img class="hero-icon" src="luma-logo-2026-12/c-rings.svg" alt="C 光丝年轮">
+        <div class="sizes">
+          <figure><img src="luma-logo-2026-12/c-rings.svg" width="64" height="64" alt=""><figcaption>64</figcaption></figure>
+          <figure><img src="luma-logo-2026-12/c-rings.svg" width="40" height="40" alt=""><figcaption>40</figcaption></figure>
+          <figure><img src="luma-logo-2026-12/c-rings.svg" width="26" height="26" alt=""><figcaption>26</figcaption></figure>
+        </div>
+      </div>
+      <div class="darkstrip">
+        <img src="luma-logo-2026-12/c-rings.svg" width="58" height="58" alt="">
+        <span>深色界面里 · 58px</span>
+      </div>
+      <dl>
+        <dt>意象</dt><dd>三层弧线如年轮，光点代表历史 / 此刻 / 未来。</dd>
+        <dt>对应</dt><dd>直接落在品牌文档里的「光点年轮」。</dd>
+        <dt>优点</dt><dd>最贴合现有品牌叙事，气质安静，浅底上尤其通透。</dd>
+        <dt>风险</dt><dd>细线在 26px 会消失，必须按尺寸加粗或只留两环。</dd>
+      </dl>
+    </article>
+
+    <article class="card">
+      <div class="card-head"><span class="key">D</span><h2>时光窗</h2><small>Window</small></div>
+      <div class="stage">
+        <img class="hero-icon" src="luma-logo-2026-12/d-window.svg" alt="D 时光窗">
+        <div class="sizes">
+          <figure><img src="luma-logo-2026-12/d-window.svg" width="64" height="64" alt=""><figcaption>64</figcaption></figure>
+          <figure><img src="luma-logo-2026-12/d-window.svg" width="40" height="40" alt=""><figcaption>40</figcaption></figure>
+          <figure><img src="luma-logo-2026-12/d-window.svg" width="26" height="26" alt=""><figcaption>26</figcaption></figure>
+        </div>
+      </div>
+      <div class="darkstrip">
+        <img src="luma-logo-2026-12/d-window.svg" width="58" height="58" alt="">
+        <span>深色界面里 · 58px</span>
+      </div>
+      <dl>
+        <dt>意象</dt><dd>一束斜光穿过圆角窗格。</dd>
+        <dt>对应</dt><dd>窗格 = 窗口 / 相册；「光」最直白。</dd>
+        <dt>优点</dt><dd>一眼读懂「照片 + 光」，亲和不冷。</dd>
+        <dt>风险</dt><dd>方形框在小尺寸容易读成通用「图片占位符」。</dd>
+      </dl>
+    </article>
+
+    <article class="card">
+      <div class="card-head"><span class="key">E</span><h2>光束字母 L</h2><small>Monogram</small></div>
+      <div class="stage">
+        <img class="hero-icon" src="luma-logo-2026-12/e-monogram.svg" alt="E 光束字母">
+        <div class="sizes">
+          <figure><img src="luma-logo-2026-12/e-monogram.svg" width="64" height="64" alt=""><figcaption>64</figcaption></figure>
+          <figure><img src="luma-logo-2026-12/e-monogram.svg" width="40" height="40" alt=""><figcaption>40</figcaption></figure>
+          <figure><img src="luma-logo-2026-12/e-monogram.svg" width="26" height="26" alt=""><figcaption>26</figcaption></figure>
+        </div>
+      </div>
+      <div class="darkstrip">
+        <img src="luma-logo-2026-12/e-monogram.svg" width="58" height="58" alt="">
+        <span>深色界面里 · 58px</span>
+      </div>
+      <dl>
+        <dt>意象</dt><dd>字母 L 由一束光折成，末端继续散出光。</dd>
+        <dt>对应</dt><dd>Luma 首字母，跨端、跨语言最稳定。</dd>
+        <dt>优点</dt><dd>最简洁耐看，缩放无衰减，适合做品牌主标记。</dd>
+        <dt>风险</dt><dd>图形本身偏通用，中文叙事要靠字标补足。</dd>
+      </dl>
+    </article>
+
+    <article class="card">
+      <div class="card-head"><span class="key">F</span><h2>光栅光谱</h2><small>Spectrum</small></div>
+      <div class="stage">
+        <img class="hero-icon" src="luma-logo-2026-12/f-bars.svg" alt="F 光栅光谱">
+        <div class="sizes">
+          <figure><img src="luma-logo-2026-12/f-bars.svg" width="64" height="64" alt=""><figcaption>64</figcaption></figure>
+          <figure><img src="luma-logo-2026-12/f-bars.svg" width="40" height="40" alt=""><figcaption>40</figcaption></figure>
+          <figure><img src="luma-logo-2026-12/f-bars.svg" width="26" height="26" alt=""><figcaption>26</figcaption></figure>
+        </div>
+      </div>
+      <div class="darkstrip">
+        <img src="luma-logo-2026-12/f-bars.svg" width="58" height="58" alt="">
+        <span>深色界面里 · 58px</span>
+      </div>
+      <dl>
+        <dt>意象</dt><dd>六条等宽光条，从暖到冷排成一道光谱。</dd>
+        <dt>对应</dt><dd>六端并列；色彩 = 照片本身。</dd>
+        <dt>优点</dt><dd>极简极稳，26px 依然清晰，浅底上最干净。</dd>
+        <dt>风险</dt><dd>容易被读成图表或均衡器，需要字标一起出现。</dd>
+      </dl>
+    </article>
+
+  </section>
+
+  <section class="block">
+    <h3>电视端 · 16:9 横幅（320 × 180）</h3>
+    <p>Android TV 的 <code>tv_banner</code> 在启动器里按 320×180 显示，同源再导 480×270、640×360。横幅统一是「图标 + 拾光 / LUMA」横排，图标按小尺寸简化过。</p>
+    <div class="banners">
+      <div class="bcard"><img src="luma-logo-2026-12/banner-a-prism.svg" alt="A 电视横幅"><div class="bmeta"><b>A 棱镜色散</b><span>320 × 180 · 16:9</span></div></div>
+      <div class="bcard"><img src="luma-logo-2026-12/banner-b-hexring.svg" alt="B 电视横幅"><div class="bmeta"><b>B 六棱光孔</b><span>320 × 180 · 16:9</span></div></div>
+      <div class="bcard"><img src="luma-logo-2026-12/banner-c-rings.svg" alt="C 电视横幅"><div class="bmeta"><b>C 光丝年轮</b><span>320 × 180 · 16:9</span></div></div>
+      <div class="bcard"><img src="luma-logo-2026-12/banner-d-window.svg" alt="D 电视横幅"><div class="bmeta"><b>D 时光窗</b><span>320 × 180 · 16:9</span></div></div>
+      <div class="bcard"><img src="luma-logo-2026-12/banner-e-monogram.svg" alt="E 电视横幅"><div class="bmeta"><b>E 光束字母 L</b><span>320 × 180 · 16:9</span></div></div>
+      <div class="bcard"><img src="luma-logo-2026-12/banner-f-bars.svg" alt="F 电视横幅"><div class="bmeta"><b>F 光栅光谱</b><span>320 × 180 · 16:9</span></div></div>
+    </div>
+  </section>
+
+  <section class="block">
+    <h3>横幅实测尺寸</h3>
+    <p>电视上真正被看到的只有这几档，按 160 / 320 / 640 看文字是否还立得住。</p>
+    <div class="tvrow">
+      <span class="label">640 × 360</span>
+      <img src="luma-logo-2026-12/banner-b-hexring.svg" width="640" height="360" alt="">
+    </div>
+    <div class="tvrow">
+      <span class="label">320 × 180</span>
+      <img src="luma-logo-2026-12/banner-b-hexring.svg" width="320" height="180" alt="">
+      <img src="luma-logo-2026-12/banner-f-bars.svg" width="320" height="180" alt="">
+    </div>
+    <div class="tvrow">
+      <span class="label">160 × 90</span>
+      <img src="luma-logo-2026-12/banner-b-hexring.svg" width="160" height="90" alt="">
+      <img src="luma-logo-2026-12/banner-e-monogram.svg" width="160" height="90" alt="">
+      <img src="luma-logo-2026-12/banner-f-bars.svg" width="160" height="90" alt="">
+    </div>
+  </section>
+
+  <section class="block">
+    <h3>各端尺寸对照</h3>
+    <p>方形图标源文件统一 1024，按端导出；电视横幅单独一套 16:9。</p>
+    <table>
+      <thead><tr><th>端</th><th>资源</th><th>尺寸</th></tr></thead>
+      <tbody>
+        <tr><td>macOS</td><td><code>Resources/AppIcon.icns</code></td><td class="num">16 → 1024（含 @2x 全档）</td></tr>
+        <tr><td>iPhone / iPad</td><td><code>AppIcon</code>（Assets）</td><td class="num">20 / 29 / 40 / 60 / 76 / 83.5 / 1024</td></tr>
+        <tr><td>Android 手机</td><td><code>mipmap-*/ic_launcher.png</code></td><td class="num">48 / 72 / 96 / 144 / 192</td></tr>
+        <tr><td>Android TV 图标</td><td><code>mipmap-*/ic_launcher.png</code></td><td class="num">48 / 72 / 96 / 144 / 192</td></tr>
+        <tr><td>Android TV 横幅</td><td><code>drawable-*/tv_banner.png</code></td><td class="num">320×180 / 480×270 / 640×360</td></tr>
+        <tr><td>Windows</td><td>应用图标</td><td class="num">16 / 32 / 48 / 256</td></tr>
+        <tr><td>官网</td><td><code>website/assets/</code></td><td class="num">512 / 180</td></tr>
+      </tbody>
+    </table>
+  </section>
+
+  <section class="pick">
+    <div>
+      <h4>要最强叙事</h4>
+      <p><em>A 棱镜色散</em>。把「光被拾起、再分给六个模块」讲清楚了，代价是要为小尺寸单独简化。</p>
+    </div>
+    <div>
+      <h4>要最稳的 App 图标</h4>
+      <p><em>B 六棱光孔</em> 或 <em>F 光栅光谱</em>。块面足，缩到 26px 仍可辨认；B 在电视横幅上也最稳。</p>
+    </div>
+    <div>
+      <h4>要最耐看的品牌标记</h4>
+      <p><em>E 光束字母 L</em>。适合长期使用，配「拾光 / LUMA」字标即可补齐中文气质。</p>
+    </div>
+  </section>
+
+  <footer>
+    源文件：<code>docs/design/luma-logo-2026-12/</code>（6 个方形图标 + 6 个 16:9 横幅，均为矢量）。确认方向后我再按端导出 png / icns / ico。
+  </footer>
+
+</div>
+</body>
+</html>

@@ -1,0 +1,56 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <defs>
+    <clipPath id="sq"><rect x="68" y="68" width="888" height="888" rx="210"/></clipPath>
+    <clipPath id="inner"><rect x="308" y="308" width="408" height="408" rx="84"/></clipPath>
+    <linearGradient id="bg" gradientUnits="userSpaceOnUse" x1="512" y1="68" x2="512" y2="956">
+      <stop offset="0" stop-color="#FFFFFF"/><stop offset="1" stop-color="#EFEAE1"/>
+    </linearGradient>
+    <radialGradient id="tWarm" gradientUnits="userSpaceOnUse" cx="250" cy="262" r="480">
+      <stop offset="0" stop-color="#FFC46B" stop-opacity="0.34"/><stop offset="1" stop-color="#FFC46B" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="tCool" gradientUnits="userSpaceOnUse" cx="790" cy="786" r="540">
+      <stop offset="0" stop-color="#5ED9FF" stop-opacity="0.28"/><stop offset="1" stop-color="#5ED9FF" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="frameGrad" gradientUnits="userSpaceOnUse" x1="300" y1="724" x2="724" y2="300">
+      <stop offset="0" stop-color="#F0A63C"/><stop offset="0.5" stop-color="#E148A0"/>
+      <stop offset="1" stop-color="#1290CE"/>
+    </linearGradient>
+    <linearGradient id="innerFill" gradientUnits="userSpaceOnUse" x1="320" y1="700" x2="700" y2="330">
+      <stop offset="0" stop-color="#FFB877" stop-opacity="0.22"/>
+      <stop offset="0.5" stop-color="#FF7AC7" stop-opacity="0.14"/>
+      <stop offset="1" stop-color="#5ED9FF" stop-opacity="0.24"/>
+    </linearGradient>
+    <linearGradient id="beamGrad" gradientUnits="userSpaceOnUse" x1="300" y1="720" x2="720" y2="300">
+      <stop offset="0" stop-color="#FFFFFF" stop-opacity="0.1"/>
+      <stop offset="0.45" stop-color="#FFFFFF" stop-opacity="0.95"/>
+      <stop offset="1" stop-color="#FFFFFF" stop-opacity="0.35"/>
+    </linearGradient>
+    <filter id="b1" x="-60%" y="-60%" width="220%" height="220%"><feGaussianBlur stdDeviation="16"/></filter>
+  </defs>
+
+  <g clip-path="url(#sq)">
+    <rect x="0" y="0" width="1024" height="1024" fill="url(#bg)"/>
+    <rect x="0" y="0" width="1024" height="1024" fill="url(#tWarm)"/>
+    <rect x="0" y="0" width="1024" height="1024" fill="url(#tCool)"/>
+
+    <g transform="rotate(-6 512 512)">
+      <rect x="308" y="308" width="408" height="408" rx="84" fill="url(#innerFill)"/>
+
+      <g clip-path="url(#inner)">
+        <g filter="url(#b1)" opacity="0.9">
+          <rect x="374" y="240" width="96" height="620" fill="url(#beamGrad)" transform="rotate(-38 512 512)"/>
+        </g>
+        <rect x="404" y="240" width="30" height="620" fill="#FFFFFF" fill-opacity="0.9" transform="rotate(-38 512 512)"/>
+      </g>
+
+      <rect x="308" y="308" width="408" height="408" rx="84" fill="none" stroke="url(#frameGrad)" stroke-width="13"/>
+
+      <line x1="512" y1="316" x2="512" y2="708" stroke="#2C2D38" stroke-opacity="0.18" stroke-width="5" stroke-linecap="round"/>
+      <line x1="316" y1="512" x2="708" y2="512" stroke="#2C2D38" stroke-opacity="0.18" stroke-width="5" stroke-linecap="round"/>
+
+      <circle cx="512" cy="512" r="24" fill="#FFFFFF" opacity="0.9"/>
+      <circle cx="512" cy="512" r="9" fill="#2C2D38" opacity="0.75"/>
+    </g>
+  </g>
+  <rect x="68" y="68" width="888" height="888" rx="210" fill="none" stroke="#2C2D38" stroke-opacity="0.07" stroke-width="2"/>
+</svg>

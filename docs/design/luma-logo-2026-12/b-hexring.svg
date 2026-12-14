@@ -1,0 +1,50 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <defs>
+    <clipPath id="sq"><rect x="68" y="68" width="888" height="888" rx="210"/></clipPath>
+    <linearGradient id="bg" gradientUnits="userSpaceOnUse" x1="512" y1="68" x2="512" y2="956">
+      <stop offset="0" stop-color="#FFFFFF"/><stop offset="1" stop-color="#EFEAE1"/>
+    </linearGradient>
+    <radialGradient id="tWarm" gradientUnits="userSpaceOnUse" cx="252" cy="268" r="480">
+      <stop offset="0" stop-color="#FFC46B" stop-opacity="0.34"/><stop offset="1" stop-color="#FFC46B" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="tCool" gradientUnits="userSpaceOnUse" cx="786" cy="782" r="540">
+      <stop offset="0" stop-color="#5ED9FF" stop-opacity="0.28"/><stop offset="1" stop-color="#5ED9FF" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="tVio" gradientUnits="userSpaceOnUse" cx="812" cy="236" r="400">
+      <stop offset="0" stop-color="#A88CFF" stop-opacity="0.22"/><stop offset="1" stop-color="#A88CFF" stop-opacity="0"/>
+    </radialGradient>
+    <filter id="b1" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="22"/></filter>
+    <filter id="b2" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="9"/></filter>
+  </defs>
+
+  <g clip-path="url(#sq)">
+    <rect x="0" y="0" width="1024" height="1024" fill="url(#bg)"/>
+    <rect x="0" y="0" width="1024" height="1024" fill="url(#tWarm)"/>
+    <rect x="0" y="0" width="1024" height="1024" fill="url(#tCool)"/>
+    <rect x="0" y="0" width="1024" height="1024" fill="url(#tVio)"/>
+
+    <g filter="url(#b1)" opacity="0.28">
+      <polygon points="684.1,266.2 810.9,485.8 663.4,474.7 599.2,387.5" fill="#17A874"/>
+      <polygon points="810.9,538.2 684.1,757.8 599.2,636.5 663.4,525.3" fill="#F0A63C"/>
+      <polygon points="638.8,783.9 385.2,783.9 447.7,649.8 576.3,649.8" fill="#EF6A50"/>
+      <polygon points="339.9,757.8 213.1,538.2 360.6,525.3 424.8,636.5" fill="#E148A0"/>
+      <polygon points="213.1,485.8 339.9,266.2 424.8,387.5 360.6,474.7" fill="#7C57E8"/>
+      <polygon points="385.2,240.1 638.8,240.1 576.3,374.2 447.7,374.2" fill="#1290CE"/>
+    </g>
+
+    <polygon points="684.1,266.2 810.9,485.8 663.4,474.7 599.2,387.5" fill="#17A874"/>
+    <polygon points="810.9,538.2 684.1,757.8 599.2,636.5 663.4,525.3" fill="#F0A63C"/>
+    <polygon points="638.8,783.9 385.2,783.9 447.7,649.8 576.3,649.8" fill="#EF6A50"/>
+    <polygon points="339.9,757.8 213.1,538.2 360.6,525.3 424.8,636.5" fill="#E148A0"/>
+    <polygon points="213.1,485.8 339.9,266.2 424.8,387.5 360.6,474.7" fill="#7C57E8"/>
+    <polygon points="385.2,240.1 638.8,240.1 576.3,374.2 447.7,374.2" fill="#1290CE"/>
+
+    <polygon points="385.2,240.1 638.8,240.1 576.3,374.2 447.7,374.2" fill="#FFFFFF" opacity="0.14"/>
+    <polygon points="810.9,538.2 684.1,757.8 599.2,636.5 663.4,525.3" fill="#FFFFFF" opacity="0.10"/>
+    <polygon points="339.9,757.8 213.1,538.2 360.6,525.3 424.8,636.5" fill="#2C2D38" opacity="0.07"/>
+
+    <circle cx="512" cy="512" r="58" fill="#FFFFFF" opacity="0.75" filter="url(#b2)"/>
+    <polygon points="512,476 543,494 543,530 512,548 481,530 481,494" fill="#2C2D38" opacity="0.85"/>
+  </g>
+  <rect x="68" y="68" width="888" height="888" rx="210" fill="none" stroke="#2C2D38" stroke-opacity="0.07" stroke-width="2"/>
+</svg>

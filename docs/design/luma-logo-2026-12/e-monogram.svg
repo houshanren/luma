@@ -1,0 +1,47 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <defs>
+    <clipPath id="sq"><rect x="68" y="68" width="888" height="888" rx="210"/></clipPath>
+    <linearGradient id="bg" gradientUnits="userSpaceOnUse" x1="512" y1="68" x2="512" y2="956">
+      <stop offset="0" stop-color="#FFFFFF"/><stop offset="1" stop-color="#EFEAE1"/>
+    </linearGradient>
+    <radialGradient id="tWarm" gradientUnits="userSpaceOnUse" cx="250" cy="256" r="500">
+      <stop offset="0" stop-color="#FFC46B" stop-opacity="0.36"/><stop offset="1" stop-color="#FFC46B" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="tCool" gradientUnits="userSpaceOnUse" cx="782" cy="792" r="540">
+      <stop offset="0" stop-color="#5ED9FF" stop-opacity="0.28"/><stop offset="1" stop-color="#5ED9FF" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="lg" gradientUnits="userSpaceOnUse" x1="372" y1="250" x2="720" y2="712">
+      <stop offset="0" stop-color="#F0A63C"/><stop offset="0.34" stop-color="#EF6A50"/>
+      <stop offset="0.62" stop-color="#E148A0"/><stop offset="0.82" stop-color="#7C57E8"/>
+      <stop offset="1" stop-color="#1290CE"/>
+    </linearGradient>
+    <linearGradient id="tail" gradientUnits="userSpaceOnUse" x1="704" y1="700" x2="960" y2="700">
+      <stop offset="0" stop-color="#7C57E8" stop-opacity="0.55"/><stop offset="1" stop-color="#7C57E8" stop-opacity="0"/>
+    </linearGradient>
+    <filter id="b1" x="-60%" y="-60%" width="220%" height="220%"><feGaussianBlur stdDeviation="22"/></filter>
+    <filter id="b2" x="-60%" y="-60%" width="220%" height="220%"><feGaussianBlur stdDeviation="8"/></filter>
+  </defs>
+
+  <g clip-path="url(#sq)">
+    <rect x="0" y="0" width="1024" height="1024" fill="url(#bg)"/>
+    <rect x="0" y="0" width="1024" height="1024" fill="url(#tWarm)"/>
+    <rect x="0" y="0" width="1024" height="1024" fill="url(#tCool)"/>
+
+    <g filter="url(#b1)" opacity="0.22">
+      <path d="M372 250 L372 700 L700 700" fill="none" stroke="url(#lg)" stroke-width="140" stroke-linecap="round" stroke-linejoin="round"/>
+    </g>
+
+    <path d="M372 250 L372 700 L700 700" fill="none" stroke="url(#lg)" stroke-width="112" stroke-linecap="round" stroke-linejoin="round"/>
+
+    <g filter="url(#b2)">
+      <line x1="706" y1="700" x2="944" y2="662" stroke="url(#tail)" stroke-width="15" stroke-linecap="round"/>
+      <line x1="706" y1="700" x2="952" y2="700" stroke="url(#tail)" stroke-width="17" stroke-linecap="round"/>
+      <line x1="706" y1="700" x2="944" y2="740" stroke="url(#tail)" stroke-width="15" stroke-linecap="round"/>
+    </g>
+
+    <path d="M372 262 L372 686" fill="none" stroke="#FFFFFF" stroke-opacity="0.45" stroke-width="11" stroke-linecap="round"/>
+    <circle cx="708" cy="700" r="20" fill="#FFFFFF" opacity="0.9"/>
+    <circle cx="708" cy="700" r="10" fill="#7C57E8" opacity="0.55"/>
+  </g>
+  <rect x="68" y="68" width="888" height="888" rx="210" fill="none" stroke="#2C2D38" stroke-opacity="0.07" stroke-width="2"/>
+</svg>

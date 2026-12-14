@@ -1,0 +1,41 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <defs>
+    <clipPath id="sq"><rect x="68" y="68" width="888" height="888" rx="210"/></clipPath>
+    <linearGradient id="bg" gradientUnits="userSpaceOnUse" x1="512" y1="68" x2="512" y2="956">
+      <stop offset="0" stop-color="#FFFFFF"/><stop offset="1" stop-color="#EFEAE1"/>
+    </linearGradient>
+    <radialGradient id="tWarm" gradientUnits="userSpaceOnUse" cx="300" cy="260" r="520">
+      <stop offset="0" stop-color="#FFC46B" stop-opacity="0.34"/><stop offset="1" stop-color="#FFC46B" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="tCool" gradientUnits="userSpaceOnUse" cx="800" cy="780" r="540">
+      <stop offset="0" stop-color="#5ED9FF" stop-opacity="0.26"/><stop offset="1" stop-color="#5ED9FF" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="bd" gradientUnits="userSpaceOnUse" x1="200" y1="740" x2="860" y2="260">
+      <stop offset="0" stop-color="#E89628"/><stop offset="0.30" stop-color="#E45B41"/>
+      <stop offset="0.56" stop-color="#D0338C"/><stop offset="0.80" stop-color="#6440DA"/>
+      <stop offset="1" stop-color="#0B7DB8"/>
+    </linearGradient>
+    <linearGradient id="play" gradientUnits="userSpaceOnUse" x1="460" y1="590" x2="650" y2="370">
+      <stop offset="0" stop-color="#E45B41"/><stop offset="0.5" stop-color="#D0338C"/>
+      <stop offset="1" stop-color="#6440DA"/>
+    </linearGradient>
+  </defs>
+
+  <g clip-path="url(#sq)">
+    <rect width="1024" height="1024" fill="url(#bg)"/>
+    <rect width="1024" height="1024" fill="url(#tWarm)"/>
+    <rect width="1024" height="1024" fill="url(#tCool)"/>
+
+    <line x1="176" y1="742" x2="372" y2="690" stroke="url(#bd)" stroke-width="44" stroke-linecap="round"/>
+
+    <path d="M796 340 A120 120 0 0 1 796 566" fill="none" stroke="url(#bd)" stroke-width="44" stroke-linecap="round"/>
+    <path d="M848 262 A200 200 0 0 1 848 644" fill="none" stroke="url(#bd)" stroke-width="30" stroke-linecap="round" opacity="0.42"/>
+
+    <g transform="rotate(-6 512 480)">
+      <rect x="332" y="300" width="360" height="360" rx="92" fill="none" stroke="url(#bd)" stroke-width="64"/>
+    </g>
+
+    <polygon points="470,376 470,584 652,480" fill="url(#play)"/>
+  </g>
+  <rect x="68" y="68" width="888" height="888" rx="210" fill="none" stroke="#2C2D38" stroke-opacity="0.07" stroke-width="2"/>
+</svg>

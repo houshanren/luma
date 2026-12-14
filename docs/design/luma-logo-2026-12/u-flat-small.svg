@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <defs>
+    <clipPath id="sq"><rect x="68" y="68" width="888" height="888" rx="210"/></clipPath>
+  </defs>
+  <g clip-path="url(#sq)">
+    <rect width="1024" height="1024" fill="#F6F3EC"/>
+
+    <!-- 小尺寸专用：去掉叠帧，加粗框与波，放大播放键 -->
+    <line x1="176" y1="742" x2="372" y2="690" stroke="#232430" stroke-width="44" stroke-linecap="round" opacity="0.42"/>
+
+    <path d="M796 340 A120 120 0 0 1 796 566" fill="none" stroke="#232430" stroke-width="44" stroke-linecap="round"/>
+    <path d="M848 262 A200 200 0 0 1 848 644" fill="none" stroke="#232430" stroke-width="30" stroke-linecap="round" opacity="0.32"/>
+
+    <g transform="rotate(-6 512 480)">
+      <rect x="332" y="300" width="360" height="360" rx="92" fill="none" stroke="#232430" stroke-width="64"/>
+    </g>
+
+    <polygon points="468,372 468,588 656,480" fill="#EF6A2E"/>
+  </g>
+</svg>

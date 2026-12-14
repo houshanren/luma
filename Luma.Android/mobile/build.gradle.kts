@@ -12,8 +12,8 @@ android {
         applicationId = "ai.luma.android.mobile"
         minSdk = 26
         targetSdk = 35
-        versionCode = 1
-        versionName = "0.1"
+        versionCode = 2
+        versionName = "2.4.0"
     }
 
     buildFeatures {
@@ -32,6 +32,9 @@ android {
     buildTypes {
         release {
             isMinifyEnabled = false
+            // 侧载分发用：与 TV 端一致沿用 debug 签名，保证 assembleRelease 出的包能直接装。
+            // 真正上架商店前再换正式 keystore（见 docs/release/distribution.md）。
+            signingConfig = signingConfigs.getByName("debug")
         }
     }
 }

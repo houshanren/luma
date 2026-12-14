@@ -1,0 +1,75 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <defs>
+    <clipPath id="sq"><rect x="68" y="68" width="888" height="888" rx="210"/></clipPath>
+    <linearGradient id="bg" gradientUnits="userSpaceOnUse" x1="512" y1="68" x2="512" y2="956">
+      <stop offset="0" stop-color="#FFFFFF"/><stop offset="1" stop-color="#EFEAE1"/>
+    </linearGradient>
+    <radialGradient id="tWarm" gradientUnits="userSpaceOnUse" cx="238" cy="258" r="480">
+      <stop offset="0" stop-color="#FFC46B" stop-opacity="0.32"/><stop offset="1" stop-color="#FFC46B" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="tCool" gradientUnits="userSpaceOnUse" cx="792" cy="792" r="540">
+      <stop offset="0" stop-color="#5ED9FF" stop-opacity="0.26"/><stop offset="1" stop-color="#5ED9FF" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="tVio" gradientUnits="userSpaceOnUse" cx="826" cy="230" r="400">
+      <stop offset="0" stop-color="#A88CFF" stop-opacity="0.22"/><stop offset="1" stop-color="#A88CFF" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="beam" gradientUnits="userSpaceOnUse" x1="148" y1="512" x2="336" y2="512">
+      <stop offset="0" stop-color="#F0A63C" stop-opacity="0"/><stop offset="1" stop-color="#F0A63C" stop-opacity="0.9"/>
+    </linearGradient>
+    <linearGradient id="prismFace" gradientUnits="userSpaceOnUse" x1="312" y1="339" x2="712" y2="685">
+      <stop offset="0" stop-color="#2C2D38" stop-opacity="0.02"/><stop offset="1" stop-color="#2C2D38" stop-opacity="0.13"/>
+    </linearGradient>
+    <linearGradient id="prismEdge" gradientUnits="userSpaceOnUse" x1="312" y1="339" x2="712" y2="685">
+      <stop offset="0" stop-color="#2C2D38" stop-opacity="0.55"/><stop offset="1" stop-color="#2C2D38" stop-opacity="0.22"/>
+    </linearGradient>
+    <linearGradient id="fadeGrad" gradientUnits="userSpaceOnUse" x1="716" y1="512" x2="1150" y2="512">
+      <stop offset="0" stop-color="#FFFFFF"/><stop offset="1" stop-color="#000000"/>
+    </linearGradient>
+    <mask id="rayFade"><rect x="690" y="140" width="470" height="760" fill="url(#fadeGrad)"/></mask>
+    <filter id="b1" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="14"/></filter>
+  </defs>
+
+  <g clip-path="url(#sq)">
+    <rect x="0" y="0" width="1024" height="1024" fill="url(#bg)"/>
+    <rect x="0" y="0" width="1024" height="1024" fill="url(#tWarm)"/>
+    <rect x="0" y="0" width="1024" height="1024" fill="url(#tCool)"/>
+    <rect x="0" y="0" width="1024" height="1024" fill="url(#tVio)"/>
+
+    <!-- 入射光 -->
+    <rect x="150" y="498" width="200" height="28" rx="14" fill="url(#beam)"/>
+    <g filter="url(#b1)" opacity="0.35">
+      <rect x="150" y="500" width="200" height="24" rx="12" fill="url(#beam)"/>
+    </g>
+
+    <!-- 色散光束 -->
+    <g mask="url(#rayFade)">
+      <g filter="url(#b1)" opacity="0.30" stroke-width="30" stroke-linecap="round">
+        <line x1="712" y1="512" x2="1182" y2="207" stroke="#F0A63C"/>
+        <line x1="712" y1="512" x2="1238" y2="320" stroke="#EF6A50"/>
+        <line x1="712" y1="512" x2="1268" y2="444" stroke="#E148A0"/>
+        <line x1="712" y1="512" x2="1268" y2="580" stroke="#7C57E8"/>
+        <line x1="712" y1="512" x2="1238" y2="704" stroke="#1290CE"/>
+        <line x1="712" y1="512" x2="1182" y2="817" stroke="#17A874"/>
+      </g>
+      <g stroke-width="18" stroke-linecap="round">
+        <line x1="712" y1="512" x2="1182" y2="207" stroke="#F0A63C"/>
+        <line x1="712" y1="512" x2="1238" y2="320" stroke="#EF6A50"/>
+        <line x1="712" y1="512" x2="1268" y2="444" stroke="#E148A0"/>
+        <line x1="712" y1="512" x2="1268" y2="580" stroke="#7C57E8"/>
+        <line x1="712" y1="512" x2="1238" y2="704" stroke="#1290CE"/>
+        <line x1="712" y1="512" x2="1182" y2="817" stroke="#17A874"/>
+      </g>
+    </g>
+
+    <!-- 六棱镜 -->
+    <polygon points="712,512 612,685 412,685 312,512 412,339 612,339" fill="url(#prismFace)"/>
+    <polygon points="712,512 612,685 412,685 312,512 412,339 612,339" fill="none" stroke="url(#prismEdge)" stroke-width="6" stroke-linejoin="round"/>
+    <polygon points="312,512 412,339 612,339 512,512" fill="#FFFFFF" opacity="0.55"/>
+    <line x1="316" y1="508" x2="414" y2="344" stroke="#FFFFFF" stroke-opacity="0.95" stroke-width="7" stroke-linecap="round"/>
+
+    <!-- 出射光核 -->
+    <circle cx="712" cy="512" r="30" fill="#FFFFFF" opacity="0.9"/>
+    <circle cx="712" cy="512" r="12" fill="#2C2D38" opacity="0.75"/>
+  </g>
+  <rect x="68" y="68" width="888" height="888" rx="210" fill="none" stroke="#2C2D38" stroke-opacity="0.07" stroke-width="2"/>
+</svg>

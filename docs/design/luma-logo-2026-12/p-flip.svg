@@ -1,0 +1,44 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <defs>
+    <clipPath id="sq"><rect x="68" y="68" width="888" height="888" rx="210"/></clipPath>
+    <linearGradient id="bg" gradientUnits="userSpaceOnUse" x1="512" y1="68" x2="512" y2="956">
+      <stop offset="0" stop-color="#FFFFFF"/><stop offset="1" stop-color="#EFEAE1"/>
+    </linearGradient>
+    <radialGradient id="tWarm" gradientUnits="userSpaceOnUse" cx="240" cy="250" r="500">
+      <stop offset="0" stop-color="#FFC46B" stop-opacity="0.30"/><stop offset="1" stop-color="#FFC46B" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="tCool" gradientUnits="userSpaceOnUse" cx="800" cy="800" r="540">
+      <stop offset="0" stop-color="#5ED9FF" stop-opacity="0.26"/><stop offset="1" stop-color="#5ED9FF" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="bd" gradientUnits="userSpaceOnUse" x1="300" y1="760" x2="720" y2="220">
+      <stop offset="0" stop-color="#E89628"/><stop offset="0.30" stop-color="#E45B41"/>
+      <stop offset="0.56" stop-color="#D0338C"/><stop offset="0.80" stop-color="#6440DA"/>
+      <stop offset="1" stop-color="#0B7DB8"/>
+    </linearGradient>
+    <filter id="b1" x="-60%" y="-60%" width="220%" height="220%"><feGaussianBlur stdDeviation="24"/></filter>
+  </defs>
+
+  <g clip-path="url(#sq)">
+    <rect width="1024" height="1024" fill="url(#bg)"/>
+    <rect width="1024" height="1024" fill="url(#tWarm)"/>
+    <rect width="1024" height="1024" fill="url(#tCool)"/>
+
+    <!-- 一叠帧被翻起，像手翻书 -->
+    <g filter="url(#b1)" opacity="0.22">
+      <rect x="392" y="200" width="280" height="280" rx="60" fill="url(#bd)"/>
+    </g>
+
+    <g transform="rotate(-26 512 760)">
+      <rect x="392" y="200" width="280" height="280" rx="60" fill="#FFFFFF" fill-opacity="0.62" stroke="url(#bd)" stroke-width="20" opacity="0.42"/>
+    </g>
+    <g transform="rotate(-13 512 760)">
+      <rect x="392" y="200" width="280" height="280" rx="60" fill="#FFFFFF" fill-opacity="0.70" stroke="url(#bd)" stroke-width="22" opacity="0.66"/>
+    </g>
+    <rect x="392" y="200" width="280" height="280" rx="60" fill="#FFFFFF" fill-opacity="0.78" stroke="url(#bd)" stroke-width="26"/>
+    <polygon points="498,282 498,398 596,340" fill="url(#bd)"/>
+
+    <!-- 翻动的弧线 -->
+    <path d="M330 690 A280 280 0 0 1 420 268" fill="none" stroke="url(#bd)" stroke-width="12" stroke-linecap="round" opacity="0.32"/>
+  </g>
+  <rect x="68" y="68" width="888" height="888" rx="210" fill="none" stroke="#2C2D38" stroke-opacity="0.07" stroke-width="2"/>
+</svg>

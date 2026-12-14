@@ -1,0 +1,183 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>拾光 Luma · B 方案微调（强化照片感）</title>
+<style>
+  :root{
+    --ink:#232430; --paper:#F6F3EC; --bg:#EFEBE2; --amber:#EF6A2E;
+    --dim:rgba(35,36,48,.60); --faint:rgba(35,36,48,.38); --line:rgba(35,36,48,.10);
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html{-webkit-font-smoothing:antialiased}
+  body{background:var(--bg); color:var(--ink); padding:60px 40px 92px;
+    font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Helvetica Neue",sans-serif}
+  .wrap{max-width:1180px; margin:0 auto}
+
+  .eyebrow{display:inline-flex; align-items:center; gap:8px; padding:7px 14px; border-radius:999px;
+    border:1px solid var(--line); background:rgba(255,255,255,.72); font-size:12px; letter-spacing:.06em; color:var(--dim)}
+  .eyebrow i{width:6px;height:6px;border-radius:50%;background:var(--ink);display:block}
+  h1{font-size:40px; line-height:1.16; letter-spacing:-.025em; font-weight:600; margin:22px 0 14px}
+  .lede{font-size:14.5px; line-height:1.9; color:var(--dim); max-width:820px}
+  .lede b{color:var(--ink); font-weight:600}
+
+  .grid{display:grid; grid-template-columns:repeat(2,1fr); gap:22px; margin-top:36px}
+  @media (max-width:860px){body{padding:38px 20px 70px}.grid{grid-template-columns:1fr}h1{font-size:30px}}
+
+  .card{border:1px solid var(--line); border-radius:24px; padding:24px; background:rgba(255,255,255,.86);
+    box-shadow:0 1px 2px rgba(35,36,48,.05), 0 18px 40px -30px rgba(35,36,48,.4)}
+  .card-head{display:flex; align-items:baseline; gap:10px; margin-bottom:18px}
+  .key{font-size:11px; font-weight:700; letter-spacing:.1em; color:#fff; background:var(--ink);
+    border-radius:6px; padding:3px 8px}
+  .card-head h2{font-size:16px; font-weight:600}
+  .card-head small{font-size:11px; color:var(--faint); letter-spacing:.1em; text-transform:uppercase}
+
+  .stage{display:flex; align-items:center; gap:22px; margin-bottom:16px}
+  .hero-icon{width:124px;height:124px;flex:none;border-radius:28px;
+    box-shadow:0 14px 28px -16px rgba(35,36,48,.5), 0 0 0 1px rgba(35,36,48,.07)}
+  .sizes{display:flex; align-items:flex-end; gap:16px}
+  .sizes figure{display:flex; flex-direction:column; align-items:center; gap:7px}
+  .sizes img{border-radius:22.5%; box-shadow:0 5px 12px -6px rgba(35,36,48,.45), 0 0 0 1px rgba(35,36,48,.06)}
+  .sizes figcaption{font-size:9.5px; color:var(--faint); font-variant-numeric:tabular-nums}
+
+  dl{font-size:12.5px; line-height:1.8}
+  dt{color:var(--faint); font-size:10.5px; letter-spacing:.14em; margin-bottom:3px}
+  dd{color:var(--dim); margin-bottom:10px}
+  dd:last-child{margin-bottom:0}
+  dd b{color:var(--ink); font-weight:600}
+
+  section{margin-top:62px}
+  h2{font-size:20px; font-weight:600; letter-spacing:-.01em; margin-bottom:6px}
+  .note{font-size:12.5px; line-height:1.8; color:var(--dim); margin-bottom:22px; max-width:760px}
+
+  .ladder{display:flex; align-items:flex-end; gap:32px; flex-wrap:wrap; border:1px solid var(--line);
+    border-radius:22px; padding:26px 30px; background:rgba(255,255,255,.84)}
+  .ladder figure{display:flex; flex-direction:column; align-items:center; gap:9px}
+  .ladder img{border-radius:22.5%; box-shadow:0 8px 20px -12px rgba(35,36,48,.45), 0 0 0 1px rgba(35,36,48,.06)}
+  .ladder figcaption{font-size:9.5px; color:var(--faint); font-variant-numeric:tabular-nums}
+  .ladder .hint{font-size:11.5px; color:var(--dim); margin-left:auto; max-width:250px; line-height:1.7}
+
+  .dark{display:flex; align-items:center; gap:22px; background:#14151B; border-radius:20px; padding:22px 26px}
+  .dark img{border-radius:22.5%}
+  .dark p{font-size:12px; line-height:1.8; color:rgba(255,255,255,.5)}
+  .dark p b{color:rgba(255,255,255,.9); font-weight:600}
+
+  footer{margin-top:42px; font-size:11.5px; color:var(--faint); line-height:1.8}
+  footer code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace; font-size:11px;
+    background:rgba(35,36,48,.06); padding:2px 7px; border-radius:6px; color:var(--dim)}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <div class="eyebrow"><i></i>B 方案 · 只强化照片感，形不变</div>
+  <h1>让它更像「一张照片」</h1>
+  <p class="lede">
+    保持「相框 + 播放键 + 两道波 + 一条尾巴」的形态不变，只补三件属于照片的语言：
+    <b>相纸的白</b>、<b>叠放的边</b>、<b>框里的一点点风景</b>。四个版本按由轻到重排列。
+  </p>
+
+  <div class="grid">
+
+    <article class="card">
+      <div class="card-head"><span class="key">B1</span><h2>叠照片</h2><small>Stack</small></div>
+      <div class="stage">
+        <img class="hero-icon" src="luma-logo-2026-12/b1-stack.svg" alt="B1">
+        <div class="sizes">
+          <figure><img src="luma-logo-2026-12/b1-stack.svg" width="64" height="64" alt=""><figcaption>64</figcaption></figure>
+          <figure><img src="luma-logo-2026-12/b1-stack.svg" width="40" height="40" alt=""><figcaption>40</figcaption></figure>
+          <figure><img src="luma-logo-2026-12/b4-small.svg" width="26" height="26" alt=""><figcaption>26 · 小图</figcaption></figure>
+        </div>
+      </div>
+      <dl>
+        <dt>改了什么</dt><dd>后面两张白相纸只露出边，主框改成<b>白底</b>。</dd>
+        <dt>读感</dt><dd>像一叠刚洗出来的照片被捏住最上面一张。</dd>
+        <dt>代价</dt><dd>26px 看不出叠边，需切小图版。</dd>
+      </dl>
+    </article>
+
+    <article class="card">
+      <div class="card-head"><span class="key">B2</span><h2>框内风景</h2><small>Scene</small></div>
+      <div class="stage">
+        <img class="hero-icon" src="luma-logo-2026-12/b2-scene.svg" alt="B2">
+        <div class="sizes">
+          <figure><img src="luma-logo-2026-12/b2-scene.svg" width="64" height="64" alt=""><figcaption>64</figcaption></figure>
+          <figure><img src="luma-logo-2026-12/b2-scene.svg" width="40" height="40" alt=""><figcaption>40</figcaption></figure>
+          <figure><img src="luma-logo-2026-12/b4-small.svg" width="26" height="26" alt=""><figcaption>26 · 小图</figcaption></figure>
+        </div>
+      </div>
+      <dl>
+        <dt>改了什么</dt><dd>框里加了一条地平线、一道极浅的山脊、一颗小太阳。</dd>
+        <dt>读感</dt><dd>一眼是「风景照」，播放键落在画面里，而不是浮在空白上。</dd>
+        <dt>代价</dt><dd>元素变多，26px 只剩地平线，需要小图版。</dd>
+      </dl>
+    </article>
+
+    <article class="card">
+      <div class="card-head"><span class="key">B3</span><h2>相纸</h2><small>Print</small></div>
+      <div class="stage">
+        <img class="hero-icon" src="luma-logo-2026-12/b3-print.svg" alt="B3">
+        <div class="sizes">
+          <figure><img src="luma-logo-2026-12/b3-print.svg" width="64" height="64" alt=""><figcaption>64</figcaption></figure>
+          <figure><img src="luma-logo-2026-12/b3-print.svg" width="40" height="40" alt=""><figcaption>40</figcaption></figure>
+          <figure><img src="luma-logo-2026-12/b4-small.svg" width="26" height="26" alt=""><figcaption>26 · 小图</figcaption></figure>
+        </div>
+      </div>
+      <dl>
+        <dt>改了什么</dt><dd>框内改成整张白，风景压到最浅，黑框变成「相纸的边」。</dd>
+        <dt>读感</dt><dd>最克制的一版：白、墨、琥珀三个色，像一张黑白照片。</dd>
+        <dt>代价</dt><dd>最接近原形的气质，照片感靠白底而不是靠细节。</dd>
+      </dl>
+    </article>
+
+    <article class="card">
+      <div class="card-head"><span class="key">B4</span><h2>组合（推荐）</h2><small>Stack + Scene</small></div>
+      <div class="stage">
+        <img class="hero-icon" src="luma-logo-2026-12/b4-stackscene.svg" alt="B4">
+        <div class="sizes">
+          <figure><img src="luma-logo-2026-12/b4-stackscene.svg" width="64" height="64" alt=""><figcaption>64</figcaption></figure>
+          <figure><img src="luma-logo-2026-12/b4-stackscene.svg" width="40" height="40" alt=""><figcaption>40</figcaption></figure>
+          <figure><img src="luma-logo-2026-12/b4-small.svg" width="26" height="26" alt=""><figcaption>26 · 小图</figcaption></figure>
+        </div>
+      </div>
+      <dl>
+        <dt>改了什么</dt><dd>叠纸 + 白底 + 地平线 + 小太阳，全部收在同一套几何里。</dd>
+        <dt>读感</dt><dd>大尺寸是「一叠照片里的风景」，缩到 26px 退成「相框 + 播放 + 波」。</dd>
+        <dt>代价</dt><dd>需要维护两套资产：≥48px 完整版、≤32px 小图版。</dd>
+      </dl>
+    </article>
+
+  </div>
+
+  <section>
+    <h2>B4 的尺寸阶梯</h2>
+    <p class="note">48px 以上用完整版，40px 以下切小图版（去掉叠纸、加粗边框、放大播放键、只留一条地平线）。</p>
+    <div class="ladder">
+      <figure><img src="luma-logo-2026-12/b4-stackscene.svg" width="180" height="180" alt=""><figcaption>180</figcaption></figure>
+      <figure><img src="luma-logo-2026-12/b4-stackscene.svg" width="96" height="96" alt=""><figcaption>96</figcaption></figure>
+      <figure><img src="luma-logo-2026-12/b4-stackscene.svg" width="64" height="64" alt=""><figcaption>64</figcaption></figure>
+      <figure><img src="luma-logo-2026-12/b4-small.svg" width="40" height="40" alt=""><figcaption>40 · 小图</figcaption></figure>
+      <figure><img src="luma-logo-2026-12/b4-small.svg" width="32" height="32" alt=""><figcaption>32 · 小图</figcaption></figure>
+      <figure><img src="luma-logo-2026-12/b4-small.svg" width="26" height="26" alt=""><figcaption>26 · 小图</figcaption></figure>
+      <p class="hint">26px 时白相纸 + 墨框 + 琥珀箭头 + 两道波，四件东西都还在。</p>
+    </div>
+  </section>
+
+  <section>
+    <h2>深色界面</h2>
+    <p class="note">白相纸在深底上自然形成一个发光的方块，不需要反色版。</p>
+    <div class="dark">
+      <img src="luma-logo-2026-12/b4-stackscene.svg" width="86" height="86" alt="">
+      <img src="luma-logo-2026-12/b4-small.svg" width="42" height="42" alt="">
+      <p>白相纸 + 墨框在深色里对比最好；<b>琥珀播放键是唯一的亮点</b>，视线会先落在它上面。</p>
+    </div>
+  </section>
+
+  <footer>
+    源文件：<code>b1-stack.svg</code> · <code>b2-scene.svg</code> · <code>b3-print.svg</code> · <code>b4-stackscene.svg</code> · <code>b4-small.svg</code>，都在 <code>docs/design/luma-logo-2026-12/</code>。
+  </footer>
+
+</div>
+</body>
+</html>

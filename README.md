@@ -4,14 +4,17 @@
 
 <h1 align="center">拾光 Luma</h1>
 
-<p align="center">拾起每一段时光 · macOS 原生照片与媒体库</p>
+<p align="center">拾起每一段时光 · 六端可用的本地优先照片与媒体库</p>
 
 <p align="center"><sub>收拢散落的光 · 读懂光里的事 · 讲出你的时光</sub></p>
 
 <p align="center">
   <img alt="macOS 14+" src="https://img.shields.io/badge/macOS-14%2B-111111?logo=apple&logoColor=white">
+  <img alt="iOS 18+" src="https://img.shields.io/badge/iOS-18%2B-111111?logo=apple&logoColor=white">
+  <img alt="Android 8+" src="https://img.shields.io/badge/Android-8%2B-3DDC84?logo=android&logoColor=white">
+  <img alt="Android TV" src="https://img.shields.io/badge/Android%20TV-8%2B-3DDC84?logo=android&logoColor=white">
+  <img alt="Windows 主机" src="https://img.shields.io/badge/Windows-%E4%B8%BB%E6%9C%BA%E5%BB%BA%E8%AE%BE%E4%B8%AD-0078D4">
   <img alt="Swift 5.9" src="https://img.shields.io/badge/Swift-5.9-F05138?logo=swift&logoColor=white">
-  <img alt="SwiftUI" src="https://img.shields.io/badge/SwiftUI%20%2B%20AppKit-1E6FD9">
   <img alt="本地优先" src="https://img.shields.io/badge/local--first-%E6%97%A0%E8%B4%A6%E5%8F%B7-2ECC71">
   <img alt="零第三方依赖" src="https://img.shields.io/badge/dependencies-none-8E8E93">
 </p>
@@ -23,19 +26,29 @@
 
 ---
 
-## 下载与系统要求
+## 支持的端
 
-**下载**：[Luma 2.3.0](https://github.com/houshanren/luma/releases/download/v2.3.0/Luma-2.3.0-macOS.zip) · [全部版本](https://github.com/houshanren/luma/releases) · [官网](http://houshanren.asia:10086/) · [源码构建](#获取与构建)<br>
-**环境**：macOS 14+，Apple 芯片与 Intel 通用；FFmpeg、YOLO11n、地点库已内置，SigLIP2 按需下载。<br>
-**开始拾光**：解压 → 拖进「应用程序」→ 打开，新建图库或接入系统「照片」图库。
+**下载**：[Luma 2.4.0](https://github.com/houshanren/luma/releases/download/v2.4.0/Luma-2.4.0-macOS.zip) · [全部版本与各端安装包](https://github.com/houshanren/luma/releases) · [官网](http://houshanren.asia:10086/) · [源码构建](#获取与构建)
+
+| 端 | 定位 | 系统要求 | 现在能做什么 | 怎么装 |
+| --- | --- | --- | --- | --- |
+| **macOS** | 主机 + 完整客户端 | macOS 14+，Apple 芯片与 Intel | 六个模块全量：图库、本地存储、网络存储、网络资源、网络电视、网络影院；刮削、转码、写入与备份只在这里 | [macOS 包](https://github.com/houshanren/luma/releases/download/v2.4.0/Luma-2.4.0-macOS.zip)解压拖进「应用程序」 |
+| **iPhone / iPad** | 随身与大屏客户端 | iOS 18+ | 图库合并与回传、影院、网络资源、网络电视（直播 / 回看 / 节目单）、本机播放 | [iPhone ipa](https://github.com/houshanren/luma/releases/download/v2.4.0/Luma-2.4.0-iPhone-unsigned.ipa) · [iPad ipa](https://github.com/houshanren/luma/releases/download/v2.4.0/Luma-2.4.0-iPad-unsigned.ipa)（侧载重签），正式内测走 TestFlight |
+| **Android 手机** | 随身客户端 | Android 8+（API 26） | 影院 + IPTV、回看与节目单、相册回传、电视遥控、Material You | [android-phone.apk](https://github.com/houshanren/luma/releases/download/v2.4.0/Luma-2.4.0-android-phone.apk) 侧载 |
+| **Android TV** | 客厅观影终点 | Android 8+（API 26） | 直播 / 回看 / 频道墙、影院海报墙、本地影院、D-pad 全路径 | [android-tv.apk](https://github.com/houshanren/luma/releases/download/v2.4.0/Luma-2.4.0-android-tv.apk)（U 盘或 `adb`） |
+| **Windows** | 第二主机（建设中） | Windows 11 ARM64 + .NET 9 | 目录图库与 `/v1` 主机能力（命令行 `serve` / `self`）；**暂无图形客户端** | [windows-arm64.zip](https://github.com/houshanren/luma/releases/download/v2.4.0/Luma-2.4.0-windows-arm64.zip) |
+
+> **同一份清单，六端同一套顺序**：电视的台号读 `tvg-chno`、显示顺序读清单行序、回看读 `catchup-*`、节目单读 `epgURLString`。Apple 端不内置清单，导入 `StreamSource/` 导出的分享包；Android TV 走仓库内置资产。三端一致性有门禁（`make gates`）。
+
+> **每一端都是独立的播放器**：网络源由各端自己访问，主机离线不影响本机内容与已经添加的源。完整标准见 [离线优先：主机可选，网络资源各端直连](docs/product/luma-offline-network-sources-2026-12.md)。
 
 > 发布包为本地自签、未做 Apple 公证；被 Gatekeeper 拦截时右键「打开」，或执行 `xattr -dr com.apple.quarantine /Applications/Luma.app`。完整说明见包内 `Install-README.txt`。
 
 ## 这是什么
 
-拾光（Luma）是一款**完全本地运行**的 macOS 原生照片与媒体管理应用。
+拾光（Luma）是一款**完全本地运行**的照片与媒体管理应用，以 Mac 为主机，iPhone / iPad / Android 手机 / Android TV 作为客户端，Windows 主机在建设中。
 
-它把三件原本分裂的事放进同一个窗口：**打开你自己的图库**、**接入系统「照片」图库**、**直连网络存储与影视源**。不迁移、不上传、不需要账号——照片默认不必离开这台 Mac。
+它把三件原本分裂的事放进同一个窗口：**打开你自己的图库**、**接入系统「照片」图库**、**直连网络存储与影视源**。不迁移、不上传、不需要账号——照片默认不必离开这台机器。
 
 - **照片是自己的**：图库是一个标准 `.photoslibrary` 包，放在本机任意目录或外置磁盘；收藏、关键词、评分、查看时间等补充数据写在库内旁挂数据库，绝不改动 Apple 的 `Photos.sqlite` 一行。
 - **界面是克制的**：对齐系统「照片」的浏览心智，年 / 月 / 所有照片、相簿、人物、场景、地点一屏可达；四种网格形式、键盘优先、深浅色与强调色即时联动。
@@ -76,7 +89,14 @@
 | --- | --- |
 | [产品设计文档](docs/product-design.md) | 品牌叙事、目标用户、信息架构、模块边界、核心流程与路线 |
 | [UI 设计及标准](docs/ui-design-system.md) | 色彩、字体、间距、圆角、组件、动效、可读性与无障碍规范 |
-| [代码开发文档](docs/development.md) | 架构分层、目录结构、数据与索引、搜索体系、播放内核、测试与发布 |
+| [代码开发文档](docs/development.md) | 多端仓库拓扑、分层与依赖、数据与索引、搜索、播放内核、构建 / 测试 / 发版 |
+| [开发规范 AGENTS.md](AGENTS.md) | 代码必须怎么写：硬约束、分层规则、提交前清单、各端调试入口 |
+| [版本与发版策略](docs/release/versioning.md) | `version.json` 真源、六端版本号与 build 号规则、`make bump` |
+| [发版 Runbook](docs/release/release-runbook.md) | 从定版本到 GitHub Release 上传的完整步骤、产物清单、回滚 |
+| [分发渠道](docs/release/distribution.md) | macOS / TestFlight / Android 侧载 / Windows 的安装、签名与更新口径 |
+| [多端 QA 矩阵](docs/release/qa-matrix.md) | 门禁 → 全端编译 → 冒烟 → 人工验收，按端列命令与检查项 |
+| [六端能力矩阵](docs/product/luma-capability-matrix-2026-12.md) | Mac / Windows / iPhone / iPad / Android 手机 / Android TV 逐项能力状态 |
+| [五端开发准备盘点](docs/product/luma-5-end-preparation-inventory-2026-12.md) | 各端工程目录、命令矩阵、工具链缺口与优先级 |
 | [回归基准与界面档案](Tools/testkit/README.md) | 回归测试集、mock 源、真实界面截图、视频性能基线与 AI 写文档入口 |
 | [使用手册](website/manual.html) | 安装、图库、导入、浏览、播放、搜索与设置的分步说明 |
 | [本地模型](docs/ai/local-model-2026-11.md) | 本地模型生命周期、五个档位与十三类一次性 AI 辅助的开启规则 |
@@ -85,6 +105,8 @@
 | [AI 助手界面设计](docs/design/luma-ai-chat-redesign-2026-11.html) | 一份文档：对话（过程 / 回答 / 结果三层、长指令折叠、轨迹单行、轮次细轨、回到最新、420/680/980 三档宽度适配）、三个关键状态、八类内容渲染卡（照片 / 影片 / 剧集 / 搜索 / 统计 / 定时 / 节目单 / 错误）、助手独立设置窗口四组九项（概览 / 对话 / 工具 / 技能 / 连接器 / MCP / 安全 / 自动化 / 外观与用量）、空状态与组件令牌、人在回路三出口（追问 / 推荐下一步 / 接着可以）与推荐偏好；系统设置只做接入与启用 |
 | [视频播放能力](docs/playback/video-playback-capability-design-2026-11.md) | 播放链路、HDR / 杜比视界、转码、音频、画面、缓冲、字幕的现状、实测与验收口径 |
 | [磁力播放 Mac 设计](docs/playback/torrent-playback-mac-design-2026-12.md) | 入口分层、任务面板、搜索结果排序与过滤、索引源边界、分期 |
+| [电视端播放参数对照](docs/playback/tv-playback-parameters-2026-12.md) | 直播 / 影院两套缓冲、超时、看门狗、换源与预取参数逐项对照，合理性判定（合理 / 偏紧 / 冲突）与待补参数优先级 |
+| [电视点播缓存淘汰排查](docs/playback/tv-vod-cache-evict-debug-2026-12-13.md) | Z9X / Sony 两台电视在线影院卡顿的 logcat 证据、预取淘汰与 AES-128 / MTK 解码器根因与修复 |
 | [图库竞品分析](docs/product/luma-competitive-analysis-2026-11.md) | 与 Apple 照片 / Google 相册 / Lightroom / Mylio / Eagle / Immich 的分类对比 |
 | [影院海报墙分析](docs/design/cinema-poster-wall/index.html) | 芝杜海报墙与 Infuse 8.5 的能力矩阵、交互与视觉拆解 |
 | [电视直播竞品分析](docs/product/iptv-competitor-report-2026-11.html) | TiviMate / Smarters / GSE / Channels / Jellyfin 等产品的直播能力对比 |
@@ -102,6 +124,8 @@
 | [离线优先：主机可选，网络资源各端直连](docs/product/luma-offline-network-sources-2026-12.md) | 两个能力面（本端直连 / 主机聚合）、三种模式行为、取流与缓存、源与凭据归属、界面约束、每端验收清单与红线 |
 | [iOS / iPad 实现方案](docs/product/luma-ios-ipad-implementation-2026-11.md) | 五标签 / 三栏、相册回传、影院详情 14 / 10、回看与夜航 |
 | [Android TV 实现方案](docs/product/luma-android-tv-implementation-2026-11.md) | 芝杜海报墙 + Infuse 播放器、七分类筛选、D-pad、直播 / 回看 |
+| [Android TV 直播与在线影院盘点](docs/product/tv-live-online-cinema-inventory-2026-12.md) | 直播与在线影院的现状、代码事实、缺口清单与优先级 |
+| [Android TV 本地影院方案](docs/product/tv-local-cinema-implementation-2026-12.md) | SMB / WebDAV / USB / 主机 / 网盘扫码接入、扫描与命名解析、公用搜刮、硬解播放、5.1 / 7.1 直通、10-foot 展示与分期 |
 | [Android 手机实现方案](docs/product/luma-android-phone-implementation-2026-11.md) | 影院 + IPTV、详情全量对齐、回传与编辑、电视遥控、Material You |
 | [Windows 实现方案](docs/product/luma-windows-implementation-2026-11.md) | Mac UI 原样复刻、客户端 / 主机双模式、影院详情、技能码、设备状态 |
 | [UI 原型总览](docs/design/ui/index.html) | 五端原型统一入口、共享资产与设计规则索引 |
@@ -151,6 +175,8 @@
 - 图库来源同时匹配文件名、标题、相簿 / 文件夹、官方关键词、端侧场景标签与 OCR 文本；百万级图库从索引取全量命中，不做条数截断。
 
 ## 能力矩阵
+
+> 下面的能力矩阵与核心能力描述以 **Mac 基线**为准；同一能力在 iPhone / iPad / Android 手机 / Android TV / Windows 上的覆盖差异，见 [六端能力矩阵](docs/product/luma-capability-matrix-2026-12.md)。
 
 图例：**●** 已实现且有用户入口　**◐** 已实现但有前置条件或只覆盖部分场景　**○** 当前代码没有。
 下面的内容按仓库当前实现整理；设计稿里「计划做」的能力不计入 ●。
@@ -716,36 +742,78 @@ AI 分两层：**本机理解**（默认离线、随图库写入结果）与 **�
 
 ## 技术架构
 
-| 层 | 目标 | 职责 |
-| --- | --- | --- |
-| `LumaCore` | 无 UI 依赖 | 网格布局算法、缩略图档位、感知哈希、美化建议 |
-| `PlaybackCore` | 播放内核 | 时间轴、片源计划、AVPlayer 引擎、ffmpeg 管道、字幕解析 |
-| `LumaContentCore` | 内容契约 | 源、内容引用、播放目标、搜索、任务、错误与进度接口 |
-| `Luma` | 应用 | SwiftUI + AppKit 界面，状态树、服务层与各模块实现 |
+### 仓库结构（一级目录）
 
-- 纯 SwiftPM，零第三方依赖；macOS 14+，链接系统 `libsqlite3`、`Photos`、`NetFS`。
+| 目录 / 文件 | 作用 | 覆盖端 | 入库 |
+| --- | --- | --- | --- |
+| `Package.swift` · `Sources/` · `Resources/` · `Tests/` | SwiftPM：Mac App、三端共享层、命令行断言 | Mac / iPhone / iPad | ✅ |
+| `Apps/` | XcodeGen 真源 `project.yml` 与生成物 `Luma.xcodeproj`（iPhone / iPad 外壳） | iOS | ✅ |
+| `Luma.Android/` | `core`（契约 + 网络 + 令牌）、`mobile`、`tv` | Android | ✅ |
+| `Luma.Windows/` | `Core`（主机）与 `Checks`（命令行 `serve` / 断言） | Windows | ✅ |
+| `Generated/Contract/` | 由 `LumaDomain` 生成的 Kotlin / C# DTO；**不要手改**，`make gates` 校验 | Android / Windows | ✅ |
+| `Tools/` | 构建、契约、发版、测试集、清单流水线 | 全部 | ✅（`catalog_build/` 原始数据除外） |
+| `docs/` | 产品 / 架构 / 设计 / 播放 / 发版文档 | 全部 | ✅ |
+| `website/` | 官网与使用手册 | — | ✅ |
+| `build/` | 本地产物：`Luma.app`、macOS zip、ipa、windows 包与中间件 | Mac / iOS / Windows | ❌ |
+| `dist/` | 发布归档 `dist/<版本>/`：六件产物 + `SHA256SUMS` + `release.json` | 全部 | ❌ |
+| `StreamSource/` | 本机导出的源分享包（含站点凭据） | Apple 端导入 | ❌ |
+
+`make bump` 改版本，`make gates` 跑门禁，`make build-all` 出产物，`make release` 归档。
+
+### 共享层与各端壳
+
+| 层 / 包 | 覆盖端 | 职责 |
+| --- | --- | --- |
+| `LumaDomain` · `LumaContentCore` · `PlaybackCore` | Mac / iPhone / iPad | 领域模型、内容契约、播放内核；纯逻辑，不依赖 UI |
+| `LumaCore` · `LumaSourceKit` | Mac / iPhone / iPad | 布局与档位算法；资源站 / 影院 / 网盘 / 电视的源解析 |
+| `LumaMobileKit` · `LumaMobileUI` | iPhone / iPad | 客户端逻辑与共享 SwiftUI 界面，两个 App 外壳只做入口与配置 |
+| `LumaDesktopUI` · `Sources/Luma` | Mac | SwiftUI + AppKit 界面、状态树、服务层、六个模块实现 |
+| `Generated/Contract/kotlin` · `Generated/Contract/csharp` | Android / Windows | 由 `LumaDomain` 的 `// @wire` 类型生成，客户端不手写 DTO |
+| `Luma.Android/{core,mobile,tv}` | Android 手机 / TV | `core` 放生成 DTO、网络与令牌；`mobile` / `tv` 是各自外壳 |
+| `Luma.Windows/{Core,Checks}` | Windows | 主机能力与命令行断言；面向用户的 App 客户端待恢复 |
+
+- 纯 SwiftPM，零第三方依赖；Mac 链接系统 `libsqlite3`、`Photos`、`NetFS`。
+- **契约单一真源**：`Sources/LumaDomain/RemoteContract/*.swift`。`Tools/contract/gen_kotlin.py --check` 与 `gen_csharp.py --check` 防止三端漂移，`make gates` 与 CI 都会跑。
 - 数据层：自有 `MetadataStore`（SQLite）+ 系统图库只读索引 `SystemIndex`（直连 `Photos.sqlite`）。
 - 大图库不为视图层 `filter` / `sorted`：范围、筛选、排序下推 SQLite，按 600 张一页的窗口滚动加载。
 - 并发模型：主线程只跑界面与状态，扫描、索引、解码、网络请求在后台任务里完成。
 - AI：端侧 `Vision` + Core ML（SigLIP2 / YOLO11n）负责图像理解；`AIChatProvider` 走 OpenAI 兼容协议；能力面固定 11 个基础能力，旧工具只在适配器内部调用。
 - AI 结果只写补充数据：本地库 `asset_analysis`、系统库 `system_analysis`、网盘 `cloud_assets`；模型安装在应用目录，API Key 只进钥匙串，都不进图库、不改原图。
 
-构建、目录结构、数据模型、查询与打包流程见 [代码开发文档](docs/development.md)。
+目录结构、分层依赖、数据模型、查询与构建细节见 [代码开发文档](docs/development.md)；多端边界与提交前清单见 [AGENTS.md](AGENTS.md)。
 
 ## 获取与构建
 
-**从源码构建**：需要 macOS 14 Sonoma 及以上，以及 Xcode 15+ / Swift 5.9 工具链。
+多端仓库只有一个入口：仓库根的 `Makefile`。除 Windows 外，命令都在 Mac 上执行。
 
 ```sh
-# 构建（默认 release），产物 Luma.app
-./build.sh
-
-# 只做增量编译并重启 App（改界面时最快，几秒到一分钟）
-./build.sh preview
-
-# 纯逻辑断言检查（命令行工具链没有 XCTest）
-swift run LumaCoreChecks
+make help             # 全部命令与说明
+make gates            # 纯门禁：版本号 / 电视清单 / 共享包边界 / 文档口径 / 契约生成物
+make verify           # 提交前：gates + Mac 编译 + 三组 Swift 断言
+make verify-full      # 发版前：verify + Android 两端 + :core 单测 + iOS 两 scheme
+make build-all        # Mac 发布包 + iOS 两 scheme + Android release APK + Windows 主机
+make mac-run          # 只增量编译并重启 Mac App（改界面最快）
 ```
+
+**工具链**：macOS 14+、Xcode 27+、XcodeGen（`make ios` 用）、JDK 17 + Android SDK 35（Android 用）、.NET 9 SDK（Windows 主机用）。
+Windows 产物是主机命令行：`make windows` 在 Mac 上 publish win-arm64，目标机装 .NET 9 运行时即可（详见 [开发文档](docs/development.md)）。
+
+**Mac 打包（`build.sh`）**：`./build.sh` 出 `build/Luma.app`（release 通用包）；`PACKAGE=1` 额外出 `build/Luma-<版本>-macOS.zip`。
+日常改界面用 `make mac-run`（写 `build/preview/`，不会覆盖发布包）。每个包内都有 `Contents/Resources/build-info.json`，可直接核对配置、架构与提交。
+签名默认本地自签 `Luma Local Dev`，设 `CODESIGN_IDENTITY` 用正式证书、`NOTARIZE=1` 走公证。
+FFmpeg、YOLO11n、地点库已内置，SigLIP2 按需下载。
+
+首次启动会进入建库引导：新建一个拾光图库，或接入已有系统「照片」图库；也可以选择把旧版本地照片迁入。之后每次启动自动打开上次使用的图库。按住 **Option** 启动可先打开「选取图库」面板（或 `⌥⌘O`）。
+
+## 测试
+
+| 层 | 命令 | 说明 |
+| --- | --- | --- |
+| L0 门禁 | `make gates` | 版本号、电视清单 301 台 / 台号唯一、契约生成物、共享包边界、文档口径 |
+| L1 共享层 | `make verify` | Mac 编译 + `LumaCoreChecks` / `LumaContentChecks` / `LumaDataChecks` |
+| L2 全端编译 | `make verify-full` | 再加 Android debug 两端 + `:core` 单测 + iOS 两 scheme |
+| L3 端上冒烟 | `make smoke-all` | `/v1` → Android 手机 → Android TV → iOS 模拟器（按「便宜的在前」串行） |
+| L4 人工验收 | [多端 QA 矩阵](docs/release/qa-matrix.md) | 按端的界面、安装包、播放与数据一致性检查清单 |
 
 **AI 能力验收（三层，共用 20 张任务卡）**
 
@@ -776,7 +844,20 @@ python3 Tools/testkit/testkit.py regression   # 校验 + Swift 断言（--with-u
 
 产物写 `~/Movies/LumaTestKit`，不提交。页面 id、建议图注与 AI 写文档的引用方式见 [Tools/testkit/README.md](Tools/testkit/README.md)；截图清单在 [screens.json](Tools/testkit/screens/screens.json)，应用内入口在 [TestKitHarness.swift](Sources/Luma/Services/App/TestKitHarness.swift)。
 
-首次启动会进入建库引导：新建一个拾光图库，或接入已有系统「照片」图库；也可以选择把旧版本地照片迁入。之后每次启动自动打开上次使用的图库。按住 **Option** 启动可先打开「选取图库」面板（或 `⌥⌘O`）。
+## 发版
+
+```sh
+make bump VERSION=2.4.0   # 六端版本号一起改，build 默认各 +1
+# 补 CHANGELOG.md 的 `## 2.4.0` 小节
+make verify-full
+make build-all            # Mac zip + iOS 两 scheme + Android release APK + Windows 主机
+make ios-ipa              # iPhone / iPad 两份未签名 ipa（TestFlight / 侧载见分发手册）
+make release              # 收产物到 dist/2.4.0/ + SHA256SUMS + release.json
+```
+
+- 版本唯一真源是 [version.json](version.json)，`make version-check` 逐端比对，禁止手改各端工程文件里的版本。
+- 产物固定命名 `Luma-<版本>-{macOS.zip,iOS-unsigned.ipa,android-phone.apk,android-tv.apk,windows-arm64.zip}`，上传到 GitHub Releases 作为唯一台账。
+- 完整步骤、签名与安装说明、回滚口径：[发版 Runbook](docs/release/release-runbook.md) · [分发渠道](docs/release/distribution.md) · [版本策略](docs/release/versioning.md)。
 
 发布包当前为本地自签（`Luma Local Dev`）、未做 Apple 公证；设置 `CODESIGN_IDENTITY` / `PACKAGE=1` / `NOTARIZE=1` 可走完整的签名、打包与公证流程。
 

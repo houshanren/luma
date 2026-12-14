@@ -29,9 +29,9 @@
 - Swift 5.9 / SwiftPM，最低 **macOS 14**，零第三方依赖。
 - 链接的系统库只有三个：`libsqlite3`、`NetFS`、`Photos`（见 `Package.swift` 的 `linkerSettings`）。
 - UI 全部 SwiftUI；只有需要系统面板或图片桥接时才 `import AppKit`（`NSOpenPanel` / `NSSavePanel` / `NSWorkspace` / `NSImage`）。
-- 不使用 `.xcassets`。图标是 `Resources/AppIcon.icns`，源图 `Resources/icon_1024.png`，由 `Tools/design/make_icon.swift` 生成后 `iconutil` 打包。
+- 不使用 `.xcassets`。图标是 `Resources/AppIcon.icns`，源图 `Resources/icon_1024.png`，由矢量源 `Tools/design/luma-icon.svg` 经 `Tools/design/render_icons.sh` 渲染后 `iconutil` 打包；Android mipmap 与电视横幅、官网图标都由同一支脚本导出。
 - 界面文案与代码注释统一简体中文。
-- 产物固定为仓库根目录 `Luma.app`（可执行文件 `Luma`，bundle id `com.baymax.luma`，显示名「拾光」）。
+- 产物固定为 `build/Luma.app`（可执行文件 `Luma`，bundle id `com.baymax.luma`，显示名「拾光」）；`debug` / `preview` 分别落 `build/debug/`、`build/preview/`，不覆盖发布包。
 - `LumaCore` / `PlaybackCore` / `LumaContentCore` 三个库**不得** import SwiftUI / AppKit。
 - **主机是可选的（离线大标准）**：任何一端（macOS / iPhone / iPad / Android 手机 / Android TV / Windows）都不得把「主机可达」当作影视、电视、网络资源入口的前置条件。本端自己的网络源（资源站 / 网盘 / WebDAV / SMB / IPTV / Emby）由本端直连；主机只额外提供索引、转码、聚合与跨端同步。全文见 [离线优先标准](product/luma-offline-network-sources-2026-12.md)，边界条款见 [AGENTS.md](../AGENTS.md) §3「主机可选与网络源直连」。
 
@@ -41,22 +41,32 @@
 
 ```
 photos/
-├── Package.swift              # 13 个 target，唯一产物 Luma
+├── Package.swift              # SwiftPM：Mac / iPhone / iPad 共用的共享层与 App
+├── version.json               # 六端版本唯一真源（make bump / version-check 读写）
+├── Makefile                   # 多端唯一入口：gates / verify / build-all / release / smoke
 ├── build.sh                   # 组装 Luma.app（支持 preview / PACKAGE / NOTARIZE）
-├── README.md                  # 对外的产品介绍
+├── README.md                  # 对外的产品介绍（多端）
 ├── AGENTS.md                  # 开发规范（硬约束、文件职责、权限矩阵、行数上限）
 ├── CHANGELOG.md
 ├── .gitignore
+├── .github/                   # CI（verify.yml）与 PR 模板
+├── Apps/                      # XcodeGen 真源 project.yml 与生成物 Luma.xcodeproj（iPhone / iPad）
+├── Luma.Android/              # Android 手机 / TV：core + mobile + tv
+├── Luma.Windows/              # Windows 主机：Core + Checks
+├── Generated/Contract/        # 由 LumaDomain 生成的 Kotlin / C# DTO（不要手改）
 ├── Resources/                 # 随包资源，见 §2.1
-├── Sources/                   # 九个 target 的源码，见 §4
-├── Tests/                     # 三个可执行断言 target
-├── Tools/                     # 构建 / 素材 / 资料库脚本，见 §2.2
+├── Sources/                   # 共享层与 Mac App 源码，见 §4
+├── Tests/                     # 四个可执行断言 target
+├── Tools/                     # 构建 / 素材 / 资料库 / 发版脚本，见 §2.2
 ├── Vendor/                    # 构建时下载的 ffmpeg，不入库
-├── docs/                      # 本文档 + 产品 / UI 文档 + 设计底稿
+├── docs/                      # 本文档 + 产品 / UI / 发版文档 + 设计底稿
 ├── website/                   # 官网与手册（index.html / manual.html + PDF）
-├── Luma.app                   # 构建产物
-└── Luma-2.0.0-macOS-dev.zip   # 本地开发包，不是源码的一部分
+├── build/                     # 本地产物：Luma.app、macOS zip、ipa、windows 包与中间件
+├── dist/                      # 发布归档 dist/<版本>/，只在本机生成，不入库
+└── StreamSource/              # 本机导出的源分享包（含凭据，不入库）
 ```
+
+> Mac 发布包 `Luma-<版本>-macOS.zip` 与 `Luma.app` 都由 `build.sh` 写在 `build/`（已被 `.gitignore` 忽略）；`make release` 再把 zip 复制进 `dist/<版本>/`。
 
 ### 2.1 `Resources/`
 
@@ -84,8 +94,11 @@ photos/
 | `catalog_build/import/` | `import_*.py` 大盘数据导入（javrate / R18 dump） |
 | `catalog_build/t2s.swift` | 简繁转换（归一化共用） |
 | `build/` | `make_vendor_runtime.sh` 生成 `Vendor/ffmpeg-dv`、`bundle_ffmpeg.py` 整理 ffmpeg 依赖、`quick_app.sh` 快速重启 |
-| `design/` | `make_icon.swift` 画 1024 图标、`brand_hero_gif.py` 生成 README 品牌动图 |
-| `dev/` | `avplayer_probe.swift` · `media_matrix.py` 片源能力探测与媒体矩阵、`playback_log_report.py` 播放日志归因、`ui_perf.py` 界面性能基准、`ui_trace.sh` Instruments trace |
+| `design/` | `luma-icon.svg` / `luma-banner.svg` 图标与电视横幅的矢量源、`render_icons.sh` 六端导出、`brand_hero_gif.py` 生成 README 品牌动图 |
+| `dev/` | `avplayer_probe.swift` · `media_matrix.py` 片源能力探测与媒体矩阵、`playback_log_report.py` 播放日志归因、`ui_perf.py` 界面性能基准、`ui_trace.sh` Instruments trace、`check_tv_source.py` 电视清单一致性门禁、`check_shared_imports.sh` 共享包边界、`doc_lint.sh` 文档口径、`smoke_*.sh` 端上冒烟 |
+| `release/` | `version.py` 版本真源读写与逐端比对、`package.py` 发布归档（`dist/<版本>/` + `SHA256SUMS` + `release.json`） |
+| `contract/` | `gen_kotlin.py` / `gen_csharp.py`：从 `LumaDomain` 的 `// @wire` 类型生成 Android / Windows DTO，`--check` 防漂移 |
+| `tv-playlist/` | 频道清单构建与验收（`export_source.py` 导出 Apple 分享包） |
 | `testkit/` | 测试集 / 产品截图 / 视频性能：入口 `testkit.py`（`dataset` / `serve` / `screens` / `perf` / `validate` / `regression`）；`mock_sources.py` 提供 WebDAV、苹果CMS、HLS、EPG；`fixtures/generate_images.swift` 生成带 EXIF 的照片与海报；`screens/screens.json` 是截图页面清单与 AI 文档入口 |
 
 `Vendor/` 下的 `ffmpeg/`、`ffmpeg-dv/` 都是 `build.sh` 现场生成或下载的，不进版本库。
@@ -94,7 +107,7 @@ photos/
 
 ## 3. 十四个 target
 
-`Package.swift` 只有 1 个 product（`Luma` 可执行文件），其余是库与可执行检查器。
+`Package.swift` 里 `Luma` 是唯一可执行 App，其余是共享库与命令行检查器；iPhone / iPad 通过 `Apps/project.yml` 链接这些库。
 
 | target | 类型 | 路径 | 依赖 | 备注 |
 | --- | --- | --- | --- | --- |
@@ -746,20 +759,40 @@ cinema_entries
 
 ## 18. 构建、预览与发布
 
+多端仓库统一从根目录 `Makefile` 出发（`make help` 看全部命令）：
+
 ```sh
-./build.sh              # release 构建 → Luma.app
-./build.sh debug        # debug 构建
-./build.sh preview      # 增量编译 + 只替换可执行文件 + 重启 App
+make verify             # 提交前：门禁 + Mac 编译 + 三组 Swift 断言
+make verify-full        # 发版前：verify + Android 两端 + :core 单测 + iOS 两 scheme
+make mac-build          # Mac 发布包 → 仓库根 Luma-<版本>-macOS.zip
+make mac-run            # 增量编译 + 重启 App（等价 ./build.sh preview）
+make ios / make ios-ipa # iPhone / iPad 模拟器编译 / 未签名 ipa
+make android            # Android debug APK（日常）
+make android-release    # Android release APK（分发）
+make windows            # Windows 主机命令行 zip（win-arm64）
+make release            # 收产物到 dist/<版本>/ + SHA256SUMS + release.json
+```
+
+`<版本>` 来自 `version.json`，不要手写。发版流程见 [发版 Runbook](release/release-runbook.md)，版本规则见 [版本策略](release/versioning.md)。
+
+### 18.1 Mac 打包（`build.sh` 的实际行为）
+
+```sh
+./build.sh              # release 构建 → build/Luma.app（发布产物）
+./build.sh debug        # debug 构建 → build/debug/Luma.app
+./build.sh preview      # 增量编译 → build/preview/Luma.app，并装到 /Applications/Luma.app 重启
 swift run LumaCoreChecks
 swift run LumaContentChecks
 swift run LumaDataChecks
 ```
 
+**目录分工**：只有 release 写 `build/Luma.app`；`debug` / `preview` 各自写 `build/debug/`、`build/preview/`。发布包只能从 `build/Luma.app` 归档（`PACKAGE=1` 也只允许 release）。
+
 `build.sh` 的实际行为（按执行顺序）：
 
-1. `swift build -c <config> --product Luma`。
-2. 删除旧 `Luma.app`，重建 `Contents/MacOS` 与 `Contents/Resources`，拷贝可执行文件、`Info.plist`、`PkgInfo`。
-3. 拷贝 `AppIcon.icns`、`PrivacyInfo.xcprivacy`、`CloudIcons/*.png`、`Catalog/*.sqlite`、`Models/*`。
+1. `swift build -c <config> --product Luma`，每个架构单独编一次并校验产物路径里的 `Release` / `Debug` 与配置一致（防止拿到另一个配置的切片）。
+2. 删除旧包目录，`lipo -create` 合成通用二进制后 **`strip -x` 去符号**（必须在签名之前），再重建 `Contents` 并写入 `build-info.json`。
+3. 拷贝 `AppIcon.icns`、`PrivacyInfo.xcprivacy`、`CloudIcons/*.png`、`Models/*`（`SigLIP2*` 除外）；`Resources/Catalog/catalog.sqlite` **不随包内置**，由用户从菜单手动加载。
 4. ffmpeg：优先复制 `Vendor/ffmpeg-dv/{bin,lib}`（缺失则先跑 `Tools/build/make_vendor_runtime.sh` 现场生成），并附 `FFmpeg-VERSIONS.txt` 与 GPL `FFmpeg-NOTICE.txt`；没有 dv 运行时才下载静态 `ffmpeg` / `ffprobe` 到 `Vendor/ffmpeg` 并拷进 `Contents/Resources/bin/`。
 5. 签名：**先签内嵌 dylib，再签 ffmpeg / ffprobe，最后签外层 App**（hardened runtime 不允许未签名的嵌套可执行文件）。
 6. 可选打包与公证。
@@ -777,14 +810,34 @@ swift run LumaDataChecks
 | `PACKAGE=1` | 额外生成 `Luma-<CFBundleShortVersionString>-macOS.zip`（`ditto -c -k --keepParent`） |
 | `NOTARIZE=1` | 需要 `APPLE_ID` / `TEAM_ID` / `APP_PASSWORD`，`notarytool submit --wait` 后 `stapler staple` |
 
-`preview` 分支只做 `swift build -c release -Xswiftc -no-whole-module-optimization --product Luma`，把二进制覆盖到 `Luma.app/Contents/MacOS/Luma`，然后 `quit` + `open` 重启。它**不复制资源、不签名、不下载 ffmpeg**——改了 `Resources/` 或签名相关的东西必须跑完整构建。
+`preview` 分支只做 `swift build -c release -Xswiftc -no-whole-module-optimization --product Luma`，把二进制覆盖到 `build/preview/Luma.app/Contents/MacOS/Luma`（首次会从 `build/Luma.app` 复制一份作底），然后签名、同步到 `/Applications/Luma.app`、`quit` + `open` 重启。它**不复制资源、不打包 zip**——改了 `Resources/` 必须跑完整构建。
 
-版本号真源是 `Resources/Info.plist`：当前 `CFBundleShortVersionString 2.1.1`、`CFBundleVersion 9`。
+版本号真源是仓库根 `version.json`（`make bump VERSION=x.y.z` 写入 `Resources/Info.plist`、`Apps/project.yml`、
+两个 `build.gradle.kts`、`Directory.Build.props` 与 README 下载区；`make version-check` 逐端比对）。
 
-**两个已知的坑**：
+**打包体积的三条硬规则**：
 
-- `build.sh` 里 `Models/` 的排除条件是目录名 `SigLIP2`，而仓库里的实际目录叫 `SigLIP2Assets`，所以现在它会被打进包内。若要按注释的意图「按需下载、不内置」，需要同时改脚本与目录命名。
-- 出现 `error: input file '...' was modified during the build` 说明有另一个进程在写源码：等待后重试，**不要删 `.build`**。
+- **签名前必须 strip**：未去符号的通用二进制约 320MB，`strip -x` 后约 110MB；`build.sh` 已在 `lipo` 之后、签名之前处理主程序与小组件。
+- **SigLIP2 不内置**：`Resources/Models` 只拷 `YOLO11n`、`Places` 等轻量模型，`SigLIP2*` 一律跳过（目录名是 `SigLIP2Assets`，匹配要用通配）。
+- **两套 ffmpeg 按架构分目录**：Apple 芯片用 `Resources/bin` + `lib`（ffmpeg-full + libplacebo），Intel 用 `Resources/bin-x86_64`（静态包）。通用包会同时包含两者，这是体积的主要来源，属预期。
+
+**一个已知的坑**：出现 `error: input file '...' was modified during the build` 说明有另一个进程在写源码：等待后重试，**不要删 `.build`**。
+
+### 18.2 各端构建与调试
+
+| 端 | 编译 | 装 / 跑 | 依赖 |
+| --- | --- | --- | --- |
+| macOS | `make mac-build`（`PACKAGE=1 ./build.sh`） | `open build/Luma.app`（日常迭代用 `make mac-run`） | Xcode 27+ |
+| iPhone | `make ios`（`LumaMobile` scheme） | `make ios-run` | XcodeGen、iOS 27.2 模拟器 |
+| iPad | `make ios`（`LumaPad` scheme） | `simctl install` + `launch` | iPad 26.4 模拟器 |
+| Android 手机 | `make android` / `make android-release` | `./gradlew :mobile:installDebug` | JDK 17、Android SDK 35、AVD `luma-phone` |
+| Android TV | `make android` | `adb connect <IP>:5555 && adb install -r <apk>` | JDK 17、Android SDK 35 |
+| Windows | `make windows`（Mac 上 publish win-arm64） | 解压后 `Luma.Windows.Checks.exe serve <目录>` | .NET 9 SDK；目标机装 .NET 9 运行时 |
+
+- iOS 工程是生成物：改 `Apps/project.yml` 后跑 `make ios-project`，不要手改 `Luma.xcodeproj`。
+- Android `:core` 的 DTO 来自 `Generated/Contract/kotlin`：改契约后先跑 `python3 Tools/contract/gen_kotlin.py`，再编 Android。
+- Windows 只有 `Core` + `Checks`，没有 App 项目；对外产物口径见 [分发渠道](release/distribution.md) §4。
+- 端上冒烟：`make smoke-all`（api → 手机 → TV → iOS），单端脚本在 `Tools/dev/smoke_*.sh`。
 
 ---
 
@@ -794,13 +847,27 @@ swift run LumaDataChecks
 
 ### 19.1 运行
 
+多端仓库先跑门禁，再跑对应端的断言 / 冒烟：
+
 ```sh
+make gates                      # 版本号 / 电视清单 / 共享包边界 / 文档口径 / 契约生成物
+make verify                     # gates + Mac 编译 + 下面三组断言
 swift run LumaCoreChecks        # 纯算法：布局 / 转码 / 播放决策 / 字幕 / 导入规则
 swift run LumaContentChecks     # 内容契约：源语义 / 传输 / 播放协调 / 网络资源 / IPTV
 swift run LumaDataChecks        # 领域模型 + SQLite 读写
 swift run LumaAIChecks          # AI 能力契约：11 个能力 / 32 类 ref / 45 个动作 / URL 安全 / 预算
 echo $?                         # 0 = 全过；1 = 有断言失败
 ```
+
+端上测试：
+
+```sh
+make verify-full                # Android debug 两端 + :core 单测 + iOS 两 scheme
+make android-test               # :core 的 JVM 单测（RegionMatcher / 能力表）
+make smoke-all                  # /v1 → Android 手机 → Android TV → iOS 模拟器
+```
+
+按端的手工验收清单与「增量测试」口径见 [多端 QA 矩阵](release/qa-matrix.md)。
 
 AI 能力另有三层评测套件，共用 `Tests/LumaAIChecks/cards/l1.json` 的 20 张任务卡：
 

@@ -11,23 +11,42 @@
 - Swift 5.9，最低 macOS 14，SwiftPM（`Package.swift`），**无第三方依赖**，仅链接系统 `libsqlite3`。
 - UI 全部 SwiftUI；必须依赖 AppKit 能力时才 `import AppKit`（`NSOpenPanel`/`NSSavePanel`/`NSWorkspace`/`NSImage` 等）。
 - 不引入 Combine 之外的响应式框架；状态由 `LibraryStore`（`ObservableObject` + `@Published`）统一承载。
-- 不引入资源目录（`.xcassets`）；图标在 `Resources/AppIcon.icns`，由 `Tools/design/make_icon.swift` 绘制 1024 PNG 后用 `iconutil` 打包。
+- 不引入资源目录（`.xcassets`）；图标在 `Resources/AppIcon.icns`，由 `Tools/design/luma-icon.svg` 经 `Tools/design/render_icons.sh` 渲染 1024 PNG 后用 `iconutil` 打包，Android 与官网图标同一份源一起导出。
 - 界面语言为简体中文，代码注释使用中文。
+- **多端边界**：`Sources/LumaDomain` / `LumaContentCore` / `PlaybackCore` / `LumaCore` / `LumaSourceKit` 是 Mac / iPhone / iPad 共用层，改这里必须三端编译都过；Android 与 Windows 只吃 `Generated/Contract/` 生成物，**不允许手写第二份 DTO**。
+- **版本号只改 `version.json`**：用 `make bump VERSION=x.y.z`，不要手改 `Info.plist` / `project.yml` / `build.gradle.kts` / `Directory.Build.props`。
 
 ---
 
 ## 2. 构建与验证
 
 ```sh
-./build.sh debug     # 日常开发
-./build.sh           # release
-open Luma.app
+make gates           # 纯门禁：版本号 / 电视清单 / 共享包边界 / 文档口径 / 契约生成物
+make verify          # 提交前：gates + Mac 编译 + 三组 Swift 断言
+make verify-full     # 发版前：verify + Android 两端 + :core 单测 + iOS 两 scheme
+make mac-run         # 日常：增量编译 + 重启 Mac App
 ```
 
-- 产物固定为仓库根目录 `Luma.app`（可执行文件 `Luma`，bundle `com.baymax.luma`，显示名「拾光」）。不要修改 `build.sh` 中的产物名。
+### 多端编译矩阵
+
+| 目标 | 日常 | 提交 / 发版前 |
+| --- | --- | --- |
+| 纯门禁 | `make gates` | `make gates`（CI 也跑） |
+| Mac | `make mac-run` | `make verify` / `make mac-build` |
+| iPhone / iPad | `make ios` | `make verify-full` / `make ios-ipa` |
+| Android 手机 / TV | `make android` | `make android-release` + `make android-test` |
+| Windows（主机命令行） | `make windows` | 同上，产物 `build/Luma-<版本>-windows-arm64.zip` |
+
+- **改了共享层**（`LumaDomain` / `LumaContentCore` / `PlaybackCore` / `Contract`）：必须跑 `make verify-full`，不能只编 Mac。
+- 改了电视清单 / 台号 / 节目单：跑 `make gates`（301 台、台号唯一、首台 01）与 `make smoke-android-tv`。
+- **回看有两种来源**：源的 `catchup-source` 模板，以及央视官方 VOD（CCTV 1–17 / 5+，实现见 `Sources/LumaSourceKit/TV/TVCNTVCatchUp.swift`）。判断「可回看」必须走 `TVCNTVCatchUp.canCatchUp`（macOS 侧再包一层 `IPTVBrowserModel.canCatchUp`），不要再各自判断 `catchUpSource`。央视只有带 `vid` 的档才有回放，所以打开节目单 / 回看页要先预热（macOS `prefetchCNTVCatchup(on:)`、iOS `TVCNTVCatchUp.vodStarts`），否则角标会不准。
+- 端上验收清单见 [多端 QA 矩阵](docs/release/qa-matrix.md)。
+- 产物固定为 `build/Luma.app`（可执行文件 `Luma`，bundle `com.baymax.luma`，显示名「拾光」）。不要修改 `build.sh` 中的产物名与目录。
+- **`build/Luma.app` 只属于 release 构建**：`./build.sh preview` 写 `build/preview/Luma.app`，`./build.sh debug` 写 `build/debug/Luma.app`。不要再把预览/调试包写回 `build/Luma.app`——历史上预览覆盖发布包，导致发出去的「release」其实是 arm64 单架构开发包。
+- 每个包都带 `Contents/Resources/build-info.json`（`configuration` / `architectures` / `commit` / `builtAt`），验收前先读它确认身份。
 - 只改代码不跑构建 = 未完成。每次交付前至少保证：
-  1. `./build.sh debug` 退出码为 0；
-  2. `open Luma.app` 后进程存活（不闪退）；
+  1. `make verify` 退出码为 0；
+  2. `open build/Luma.app` 后进程存活（不闪退）；
   3. 手动走一遍被改动的界面路径。
 - 纯逻辑（布局、档位等）改动需跑 `swift run LumaCoreChecks`；内容契约 / 数据层改动分别跑 `swift run LumaContentChecks` / `swift run LumaDataChecks`。断言失败会以非零码退出。命令行工具链没有 XCTest，新增纯逻辑优先放进对应库（`Sources/LumaCore` 等），断言写进 `Tests/<target>/Checks<领域>.swift` 并在该 target 的 `main.swift` 注册；写法见 `docs/development.md` §19。
 - AI 能力 / 提示词 / 工具定义 / 动作注册表改动需跑 `swift run LumaAIChecks`（L0 契约）与 `--suite l1` / `--suite l2`（任务卡与金牌轨迹，均离线）。`--suite l3` 是模型在环，需要 `LUMA_L3_BASE_URL` / `LUMA_L3_API_KEY` / `LUMA_L3_MODEL`，未配置时 exit 2；评测产物写 `build/ai_eval/`，不提交，也不要把真实 Key 写进仓库或文档。
@@ -40,6 +59,7 @@ open Luma.app
 ### 发布包：双架构与内置能力（必须保持一致）
 
 - 默认出通用二进制：`ARCHS="arm64 x86_64"`，逐架构 `swift build --triple <arch>-apple-macosx14.0` 后 `lipo -create`；只在本机调试时才用 `ARCHS=arm64 ./build.sh release`。
+- 主程序与小组件在 `lipo` 后用 `strip -x` 去符号（签名之前）：不去符号的通用包会多出约 200MB。
 - 系统要求：macOS 14.0 或更高；Apple 芯片与 Intel 芯片共用同一份包。
 - 已内置，用户无需另行安装：
   - FFmpeg / ffprobe：Apple 芯片在 `Contents/Resources/bin` + `lib`（ffmpeg-full + libplacebo + MoltenVK，支持杜比视界 RPU 映射）；Intel 芯片在 `bin-x86_64`（静态包，含 zscale，不含 libplacebo，杜比视界 P5 退回普通映射）。运行时由 `VideoSupport` 按 `#if arch(x86_64)` 选目录，**不要**跨架构回退。
@@ -523,13 +543,16 @@ SwiftUI View ──读取 @Published / 调用方法──▶ LibraryStore ──
 - **端侧模型输入**：`Resources/Models/SigLIP2/ImageEncoder.mlmodelc` 的输入已从 `ImageType` 改为 MultiArray `[1,3,256,256]`（RGB，0…255），`YOLO11n` 同理（640×640）。Core ML 的 ImageType 通道会把像素归一化到 0…1，再叠加模型图内的 `x/127.5-1` 预处理会得到近乎全黑的输入；不要在 Swift 里改回 `MLFeatureValue(pixelBuffer:)`。
 - **标签向量必须同运行时生成**：`tag_embeddings.bin` 由本机 Swift 文本编码器生成，必须与图像编码器使用同一运行时；修改 `tags.json` 的提示词后要用 Swift 侧重新生成。用 Python coremltools 生成会与本机 Core ML 数值偏差（余弦约 0.8），导致标签几乎全部丢失。
 - **境外逆地理编码**：`CLGeocoder` 在国内网络下只对中国大陆坐标返回结果，境外坐标（东京、暹粒等）统一报 `kCLErrorDomain 8`。`WorldCityIndex` 用 `Resources/Models/Places/world-cities.json`（GeoNames cities15000，CC BY 4.0）按最近城市兜底；不要把这个离线兜底改成联网服务，也不要把坐标上传到第三方。
-- **模型打包**：`build.sh` 会把 `Resources/Models` 复制到 `Luma.app/Contents/Resources/Models`；模型约 373MB，注意不要提交临时脚本或未使用的模型文件。
+- **模型打包**：`build.sh` 只把 `Resources/Models` 里的轻量模型（`YOLO11n`、`Places`、清单与许可，约 6MB）复制到 `build/Luma.app/Contents/Resources/Models`；`SigLIP2*`（约 15MB）一律跳过，由用户在设置里按需下载。不要把这个排除删掉。
 
 ---
 
 ## 15. 提交前检查清单
 
-- [ ] `./build.sh debug` 通过，`open Luma.app` 正常启动
+- [ ] `make verify` 通过，`open build/Luma.app` 正常启动
+- [ ] 动了共享层 / Android / iOS 代码：`make verify-full` 通过（或说明为什么没跑）
+- [ ] 动了电视清单 / 台号 / 节目单：`make gates` 通过，Apple 端导入的是同一份分享包
+- [ ] 动了契约（`// @wire`）：`gen_kotlin.py` / `gen_csharp.py` 已重新生成，无 `--check` 漂移
 - [ ] 改动涉及的三类范围（本地图库 / 系统图库 / 网盘）权限行为正确
 - [ ] 主机不可达时，本端网络源入口与播放仍然可用（见 §3「主机可选与网络源直连」）
 - [ ] 修改过的数据在重启后仍然存在（`save()` / schema 迁移验证）
@@ -538,7 +561,8 @@ SwiftUI View ──读取 @Published / 调用方法──▶ LibraryStore ──
 - [ ] 胶囊 / 卡片使用 `LumaSurfaces` 的 token 与组件（见 §18），没有手写描边宽度、内边距与胶囊组合
 - [ ] 新增快捷键已同步快捷键面板与 README
 - [ ] README / AGENTS 与实际实现一致（功能、限制、文件职责）
-- [ ] 打包相关改动（架构 / 内置 ffmpeg / 系统要求）已同步 `Resources/Install-README.txt` 与 README「下载与系统要求」
+- [ ] 打包相关改动（架构 / 内置 ffmpeg / 系统要求）已同步 `Resources/Install-README.txt` 与 README「支持的端」
+- [ ] 版本相关改动走 `make bump`，`make version-check` 通过
 - [ ] 无新增编译警告（尤其未使用变量、Sendable 捕获）
 - [ ] 未提交临时脚本、调试输出、密钥或大文件
 
@@ -546,8 +570,10 @@ SwiftUI View ──读取 @Published / 调用方法──▶ LibraryStore ──
 
 ## 16. 文档维护
 
-- `README.md`：产品能力、构建方式、目录结构、图库结构、快捷键、已知限制。**功能变化必须同步**。
+- `README.md`：多端支持矩阵、各端安装、产品能力、构建 / 测试 / 发版入口。**功能变化与端状态变化必须同步**。
 - `AGENTS.md`（本文件）：架构不变量、编码规范、流程与清单。新增架构级约定时同步更新。
+- `docs/release/`：版本策略、发版 Runbook、分发渠道、QA 矩阵。发版流程变化必须同步这四份。
+- `docs/development.md`：目录结构、分层、构建矩阵、测试与发布细节。
 - `docs/design/website-design-rules-2026-11.md`：官网（`website/`）设计与明暗规则，已从 `docs/ui-design-system.md` 抽离；重做或改官网前必读，默认浅色、深色由用户选择，不套用 App 的 UI token。
 - 文档中的路径、类名、命令必须与代码一致；重构后若改名，先改代码再改文档，并在同一次改动中完成。
 
@@ -609,3 +635,51 @@ SwiftUI View ──读取 @Published / 调用方法──▶ LibraryStore ──
 - 卡片与胶囊改动后跑一次 `python3 Tools/dev/ui_perf.py --scenes grid-square --seconds 3`，确认没有把材质或投影加到列表行里。
 
 **文档**：`docs/ui-design-system.md` §11 是完整规范；胶囊 / 卡片迁移进度记录在 `docs/architecture/refactor-status-2026-11.md` §H。
+
+---
+
+## 19. Android TV 模拟器（强制）
+
+**唯一启动方式**：从终端以独立进程启动，不要挂在 IDE / 自动化会话的 shell 上。shell 退出会把模拟器一起带走，窗口变成「僵尸画面」，键盘和鼠标全部无响应。
+
+```bash
+export ANDROID_SDK_ROOT=/usr/local/share/android-commandlinetools
+export ANDROID_HOME=$ANDROID_SDK_ROOT
+exec $ANDROID_SDK_ROOT/emulator/emulator -avd luma-tv
+```
+
+- AVD：`luma-tv`（1920×1080，日常验证）；`luma-tv-4k`（`tv_4k` profile，面板 3840×2160，只用于解码 / 上采样抽查）。
+- `luma-tv-4k` 实测：`wm size` 仍是 `Physical 3840x2160 / Override 1920x1080`，TV 框架把 UI 锁在 1080p（真机同样如此）。**不要按 4K 布局做适配**，4K 只影响面板与解码链路。
+- 改了分辨率或 `hw.keyboard` 之后必须冷启动：追加 `-no-snapshot-load`。
+- 人工验证不要加 `-no-window`；纯自动化可以加。
+- 关闭用 `adb emu kill`，确认 `adb devices` 已空再重开。不要对着残留窗口继续操作。
+
+**AVD 必须项**（`~/.android/avd/<name>.avd/config.ini`）
+
+- `hw.keyboard=yes`：默认模板是 `no`，宿主键盘映射不可靠。
+- 分辨率成对改：1080p = `hw.lcd.width=1920` / `height=1080` / `density=320`。4K 不要手改 `hw.lcd`，必须用 `avdmanager create avd -d tv_4k` 生成（`hw.device.name=tv_4k`，3840×2160 / density 640），手改会被 TV 框架覆盖回 1080p。
+- 4K 启动：`emulator -avd luma-tv-4k -no-audio`。UI 仍是 1080p，别用它做布局验证。
+
+**操作映射**
+
+- 方向键 = D-pad；`Enter` = OK；数字键 = 直播直选台号。
+- Home：Mac 键盘用 `fn + ←`，或 `adb shell input keyevent 3`。模拟器窗口没有独立的 Home / OK 按钮，OK 就是 `Enter`。
+- 声音：**不要给模拟器加 `-no-audio`**，否则整机无声；宿主机音量单独检查。
+- 模拟器音量（实测 2026-12-10）：`adb shell cmd media_session volume --stream 3 --set 15` **不生效**（回读仍是 5）。有效做法是发音量键：`adb shell input keyevent 24`（+）/ `25`（-），连按到 `cmd media_session volume --stream 3 --get` 回读 15。`settings put system volume_music_speaker 15` 也不生效。
+- 设备侧 `Esc` 是 `KEYCODE_ESCAPE`，`MainActivity` 已转成返回；实测 `adb shell input keyevent 111` 能弹出退出确认，说明 App 侧没问题。**宿主 Esc 会被模拟器自己吃掉**，所以窗口里按 Esc 没反应；用 `F1` = 返回、`F2` = 我的、`F3` = 回桌面（已在 `MainActivity.dispatchKeyEvent` 里映射）。
+- 鼠标点击：App 内已支持点按（信号源行、节目单行、频道行、右上角「我的」都能点）。验证用 `adb shell input tap x y`，坐标是**物理 1920×1080**；`screencap` 出来的图是 1024×576，按 ×1.875 换算。
+- TV AVD 默认 `hw.screen=no-touch`（`getevent` 里只有 `qwerty2` / `gpio-keys`，没有触摸设备），宿主鼠标点不出触摸事件。需要鼠标点就用 `adb shell input tap`，或把 `hw.screen` 改成 `touch` 后冷启动。**Google TV / Leanback 系统桌面本来就不响应鼠标**，不是故障。
+- 窗口标题应为 `Android Emulator - luma-tv:5554`。窗口无响应时先确认 qemu 进程还活着，再把该进程置前，不要在旧窗口上继续点。
+
+**启动后自检**
+
+```bash
+adb devices                              # emulator-5554  device
+adb shell getprop sys.boot_completed     # 1
+adb shell wm size                        # 1920x1080 或 3840x2160
+adb shell pm list packages | grep luma
+```
+
+- 装包：`adb install -r tv/build/outputs/apk/debug/tv-debug.apk`
+- 启动：`adb shell am start -n ai.luma.android.tv/.MainActivity`
+- 打不开先看 `adb logcat -d | grep -i luma`，不要靠猜。

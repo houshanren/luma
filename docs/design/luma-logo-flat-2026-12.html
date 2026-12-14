@@ -1,0 +1,244 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>拾光 Luma · 扁平色彩方案</title>
+<style>
+  :root{
+    --ink:#232430; --paper:#F6F3EC; --bg:#EFEBE2;
+    --dim:rgba(35,36,48,.60); --faint:rgba(35,36,48,.38); --line:rgba(35,36,48,.10);
+    --amber:#E89628; --coral:#E45B41; --violet:#6440DA;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html{-webkit-font-smoothing:antialiased}
+  body{background:var(--bg); color:var(--ink); padding:60px 40px 92px;
+    font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Helvetica Neue",sans-serif}
+  .wrap{max-width:1180px; margin:0 auto}
+
+  .eyebrow{display:inline-flex; align-items:center; gap:8px; padding:7px 14px; border-radius:999px;
+    border:1px solid var(--line); background:rgba(255,255,255,.72); font-size:12px; letter-spacing:.06em; color:var(--dim)}
+  .eyebrow i{width:6px;height:6px;border-radius:50%;background:var(--ink);display:block}
+  h1{font-size:42px; line-height:1.15; letter-spacing:-.025em; font-weight:600; margin:22px 0 14px}
+  .lede{font-size:14.5px; line-height:1.9; color:var(--dim); max-width:800px}
+  .lede b{color:var(--ink); font-weight:600}
+
+  .grid{display:grid; grid-template-columns:repeat(2,1fr); gap:22px; margin-top:38px}
+  @media (max-width:860px){body{padding:38px 20px 70px}.grid{grid-template-columns:1fr}h1{font-size:31px}}
+
+  .card{border:1px solid var(--line); border-radius:24px; padding:24px 24px 22px; background:rgba(255,255,255,.86);
+    box-shadow:0 1px 2px rgba(35,36,48,.05), 0 18px 40px -30px rgba(35,36,48,.4)}
+  .card-head{display:flex; align-items:baseline; gap:10px; margin-bottom:18px}
+  .key{font-size:11px; font-weight:700; letter-spacing:.1em; color:#fff; background:var(--ink);
+    border-radius:6px; padding:3px 8px}
+  .card-head h2{font-size:16px; font-weight:600}
+  .card-head small{font-size:11px; color:var(--faint); letter-spacing:.1em; text-transform:uppercase}
+
+  .stage{display:flex; align-items:center; gap:22px; margin-bottom:16px}
+  .hero-icon{width:128px;height:128px;flex:none;border-radius:28px;
+    box-shadow:0 14px 28px -16px rgba(35,36,48,.5), 0 0 0 1px rgba(35,36,48,.07)}
+  .sizes{display:flex; align-items:flex-end; gap:16px}
+  .sizes figure{display:flex; flex-direction:column; align-items:center; gap:7px}
+  .sizes img{border-radius:22.5%; box-shadow:0 5px 12px -6px rgba(35,36,48,.45), 0 0 0 1px rgba(35,36,48,.06)}
+  .sizes figcaption{font-size:9.5px; color:var(--faint); font-variant-numeric:tabular-nums}
+
+  .ladder{display:flex; align-items:flex-end; gap:32px; flex-wrap:wrap; border:1px solid var(--line);
+    border-radius:22px; padding:26px 30px; background:rgba(255,255,255,.84)}
+  .ladder figure{display:flex; flex-direction:column; align-items:center; gap:9px}
+  .ladder img{border-radius:22.5%; box-shadow:0 8px 20px -12px rgba(35,36,48,.45), 0 0 0 1px rgba(35,36,48,.06)}
+  .ladder figcaption{font-size:9.5px; color:var(--faint); font-variant-numeric:tabular-nums}
+  .ladder .hint{font-size:11.5px; color:var(--dim); margin-left:auto; max-width:260px; line-height:1.7}
+
+  .swatches{display:flex; gap:8px; margin-bottom:14px; flex-wrap:wrap}
+  .sw{display:flex; align-items:center; gap:6px; font-size:10.5px; color:var(--dim);
+    border:1px solid var(--line); border-radius:999px; padding:4px 10px 4px 6px; background:rgba(246,243,236,.9)}
+  .sw i{width:12px;height:12px;border-radius:4px;display:block}
+
+  dl{font-size:12.5px; line-height:1.8}
+  dt{color:var(--faint); font-size:10.5px; letter-spacing:.14em; margin-bottom:3px}
+  dd{color:var(--dim); margin-bottom:11px}
+  dd:last-child{margin-bottom:0}
+  dd b{color:var(--ink); font-weight:600}
+
+  section{margin-top:66px}
+  h2{font-size:20px; font-weight:600; letter-spacing:-.01em; margin-bottom:6px}
+  .note{font-size:12.5px; line-height:1.8; color:var(--dim); margin-bottom:22px; max-width:760px}
+
+  table{width:100%; border-collapse:collapse; font-size:12.5px; background:rgba(255,255,255,.84);
+    border:1px solid var(--line); border-radius:16px; overflow:hidden}
+  th,td{text-align:left; padding:12px 16px; border-bottom:1px solid var(--line); vertical-align:top}
+  th{font-size:10.5px; letter-spacing:.12em; color:var(--faint); font-weight:500; background:rgba(246,243,236,.75)}
+  tr:last-child td{border-bottom:none}
+  td b{font-weight:600}
+
+  .tv{border:1px solid var(--line); border-radius:18px; overflow:hidden; background:#fff;
+    box-shadow:0 1px 2px rgba(35,36,48,.05), 0 24px 50px -34px rgba(35,36,48,.4)}
+  .tv img{display:block; width:100%; height:auto}
+  .tvmeta{display:flex; justify-content:space-between; padding:13px 18px; border-top:1px solid var(--line);
+    font-size:11.5px; background:rgba(246,243,236,.65)}
+  .tvmeta span{color:var(--faint); font-variant-numeric:tabular-nums}
+
+  .pick{display:grid; grid-template-columns:repeat(3,1fr); gap:18px}
+  @media (max-width:860px){.pick{grid-template-columns:1fr}}
+  .pick div{border:1px solid var(--line); border-radius:18px; padding:20px 22px; background:rgba(255,255,255,.84)}
+  .pick h4{font-size:13px; font-weight:600; margin-bottom:8px}
+  .pick p{font-size:12.5px; line-height:1.8; color:var(--dim)}
+  .pick p b{color:var(--ink)}
+
+  footer{margin-top:42px; font-size:11.5px; color:var(--faint); line-height:1.8}
+  footer code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace; font-size:11px;
+    background:rgba(35,36,48,.06); padding:2px 7px; border-radius:6px; color:var(--dim)}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <div class="eyebrow"><i></i>FLAT COLOR · 同一枚形，四套用色</div>
+  <h1>把颜色收掉：一枚墨色，最多一个强调色</h1>
+  <p class="lede">
+    之前的问题不在图形，在用色：光谱渐变 + 光晕 + 多层透明，适合做 KV，不适合做要缩到 26px 的图标。
+    这里同一个「一条光带」换成 <b>无渐变、无光晕</b> 的四套方案：单色、单色+强调色、四色平涂、反白。
+  </p>
+
+  <div class="grid">
+
+    <article class="card">
+      <div class="card-head"><span class="key">A</span><h2>单色墨</h2><small>Mono</small></div>
+      <div class="stage">
+        <img class="hero-icon" src="luma-logo-2026-12/u-flat-mono.svg" alt="单色">
+        <div class="sizes">
+          <figure><img src="luma-logo-2026-12/u-flat-mono.svg" width="64" height="64" alt=""><figcaption>64</figcaption></figure>
+          <figure><img src="luma-logo-2026-12/u-flat-mono.svg" width="40" height="40" alt=""><figcaption>40</figcaption></figure>
+          <figure><img src="luma-logo-2026-12/u-flat-mono.svg" width="26" height="26" alt=""><figcaption>26</figcaption></figure>
+        </div>
+      </div>
+      <div class="swatches">
+        <span class="sw"><i style="background:#232430"></i>墨 #232430</span>
+        <span class="sw"><i style="background:#F6F3EC"></i>纸 #F6F3EC</span>
+      </div>
+      <dl>
+        <dt>为什么成立</dt><dd>一个颜色就能讲完「轨 → 帧 → 播放 → 波」，靠粗细与留白分层。</dd>
+        <dt>适用</dt><dd>菜单栏、关于页、浅色 App 图标；也最耐时间。</dd>
+      </dl>
+    </article>
+
+    <article class="card">
+      <div class="card-head"><span class="key">B</span><h2>墨 + 琥珀</h2><small>Duo</small></div>
+      <div class="stage">
+        <img class="hero-icon" src="luma-logo-2026-12/u-flat-duo.svg" alt="双色">
+        <div class="sizes">
+          <figure><img src="luma-logo-2026-12/u-flat-duo.svg" width="64" height="64" alt=""><figcaption>64</figcaption></figure>
+          <figure><img src="luma-logo-2026-12/u-flat-duo.svg" width="40" height="40" alt=""><figcaption>40</figcaption></figure>
+          <figure><img src="luma-logo-2026-12/u-flat-duo.svg" width="26" height="26" alt=""><figcaption>26</figcaption></figure>
+        </div>
+      </div>
+      <div class="swatches">
+        <span class="sw"><i style="background:#232430"></i>墨 #232430</span>
+        <span class="sw"><i style="background:#EF6A2E"></i>琥珀 #EF6A2E</span>
+      </div>
+      <dl>
+        <dt>为什么成立</dt><dd>只把「光」的那一笔（播放/光的核心）留给强调色，其余全部收墨，视觉重量集中。</dd>
+        <dt>适用</dt><dd>主图标首选：既有品牌色，又不依赖渐变。</dd>
+      </dl>
+    </article>
+
+    <article class="card">
+      <div class="card-head"><span class="key">C</span><h2>四色平涂</h2><small>Four</small></div>
+      <div class="stage">
+        <img class="hero-icon" src="luma-logo-2026-12/u-flat-four.svg" alt="四色">
+        <div class="sizes">
+          <figure><img src="luma-logo-2026-12/u-flat-four.svg" width="64" height="64" alt=""><figcaption>64</figcaption></figure>
+          <figure><img src="luma-logo-2026-12/u-flat-four.svg" width="40" height="40" alt=""><figcaption>40</figcaption></figure>
+          <figure><img src="luma-logo-2026-12/u-flat-four.svg" width="26" height="26" alt=""><figcaption>26</figcaption></figure>
+        </div>
+      </div>
+      <div class="swatches">
+        <span class="sw"><i style="background:#E89628"></i>琥珀</span>
+        <span class="sw"><i style="background:#E45B41"></i>珊瑚</span>
+        <span class="sw"><i style="background:#6440DA"></i>紫</span>
+        <span class="sw"><i style="background:#0B7DB8"></i>青</span>
+      </div>
+      <dl>
+        <dt>为什么成立</dt><dd>四个纯色各管一件事（时间 / 图片 / 视频 / 直播），像四色风车那样靠色块分区，不用渐变。</dd>
+        <dt>适用</dt><dd>官网、引导页、发布会；做主图标会偏花，需谨慎。</dd>
+      </dl>
+    </article>
+
+    <article class="card">
+      <div class="card-head"><span class="key">D</span><h2>反白</h2><small>Reversed</small></div>
+      <div class="stage">
+        <img class="hero-icon" src="luma-logo-2026-12/u-flat-solid.svg" alt="反白">
+        <div class="sizes">
+          <figure><img src="luma-logo-2026-12/u-flat-solid.svg" width="64" height="64" alt=""><figcaption>64</figcaption></figure>
+          <figure><img src="luma-logo-2026-12/u-flat-solid.svg" width="40" height="40" alt=""><figcaption>40</figcaption></figure>
+          <figure><img src="luma-logo-2026-12/u-flat-solid.svg" width="26" height="26" alt=""><figcaption>26</figcaption></figure>
+        </div>
+      </div>
+      <div class="swatches">
+        <span class="sw"><i style="background:#FFFFFF;border:1px solid rgba(35,36,48,.15)"></i>白</span>
+        <span class="sw"><i style="background:#2A2B36"></i>深墨 #2A2B36</span>
+        <span class="sw"><i style="background:#FFC46B"></i>琥珀高光</span>
+      </div>
+      <dl>
+        <dt>为什么成立</dt><dd>深底白线是电视与深色系统界面最稳的一种，缩到 26px 也不散。</dd>
+        <dt>适用</dt><dd>Android TV 启动器、深色 Dock、视频片头。</dd>
+      </dl>
+    </article>
+
+  </div>
+
+  <section>
+    <h2>≤32px 专用小图</h2>
+    <p class="note">26px 时叠帧和细波会糊成一团，所以单独出一版：去掉残影、框加粗、播放键放大，只留「框 + 箭头 + 两道波」三件东西；30px 以上才用带叠帧的完整版。</p>
+    <div class="ladder">
+      <figure><img src="luma-logo-2026-12/u-flat-duo.svg" width="64" height="64" alt=""><figcaption>64 · 完整版</figcaption></figure>
+      <figure><img src="luma-logo-2026-12/u-flat-small.svg" width="40" height="40" alt=""><figcaption>40 · 小图版</figcaption></figure>
+      <figure><img src="luma-logo-2026-12/u-flat-small.svg" width="32" height="32" alt=""><figcaption>32 · 小图版</figcaption></figure>
+      <figure><img src="luma-logo-2026-12/u-flat-small.svg" width="26" height="26" alt=""><figcaption>26 · 小图版</figcaption></figure>
+      <figure><img src="luma-logo-2026-12/u-flat-small.svg" width="20" height="20" alt=""><figcaption>20 · 小图版</figcaption></figure>
+      <p class="hint">26px 仍然能读出「方框 + 向右的箭头 + 两道波」，是这套形能当图标用的底线。</p>
+    </div>
+  </section>
+
+  <section>
+    <h2>大品牌基本都这么做</h2>
+    <p class="note">共同点不是「好看」，而是克制：颜色少、平涂、形状优先于质感。</p>
+    <table>
+      <thead><tr><th>产品</th><th>用色</th><th>手法</th></tr></thead>
+      <tbody>
+        <tr><td><b>Apple 照片</b></td><td>八色</td><td>纯色花瓣，无渐变、无光晕</td></tr>
+        <tr><td><b>Google 照片</b></td><td>四色</td><td>四色风车，一瓣一色，等分</td></tr>
+        <tr><td><b>Netflix</b></td><td>单色红</td><td>纯字形，不加任何装饰</td></tr>
+        <tr><td><b>YouTube</b></td><td>单色红 + 白</td><td>红色圆角矩形 + 白色符号</td></tr>
+        <tr><td><b>Spotify</b></td><td>单色绿</td><td>深底 + 绿符号，纯平</td></tr>
+        <tr><td><b>微信</b></td><td>单色绿</td><td>两个对话气泡，纯平</td></tr>
+        <tr><td><b>Instagram</b></td><td>单向渐变</td><td>少数例外，但只走一个方向、一个色相带</td></tr>
+      </tbody>
+    </table>
+  </section>
+
+  <section>
+    <h2>配套的电视横幅（扁平版）</h2>
+    <p class="note">字标也用单色，和图标同一套规则：不加渐变、不加投影。</p>
+    <div class="tv">
+      <img src="luma-logo-2026-12/banner-u-flat.svg" alt="扁平横幅">
+      <div class="tvmeta"><b>一条光带 · 扁平版 · 拾光 / LUMA</b><span>1280 × 720 → 320×180 / 480×270 / 640×360</span></div>
+    </div>
+  </section>
+
+  <section>
+    <h2>建议</h2>
+    <div class="pick">
+      <div><h4>主图标</h4><p>用 <b>B 墨 + 琥珀</b>。一个品牌色只点在「光」上，其余收墨，缩到 26px 也不脏。</p></div>
+      <div><h4>需要讲多形态</h4><p>用 <b>C 四色</b>，但只放在官网 / 引导页 / 发布会这类大尺寸场景，不放进 App 图标。</p></div>
+      <div><h4>电视与深色</h4><p>用 <b>D 反白</b>。电视启动器与深色 Dock 上最稳，和 B 共用同一套几何。</p></div>
+    </div>
+  </section>
+
+  <footer>
+    源文件：<code>u-flat-mono.svg</code> · <code>u-flat-duo.svg</code> · <code>u-flat-four.svg</code> · <code>u-flat-solid.svg</code> · <code>banner-u-flat.svg</code>，都在 <code>docs/design/luma-logo-2026-12/</code>。
+  </footer>
+
+</div>
+</body>
+</html>

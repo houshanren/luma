@@ -563,32 +563,34 @@ struct GalleryView: View {
                         }
                     }
                 }
-                ToolbarItem(placement: .principal) {
-                    // 频道页的舱体已经钉在标题栏左侧，中区留空，避免出现两枚控制台。
-                    if !isHubBarScope, !isCatalogScope, !isTorrentScope {
-                        principalBarContent
-                    }
-                }
                 // 注意：不要用 ToolbarSpacer / 条件分支包工具栏项——会在 SwiftUI 重建工具栏时
                 // 触发 refcount 崩溃（EXC_BAD_ACCESS）。右侧位置靠下面的搜索项自己撑宽。
-                ToolbarItemGroup(placement: .primaryAction) {
-                    if isCatalogScope {
-                        // 与网络影院站点页同一套顶栏：助手入口已并进统一搜索框，
-                        // 右侧不再单放星标；搜索（照片 / 影片 / 频道 / 资源）保持常驻。
-                        EmptyView()
-                    } else if isTorrentScope {
-                        // 磁力任务页是整页列表，照片相关的动作胶囊全部让位。
-                        EmptyView()
-                    } else {
-                        primaryActionToolbarContent
+                ToolbarItem(placement: .primaryAction) {
+                    // 用单一 ToolbarItem 而不是 ToolbarItemGroup：
+                    // 组会把后续的搜索项一起拖进标题区按左对齐摆，宽窗口下右侧空一大块。
+                    HStack(spacing: 8) {
+                        // 分组 / 上下文胶囊原本放在 .principal：系统会把中区项后面的
+                        // primaryAction 项一起按左对齐排，宽窗口下搜索框就不贴右边了。
+                        // 并进右侧组，整排才会跟着窗口右沿走。
+                        if !isHubBarScope, !isCatalogScope, !isTorrentScope {
+                            principalBarContent
+                        }
+                        if isCatalogScope {
+                            EmptyView()
+                        } else if isTorrentScope {
+                            EmptyView()
+                        } else {
+                            primaryActionToolbarContent
+                        }
                     }
                 }
                 ToolbarItem(placement: .primaryAction) {
-                    // 搜索 + 问 AI 是固定组合：单独成一项，系统会把 primaryAction 组钉在右端。
+                    // 搜索 + 问 AI 是固定组合：单独成一项，系统会把 primaryAction 项钉在右端。
                     // 不要再套 Spacer + maxWidth 撑宽：工具栏按理想宽度分配位置，
                     // 无限宽的项在窗口变窄时会被整条挤没，留下右侧一大块空白。
                     if !isPlacesScope && !isMapScope {
                         gallerySearchField
+                            .fixedSize()
                     }
                 }
             }

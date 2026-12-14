@@ -731,7 +731,6 @@ extension GalleryView {
 
             SearchAISegment(query: store.searchText, showsDivider: false)
         }
-        .frame(maxHeight: .infinity)
     }
 
     /// 影院顶栏搜索：与放映机控制台同一套内嵌屏质感，浅色下换成香槟白屏。

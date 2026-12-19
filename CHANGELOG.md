@@ -2,38 +2,85 @@
 
 本文件记录拾光 Luma 面向用户的版本变更；完整发布说明见 [Releases](https://github.com/houshanren/luma/releases)。
 
-## 2.4.1（2026-12-14）
+## 2.4.0（2026-12-19）
 
-2.4.0 的图标定版，并补齐之前没接上的端。
+2.3.0 是「一台 Mac 把事做完」，2.4.0 是「六端都能自己做事」。主线两件：**端从 1 个扩到 6 个**（macOS / iPhone / iPad / Android 手机 / Android TV / Windows 主机），**品牌整套换新**（图标、电视横幅、官网、开屏动画）。六端共用同一套源格式、播放内核与能力位，主机离线时各端仍能直连自己的源。
+
+### 新增：Android TV（客厅端）
+
+- 直播：频道墙与分组、按 `tvg-chno` 排台号；左侧四块面板互斥——频道 / 节目单 / 节目指南 / 信号源，D-pad 全路径可达。
+- 节目指南（7 天）：左栏按「我的关注 → 当前频道（电视台 logo）→ 此刻在播 → 赛事 / 电视剧 / 电影 / 综艺 / 纪实 / 新闻 / 少儿」排列，默认落在当前频道的节目单；已播且不可回看的自动过滤，不显示「其他」分类；行高收到 40dp，正在播的进度直接画在行分隔线上；日期条选中即换天，最左再按 ← 回到左栏。
+- 节目指南的加载：跨天数据改为**流式**——当前台与关注台优先扫描，按 16 台一批推进，首批立即出内容，之后 50% / 80% 各补一版；未完成时显示骨架与「已收到 N 档」，不再空白等整表。
+- 回看与排期：`catchup-*` 模板 + 探测，22 台用显式回看模板（带 UA），其余走 `playseek` 兜底且只认 VOD 形态，避免把滑窗直播当成回看；开播提醒、录制一并进面板。
+- 多线路：信号源面板逐线路换线 / 屏蔽 / 测速；卡顿判定 2s×3 次、120s 窗口、45s 预热，冻结 12s 给两次回边缘机会，分片连续两段 ≥15s 才换线。
+- 影院：海报墙、详情、演职员、搜索、榜单；豆瓣 / TMDB / 爱奇艺 / 优酷 / 哔哩哔哩 元数据，源偏好与测速，NAS 归档与投屏。
+- 本地影院：SMB / 网盘 / 本机目录只读浏览与播放。
+- 其它：开屏动画按新品牌重画（3.2 秒：碎片飞入 → 浅色相纸落定 → 墨框落下 → 光带点亮）、遥控器拼音输入法、全局搜索、屏保时钟、手机扫码配对填配置、系统桌面 Play Next 行。
+- 台标：内置 224 张本地台标（`台号-台名.png`），首次使用复制到 `files/logos`，之后断网、换源都还在。
+
+### 新增：Android 手机
+
+- 影院 / 资源 / 电视 / 我的 四页签；本地源、网盘与上传队列；IPTV 直播、回看与节目单；手机当电视遥控器。
+- Material You 取色，深浅色与强调色跟随系统。
+
+### 新增：iPhone / iPad
+
+- iPad 拆成独立 target，与 iPhone 共用 `LumaMobileUI` 一套界面：节目单网格（`PadEPGGrid`）、收藏（`PadFavoritesView`）、本地影院（`PadLocalCinemaView`）。
+- 影院：频道首屏与推荐轮播、上下融合；详情页演职员与剧集解析修复；TMDB 命中缓存加锁，超时 / 断网不再写成「没有」；豆瓣查询前统一标题归一，去掉 Cookie 硬门槛。
+- 小组件：主 App 与扩展补 App Group（`group.ai.luma.shared`），真机四个小组件才读得到共享快照。
+- 其它：助手页、动态页、弹幕、全局搜索、技能码、上传、开播提醒、配对。
+
+### 新增：Windows 主机（建设中）
+
+- `Luma.Windows`（Core / App / Checks）：`/v1` 主机能力与 `serve` / `self` 两个命令、`HostServer` 与 `LocalLibrary`、`Directory.Build.props` 版本真源；产物为 win-arm64、`--self-contained false` 的 .NET 9 包，**暂无图形客户端**。
+
+### 跨端共享
+
+- 新增共享包：`LumaDomain`、`LumaSourceKit`、`PlaybackCore`、`LumaRemoteClient`、`LumaHostCore`、`LumaMobileUI`、`LumaMobileKit`、`LumaWidgetIOS`、`LumaLiveSubtitle`，Android 两端直接消费契约生成物，零手写 JSON。
+- 缺口收口（S1–S7、E3 / E4）：源配置分享格式与钥匙串格式下沉 `LumaDomain`；错误语义统一到 `SourceError`；标题归一收口 `TitleNormalizer`；TMDB 窄接口与五个 DTO 进 `LumaSourceKit`；续播判定抽 `PlaybackProgressPolicy`；协议版本与五个能力位由 `HostCompatibility` 统一判定，能力缺失时各端只收起入口，不禁用页面。
+- 契约：嵌套枚举提升为顶层 `HostPairState`；Kotlin 可空字段生成默认值，修掉旧主机缺字段时的 `MissingFieldException`；`gen_kotlin.py` / `gen_csharp.py --check` 进发版门禁。
+
+### macOS
+
+- 顶栏统一：搜索、来源条、状态条、分页共用一套 `LumaToolbarMetrics` + `lumaToolbarPill()`，先去掉白实底统一 26pt 发丝描边，再提到 34pt 对齐分页轨道，macOS 26 起改用系统 Liquid Glass 36pt；右侧搜索框重新贴边，中区项不再把整排拖成左对齐；纯图标按钮改为 hover 玻璃组。
+- 侧边栏：修 macOS 27 下多吃一段标题栏安全区导致的顶部偏移与「点 A 选中 B」。
+- 磁力：新增搜索页（多源、七组筛选、翻页、同名版本折叠）与任务页（进度、暂停、目标目录、清理）；边下边播把种子暴露成标准 Range HTTP，再走通用远端播放（ffmpeg HLS → AVPlayer），字幕 / 多音轨 / 进度全都复用——播放时自动暂停其它下载，离开后原样恢复，清理缓存跳过正在播放的片。
+- 直播自动字幕：端侧 Whisper（`small` 优先、退回 `base`）+ OPUS-MT 英→中，模型与 ffmpeg 按需下载不入库，缺件时按钮直接标不可用；字幕不跟直播时间轴，按「识别出来的时间」决定上屏，避免缓冲十几秒后整段落后。
+- 影院：集卡缺图兜底；站点导入改为覆盖式更新（同站以最新文件为准，保留本机 id 与登录态）；更新检查与安装器。
+- 性能：编辑器 / 海报 / 预设的磁盘 IO 移出主线程，数据层补 `user_version` 守卫，Store 边界收紧到只剩两处 SwiftUI 依赖。
+
+### 电视内容与线路
+
+- 频道清单：全国 301 台 / 428 条线路 + 美国 30 台（实测直连）；卫视按 `WS_ORDER` 习惯排序；假台与广告源标 `alien`。
+- 线路卫生：剔掉点播录像冒充直播、纯音频广播假台、编号错位面板；42 个单线台补上实测 60 秒跑满的备用线；宁夏卫视换官方源。
+- 数据与工具：`Tools/tv-playlist` 入库，`matrix.py` 出逐台逐线路矩阵、`scan_kind.py` 扫清单形态，报告与 README 的数字按 JSON 实数对齐。
 
 ### 品牌
 
-- 主图标定版：橙 `#FF6B35`（时间线 / 播放键）+ 玫红 `#E93BAE`（地平线 / 两道信号波）双色，配上墨色相框；图形放大到画布宽约 78%，Dock 里不再显得小一号。
-- 黑框加了一层倒角：金属渐变描边（`#565A70 → #2C2D3A → #101119`）、上半圈白色内高光、下半圈内阴影、外侧柔和投影；播放键带暖色投影与下半部压暗，整枚图标有了厚度。
-- 去掉图标外沿的白色高光弧；底色改为三段冷中性渐变 + 顶部受光 + 底部压暗 + 极淡暗角。
-- 修正导出管线：`qlmanage` 会把 SVG 的透明区填成白底，导致图标外多出一圈白框；`render_icons.sh` 新增 `round_mask`，按矢量源的圆角矩形重建 alpha 蒙版，macOS 各档与官网图标都过一遍。
+- 新图标「一条光带」：一条光从时间线淡入，被拾起成一叠相纸，最上面一张有地平线与一颗低垂的光，帧内是播放键，右侧两道弧是直播信号——一个符号里依次经过「时光 / 图片 / 视频 / 影院 / 电视」。
+- 定版配色：橙 `#FF6B35`（时间线 / 播放键）+ 玫红 `#E93BAE`（地平线 / 信号波），配墨色相框；图形放大到画布宽约 78%，Dock 里不再显得小一号。
+- 黑框加倒角：金属渐变描边（`#565A70 → #2C2D3A → #101119`）、上半圈白色内高光、下半圈内阴影、外侧柔和投影；播放键带暖色投影与下半部压暗；去掉外沿白弧，底色改为三段冷中性渐变 + 顶部受光 + 底部压暗 + 极淡暗角。
+- 各端落地：macOS `AppIcon.icns` 全档（16 / 32 / 64 / 128 / 256 / 512 及 @2x）；iOS 满版无 alpha；Android 手机首次补上启动图标（五档 + manifest 的 `icon` / `roundIcon`）；Android TV `ic_launcher` 五档与 `tv_banner` 三档；官网 512 / 180 同步。
+- 导出管线：新增矢量源 `Tools/design/luma-icon.svg` 与 `luma-banner.svg`，`render_icons.sh` 一键出全档（`qlmanage` + `sips` + `iconutil`，无第三方依赖）；修掉 `qlmanage` 把透明区填白导致的白框（按圆角矩形重建 alpha 蒙版），横幅改为先出 1280×1280 再裁回 16:9；下线旧 `make_icon.swift`。
+- 开屏：电视端开屏动画按新品牌重画，3.2 秒走完「碎片 → 相纸 → 墨框 → 光带」，两套配色对齐图标。
 
-### 各端
+### 官网
 
-- macOS：`icon_1024.png`、`AppIcon.icns` 全档重出（16 / 32 / 64 / 128 / 256 / 512 及 @2x）。
-- iOS：`AppIcon-1024.png` 改为满版无 alpha，随 IPA 一起走。
-- Android 手机：首次补上启动图标（`mipmap-*` 五档 + manifest 的 `android:icon` / `android:roundIcon`）。
-- Android TV：`ic_launcher` 五档与 `tv_banner` 三档（320×180 / 480×270 / 640×360）重出；横幅改为「新图标 + 拾光 / LUMA」单色字标。
-- 官网：`luma-icon-512` / `luma-icon-180` 同步。
+- 首页与手册重做：响应式栅格、下载中心（五端矩阵 + 版本号）、功能分区与截图画廊；补 `website/manual.css` 与一套设计规则文档。
 
-## 2.4.0（2026-12-14）
+### 工程与验证
 
-本版主线是换标：应用图标、电视横幅与官网图标统一换成「一条光带」。其余能力沿用 2.3.0。
+- 版本真源：`version.json` + `make bump` / `make version-check`，六端版本与 build 统一写入，README 下载链接随版本一起改；新增发版 runbook、QA 矩阵、分发说明与版本规范。
+- 门禁：`.github/workflows/verify.yml` 入库；`make gates` 增加电视清单、共享包边界、文档口径与契约生成物校验；`make verify-full` 覆盖 Swift 断言 + Mac 编译 + Android 两端 + iOS 两 scheme。
+- 断言：`LumaDataChecks` 新增技能码流与种子源两组用例。
+- 产物：macOS `Luma-2.4.0-macOS.zip`、iPhone / iPad 未签名 ipa、Android 手机与 TV release APK、Windows win-arm64 主机 zip，统一归档到 `dist/2.4.0/` 并附 `SHA256SUMS` 与 `release.json`。
 
-### 品牌
+### 已知边界
 
-- 新图标「一条光带」：从时间线淡入的一条光，被拾起成一叠相纸，最上面一张有地平线与一颗低垂的光，帧内是播放键，右侧两道弧是直播信号。一个符号里依次经过「时光 / 图片 / 视频 / 影院 / 电视」。
-- 用色收到三色：墨 `#232430`、琥珀 `#EF6A2E`、纸 `#F6F3EC`；去掉渐变与光晕，改用粗细、留白和叠纸的边来分层。
-- 尺寸分两套资产：48px 以上用完整版（叠纸 + 框内风景），32px 以下用小图版（去叠纸、边框加粗、播放键放大），26px 仍能读出「相框 + 播放 + 两道波」。
-- macOS：`Resources/AppIcon.icns` 全档重出（16 / 32 / 64 / 128 / 256 / 512 及 @2x），`Resources/icon_1024.png` 同步更新。
-- Android TV：`ic_launcher` 五档（48 / 72 / 96 / 144 / 192）与 `tv_banner` 三档（320×180 / 480×270 / 640×360）全部重出，横幅改为「图标 + 拾光 / LUMA」横排居中、单色字标。
-- 官网：`website/assets` 的 512 与 180 两档同步更新。
-- 工具：新增矢量源 `Tools/design/luma-icon.svg`、`Tools/design/luma-banner.svg` 与一键导出脚本 `Tools/design/render_icons.sh`（`qlmanage` + `sips` + `iconutil`，无第三方依赖）；下线旧的 `Tools/design/make_icon.swift`。
+- Windows 只有主机命令行，图形客户端仍在建设中。
+- iOS 只有 TestFlight 与未签名 ipa 侧载两条分发路径，没有 App Store 版本。
+- 直播自动字幕仅 macOS 具备，模型首次使用需联网下载；Android TV 暂无字幕能力。
+- Z9X 等低配机顶盒首次打开节目指南仍有约 1.4 秒首帧开销（直播起播与首帧竞争），Sony 等机型约 0.8 秒。
 
 ## 2.3.0（2026-11-30）
 

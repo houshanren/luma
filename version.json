@@ -1,12 +1,12 @@
 {
   "$comment": "产品版本真源。改版本请跑 make bump VERSION=x.y.z，不要手改各端工程文件；make version-check 会逐端比对。",
-  "marketing": "2.4.1",
+  "marketing": "2.4.0",
   "builds": {
-    "macos": 13,
-    "ios": 5,
-    "androidPhone": 3,
-    "androidTV": 3,
-    "windows": 3
+    "macos": 14,
+    "ios": 6,
+    "androidPhone": 4,
+    "androidTV": 4,
+    "windows": 4
   },
-  "updatedAt": "2026-12-14"
+  "updatedAt": "2026-12-19"
 }

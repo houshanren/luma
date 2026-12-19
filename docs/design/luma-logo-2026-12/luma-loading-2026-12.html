@@ -1,0 +1,235 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>拾光 Luma · 四周汇聚成图标</title>
+<style>
+  :root {
+    --paper: #F4F1EA; --ink: #232430; --sub: #6B6B74;
+    --line: rgba(35, 36, 48, .10); --stage: #EDE9E0;
+  }
+  body.dark { --paper: #101119; --ink: #F2F0EA; --sub: #9A9AA6; --line: rgba(255,255,255,.09); --stage: #0B0C11; }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; padding: 40px 28px 90px; background: var(--paper); color: var(--ink);
+    font: 15px/1.65 -apple-system, "SF Pro Text", "PingFang SC", "Helvetica Neue", sans-serif;
+    transition: background .2s, color .2s;
+  }
+  header, section { max-width: 1160px; margin: 0 auto; }
+  h1 { font-size: 24px; margin: 0 0 8px; }
+  .lede { color: var(--sub); font-size: 14px; max-width: 760px; margin: 0; }
+  .tools { display: flex; gap: 8px; margin-top: 16px; }
+  button {
+    font: inherit; font-size: 13px; padding: 6px 14px; border-radius: 999px; cursor: pointer;
+    border: 1px solid var(--line); background: transparent; color: var(--ink);
+  }
+  button:hover { border-color: currentColor; }
+
+  section { margin-top: 44px; }
+  .head { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; }
+  .head h2 { font-size: 17px; margin: 0; }
+  .head span { font-size: 13px; color: var(--sub); }
+
+  .stage {
+    position: relative; margin-top: 14px;
+    width: 100%; max-width: 760px; height: 440px;
+    background: var(--stage); border: 1px solid var(--line); border-radius: 22px;
+    overflow: hidden;
+    transition: background .2s;
+    display: flex; align-items: center; justify-content: center;
+  }
+  .mark { position: relative; width: 200px; height: 200px; }
+  .mark svg { width: 100%; height: 100%; display: block; overflow: visible; }
+  .mark svg * { transform-box: fill-box; transform-origin: center; }
+
+  /* ---------- 飞行碎片 ---------- */
+  .chips { position: absolute; inset: 0; pointer-events: none; }
+  .chip {
+    position: absolute; left: 50%; top: 50%; width: 26px; height: 26px;
+    margin: -13px 0 0 -13px; opacity: 0;
+    will-change: transform, opacity;
+    animation: gather .95s cubic-bezier(.5, 0, .8, .45) both;
+  }
+  .chip svg { width: 100%; height: 100%; display: block; }
+  @keyframes gather {
+    0%   { transform: translate(var(--x), var(--y)) rotate(var(--r)) scale(var(--s, .9)); opacity: 0; }
+    14%  { opacity: 1; }
+    68%  { transform: translate(0, 0) rotate(0deg) scale(.8); opacity: 1; }
+    88%  { transform: translate(0, 0) rotate(0deg) scale(.1); opacity: 0; }
+    100% { transform: translate(0, 0) rotate(0deg) scale(.1); opacity: 0; }
+  }
+  /* 螺旋：途中自带旋转，落位更"卷" */
+  .v-spiral .chip {
+    animation-name: gatherSpin;
+    animation-duration: 1.15s;
+  }
+  @keyframes gatherSpin {
+    0%   { transform: translate(var(--x), var(--y)) rotate(var(--r)) scale(var(--s, .9)); opacity: 0; }
+    14%  { opacity: 1; }
+    68%  { transform: translate(0, 0) rotate(300deg) scale(.8); opacity: 1; }
+    88%  { transform: translate(0, 0) rotate(340deg) scale(.1); opacity: 0; }
+    100% { transform: translate(0, 0) rotate(340deg) scale(.1); opacity: 0; }
+  }
+
+  /* ---------- 图标部件登场 ---------- */
+  .paper { opacity: 0; animation: softIn .6s ease-out .5s both; }
+  .frame { opacity: 0; animation: frameIn .55s cubic-bezier(.3, 0, .2, 1) .82s both; }
+  .playWrap { opacity: 0; animation: playIn .5s cubic-bezier(.3, 0, .2, 1) 1.12s both; }
+  @keyframes softIn { from { opacity: 0; transform: translateY(8px) scale(.94); } to { opacity: 1; transform: none; } }
+  @keyframes frameIn { from { opacity: 0; transform: translateY(-24px) scale(1.1); } to { opacity: 1; transform: none; } }
+  @keyframes playIn { 0% { opacity: 0; transform: scale(.2); } 62% { opacity: 1; transform: scale(1.12); } 100% { opacity: 1; transform: scale(1); } }
+
+  /* ---------- 汇成之后：继续 ---------- */
+  .live { opacity: 0; animation: liveIn .01s linear 1.58s both; }
+  @keyframes liveIn { to { opacity: 1; } }
+
+  .arc1 { animation: emit 1.9s ease-out infinite; }
+  .arc2 { animation: emit 1.9s ease-out .16s infinite; }
+  @keyframes emit {
+    0% { opacity: 0; transform: translateX(-2px) scale(.7); }
+    22% { opacity: .95; }
+    70%, 100% { opacity: 0; transform: translateX(4px) scale(1.28); }
+  }
+  .breath { animation: breath 2.2s ease-in-out infinite; }
+  @keyframes breath { 0%, 100% { transform: scale(1); } 45% { transform: scale(1.07); } }
+  .band { stroke-dasharray: 64 340; animation: dash 2.6s linear infinite; }
+  @keyframes dash { to { stroke-dashoffset: -404; } }
+
+  .note { color: var(--sub); font-size: 13px; margin: 12px 0 0; max-width: 760px; }
+  .note b { color: var(--ink); font-weight: 600; }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>拾光 Luma · 从四周汇聚成图标</h1>
+  <p class="lede">
+    碎片从四面八方飞进来，收进中心，落成那枚完整图标；落定之后不结束——信号波继续一圈圈散、光带继续沿边框走、播放键轻轻呼吸，直到内容真的准备好。
+  </p>
+  <div class="tools">
+    <button id="replay">重播</button>
+    <button id="theme">切到深色（TV 观感）</button>
+  </div>
+</header>
+
+<main id="main"></main>
+
+<script>
+/* ============ 图标本体（与 luma-icon.svg 同构，viewBox 0 0 120 120） ============ */
+const DEFS = `<defs>
+  <linearGradient id="tile" x1="0" y1="0" x2="0" y2="1">
+    <stop offset="0" stop-color="#FCFBF8"/><stop offset=".55" stop-color="#F1EFE9"/><stop offset="1" stop-color="#DFDCD4"/>
+  </linearGradient>
+  <linearGradient id="paperBack" x1="0" y1="0" x2="1" y2="1">
+    <stop offset="0" stop-color="#EDE9DF"/><stop offset="1" stop-color="#D6D1C3"/>
+  </linearGradient>
+  <linearGradient id="paperFront" x1="0" y1="0" x2="1" y2="1">
+    <stop offset="0" stop-color="#FFFDF7"/><stop offset="1" stop-color="#EFEBE1"/>
+  </linearGradient>
+  <linearGradient id="ink" x1="0" y1="0" x2="1" y2="1">
+    <stop offset="0" stop-color="#565A70"/><stop offset=".42" stop-color="#2C2D3A"/><stop offset="1" stop-color="#101119"/>
+  </linearGradient>
+  <linearGradient id="orange" x1="0" y1="0" x2="1" y2="1">
+    <stop offset="0" stop-color="#FF8055"/><stop offset="1" stop-color="#E5551F"/>
+  </linearGradient>
+  <linearGradient id="bandG" x1="0" y1="0" x2="1" y2="1">
+    <stop offset="0" stop-color="#FF6B35"/><stop offset=".75" stop-color="#E93BAE" stop-opacity=".9"/>
+  </linearGradient>
+</defs>`;
+
+const MARK = `
+<svg viewBox="0 0 120 120">
+  ${DEFS}
+  <rect x="6" y="6" width="108" height="108" rx="26" fill="url(#tile)"/>
+  <g class="paper">
+    <rect x="27" y="27" width="58" height="58" rx="15" fill="url(#paperBack)"/>
+    <rect x="31" y="32" width="58" height="58" rx="15" fill="url(#paperFront)"/>
+  </g>
+  <g class="frame">
+    <rect x="38" y="34" width="44" height="44" rx="11" fill="url(#ink)"/>
+    <rect x="41.5" y="37.5" width="37" height="37" rx="8.5" fill="#FCFBF8"/>
+  </g>
+  <g class="playWrap">
+    <path class="breath" d="M52.5 45.5 L52.5 66.5 L69.5 56 Z" fill="url(#orange)"/>
+  </g>
+  <line x1="17" y1="97" x2="35" y2="89" stroke="#FF6B35" stroke-width="4" stroke-linecap="round"/>
+  <g class="live">
+    <path class="arc1" d="M84 44.5 A13 13 0 0 1 84 67.5" fill="none" stroke="#E93BAE" stroke-width="3" stroke-linecap="round"/>
+    <path class="arc2" d="M91 39 A18.5 18.5 0 0 1 91 73" fill="none" stroke="#E93BAE" stroke-width="2" stroke-linecap="round" opacity=".62"/>
+  </g>
+  <rect class="band" x="6" y="6" width="108" height="108" rx="26" fill="none"
+        stroke="url(#bandG)" stroke-width="2.6" stroke-linecap="round"
+        opacity="0" style="animation: liveIn .01s linear 1.7s both, dash 2.6s linear 1.7s infinite"/>
+</svg>`;
+
+/* ============ 飞行碎片 ============ */
+const CHIP_KINDS = {
+  photo: `<svg viewBox="0 0 20 20"><rect x="1" y="1" width="18" height="18" rx="4" fill="#FFFDF7" stroke="#D6D1C3"/><rect x="3.5" y="4" width="13" height="9" rx="2" fill="#E9E4D8"/></svg>`,
+  video: `<svg viewBox="0 0 20 20"><rect x="1" y="1" width="18" height="18" rx="4" fill="#FFFDF7" stroke="#D6D1C3"/><path d="M8 6.4 L8 13.6 L14 10 Z" fill="#FF6B35"/></svg>`,
+  film:  `<svg viewBox="0 0 20 20"><rect x="1" y="4" width="18" height="12" rx="3" fill="#2C2D3A"/><rect x="3.2" y="6.4" width="3" height="2.4" rx=".6" fill="#F4F1EA"/><rect x="3.2" y="11.2" width="3" height="2.4" rx=".6" fill="#F4F1EA"/><circle cx="10" cy="10" r="2.2" fill="#FF6B35"/></svg>`,
+  tv:    `<svg viewBox="0 0 20 20"><rect x="1" y="5" width="18" height="11" rx="2.5" fill="#232430"/><rect x="2.6" y="6.6" width="14.8" height="7.8" rx="1.6" fill="#3A3B4A"/><path d="M9 8.6 L9 12.4 L12.5 10.5 Z" fill="#E93BAE"/></svg>`,
+  tint:  `<svg viewBox="0 0 20 20"><rect x="3" y="3" width="14" height="14" rx="4" fill="#FF6B35" opacity=".9"/></svg>`,
+  rose:  `<svg viewBox="0 0 20 20"><rect x="3" y="3" width="14" height="14" rx="7" fill="#E93BAE" opacity=".85"/></svg>`
+};
+
+function chips(preset) {
+  const list = [];
+  const N = preset === 'group' ? 20 : 18;
+  for (let i = 0; i < N; i++) {
+    const a = (Math.PI * 2 * i) / N + (preset === 'spiral' ? 0.35 : 0);
+    const rad = 250 + ((i * 37) % 120);
+    let x = Math.cos(a) * rad, y = Math.sin(a) * rad * 0.78;
+    let kind, delay, size, rot;
+    if (preset === 'group') {
+      // 四向分组：图片从上、视频从右、电影从左、电视从下
+      const side = i % 4;
+      const spread = ((i / 4) | 0) * 58 - 116;
+      if (side === 0) { x = spread; y = -300; kind = 'photo'; }
+      if (side === 1) { x = 340; y = spread * 0.8; kind = 'video'; }
+      if (side === 2) { x = -340; y = spread * 0.8; kind = 'film'; }
+      if (side === 3) { x = spread; y = 300; kind = 'tv'; }
+      delay = 0.02 + (i % 4) * 0.09;
+    } else {
+      kind = ['photo', 'photo', 'video', 'film', 'tv', 'tint', 'rose'][i % 7];
+      delay = (i % 5) * 0.055;
+    }
+    size = 20 + ((i * 13) % 14);
+    rot = ((i * 47) % 200) - 100;
+    list.push(`<i class="chip" style="--x:${x.toFixed(0)}px;--y:${y.toFixed(0)}px;--r:${rot}deg;--s:${(size / 26).toFixed(2)};--d:${delay}s;animation-delay:${delay}s">${CHIP_KINDS[kind]}</i>`);
+  }
+  return list.join('');
+}
+
+const PRESETS = [
+  { id: 'radial', name: 'A · 径向汇聚', note: '碎片沿八个方向直线收进来，越接近中心越快——最直接的「四面八方」。' },
+  { id: 'spiral', name: 'B · 螺旋收拢', note: '碎片一边旋转一边卷进中心，像把散落的照片拧成一摞。' },
+  { id: 'group', name: 'C · 四向分组', note: '图片从上、视频从右、影院从左、电视从下，四组各走各的，最后合成一枚。' }
+];
+
+document.getElementById('main').innerHTML = PRESETS.map(p => `
+  <section class="v-${p.id}">
+    <div class="head"><h2>${p.name}</h2><span>汇聚 → 定格 → 继续</span></div>
+    <div class="stage">
+      <div class="chips">${chips(p.id)}</div>
+      <div class="mark">${MARK}</div>
+    </div>
+    <p class="note">${p.note}</p>
+  </section>
+`).join('');
+
+document.getElementById('replay').onclick = () => {
+  document.querySelectorAll('.stage').forEach(st => {
+    const html = st.innerHTML;
+    st.innerHTML = '';
+    void st.offsetWidth;
+    st.innerHTML = html;
+  });
+};
+document.getElementById('theme').onclick = e => {
+  const dark = document.body.classList.toggle('dark');
+  e.target.textContent = dark ? '切到浅色' : '切到深色（TV 观感）';
+};
+</script>
+</body>
+</html>

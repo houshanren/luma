@@ -73,6 +73,8 @@ for app in mobile tv; do
         out="$ROOT/Luma.Android/$app/src/main/res/mipmap-$dpi/ic_launcher.png"
         [ -d "$(dirname "$out")" ] || mkdir -p "$(dirname "$out")"
         scale "$size" "$out"
+        # 同样的白底问题：不重建 alpha 的话，图标在电视/手机桌面上会多出一层白底板
+        round_mask "$out"
     done
 done
 

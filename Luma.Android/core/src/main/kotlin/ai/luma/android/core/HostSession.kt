@@ -120,6 +120,17 @@ class HostSession(context: Context, private val kind: DeviceKind, deviceName: St
         }.getOrDefault(emptyList())
     }
 
+    /// 主机分类目录：与 iPad 的「全部分类」同源，包含分组与场景两类。
+    suspend fun categories(): ai.luma.contract.HostCategoryCatalog? = withContext(Dispatchers.IO) {
+        val client = client ?: return@withContext null
+        runCatching {
+            HostApiJson.decode(
+                ai.luma.contract.HostCategoryCatalog.serializer(),
+                client.raw(HostRoutes.libraryCategories),
+            )
+        }.getOrNull()
+    }
+
     suspend fun counts(): ai.luma.contract.HostLibraryCounts? = withContext(Dispatchers.IO) {
         val client = client ?: return@withContext null
         runCatching {

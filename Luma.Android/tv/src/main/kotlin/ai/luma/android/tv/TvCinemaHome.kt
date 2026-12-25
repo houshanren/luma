@@ -100,6 +100,25 @@ internal class CinemaMosaicCursor {
     val rowStates = mutableMapOf<String, LazyListState>()
 }
 
+/// 方向键连按 / 长按加速：同一个方向在 320ms 内再按一次，步长 +1（最多 5 步），
+/// 停手 320ms 后回到 1。遥控器单次点按的手感不变，按住不放能几秒内回到顶部 tab。
+/// 每个方向各用一份，避免「刚按完右再按上」把上也算成连按。
+internal class CinemaKeyRepeat {
+    private var lastAt = 0L
+    private var step = 1
+
+    fun step(now: Long = android.os.SystemClock.uptimeMillis()): Int {
+        step = if (now - lastAt > WINDOW_MS) 1 else (step + 1).coerceAtMost(MAX_STEP)
+        lastAt = now
+        return step
+    }
+
+    private companion object {
+        const val WINDOW_MS = 320L
+        const val MAX_STEP = 5
+    }
+}
+
 /// 影院「杂志页」：一条纵向列表里混排大图主推、竖版精选条、榜单行、海报墙、
 /// 竖排信息流与七列周历。每类栏目用不同板块组合，翻起来不像同一张表。
 ///
@@ -117,6 +136,8 @@ internal fun CinemaMosaicScreen(
     /// 焦点停留预热：光标在某张卡上停住时提前抓详情，进详情页直接命中缓存。
     onPreview: (CinemaCard) -> Unit = {},
     onOpenChartItem: (CinemaChartItem) -> Unit,
+    /// 榜单行尾「查看全部」：打开整页榜单（完整条目，可返回）。
+    onSeeAllChart: (CinemaChart) -> Unit = {},
     onSeeAll: (CinemaBlock.Rail) -> Unit,
     onUpToTabs: () -> Unit,
 ) {
@@ -131,6 +152,11 @@ internal fun CinemaMosaicScreen(
     val listState = cursor.listState
     val rowStates = cursor.rowStates
     val scope = rememberCoroutineScope()
+    // 连按 / 长按加速：四个方向各一份，单点按仍是 1 格。
+    val repeatUp = remember { CinemaKeyRepeat() }
+    val repeatDown = remember { CinemaKeyRepeat() }
+    val repeatLeft = remember { CinemaKeyRepeat() }
+    val repeatRight = remember { CinemaKeyRepeat() }
     // 切栏目时焦点若还在内容区：交回顶栏对应 tab，只有用户按 OK 才再进新栏目。
     LaunchedEffect(channel) { if (hasFocus) onUpToTabs() }
 
@@ -228,7 +254,11 @@ internal fun CinemaMosaicScreen(
         when (val block = blocks.getOrNull(rowIndex) ?: return) {
             is CinemaBlock.Spotlight -> spotlightCards(block).getOrNull(colIndex)?.let(onOpen)
             is CinemaBlock.Pitch -> block.cards.getOrNull(colIndex)?.let(onOpen)
-            is CinemaBlock.Rank -> block.chart.items.getOrNull(colIndex)?.let(onOpenChartItem)
+            is CinemaBlock.Rank -> {
+                // 行尾那颗「查看全部」：列号越过展示条目就进整页榜单。
+                if (colIndex >= block.chart.items.size) onSeeAllChart(block.chart)
+                else block.chart.items.getOrNull(colIndex)?.let(onOpenChartItem)
+            }
             is CinemaBlock.Grid -> {
                 if (colIndex >= block.cards.size) onSeeAll(
                     CinemaBlock.Rail(block.title, block.subtitle, block.cards),
@@ -273,10 +303,10 @@ internal fun CinemaMosaicScreen(
             .onPreviewKeyEvent { event ->
                 if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
                 when (event.key) {
-                    Key.DirectionUp -> { moveRow(-1); true }
-                    Key.DirectionDown -> { moveRow(1); true }
-                    Key.DirectionLeft -> { moveCol(-1); true }
-                    Key.DirectionRight -> { moveCol(1); true }
+                    Key.DirectionUp -> { moveRow(-repeatUp.step()); true }
+                    Key.DirectionDown -> { moveRow(repeatDown.step()); true }
+                    Key.DirectionLeft -> { moveCol(-repeatLeft.step()); true }
+                    Key.DirectionRight -> { moveCol(repeatRight.step()); true }
                     Key.DirectionCenter, Key.Enter -> { openCurrent(); true }
                     Key.Back -> { onUpToTabs(); true }
                     else -> false
@@ -286,8 +316,8 @@ internal fun CinemaMosaicScreen(
         LazyColumn(
             state = listState,
             modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(top = 2.dp, bottom = 28.dp),
-            verticalArrangement = Arrangement.spacedBy(18.dp),
+            contentPadding = PaddingValues(top = 8.dp, bottom = 28.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             itemsIndexed(blocks) { index, block ->
                 val active = hasFocus && rowIndex == index
@@ -311,6 +341,8 @@ internal fun CinemaMosaicScreen(
                         state = stateOf(index),
                         selectedCol = selected,
                         onOpen = onOpenChartItem,
+                        total = block.total,
+                        onSeeAll = { onSeeAllChart(block.chart) },
                     )
                     is CinemaBlock.Rail -> MosaicRailRow(
                         block = block,
@@ -446,29 +478,29 @@ private fun BillboardSpotlight(
     val hero = cards.getOrNull(0) ?: return
     val palette = LocalTvPalette.current
     val shape = RoundedCornerShape(18.dp)
-    val lift by animateDpAsState(if (selectedCol == 0) (-3).dp else 0.dp, label = "billLift")
-    Box(Modifier.fillMaxWidth().padding(horizontal = 12.dp).height(340.dp)) {
+    // 不再做「选中上浮」：第一行本来就贴着顶栏，上浮 3dp 会被顶栏压住一条边。
+    Box(Modifier.fillMaxWidth().padding(horizontal = 12.dp).height(250.dp)) {
         SpotlightHero(
             card = hero,
             selected = selectedCol == 0,
             shape = shape,
-            modifier = Modifier.fillMaxSize().graphicsLayer { translationY = lift.toPx() },
+            modifier = Modifier.fillMaxSize(),
             onClick = { onOpen(hero) },
-            titleSize = 34.sp,
-            metaSize = 12.sp,
-            remarkSize = 11.5.sp,
-            textWidth = 460.dp,
-            inset = 42.dp,
+            titleSize = 27.sp,
+            metaSize = 11.sp,
+            remarkSize = 10.5.sp,
+            textWidth = 420.dp,
+            inset = 32.dp,
         )
         Row(
-            Modifier.align(Alignment.BottomEnd).padding(end = 20.dp, bottom = 18.dp),
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            Modifier.align(Alignment.BottomEnd).padding(end = 18.dp, bottom = 14.dp),
+            horizontalArrangement = Arrangement.spacedBy(9.dp),
         ) {
             cards.drop(1).take(4).forEachIndexed { index, card ->
                 val selected = selectedCol == index + 1
                 Box(
                     Modifier
-                        .width(112.dp).height(63.dp)
+                        .width(100.dp).height(56.dp)
                         .clip(RoundedCornerShape(9.dp))
                         .background(palette.surface2)
                         .border(
@@ -522,7 +554,7 @@ private fun MarqueeSpotlight(
     val left = if (multi) cards.getOrNull(0) else null
     val right = if (multi) cards.getOrNull(2) else cards.getOrNull(1)
     Row(
-        Modifier.fillMaxWidth().padding(horizontal = 12.dp).height(360.dp),
+        Modifier.fillMaxWidth().padding(horizontal = 12.dp).height(268.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -533,13 +565,13 @@ private fun MarqueeSpotlight(
             card = center,
             selected = selectedCol == centerIndex,
             shape = shape,
-            modifier = Modifier.weight(1f).height(330.dp),
+            modifier = Modifier.weight(1f).height(244.dp),
             onClick = { onOpen(center) },
-            titleSize = 30.sp,
-            metaSize = 12.sp,
-            remarkSize = 11.sp,
-            textWidth = 360.dp,
-            inset = 24.dp,
+            titleSize = 25.sp,
+            metaSize = 11.sp,
+            remarkSize = 10.5.sp,
+            textWidth = 330.dp,
+            inset = 20.dp,
         )
         if (right != null) {
             SideSpotlight(right, selectedCol == (if (multi) 2 else 1), shape) { onOpen(right) }
@@ -557,8 +589,8 @@ private fun PicksSpotlight(
     val hero = cards.getOrNull(0) ?: return
     val shape = RoundedCornerShape(18.dp)
     Row(
-        Modifier.fillMaxWidth().padding(horizontal = 12.dp).height(300.dp),
-        horizontalArrangement = Arrangement.spacedBy(16.dp),
+        Modifier.fillMaxWidth().padding(horizontal = 12.dp).height(238.dp),
+        horizontalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         SpotlightHero(
             card = hero,
@@ -566,15 +598,15 @@ private fun PicksSpotlight(
             shape = shape,
             modifier = Modifier.weight(1f).fillMaxHeight(),
             onClick = { onOpen(hero) },
-            titleSize = 30.sp,
-            metaSize = 12.sp,
-            remarkSize = 11.sp,
-            textWidth = 340.dp,
-            inset = 22.dp,
+            titleSize = 25.sp,
+            metaSize = 11.sp,
+            remarkSize = 10.5.sp,
+            textWidth = 320.dp,
+            inset = 20.dp,
         )
         Column(
-            Modifier.width(296.dp).fillMaxHeight(),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+            Modifier.width(272.dp).fillMaxHeight(),
+            verticalArrangement = Arrangement.spacedBy(9.dp),
         ) {
             cards.drop(1).take(3).forEachIndexed { index, card ->
                 PickRow(
@@ -598,8 +630,8 @@ private fun DuoSpotlight(
     val hero = cards.getOrNull(0) ?: return
     val shape = RoundedCornerShape(18.dp)
     Row(
-        Modifier.fillMaxWidth().padding(horizontal = 12.dp).height(315.dp),
-        horizontalArrangement = Arrangement.spacedBy(16.dp),
+        Modifier.fillMaxWidth().padding(horizontal = 12.dp).height(242.dp),
+        horizontalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         SpotlightHero(
             card = hero,
@@ -607,15 +639,15 @@ private fun DuoSpotlight(
             shape = shape,
             modifier = Modifier.weight(1f).fillMaxHeight(),
             onClick = { onOpen(hero) },
-            titleSize = 28.sp,
-            metaSize = 12.sp,
-            remarkSize = 11.sp,
-            textWidth = 330.dp,
-            inset = 22.dp,
+            titleSize = 24.sp,
+            metaSize = 11.sp,
+            remarkSize = 10.5.sp,
+            textWidth = 310.dp,
+            inset = 20.dp,
         )
         Column(
-            Modifier.width(308.dp).fillMaxHeight(),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+            Modifier.width(284.dp).fillMaxHeight(),
+            verticalArrangement = Arrangement.spacedBy(9.dp),
         ) {
             cards.drop(1).take(3).forEachIndexed { index, card ->
                 PickRow(
@@ -732,7 +764,7 @@ private fun SideSpotlight(
     val scale by animateFloatAsState(if (selected) 1f else 0.95f, label = "sideScale")
     Box(
         Modifier
-            .width(150.dp).height(286.dp)
+            .width(126.dp).height(214.dp)
             .graphicsLayer {
                 scaleX = scale
                 scaleY = scale
@@ -1021,12 +1053,16 @@ private fun RankRow(
     state: LazyListState?,
     selectedCol: Int,
     onOpen: (CinemaChartItem) -> Unit,
+    /// 这份榜单的完整条目数：比行内展示的多，就在行尾挂一颗「查看全部」。
+    total: Int = 0,
+    onSeeAll: () -> Unit = {},
 ) {
     val palette = LocalTvPalette.current
+    val full = if (total > chart.items.size) total else chart.items.size
     Column {
         Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), verticalAlignment = Alignment.Bottom) {
             Text("榜单 · ${chart.title}", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = palette.text)
-            Text("  ${chart.source} · Top ${chart.items.size}", fontSize = 10.sp, color = palette.text3)
+            Text("  ${chart.source} · Top $full", fontSize = 10.sp, color = palette.text3)
         }
         Spacer(Modifier.height(8.dp))
         LazyRow(
@@ -1037,6 +1073,51 @@ private fun RankRow(
             itemsIndexed(chart.items) { index, item ->
                 RankCard(item, selected = index == selectedCol) { onOpen(item) }
             }
+            if (full > chart.items.size) {
+                item {
+                    RankSeeAll(
+                        remaining = full,
+                        selected = selectedCol == chart.items.size,
+                        onClick = onSeeAll,
+                    )
+                }
+            }
+        }
+    }
+}
+
+/// 榜单行尾的「查看全部」：横条同高，选中即进整页榜单（Top250 的剩下 240 部都在那）。
+@Composable
+private fun RankSeeAll(remaining: Int, selected: Boolean, onClick: () -> Unit) {
+    val palette = LocalTvPalette.current
+    Row(
+        Modifier
+            .width(208.dp)
+            .height(84.dp)
+            .clip(RoundedCornerShape(12.dp))
+            .background(if (selected) palette.accentSoft else palette.surface)
+            .border(
+                if (selected) 2.dp else 1.dp,
+                if (selected) palette.accent else palette.line,
+                RoundedCornerShape(12.dp),
+            )
+            .meClickable(onClick),
+        horizontalArrangement = Arrangement.Center,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Text(
+                "查看全部 $remaining 部",
+                fontSize = 11.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = if (selected) palette.accent else palette.text2,
+            )
+            Text(
+                "按名次排 · 可返回",
+                fontSize = 9.sp,
+                color = palette.text3,
+                modifier = Modifier.padding(top = 3.dp),
+            )
         }
     }
 }
@@ -1056,38 +1137,72 @@ private fun RankCard(item: CinemaChartItem, selected: Boolean, onClick: () -> Un
     }
     Column(
         Modifier
-            .width(146.dp)
+            .width(208.dp)
             .graphicsLayer { scaleX = scale; scaleY = scale }
             .meClickable(onClick),
     ) {
-        Box(
+        Row(
             Modifier
                 .fillMaxWidth()
-                .height(196.dp)
+                .height(84.dp)
                 .clip(shape)
-                .background(palette.surface2)
+                .background(palette.surface)
                 .border(if (selected) 2.dp else 1.dp, if (selected) palette.accent else palette.line, shape),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            coverFile?.let { file ->
-                AsyncImage(
-                    model = file,
-                    contentDescription = item.title,
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxSize(),
+            // 左：封面竖切一条，排名压在它上面。
+            Box(
+                Modifier
+                    .width(58.dp)
+                    .fillMaxHeight()
+                    .background(palette.surface2),
+            ) {
+                coverFile?.let { file ->
+                    AsyncImage(
+                        model = file,
+                        contentDescription = item.title,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                }
+                Box(
+                    Modifier.fillMaxSize().background(
+                        Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.62f))),
+                    ),
+                )
+                Text(
+                    item.rank.toString().padStart(2, '0'),
+                    fontSize = if (item.rank <= 3) 17.sp else 13.sp,
+                    fontWeight = FontWeight.Black,
+                    color = if (item.rank <= 3) palette.accent else Color.White.copy(alpha = 0.9f),
+                    modifier = Modifier.align(Alignment.TopStart).padding(start = 5.dp, top = 3.dp),
                 )
             }
-            Box(
-                Modifier.fillMaxSize().background(
-                    Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.30f), Color.Black.copy(alpha = 0.86f))),
-                ),
-            )
-            Text(
-                item.rank.toString().padStart(2, '0'),
-                fontSize = if (item.rank <= 3) 30.sp else 22.sp,
-                fontWeight = FontWeight.Black,
-                color = if (item.rank <= 3) palette.accent else Color.White.copy(alpha = 0.85f),
-                modifier = Modifier.align(Alignment.TopStart).padding(start = 8.dp, top = 2.dp),
-            )
+            // 右：片名 + 评分 / 备注，一行一条，整行高度只有原来的一半。
+            Column(Modifier.weight(1f).padding(horizontal = 8.dp, vertical = 6.dp)) {
+                Text(
+                    item.title,
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = palette.text,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                val meta = listOfNotNull(
+                    item.rating?.let { String.format(Locale.US, "%.1f", it) },
+                    item.meta.takeIf { it.isNotBlank() },
+                ).joinToString(" · ")
+                if (meta.isNotBlank()) {
+                    Text(
+                        meta,
+                        fontSize = 8.sp,
+                        color = palette.text3,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(top = 2.dp),
+                    )
+                }
+            }
             // 混合榜里标出这条来自哪个源；单一来源的榜也有徽标，风格统一。
             if (item.badge.isNotBlank()) {
                 Text(
@@ -1095,33 +1210,10 @@ private fun RankCard(item: CinemaChartItem, selected: Boolean, onClick: () -> Un
                     fontSize = 8.sp,
                     color = Color.White,
                     modifier = Modifier
-                        .align(Alignment.TopEnd)
-                        .padding(6.dp)
+                        .padding(end = 6.dp)
                         .background(badgeColor(item.badge), RoundedCornerShape(4.dp))
                         .padding(horizontal = 4.dp, vertical = 1.dp),
                 )
-            }
-            Column(Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(8.dp)) {
-                Text(
-                    item.title,
-                    fontSize = 10.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = Color.White,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                if (item.meta.isNotBlank() || item.rating != null) {
-                    Text(
-                        listOfNotNull(
-                            item.rating?.let { String.format(Locale.US, "%.1f", it) },
-                            item.meta.takeIf { it.isNotBlank() },
-                        ).joinToString(" · "),
-                        fontSize = 8.sp,
-                        color = Color.White.copy(alpha = 0.72f),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
             }
         }
     }
@@ -1174,6 +1266,8 @@ private fun MosaicRailRow(
                         watchedPercent = watched[card.key],
                         expandOnSelect = true,
                         onClick = { onOpen(card) },
+                        // 横排卡片收一档：同一行多放两张，一屏能扫到的片更多。
+                        modifier = Modifier.width(104.dp),
                     )
                 }
             }

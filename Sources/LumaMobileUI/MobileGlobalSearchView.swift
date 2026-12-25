@@ -27,6 +27,8 @@ struct MobileGlobalSearchView: View {
     var scopes: [MobileSearchScope] = []
     /// 从别的入口带过来的关键词（截图与「搜这个词」入口用）。
     var initialKeyword = ""
+    /// 这条搜索属于哪个域：资源搜索不会再点进影院演员页或跨域聚合。
+    var scope: MobileCatalogScope = .all
 
     @Environment(\.dismiss) private var dismiss
     @Environment(\.phoneTheme) private var theme
@@ -36,8 +38,10 @@ struct MobileGlobalSearchView: View {
     @State private var sections: [Section] = []
     @State private var isSearching = false
     @State private var searchTask: Task<Void, Never>?
-    /// 搜过的关键词落盘：下次点开搜索还看得见。
-    @State private var history = MobileSearchHistory.shared
+    /// 搜过的关键词按域落盘：影院与资源各一份，互不串词。
+    private var history: MobileSearchHistory {
+        MobileSearchHistory.shared(for: scope == .resource ? .resource : .cinema)
+    }
     @FocusState private var focused: Bool
 
     private struct Section: Identifiable {
@@ -93,13 +97,19 @@ struct MobileGlobalSearchView: View {
         switch route {
         case .detail(let source, let item):
             MobileCatalogDetailView(source: source, item: item,
-                                    onOpenPerson: { localPath.append(.person($0)) })
+                                    onOpenPerson: { localPath.append(.person($0)) },
+                                    scope: scope)
         case .catalog(let source):
             MobileCatalogBrowseView(source: source, path: $localPath)
         case .person(let name):
-            MobilePersonPage(name: name, path: $localPath)
+            if scope == .resource {
+                ResourcePersonWorksPage(name: name, path: $localPath)
+            } else {
+                MobilePersonPage(name: name, path: $localPath)
+            }
         case .aggregate(let title):
-            MobileTitleAggregatePage(title: title, path: $localPath)
+            MobileTitleAggregatePage(title: title, path: $localPath,
+                                     scope: scope == .resource ? .resource : .cinema)
         case .resourceLatest:
             MobileResourceLatestPage(path: $localPath)
         case .cloudAccount, .cinemaSources, .television, .tvSources, .resourceSites:
@@ -402,6 +412,8 @@ struct MobileGlobalSearchView: View {
 struct MobileTitleAggregatePage: View {
     let title: String
     @Binding var path: [MobileSourceRoute]
+    /// 只在同一个域里聚合：资源页不会再拉影院源，影院页也不会拉资源站。
+    var scope: MobileCatalogScope = .cinema
 
     @Environment(\.phoneTheme) private var theme
     @State private var sections: [Section] = []
@@ -414,7 +426,7 @@ struct MobileTitleAggregatePage: View {
         var id: String { source.id.uuidString }
     }
 
-    private var sources: [CatalogSource] { mobileAggregateSearchSources() }
+    private var sources: [CatalogSource] { mobileSources(for: scope) }
     private var totalCount: Int { sections.reduce(0) { $0 + $1.items.count } }
     private var missingCount: Int { max(0, sources.count - sections.count) }
 

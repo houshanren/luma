@@ -110,7 +110,11 @@ public final class MobileHostModel {
         self.devicePrefix = devicePrefix
         self.deviceKind = deviceKind
         self.pageSize = pageSize
+        Self.active = self
     }
+
+    /// 当前 App 唯一的主机状态机：源清单删除要回调它把主机那份真正删掉。
+    package static weak var active: MobileHostModel?
 
     public var deviceID: String { PairingStore.deviceID(prefix: devicePrefix) }
 
@@ -412,6 +416,21 @@ public final class MobileHostModel {
         MobileSourceStore.shared.applyHostSnapshot(snapshot)
         MobileScrapeConfig.adoptHostConfig(snapshot.scraper)
         MobileCloudStore.shared.applyHostMounts(snapshot.cloud)
+    }
+
+    /// 删除主机上的一条源：真调主机接口删掉，再把本机缓存的快照裁掉，列表立即更新。
+    /// 失败（离线 / 旧版主机）就抛出去，界面降级为「本机隐藏」并如实说明没有同步。
+    package func deleteHostSource(kind: HostSourceKind, id: UUID) async throws {
+        guard let client else { throw HostClientError.transport("主机不在线") }
+        _ = try await client.deleteSource(kind: kind, id: id)
+        guard var snapshot = hostSources else { return }
+        switch kind {
+        case .cinema: snapshot.cinema.removeAll { $0.id == id }
+        case .catalog: snapshot.catalog.removeAll { $0.id == id }
+        case .television: snapshot.television.removeAll { $0.id == id }
+        }
+        hostSources = snapshot
+        MobileSourceStore.shared.applyHostSnapshot(snapshot)
     }
 
     /// 主机换了 IP 的常见场景：按 hostID 在局域网里重新找，找到就更新地址再读一次。

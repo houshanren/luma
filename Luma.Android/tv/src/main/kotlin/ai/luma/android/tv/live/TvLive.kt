@@ -84,8 +84,8 @@ import java.time.format.DateTimeFormatter
 /// 键位：
 /// - 上 / 下（含 CH+ / CH-）：上一台 / 下一台
 /// - 左：频道面板（分组 + 频道）
-/// - 右 / 信息键：信号源面板（独立的窄面板，进来自动测速，OK 换线）
-/// - OK：节目单（已播 / 直播中 / 待播排在同一条时间线上，回看与预约都在里面）
+/// - 右 / 信息键：切换线路面板（进来自动测速，OK 换线；面板开着时连按右键＝快速换下一条线）
+/// - OK：节目导航（当前台整天排期 + 此刻在播，回看与预约都在里面；打开即落在正在播的那一档）
 /// - 菜单键：我的；数字键：直选台号
 @Composable
 fun TvLive(
@@ -150,8 +150,6 @@ fun TvLive(
     val catchUpProgress = remember { TvCatchUpProgress(context) }
     var favoriteIds by remember { mutableStateOf(marks.favorites()) }
     var recentIds by remember { mutableStateOf(marks.recents()) }
-    // 回看续看位置：面板打开时一次读出来，逐行问 prefs 会把几十行变成几十次 JSON 解析。
-    var progressMarks by remember { mutableStateOf<Map<String, Long>>(emptyMap()) }
     // 上一台：所有换台入口都走 playingId，靠 effect 记下「换之前是哪一台」。
     var previousPlayingId by remember { mutableStateOf<String?>(null) }
     var lastPlayingId by remember { mutableStateOf<String?>(null) }
@@ -168,6 +166,11 @@ fun TvLive(
     var loading by remember { mutableStateOf(true) }
     var error by remember { mutableStateOf<String?>(null) }
     var leftPanel by remember { mutableStateOf<LivePanel?>(null) }
+    // 搜索页 / 我的面板 / 四宫格从外面盖上来时，先把左侧抽屉收掉：
+    // 节目导航还没关就按搜索键，两张抽屉会叠在同一屏上，焦点也两边打架。
+    LaunchedEffect(inputEnabled) {
+        if (!inputEnabled) leftPanel = null
+    }
     var nowBarVisible by remember { mutableStateOf(true) }
     var coachVisible by remember { mutableStateOf(false) }
     var usingDemo by remember { mutableStateOf(false) }
@@ -183,6 +186,8 @@ fun TvLive(
     var digitJob by remember { mutableStateOf<Job?>(null) }
     var activePlaylists by remember { mutableStateOf<List<HostTVPlaylist>>(emptyList()) }
     var epgLoading by remember { mutableStateOf(false) }
+    // 节目单确实拉不到（全部源失败）：骨架必须停下来，否则用户会一直对着「正在加载」。
+    var epgFailed by remember { mutableStateOf(false) }
     // 预约落盘：之前只放在 remember 里，退出就没，等于假预约。
     val bookingStore = remember { TvBookingStore(context) }
     fun bookingPrograms(): List<EPGProgram> = bookingStore.all().map {
@@ -212,8 +217,6 @@ fun TvLive(
     // 这一轮测速有没有跑完：跑完还没延迟的线路就是「无响应」。
     var probedOnce by remember { mutableStateOf(false) }
     var probeJob by remember { mutableStateOf<Job?>(null) }
-    // 右键「轻按」才开信号源面板；连按第二下被当成换线指令，面板不会闪出来。
-    var signalOpenJob by remember { mutableStateOf<Job?>(null) }
 
     var clock by remember { mutableLongStateOf(System.currentTimeMillis()) }
     LaunchedEffect(Unit) {
@@ -278,11 +281,6 @@ fun TvLive(
     // 能不能回看：央视有官方 VOD 接口，其余台要看源里有没有声明回看模板。
     fun catchable(info: TVChannelInfo?): Boolean =
         info != null && (CntvCatchUp.supports(info) || canCatchUp(info.catchUpSource, info.streamURL))
-
-    /// 回看窗口：源里声明了 catchup-days 就按天数，没写按 3 天。
-    /// 只用来决定节目单往前铺几天，不限制「哪一档能点」——能点不能点交给源自己回。
-    fun catchUpHoursOf(info: TVChannelInfo?): Long =
-        ((info?.catchUpDays ?: 0).coerceIn(0, 3) * 24L).takeIf { it > 0 } ?: 72L
 
     // 「节目指南」的数据源：天数先算好（几十毫秒），某一天的分类等翻到那天再在后台算。
     // 以前一次性把三万多档全分类，主线程/后台都要好几秒，打开面板就是空的。
@@ -619,24 +617,28 @@ fun TvLive(
         epgJob = scope.launch {
             epgLoading = true
             val result = TvEpgCache.refresh(context, activePlaylists, channels, force, prefs.epgRefreshHours)
-            result.data?.let { epg = it }
+            result.data?.let {
+                epg = it
+                epgFailed = false
+            }
+            if (result.data == null) epgFailed = true
             epgLoading = false
         }
     }
 
     // 节目单不在启动路径上加载：一份 XMLTV 解析要 5~8 秒 CPU（实测 7.9s），
     // 和起播 / 换台抢同一颗 CPU，这正是「打开慢、直播卡」的主因。
-    // 只有两个入口——面板打开时、或出画后 90 秒的空闲窗口（见下面那段 LaunchedEffect）。
-    fun openEpg() {
-        signalOpenJob?.cancel()
-        leftPanel = LivePanel.Guide
+    // 只有两个入口——节目导航打开时、或出画后 90 秒的空闲窗口（见下面那段 LaunchedEffect）。
+    fun openTonight() {
+        leftPanel = LivePanel.Tonight
     }
 
-    // 出画之后再补「已解析缓存」：只读紧凑文件（百毫秒级），不解析 XML、不联网，
-    // 让「正在播」这一行有节目名；没有缓存就什么都不做，等用户点开节目单再加载。
-    LaunchedEffect(channelReady, activePlaylists, seeded) {
-        if (!channelReady || epg != null || !seeded || activePlaylists.isEmpty()) return@LaunchedEffect
-        delay(2_500)
+    // 频道表一确定就先读已解析缓存（只读文件、不联网）：这是「点开节目导航立刻有内容」的关键。
+    // 以前等直播首帧（盒子起播要十几秒），用户往往等不到就点开了，于是走了面板里的冷加载。
+    LaunchedEffect(seeded, activePlaylists) {
+        if (!seeded || epg != null || activePlaylists.isEmpty()) return@LaunchedEffect
+        delay(1_500)
+        if (epg != null) return@LaunchedEffect
         TvEpgCache.loadParsed(context, activePlaylists, channels)?.let { epg = it }
     }
 
@@ -646,7 +648,10 @@ fun TvLive(
     // 离开电视模块（TvLive 离开组合）时 LaunchedEffect 自动取消，不会在影院里还在拉 EPG。
     LaunchedEffect(channelReady, playingId, leftPanel, usingDemo, activePlaylists) {
         if (!channelReady || leftPanel != null || usingDemo || activePlaylists.isEmpty()) return@LaunchedEffect
-        delay(90_000)
+        // 一份缓存都没有（首次使用 / 清过缓存）：12 秒后就开始拉，用户在节目导航点开时通常已经铺好；
+        // 已经有缓存：仍然等 90 秒空档，别和起播抢同一颗 CPU。
+        val noCache = epg == null && !TvEpgCache.hasParsed(context, activePlaylists, channels)
+        delay(if (noCache) 12_000 else 90_000)
         if (!channelReady) return@LaunchedEffect
         if (epg == null || epgStale()) {
             // 没有精确缓存时强制走一次网络：旧缓存可能是在频道表更小的时候生成的，
@@ -655,13 +660,8 @@ fun TvLive(
         }
     }
 
-    val guideOpen = leftPanel == LivePanel.Guide
-    // 续看位置：打开节目单、或者从回看退回直播时重读一份，胶囊上的「回看 · 32:10」跟着更新。
-    LaunchedEffect(leftPanel, catchUp) {
-        progressMarks = withContext(Dispatchers.IO) { catchUpProgress.all() }
-    }
-    LaunchedEffect(guideOpen, activePlaylists, usingDemo, seeded) {
-        if (!guideOpen || !seeded) return@LaunchedEffect
+    LaunchedEffect(tonightOpen, activePlaylists, usingDemo, seeded) {
+        if (!tonightOpen || !seeded) return@LaunchedEffect
         if (usingDemo) {
             epg = demoEPG(channels)
             return@LaunchedEffect
@@ -670,10 +670,14 @@ fun TvLive(
         if (epg != null) return@LaunchedEffect
         epgLoading = true
         val cached = TvEpgCache.loadCached(context, activePlaylists, channels)
-        if (cached != null) epg = cached
-        epgLoading = false
+        if (cached != null) {
+            epg = cached
+            epgLoading = false
+        }
         if (cached == null || epgStale()) {
-            delay(600)
+            // 没有缓存时立刻开拉，骨架一直在，不会先闪一帧「还没有节目单」；
+            // 有缓存时留一拍让面板先画出来，再在后台补网络。
+            if (cached != null) delay(600)
             refreshEpg(force = !TvEpgCache.hasParsed(context, activePlaylists, channels))
         }
         // 用过节目单之后才做定时检查：没人看的时候不烧 CPU。
@@ -841,7 +845,7 @@ fun TvLive(
         if (!canCatchUp(info.catchUpSource, info.streamURL)) {
             // 源里没声明回看模板：只剩央视官方 VOD 这条路。
             if (enterCntvCatchUp(info, program)) return true
-            Toast.makeText(context, "这个台没有回看 · 可以在节目单里看后续排期", Toast.LENGTH_SHORT).show()
+            Toast.makeText(context, "这个台没有回看 · 按 OK 在节目导航里看后续排期", Toast.LENGTH_SHORT).show()
             return false
         }
         // 打标过「不支持」：不再等 4 秒探测，直接走央视兜底。
@@ -909,14 +913,14 @@ fun TvLive(
         return false
     }
 
-    // 打开节目单时先把央视「哪几档有官方回看」取回来（一天一个请求，接口内部会缓存），
-    // 节目单只给真有 VOD 的档亮「回看」，其余仍显示已播。
+    // 打开节目导航时先把央视「哪几档有官方回看」取回来（一天一个请求，接口内部会缓存），
+    // 节目导航只给真有 VOD 的档亮「回看」，其余仍显示已播。
     LaunchedEffect(leftPanel, channel?.id) {
         val info = channel ?: return@LaunchedEffect
         cntvStarts = emptySet()
-        if (leftPanel != LivePanel.Guide) return@LaunchedEffect
+        if (leftPanel != LivePanel.Tonight) return@LaunchedEffect
         val key = CntvCatchUp.channelKey(info)
-        android.util.Log.i("LumaPlay", "节目单 ${info.name} · 央视=$key")
+        android.util.Log.i("LumaPlay", "节目导航 ${info.name} · 央视=$key")
         if (key == null) return@LaunchedEffect
         val today = LocalDateTime.now().toLocalDate()
         val zone = ZoneId.systemDefault()
@@ -933,7 +937,7 @@ fun TvLive(
         android.util.Log.i("LumaPlay", "央视回看标记 ${merged.size} 档 · ${info.name}")
     }
 
-    // 从「节目指南」点别的台的回看：先切台，等台就绪后再进回看。
+    // 从「节目导航」点别的台的回看：先切台，等台就绪后再进回看。
     var pendingCatchUp by remember { mutableStateOf<Pair<String, EPGProgram>?>(null) }
     fun enterCatchUpOn(info: TVChannelInfo, program: EPGProgram) {
         if (info.id == playingId) {
@@ -953,16 +957,13 @@ fun TvLive(
 
     // 打开「我的」时先收起左侧面板：左右两块同时铺满会挤掉画面。
     fun openSettings() {
-        signalOpenJob?.cancel()
         leftPanel = null
         onOpenSettings()
     }
 
-    /// 下一条线路：直播画面连按两下右键、或在信号源面板里按右键都走它。
+    /// 下一条线路：直播画面连按右键、或在信号源面板里按右键都走它。
     /// 直接换线，不要求用户看面板；返回 false 表示这个台没有第二条线路。
     fun nextLine(): Boolean {
-        signalOpenJob?.cancel()
-        signalOpenJob = null
         val info = channels.getOrNull(current) ?: return false
         // 自动「下一条」只在没被屏蔽的线路里循环；被标记错台的线仍可在信号源面板里手动选。
         val candidates = probeCandidates(info)
@@ -979,6 +980,13 @@ fun TvLive(
             Toast.LENGTH_SHORT,
         ).show()
         return true
+    }
+
+    /// 连按 / 面板里按右键：换下一条线；只有一条线时说清楚，别让按键变成没反应的死键。
+    fun switchNextLine() {
+        if (!nextLine()) {
+            Toast.makeText(context, "这个台只有一条线路", Toast.LENGTH_SHORT).show()
+        }
     }
 
     /// 把「这一条台的这一条线路」标记成错台（或取消标记）。
@@ -1006,20 +1014,19 @@ fun TvLive(
         Toast.makeText(context, "已标记为错台 · 本台不再自动使用这条线路", Toast.LENGTH_SHORT).show()
     }
 
-    /// 信号源面板延迟 280ms 打开：连按右键时第二下先把这里取消掉，面板一下都不闪。
-    fun requestSignalPanel() {
-        signalOpenJob?.cancel()
-        signalOpenJob = scope.launch {
-            delay(280)
-            val info = channels.getOrNull(current) ?: return@launch
-            probeLines(info)
-            leftPanel = LivePanel.Signal
+    /// 右键：第一次按是打开切换线路的面板；面板已经开着（或连按太快、面板还没拿到焦点）
+    /// 就是「换下一条线」。所以连按右键＝一路快速换线，面板始终停在最新那条线上。
+    fun onRightPressed() {
+        if (leftPanel == LivePanel.Signal) {
+            switchNextLine()
+            return
         }
+        channels.getOrNull(current)?.let { probeLines(it) }
+        leftPanel = LivePanel.Signal
     }
 
     fun zapBy(delta: Int) {
         if (catchUp != null || channels.isEmpty()) return
-        signalOpenJob?.cancel()
         val next = (current + delta + channels.size) % channels.size
         playingId = channels[next].id
         // 连按换台：下一台也提前握手，第二下、第三下会明显更快。
@@ -1294,7 +1301,6 @@ fun TvLive(
                         }
                     },
                     onBack = {
-                        signalOpenJob?.cancel()
                         when {
                             leftPanel != null -> leftPanel = null
                             catchUp != null -> catchUp = null
@@ -1312,10 +1318,9 @@ fun TvLive(
                             Toast.makeText(context, "还没有上一个台", Toast.LENGTH_SHORT).show()
                         }
                     },
-                    onShowEPG = { openEpg() },
-                    onShowTonight = { leftPanel = LivePanel.Tonight },
+                    onShowTonight = { openTonight() },
                     onShowSignal = {
-                        requestSignalPanel()
+                        onRightPressed()
                     },
                     onShowChannels = {
                         hiddenCount = health.hiddenCount()
@@ -1328,13 +1333,12 @@ fun TvLive(
                         if (replayable && last != null) {
                             enterCatchUp(last)
                         } else {
-                            openEpg()
+                            openTonight()
                             if (!replayable) {
-                                Toast.makeText(context, "这个台没有回看 · 已打开节目单", Toast.LENGTH_SHORT).show()
+                                Toast.makeText(context, "这个台没有回看 · 已打开节目导航", Toast.LENGTH_SHORT).show()
                             }
                         }
                     },
-                    onSearch = onOpenSearch,
                     onOpenSettings = { openSettings() },
                     onRecord = {
                         // 录制键 = 开始 / 停止录制当前这条线路（原始码流落盘）。
@@ -1529,59 +1533,8 @@ fun TvLive(
                         Toast.makeText(context, "已切换线路 · 下次进台还用这条", Toast.LENGTH_SHORT).show()
                     },
                     onProbe = { probeLines(channel, force = true) },
-                    onSettings = {
-                        leftPanel = null
-                        onOpenSettings()
-                    },
-                    onClose = { leftPanel = null },
-                )
-
-                TvGuidePanelHost(
-                    visible = leftPanel == LivePanel.Guide,
-                    channelName = channel.name,
-                    programs = programs,
-                    bookings = bookings,
-                    now = now,
-                    // 能不能点回看：源里有模板（且没被验证过不支持）或央视官方 VOD 兜底存在。
-                    canCatchUp = (canCatchUp(channel.catchUpSource, channel.streamURL) &&
-                        catchUpTag(channel) != false) || CntvCatchUp.supports(channel),
-                    // 源里写了回看模板就整列都能点（null = 不按档位筛）；只有依赖央视官方 VOD 的台
-                    // 才按节目档位打标，没打上的仍显示「已播」。
-                    catchUpStarts = when {
-                        canCatchUp(channel.catchUpSource, channel.streamURL) -> null
-                        CntvCatchUp.supports(channel) -> cntvStarts.takeIf { it.isNotEmpty() }
-                        else -> null
-                    },
-                    // 源里声明了回看天数就按天数铺；没写但声明了回看模板，仍按 3 天。
-                    catchUpHours = catchUpHoursOf(channel).toInt(),
-                    reminders = reminders,
-                    loading = epgLoading,
-                    resumeOf = { programId -> progressMarks[programId] },
-                    onPickProgram = { program ->
-                        when {
-                            program.endMs < now -> {
-                                if (enterCatchUp(program)) leftPanel = null
-                            }
-                            program.startMs > now -> {
-                                bookProgram(program)
-                                Toast.makeText(context, "已预约《${program.title}》", Toast.LENGTH_SHORT).show()
-                            }
-                            else -> Toast.makeText(context, "这档正在播，播完才能回看", Toast.LENGTH_SHORT).show()
-                        }
-                    },
-                    onCancelBooking = { program ->
-                        unbook(program)
-                        Toast.makeText(context, "已取消《${program.title}》的预约", Toast.LENGTH_SHORT).show()
-                    },
-                    onRecord = { program ->
-                        // 录制还没做预约队列，先落成「预约」：到点会提醒，再去按录制。
-                        if (bookProgram(program)) {
-                            Toast.makeText(context, "已预约《${program.title}》· 到点会提醒", Toast.LENGTH_SHORT).show()
-                        } else {
-                            Toast.makeText(context, "《${program.title}》已在预约里", Toast.LENGTH_SHORT).show()
-                        }
-                    },
-                    onRefresh = { refreshEpg(true) },
+                    // 面板开着时右键 = 快速换下一条线，面板留在屏幕上跟着新线路走。
+                    onNextLine = { switchNextLine() },
                     onSettings = {
                         leftPanel = null
                         onOpenSettings()
@@ -1597,9 +1550,8 @@ fun TvLive(
                     now = now,
                     numberLabel = { info -> numberById[info.id] ?: "--" },
                     reminders = reminders,
-                    // 节目单还没到也算加载中：只要以前同步成功过（lastSync > 0），就别显示成「没有节目单」。
-                    loading = epgLoading || (epg == null &&
-                        remember(epg) { ai.luma.android.tv.data.TvEpgCache.lastSync(context) > 0L }),
+                    // 没有节目单又正在下载：一直显示骨架；真拉不到（epgFailed）才让位给空状态。
+                    loading = epgLoading || (epg == null && !epgFailed),
                     onPlayChannel = { info ->
                         leftPanel = null
                         if (playingId != info.id) {

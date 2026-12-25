@@ -14,10 +14,21 @@ data class CatalogCategory(
     val title: String,
     val children: List<CatalogCategory> = emptyList(),
     val isGroup: Boolean = false,
+    /// 标签墙节点：自身不是列表页，选中后在频道页展开「全部分类」标签墙。
+    val isTagWall: Boolean = false,
+    /// 归档节点：自身不是列表页，选中后按日期分组展示（图集站的「全部文章」）。
+    val isArchive: Boolean = false,
 ) {
     /// 分组节点自身没有列表页，点它等于打开第一个子分类。
     val targetId: String get() = if (isGroup && children.isNotEmpty()) children.first().id else id
 }
+
+/// 站点标签（`CatalogTag`）：标签墙与筛选面板共用，`count` 是站点给出的条目数。
+data class CatalogTag(
+    val id: String,
+    val title: String,
+    val count: Int? = null,
+)
 
 data class CatalogItem(
     val id: String,
@@ -51,6 +62,11 @@ data class CatalogEpisode(
 
 data class CatalogFact(val label: String, val value: String)
 
+/// 详情正文块：图集站只有图片，影视站只有段落；界面按 kind 分别渲染。
+enum class CatalogBlockKind { Paragraph, Image }
+
+data class CatalogBlock(val kind: CatalogBlockKind, val text: String)
+
 data class CatalogDetail(
     val item: CatalogItem,
     val episodes: List<CatalogEpisode>,
@@ -79,7 +95,13 @@ data class CatalogDetail(
     val doubanScore: Double? = null,
     /// 标签（`vod_tag` / `vod_class`）。
     val tags: List<String> = emptyList(),
-)
+    /// 正文块：图集条目在 `blocks` 里放全部大图，影视条目放简介段落。
+    val blocks: List<CatalogBlock> = emptyList(),
+) {
+    /// 图集正文里的全部图片地址（顺序即站点顺序）。
+    val articleImages: List<String>
+        get() = blocks.filter { it.kind == CatalogBlockKind.Image }.map { it.text }
+}
 
 /// 分类页的筛选条件。苹果 CMS 的 `ac=detail` 原生支持 `area / year / by`，
 /// 网页类源没有这些参数，`filtered` 的默认实现会退回到普通分类页。
@@ -108,6 +130,13 @@ interface CatalogProvider {
     /// 取真实播放地址：苹果 CMS 直接把选集里的 url 补成绝对地址，
     /// 网页类站点（FoFo / IKanPP / Kubb）要再打一次接口才拿得到。
     suspend fun stream(source: CatalogSource, episode: CatalogEpisode): CatalogStreamInfo
+
+    /// 「全部分类」标签墙：标签非常多时由适配器内部翻页取全量。
+    /// 默认站点没有标签墙，返回空列表。
+    suspend fun allTags(source: CatalogSource): List<CatalogTag> = emptyList()
+
+    /// 站点侧栏标签（跨分类筛选）。默认没有。
+    suspend fun tags(source: CatalogSource): List<CatalogCategory> = emptyList()
 }
 
 data class CatalogSource(

@@ -71,14 +71,15 @@ import java.time.LocalDate
 import java.util.Date
 import java.util.Locale
 
-/// 「节目指南」（夜航）抽屉：把「节目单」和「多台节目指南」揉成一份。
+/// 「节目导航」（夜航）抽屉：OK 打开的节目导航，把「节目单」和「多台节目指南」揉成一份。
 ///
 /// 左栏顺序：我的关注 → 当前频道（这台整天的节目单，带台标）→ 此刻在播 → 分类。
 /// 右侧是拟物时间轴，分隔线就是直播进度；已播完又不能回看的直接不列。
 ///
 /// 键位（三区）：← → 在左栏和列表之间换区；↑ ↓ 移动；
 /// 列表最顶 ↑ 或 → 进日期条；日期条 ← → 选中即换天，最左再 ← 回左栏；
-/// OK 播放 / 预约 / 回看；长按 OK 关注频道；长按 → 信号源；返回关闭。
+/// OK 播放 / 预约 / 回看；长按 OK 关注频道；返回关闭。
+/// 打开、以及左侧换分类之后，光标都直接落在「正在播」的那一档。
 @Composable
 fun TvTonightPanelHost(
     visible: Boolean,
@@ -141,6 +142,22 @@ fun TvTonightPanelHost(
     }
 
     // 边算边显示：先给部分结果，扫完再补全；换天时把上一天的先摘掉。
+    val openedAt = remember {
+        System.currentTimeMillis().also { android.util.Log.i("LumaTonight", "panel open") }
+    }
+    var firstPaintLogged by remember { mutableStateOf(false) }
+    var firstPartialLogged by remember { mutableStateOf(false) }
+    LaunchedEffect(day) {
+        // 首屏耗时打一行日志：节目导航「打开要等多久」以后用数据说话，别靠感觉。
+        val loaded = day
+        if (loaded != null && !firstPaintLogged) {
+            firstPaintLogged = true
+            android.util.Log.i(
+                "LumaTonight",
+                "panel first ${System.currentTimeMillis() - openedAt}ms rows=${loaded.all.size}",
+            )
+        }
+    }
     LaunchedEffect(source, activeDate) {
         val date = activeDate
         if (date == null) {
@@ -151,7 +168,16 @@ fun TvTonightPanelHost(
         dayLoading = true
         source.dayStream(date)
             .flowOn(Dispatchers.Default)
-            .collect { partial -> day = partial }
+            .collect { partial ->
+                day = partial
+                if (!firstPartialLogged) {
+                    firstPartialLogged = true
+                    android.util.Log.i(
+                        "LumaTonight",
+                        "first partial ${System.currentTimeMillis() - openedAt}ms rows=${partial.all.size}",
+                    )
+                }
+            }
         dayLoading = false
     }
 
@@ -216,9 +242,18 @@ fun TvTonightPanelHost(
     }
     val itemRows = remember(rows) { rows.indices.filter { rows[it] is TimelineRow.Item } }
 
-    LaunchedEffect(selection, activeDay, day?.date) {
-        cursor = 0
-        itemRows.firstOrNull()?.let { listState.scrollToItem(it) }
+    // 打开导航、以及左侧换分类 / 换天之后：光标和列表都落在「正在播」的那一档，
+    // 没有正在播的再落第一条。等右侧真的排出行来再定位，别在骨架屏上空跳。
+    var locateLive by remember { mutableStateOf(true) }
+    LaunchedEffect(selection, activeDay, day?.date) { locateLive = true }
+    LaunchedEffect(rows, locateLive) {
+        if (!locateLive || itemRows.isEmpty()) return@LaunchedEffect
+        val targetRow = rows
+            .indexOfFirst { it is TimelineRow.Item && it.entry.state == TonightState.Live }
+            .takeIf { it >= 0 } ?: itemRows.first()
+        cursor = itemRows.indexOf(targetRow).coerceIn(0, itemRows.lastIndex)
+        listState.scrollToItem(targetRow)
+        locateLive = false
     }
     LaunchedEffect(rows) {
         cursor = cursor.coerceIn(0, itemRows.lastIndex.coerceAtLeast(0))
@@ -364,7 +399,7 @@ fun TvTonightPanelHost(
             }
             .focusable(),
     ) {
-        // 顶栏：左边是「节目指南」，右边这一栏的标题、档数、日期并排在同一行。
+        // 顶栏：左边是「节目导航」，右边这一栏的标题、档数、日期并排在同一行。
         Row(
             Modifier
                 .fillMaxWidth()
@@ -373,7 +408,7 @@ fun TvTonightPanelHost(
         ) {
             Box(Modifier.width(176.dp)) {
                 Text(
-                    "节目指南",
+                    "节目导航",
                     fontSize = (17.5 * fs).sp,
                     fontWeight = FontWeight.SemiBold,
                     color = palette.text,
@@ -994,7 +1029,7 @@ private fun LoadingPane(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
-                if (received > 0) "正在排节目单 · 已收到 $received 档" else "正在读这一天的节目单…",
+                if (received > 0) "正在排节目单 · 已收到 $received 档" else "正在获取节目单 · 首次要下载，稍等",
                 fontSize = (10.5 * fs).sp,
                 color = palette.text2,
             )

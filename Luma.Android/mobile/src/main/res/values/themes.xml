@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 系统启动窗口：底色先铺成暗房色，开屏动画在它上面接着画，冷启动不闪白。
+         其余外观（无 ActionBar、边到边）仍沿用原来的浅色主题，避免影响页面内的系统栏表现。 -->
+    <style name="Theme.LumaPhone" parent="@android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@color/launch_bg</item>
+        <item name="android:colorBackground">@color/launch_bg</item>
+    </style>
+</resources>

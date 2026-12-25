@@ -901,8 +901,12 @@ internal fun TvTopBar(
 
     // 内容区按「上」到顶时把焦点交回来：由顶栏自己 requestFocus，
     // 避免跨组件共享 FocusRequester 时「已挂到别处」的静默失败。
+    // tabArrivedAt：刚落到 tab 的 1.2 秒内，遥控器连发的 Up 一律吃掉（并继续续期）——
+    // 否则长按回到顶栏后，多出来的重复键会立刻把焦点再甩到左端入口（看起来像「回到搜索」）。
+    val tabArrivedAt = remember { java.util.concurrent.atomic.AtomicLong(0L) }
     LaunchedEffect(focusTabSignal) {
         if (focusTabSignal > 0) {
+            tabArrivedAt.set(android.os.SystemClock.uptimeMillis())
             runCatching { requesterOf(selected).requestFocus() }
         }
     }
@@ -1026,6 +1030,16 @@ internal fun TvTopBar(
                             else runCatching { meFocus.requestFocus() }
                         },
                         onDown = { runCatching { contentFocus.requestFocus() } },
+                        onUp = {
+                            // 刚被内容区的「上」送到 tab：连发的重复键不在这里继续跳，
+                            // 并且不断续期，整段长按都留在 tab 上；松手后再按才去左端入口。
+                            val now = android.os.SystemClock.uptimeMillis()
+                            if (now - tabArrivedAt.get() > 1_200L) {
+                                runCatching { entriesFocus.requestFocus() }
+                            } else {
+                                tabArrivedAt.set(now)
+                            }
+                        },
                         onCenterDown = {
                             if (grabbed == null) centerDown = true
                         },
@@ -1173,9 +1187,9 @@ private fun TopEntryCluster(
             // onFocusChanged 要在 focusable 之前：写在后面观察不到这个节点的焦点。
             .onFocusChanged { state ->
                 focused = state.isFocused
-                // 离开这一组时把光标停到最右一颗（源）：
-                // 从 tab 按左进来应该落在离 tab 最近的入口，而不是跳回最左边。
-                if (!state.isFocused) index = (entries.size - 1).coerceAtLeast(0)
+                // 离开这一组时把光标收回第一颗（源）：
+                // 以前收回最右一颗（搜索），内容区连按「上」回顶后焦点常常落到搜索上，很突兀。
+                if (!state.isFocused) index = 0
                 onFocusWithin(state.isFocused)
             }
             .focusable()
@@ -1303,6 +1317,7 @@ private fun TvNavItem(
     onLeft: () -> Unit,
     onRight: () -> Unit,
     onDown: () -> Unit,
+    onUp: () -> Unit = {},
     onCenterDown: () -> Unit,
     onCenterUp: () -> Unit,
 ) {
@@ -1413,6 +1428,14 @@ private fun TvNavItem(
                     Key.DirectionLeft -> { onLeft(); true }
                     Key.DirectionRight -> { onRight(); true }
                     Key.DirectionDown -> { onDown(); true }
+                    // 上：落到左端那组入口（源 / 频道 / 筛选 / 搜索）。
+                    // 以前只有从「推荐」往左才够得到它们，停在「电影」时想开筛选
+                    // 必须先路过「推荐」——聚焦即切，栏目当场就被换掉了。
+                    // 按住不放的重复键只吞不跳：连按回顶时该停在当前 tab 上。
+                    Key.DirectionUp -> {
+                        if (event.nativeKeyEvent.repeatCount == 0) onUp()
+                        true
+                    }
                     else -> false
                 }
             }

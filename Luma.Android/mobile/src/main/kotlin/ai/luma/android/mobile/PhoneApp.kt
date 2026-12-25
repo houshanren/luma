@@ -5,7 +5,9 @@ import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -18,12 +20,16 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 
 /// Android 手机端根视图：底部五 Tab（图库 / 电视 / 影院 / 资源 / 我的），
@@ -36,7 +42,7 @@ fun PhoneApp() {
 
     LaunchedEffect(Unit) { app.start() }
     // 深链（luma://pair 等）可能在冷启动或 App 正在运行时到达：两种情况都接住。
-    LaunchedEffect(LumaIntents.pendingTab, LumaIntents.pendingPair) {
+    LaunchedEffect(LumaIntents.pendingTab, LumaIntents.pendingPair, LumaIntents.pendingShare) {
         LumaIntents.pendingTab?.let { app.tab = it }
         LumaIntents.pendingPair?.let { (address, code) ->
             LumaIntents.pendingPair = null
@@ -44,11 +50,20 @@ fun PhoneApp() {
                 app.showToast(message ?: "已连上主机")
             }
         }
+        LumaIntents.pendingShare?.let { uri ->
+            LumaIntents.pendingShare = null
+            app.importShared(uri)
+        }
     }
     LaunchedEffect(app.tab) {
         if (!visited.contains(app.tab)) visited.add(app.tab)
         if (app.tab == PhoneTab.Library || app.tab == PhoneTab.Cinema) app.refreshIfStale()
         app.refreshSources()
+        if (app.tab == PhoneTab.Library) app.maybeAutoUpload()
+    }
+    // 主机由离线转在线：图库补一次自动回传，和 iOS 的 onChange(isOnline) 一致。
+    LaunchedEffect(app.online) {
+        if (app.online && app.tab == PhoneTab.Library) app.maybeAutoUpload()
     }
     // 功能拾起关掉的页签要立刻消失：当前页若被关掉，落到第一个还开着的页签上。
     LaunchedEffect(app.featureLibrary, app.featureTV, app.featureCinema, app.featureResource) {
@@ -115,6 +130,15 @@ fun PhoneApp() {
                 }
             }
 
+            // 全局搜索：盖在所有页签之上，关闭后回到原页面。和页签内容一样避让系统栏。
+            if (app.globalSearchOpen) {
+                Box(Modifier.fillMaxSize().background(tokens.bg)) {
+                    Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.systemBars)) {
+                        GlobalSearchPage(app) { app.closeGlobalSearch() }
+                    }
+                }
+            }
+
             app.toastMessage?.let { message ->
                 Box(
                     Modifier
@@ -133,6 +157,47 @@ fun PhoneApp() {
                         HostPairPage(app) { app.showPairing = false }
                     }
                 }
+            }
+
+            // AI 光球：与 iOS 一样默认关闭，可在「我的 › 外观与系统」打开；可拖动，位置记在本机。
+            if (app.clientPrefs.assistantOrb && app.online && !app.assistantOpen && !app.immersive) {
+                BoxWithConstraints(Modifier.fillMaxSize()) {
+                    val density = LocalDensity.current
+                    var dx by remember { mutableStateOf(app.prefs.orbDX.dp) }
+                    var dy by remember { mutableStateOf(app.prefs.orbDY.dp) }
+                    val maxLeft = -(maxWidth - 86.dp)
+                    val maxUp = -(maxHeight - 180.dp)
+                    AssistantOrb(
+                        modifier = Modifier
+                            .align(Alignment.BottomEnd)
+                            .padding(end = 16.dp, bottom = 88.dp)
+                            .offset(x = dx, y = dy)
+                            .pointerInput(Unit) {
+                                detectDragGestures(
+                                    onDragEnd = {
+                                        app.prefs.orbDX = dx.value
+                                        app.prefs.orbDY = dy.value
+                                    },
+                                ) { change, drag ->
+                                    change.consume()
+                                    val stepX = with(density) { drag.x.toDp() }
+                                    val stepY = with(density) { drag.y.toDp() }
+                                    dx = (dx + stepX).coerceIn(maxLeft, 40.dp)
+                                    dy = (dy + stepY).coerceIn(maxUp, 40.dp)
+                                }
+                            },
+                        onClick = { app.openAssistant(app.tab.title) },
+                    )
+                }
+            }
+
+            if (app.assistantOpen) {
+                AssistantLayer(
+                    app = app,
+                    contextLabel = app.assistantContext,
+                    seed = app.assistantSeed,
+                    onClose = { app.closeAssistant() },
+                )
             }
 
             if (app.prefs.nightMode) {

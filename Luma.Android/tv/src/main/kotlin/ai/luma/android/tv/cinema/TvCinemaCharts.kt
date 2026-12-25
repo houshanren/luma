@@ -95,30 +95,45 @@ class TvCinemaCharts(context: Context) {
 
     // MARK: 豆瓣
 
+    /// 豆瓣榜单：Top250 要整份（250 条），其余热榜 30 条就够——
+    /// 榜单行只摆 10 条，剩下的都在「查看全部」那一页，所以要按页把榜单拉全。
     private suspend fun fetchDouban(spec: Spec): CinemaChart? {
-        val cacheKey = "douban:${spec.id}"
-        cache(cacheKey)?.let { cached ->
-            return parseDouban(spec, cached)?.takeIf { it.items.isNotEmpty() }
-        }
-        // 多拉一半以上：整页去重要补位，只取 10 条被上文剔两条就补不满。
-        val url = "https://m.douban.com/rexxar/api/v2/subject_collection/${spec.collection}/items" +
-            "?start=0&count=30&for_mobile=1"
-        val text = runCatching {
-            withTimeoutOrNull(7_000) {
-                Net.text(
-                    url,
-                    mapOf(
-                        "Accept" to "application/json, text/plain, */*",
-                        "Referer" to "https://m.douban.com/subject_collection/${spec.collection}/",
-                        "User-Agent" to UA,
-                    ),
-                )
+        val want = if (spec.collection.endsWith("top250")) 250 else 30
+        val pageSize = 50
+        val items = ArrayList<CinemaChartItem>(want)
+        var start = 0
+        while (start < want) {
+            val key = "douban:${spec.id}:$start"
+            var text = cache(key)
+            if (text == null) {
+                val url = "https://m.douban.com/rexxar/api/v2/subject_collection/${spec.collection}/items" +
+                    "?start=$start&count=$pageSize&for_mobile=1"
+                text = runCatching {
+                    withTimeoutOrNull(7_000) {
+                        Net.text(
+                            url,
+                            mapOf(
+                                "Accept" to "application/json, text/plain, */*",
+                                "Referer" to "https://m.douban.com/subject_collection/${spec.collection}/",
+                                "User-Agent" to UA,
+                            ),
+                        )
+                    }
+                }.getOrNull() ?: break
+                save(key, text)
             }
-        }.getOrNull() ?: return null
-        val chart = parseDouban(spec, text) ?: return null
-        if (chart.items.isEmpty()) return null
-        save(cacheKey, text)
-        return chart
+            val part = parseDouban(spec, text) ?: break
+            val got = part.items
+            if (got.isEmpty()) break
+            items += got
+            // 这一页没满就说明榜单到底了，不用再翻。
+            if (got.size < pageSize) break
+            start += pageSize
+        }
+        if (items.isEmpty()) return null
+        // 跨页边界可能重复，按名次排好再去掉同名。
+        val ordered = items.distinctBy { it.title }.sortedBy { it.rank }.take(want)
+        return CinemaChart(spec.id, spec.title, "豆瓣", ordered)
     }
 
     private fun parseDouban(spec: Spec, text: String): CinemaChart? = runCatching {

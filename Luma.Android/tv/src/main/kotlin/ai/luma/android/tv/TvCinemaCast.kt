@@ -44,6 +44,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -69,6 +70,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 
 internal data class CastMember(val name: String, val role: String)
@@ -211,13 +213,24 @@ internal fun TvPersonPage(
     onBack: () -> Unit,
 ) {
     val palette = LocalTvPalette.current
-    val columns = 6
+    val columns = 7
+    /// 一页 20 部：豆瓣这个接口单页最多只给 20 条，光标的滑到底再补下一页。
+    val pageSize = 20
     var face by remember(name) { mutableStateOf(photo) }
     var siteCards by remember(name) { mutableStateOf<List<CinemaCard>>(emptyList()) }
     var tmdbWorks by remember(name) { mutableStateOf<List<TvTmdbPeople.Work>>(emptyList()) }
     /// 作品来源：有用豆瓣人物 id 就先问豆瓣（中文片名全），没有再退 TMDB。
     var worksSource by remember(name) { mutableStateOf("TMDB") }
     var loading by remember(name) { mutableStateOf(true) }
+    var loadingMore by remember(name) { mutableStateOf(false) }
+    var pageStart by remember(name) { mutableIntStateOf(0) }
+    /// 豆瓣给的作品总数：翻页按它收口，而不是按「这页有没有满」。
+    var workTotal by remember(name) { mutableIntStateOf(0) }
+    var hasMore by remember(name) { mutableStateOf(false) }
+    /// 作品分类：0 全部 / 1 电影 / 2 剧集。人物页最容易迷路的点就是影剧混在一起。
+    var kindFilter by remember(name) { mutableIntStateOf(0) }
+    /// 焦点区：0 分类条 / 1 作品栅格。
+    var zone by remember(name) { mutableIntStateOf(1) }
     var cursor by remember(name) { mutableIntStateOf(0) }
     /// TMDB 作品回站内匹配到的卡片：键是 TMDB 的片名。
     var matched by remember(name) { mutableStateOf<Map<String, CinemaCard>>(emptyMap()) }
@@ -225,19 +238,34 @@ internal fun TvPersonPage(
     var matchTotal by remember(name) { mutableIntStateOf(0) }
     val focus = remember { FocusRequester() }
     val gridState = rememberLazyGridState()
+    val scope = rememberCoroutineScope()
+    val doubanId = remember(name, celebrityId) { celebrityId?.trim().orEmpty() }
 
     LaunchedEffect(name, celebrityId) {
         loading = true
         if (face == null) face = runCatching { people.photo(name) }.getOrNull()
         // 作品表优先。站内按人名搜只会命中「片名里含这个名字」的杂项（合集 / 解说 / 同名片），
         // 以前它非空就把豆瓣 / TMDB 的作品整块顶掉，人物页常常变成一屏不相干的片。
-        val byDouban = celebrityId?.trim()?.takeIf { it.isNotEmpty() }
-            ?.let { runCatching { douban.works(it) }.getOrDefault(emptyList()) }
-            .orEmpty()
-        worksSource = if (byDouban.isNotEmpty()) "豆瓣" else "TMDB"
-        tmdbWorks = byDouban.ifEmpty {
-            runCatching { people.works(name) }.getOrDefault(emptyList())
+        // 首屏连拉两页（40 部）：一页只有 20 条，只拉一页首屏下半是空的，看着像「就这么多」。
+        val collected = mutableListOf<TvTmdbPeople.Work>()
+        var total = 0
+        if (doubanId.isNotEmpty()) {
+            repeat(2) {
+                val page = runCatching { douban.works(doubanId, pageSize, collected.size) }.getOrNull()
+                    ?: return@repeat
+                if (page.total > 0) total = page.total
+                if (page.works.isEmpty()) return@repeat
+                collected += page.works
+                if (total in 1..collected.size) return@repeat
+            }
         }
+        worksSource = if (collected.isNotEmpty()) "豆瓣" else "TMDB"
+        tmdbWorks = collected.ifEmpty {
+            runCatching { people.works(name, 60) }.getOrDefault(emptyList())
+        }
+        workTotal = total
+        pageStart = collected.size
+        hasMore = collected.isNotEmpty() && (total <= 0 || pageStart < total)
         siteCards = if (tmdbWorks.isEmpty()) {
             runCatching { repo.search(name) }.getOrDefault(emptyList())
         } else {
@@ -246,15 +274,36 @@ internal fun TvPersonPage(
         loading = false
     }
 
+    /// 补下一页：只在豆瓣作品上生效（TMDB 的 combined_credits 一次就给全）。
+    fun loadMore() {
+        if (!hasMore || loadingMore || doubanId.isEmpty()) return
+        loadingMore = true
+        scope.launch {
+            val next = runCatching { douban.works(doubanId, pageSize, pageStart) }.getOrNull()
+            if (next == null || next.works.isEmpty()) {
+                hasMore = false
+            } else {
+                tmdbWorks = (tmdbWorks + next.works).distinctBy { it.title to (it.year ?: 0) }
+                // 起始偏移按服务端真实返回的条数推进：它不保证每页给满 20 条。
+                pageStart += next.works.size
+                if (next.total > 0) workTotal = next.total
+                hasMore = workTotal <= 0 || pageStart < workTotal
+            }
+            loadingMore = false
+        }
+    }
+
     // 人物作品以 TMDB 为准，但先回站内按中文名匹配一轮：
     // 命中的直接显示成可播卡片（点开就是真实详情），没命中的才走资料卡。
-    // 并发 2、每个最多 6 秒，整轮不会把这位的全部作品都堵在一条线上。
+    // 并发 3、每个最多 6 秒：首屏 40 部也要一轮匹配完，否则后半屏一直挂着「仅资料」。
     LaunchedEffect(name, tmdbWorks) {
         if (tmdbWorks.isEmpty()) return@LaunchedEffect
-        val targets = tmdbWorks.take(24)
+        // 只匹配还没匹配过的：翻页补进来的新作品接着匹配，已命中的不重复问。
+        val targets = tmdbWorks.filterNot { matched.containsKey(it.title) }.take(48)
+        if (targets.isEmpty()) return@LaunchedEffect
         matchTotal = targets.size
         matchDone = 0
-        targets.chunked(2).forEach { chunk ->
+        targets.chunked(3).forEach { chunk ->
             chunk.map { work ->
                 async(Dispatchers.IO) {
                     val kind = if (work.kind == "tv") CinemaKind.Series else CinemaKind.Movie
@@ -270,18 +319,44 @@ internal fun TvPersonPage(
         }
     }
 
-    // 匹配到的排前面：人物页的目的就是「点开就能播」，没源的留在后面。
-    val ordered = remember(tmdbWorks, matched) {
-        tmdbWorks.sortedByDescending { matched.containsKey(it.title) }
+    // 匹配到的排前面会边匹配边换位，光标底下的人随时变成另一部片——
+    // 人物页先求「位置稳」，可播与否靠卡片本身（可播卡 vs 资料卡）区分。
+    val ordered = remember(tmdbWorks) { tmdbWorks }
+    // 电影 / 剧集分开看：演员页最常见的诉求是「他演过哪些电影」，
+    // 混在一格里时用户还得自己一张张认角标。
+    val movieCount = remember(ordered) { ordered.count { it.kind != "tv" } }
+    val tvCount = remember(ordered) { ordered.count { it.kind == "tv" } }
+    val visibleWorks = remember(ordered, kindFilter) {
+        when (kindFilter) {
+            1 -> ordered.filter { it.kind != "tv" }
+            2 -> ordered.filter { it.kind == "tv" }
+            else -> ordered
+        }
     }
     val matching = tmdbWorks.isNotEmpty() && matchDone < matchTotal
+
+    // 切分类才回到第一行。补页（visibleWorks.size 变大）不能顺手把滚动条拉回顶部，
+    // 否则刚滑到第三行、补进下一页就整个跳回开头，看着像「翻不动」。
+    LaunchedEffect(kindFilter) {
+        cursor = 0
+        runCatching { gridState.scrollToItem(0) }
+    }
+    LaunchedEffect(visibleWorks.size) {
+        cursor = cursor.coerceIn(0, (visibleWorks.size - 1).coerceAtLeast(0))
+    }
+    // 快到底就补下一页：留两行余量，滑过去时新一页已经在手里。
+    LaunchedEffect(cursor, visibleWorks.size, hasMore) {
+        if (visibleWorks.isNotEmpty() && cursor >= visibleWorks.size - columns * 2) loadMore()
+    }
 
     LaunchedEffect(Unit) {
         delay(120)
         runCatching { focus.requestFocus() }
     }
+    // 光标换行才滚动：LazyVerticalGrid 的 animateScrollToItem 收的是「格子序号」，
+    // 以前传的是行号（cursor / columns），算出来的序号永远落在第一行，第三行怎么按都不出来。
     LaunchedEffect(cursor) {
-        runCatching { gridState.animateScrollToItem(cursor / columns) }
+        runCatching { gridState.animateScrollToItem(cursor / columns * columns) }
     }
     BackHandler { onBack() }
 
@@ -290,7 +365,7 @@ internal fun TvPersonPage(
             siteCards.getOrNull(cursor)?.let(onOpenWork)
             return
         }
-        val work = ordered.getOrNull(cursor) ?: return
+        val work = visibleWorks.getOrNull(cursor) ?: return
         // 已经匹配到站内：直接进真实详情；没匹配到就进资料卡，详情页后台继续找。
         matched[work.title]?.let { onOpenWork(it) } ?: onOpenMeta(work, worksSource)
     }
@@ -303,14 +378,33 @@ internal fun TvPersonPage(
             .focusable()
             .onPreviewKeyEvent { event ->
                 if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
-                val count = if (siteCards.isNotEmpty()) siteCards.size else ordered.size
+                val count = if (siteCards.isNotEmpty()) siteCards.size else visibleWorks.size
                 when (event.key) {
                     Key.Back -> { onBack(); true }
-                    Key.DirectionLeft -> { if (cursor > 0) cursor -= 1; true }
-                    Key.DirectionRight -> { if (cursor < count - 1) cursor += 1; true }
-                    Key.DirectionUp -> { if (cursor - columns >= 0) cursor -= columns; true }
-                    Key.DirectionDown -> { if (cursor + columns < count) cursor += columns; true }
-                    Key.DirectionCenter, Key.Enter -> { openCurrent(); true }
+                    Key.DirectionLeft -> {
+                        if (zone == 0) kindFilter = (kindFilter - 1).coerceAtLeast(0)
+                        else if (cursor > 0) cursor -= 1
+                        true
+                    }
+                    Key.DirectionRight -> {
+                        if (zone == 0) kindFilter = (kindFilter + 1).coerceAtMost(2)
+                        else if (cursor < count - 1) cursor += 1
+                        true
+                    }
+                    Key.DirectionUp -> {
+                        if (zone == 1 && cursor - columns < 0) zone = 0
+                        else if (zone == 1) cursor -= columns
+                        true
+                    }
+                    Key.DirectionDown -> {
+                        if (zone == 0) zone = 1
+                        else if (cursor + columns < count) cursor += columns
+                        true
+                    }
+                    Key.DirectionCenter, Key.Enter -> {
+                        if (zone == 0) zone = 1 else openCurrent()
+                        true
+                    }
                     else -> false
                 }
             },
@@ -334,7 +428,7 @@ internal fun TvPersonPage(
                             when {
                                 siteCards.isNotEmpty() -> "站内 ${siteCards.size} 部"
                                 tmdbWorks.isNotEmpty() -> buildString {
-                                    append("$worksSource ${tmdbWorks.size} 部")
+                                    append("$worksSource ${workTotal.coerceAtLeast(tmdbWorks.size)} 部")
                                     when {
                                         matching -> append(" · 正在回站内匹配 $matchDone/$matchTotal")
                                         matched.isNotEmpty() -> append(" · 站内可播 ${matched.size}")
@@ -351,7 +445,66 @@ internal fun TvPersonPage(
                     )
                 }
             }
-            Spacer(Modifier.height(16.dp))
+            Spacer(Modifier.height(12.dp))
+
+            // 分类条：全部 / 电影 / 剧集。↑ 到第一行就能进来，←→ 切换，↓ 回作品。
+            if (siteCards.isEmpty() && tmdbWorks.isNotEmpty()) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf(
+                        "全部 ${ordered.size}",
+                        "电影 $movieCount",
+                        "剧集 $tvCount",
+                    ).forEachIndexed { index, label ->
+                        val on = index == kindFilter
+                        val focused = zone == 0 && on
+                        Text(
+                            label,
+                            fontSize = 12.sp,
+                            fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal,
+                            color = when {
+                                focused -> palette.bg
+                                on -> palette.accent
+                                else -> palette.text2
+                            },
+                            modifier = Modifier
+                                .background(
+                                    when {
+                                        focused -> palette.accent
+                                        on -> palette.accentSoft
+                                        else -> palette.surface
+                                    },
+                                    RoundedCornerShape(9.dp),
+                                )
+                                .border(
+                                    if (focused) 2.dp else 1.dp,
+                                    if (focused) palette.accent else palette.line,
+                                    RoundedCornerShape(9.dp),
+                                )
+                                .meClickable {
+                                    zone = 0
+                                    kindFilter = index
+                                }
+                                .padding(horizontal = 13.dp, vertical = 6.dp),
+                        )
+                    }
+                    if (loadingMore) {
+                        Spacer(Modifier.width(4.dp))
+                        CircularProgressIndicator(
+                            color = palette.accent,
+                            strokeWidth = 2.dp,
+                            modifier = Modifier.size(16.dp),
+                        )
+                    } else if (hasMore) {
+                        Text(
+                            "↓ 还更多 · 已载 ${tmdbWorks.size}" +
+                                (workTotal.takeIf { it > 0 }?.let { "/$it" } ?: ""),
+                            fontSize = 9.sp,
+                            color = palette.text3,
+                        )
+                    }
+                }
+                Spacer(Modifier.height(12.dp))
+            }
 
             when {
                 loading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -376,7 +529,7 @@ internal fun TvPersonPage(
                     }
                 }
 
-                tmdbWorks.isNotEmpty() -> LazyVerticalGrid(
+                visibleWorks.isNotEmpty() -> LazyVerticalGrid(
                     columns = GridCells.Fixed(columns),
                     state = gridState,
                     contentPadding = PaddingValues(bottom = 24.dp),
@@ -384,28 +537,49 @@ internal fun TvPersonPage(
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                     modifier = Modifier.fillMaxSize(),
                 ) {
-                    itemsIndexed(ordered) { index, work ->
+                    itemsIndexed(visibleWorks, key = { _, work -> "${work.title}|${work.year}" }) { index, work ->
                         val card = matched[work.title]
-                        if (card != null) {
-                            // 站内匹配到：按可播卡片显示，点开就是真实详情。
-                            PosterCard(
-                                card = card,
-                                selected = index == cursor,
-                                onClick = { onOpenWork(card) },
-                                modifier = Modifier.fillMaxWidth(),
+                        Box(Modifier.fillMaxWidth()) {
+                            if (card != null) {
+                                // 站内匹配到：按可播卡片显示，点开就是真实详情。
+                                PosterCard(
+                                    card = card,
+                                    selected = index == cursor,
+                                    onClick = { onOpenWork(card) },
+                                    modifier = Modifier.fillMaxWidth(),
+                                )
+                            } else {
+                                TmdbWorkCard(
+                                    work = work,
+                                    selected = index == cursor,
+                                    status = if (matching) "匹配中" else "仅资料",
+                                ) { onOpenMeta(work, worksSource) }
+                            }
+                            // 类型角标：电影 / 剧集一眼分清，不用靠片名猜。
+                            Text(
+                                if (work.kind == "tv") "剧集" else "电影",
+                                fontSize = 8.sp,
+                                color = Color.White,
+                                modifier = Modifier
+                                    .align(Alignment.BottomEnd)
+                                    .padding(end = 6.dp, bottom = 6.dp)
+                                    .background(
+                                        if (work.kind == "tv") palette.accent.copy(alpha = 0.85f)
+                                        else Color.Black.copy(alpha = 0.58f),
+                                        RoundedCornerShape(4.dp),
+                                    )
+                                    .padding(horizontal = 4.dp, vertical = 1.dp),
                             )
-                        } else {
-                            TmdbWorkCard(
-                                work = work,
-                                selected = index == cursor,
-                                status = if (matching) "匹配中" else "仅资料",
-                            ) { onOpenMeta(work, worksSource) }
                         }
                     }
                 }
 
                 else -> Text(
-                    "影院源里没找到这位的作品。",
+                    when (kindFilter) {
+                        1 -> "这位还没有电影作品。"
+                        2 -> "这位还没有剧集作品。"
+                        else -> "影院源里没找到这位的作品。"
+                    },
                     fontSize = 11.sp,
                     color = palette.text3,
                 )
@@ -469,18 +643,6 @@ private fun TmdbWorkCard(
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.align(Alignment.BottomStart).padding(6.dp),
             )
-            if (work.kind == "tv") {
-                Text(
-                    "剧",
-                    fontSize = 8.sp,
-                    color = Color.White,
-                    modifier = Modifier
-                        .align(Alignment.TopStart)
-                        .padding(5.dp)
-                        .background(Color.Black.copy(alpha = 0.55f), RoundedCornerShape(4.dp))
-                        .padding(horizontal = 4.dp, vertical = 1.dp),
-                )
-            }
         }
         Text(
             buildList {

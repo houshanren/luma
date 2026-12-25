@@ -201,7 +201,7 @@ public struct PhoneRootView: View {
         // 深色大图页面把状态栏文字切成白色：`.preferredColorScheme` 只有从这一层
         // 设才压得住下面的设定（子视图设会被这里的值盖掉）。
         // 页签是叠着保活的，不在影院页时不能沿用影院页留下的偏好。
-        .preferredColorScheme(chrome.lightStatusBar && tab == .cinema ? .dark : colorSchemeOverride)
+        .preferredColorScheme(chrome.lightStatusBar && chromeActiveTab ? .dark : colorSchemeOverride)
         .transaction { transaction in
             if !motionEnabled { transaction.disablesAnimations = true }
         }
@@ -501,16 +501,19 @@ public struct PhoneRootView: View {
         return max(0, tabBarHeight - Self.tabBarOverhang + Self.tabBarGap)
     }
 
+    /// 会整屏压视频、需要把 chrome 转深的页签：影院首页与资源直播流。
+    private var chromeActiveTab: Bool { tab == .cinema || tab == .resource }
+
     /// 底部渐隐的底色：默认跟随主题，首页压着视频时换成黑色。
     private var bottomScrimBase: Color {
-        chrome.darkTabBar && tab == .cinema ? .black : theme.bg
+        chrome.darkTabBar && chromeActiveTab ? .black : theme.bg
     }
 
     /// 底部导航：对齐 iOS 原生「地图」的底部栏——整条悬浮玻璃胶囊、图标在上文字在下，
     /// 选中项是一枚随页签滑动的浅色胶囊；图标统一细线稿，选中换同款实心。
     /// 首页整屏压着视频时整条转深色：浅色玻璃 + 灰字在暗画面上会糊成一片。
     private var tabBar: some View {
-        let onDark = chrome.darkTabBar && tab == .cinema
+        let onDark = chrome.darkTabBar && chromeActiveTab
         let activeColor: Color = onDark ? .white : theme.accent
         let idleColor: Color = onDark ? .white.opacity(0.72) : theme.text2
         return HStack(spacing: 0) {

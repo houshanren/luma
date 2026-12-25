@@ -28,15 +28,15 @@
 
 ## 支持的端
 
-**下载**：[Luma 2.4.0](https://github.com/houshanren/luma/releases/download/v2.4.0/Luma-2.4.0-macOS.zip) · [全部版本与各端安装包](https://github.com/houshanren/luma/releases) · [官网](http://houshanren.asia:10086/) · [源码构建](#获取与构建)
+**下载**：[Luma 2.5.0](https://github.com/houshanren/luma/releases/download/v2.5.0/Luma-2.5.0-macOS.zip) · [全部版本与各端安装包](https://github.com/houshanren/luma/releases) · [官网](http://houshanren.asia:10086/) · [源码构建](#获取与构建)
 
 | 端 | 定位 | 系统要求 | 现在能做什么 | 怎么装 |
 | --- | --- | --- | --- | --- |
-| **macOS** | 主机 + 完整客户端 | macOS 14+，Apple 芯片与 Intel | 六个模块全量：图库、本地存储、网络存储、网络资源、网络电视、网络影院；刮削、转码、写入与备份只在这里 | [macOS 包](https://github.com/houshanren/luma/releases/download/v2.4.0/Luma-2.4.0-macOS.zip)解压拖进「应用程序」 |
-| **iPhone / iPad** | 随身与大屏客户端 | iOS 18+ | 图库合并与回传、影院、网络资源、网络电视（直播 / 回看 / 节目单）、本机播放 | [iPhone ipa](https://github.com/houshanren/luma/releases/download/v2.4.0/Luma-2.4.0-iPhone-unsigned.ipa) · [iPad ipa](https://github.com/houshanren/luma/releases/download/v2.4.0/Luma-2.4.0-iPad-unsigned.ipa)（侧载重签），正式内测走 TestFlight |
-| **Android 手机** | 随身客户端 | Android 8+（API 26） | 影院 + IPTV、回看与节目单、相册回传、电视遥控、Material You | [android-phone.apk](https://github.com/houshanren/luma/releases/download/v2.4.0/Luma-2.4.0-android-phone.apk) 侧载 |
-| **Android TV** | 客厅观影终点 | Android 8+（API 26） | 直播 / 回看 / 频道墙、影院海报墙、本地影院、D-pad 全路径 | [android-tv.apk](https://github.com/houshanren/luma/releases/download/v2.4.0/Luma-2.4.0-android-tv.apk)（U 盘或 `adb`） |
-| **Windows** | 第二主机（建设中） | Windows 11 ARM64 + .NET 9 | 目录图库与 `/v1` 主机能力（命令行 `serve` / `self`）；**暂无图形客户端** | [windows-arm64.zip](https://github.com/houshanren/luma/releases/download/v2.4.0/Luma-2.4.0-windows-arm64.zip) |
+| **macOS** | 主机 + 完整客户端 | macOS 14+，Apple 芯片与 Intel | 六个模块全量：图库、本地存储、网络存储、网络资源、网络电视、网络影院；刮削、转码、写入与备份只在这里 | [macOS 包](https://github.com/houshanren/luma/releases/download/v2.5.0/Luma-2.5.0-macOS.zip)解压拖进「应用程序」 |
+| **iPhone / iPad** | 随身与大屏客户端 | iOS 18+ | 图库合并与回传、影院、网络资源、网络电视（直播 / 回看 / 节目单）、本机播放 | [iPhone ipa](https://github.com/houshanren/luma/releases/download/v2.5.0/Luma-2.5.0-iPhone-unsigned.ipa) · [iPad ipa](https://github.com/houshanren/luma/releases/download/v2.5.0/Luma-2.5.0-iPad-unsigned.ipa)（侧载重签），正式内测走 TestFlight |
+| **Android 手机** | 随身客户端 | Android 8+（API 26） | 影院 + IPTV、回看与节目单、相册回传、电视遥控、Material You | [android-phone.apk](https://github.com/houshanren/luma/releases/download/v2.5.0/Luma-2.5.0-android-phone.apk) 侧载 |
+| **Android TV** | 客厅观影终点 | Android 8+（API 26） | 直播 / 回看 / 频道墙、影院海报墙、本地影院、D-pad 全路径 | [android-tv.apk](https://github.com/houshanren/luma/releases/download/v2.5.0/Luma-2.5.0-android-tv.apk)（U 盘或 `adb`） |
+| **Windows** | 第二主机（建设中） | Windows 11 ARM64 + .NET 9 | 目录图库与 `/v1` 主机能力（命令行 `serve` / `self`）；**暂无图形客户端** | [windows-arm64.zip](https://github.com/houshanren/luma/releases/download/v2.5.0/Luma-2.5.0-windows-arm64.zip) |
 
 > **同一份清单，六端同一套顺序**：电视的台号读 `tvg-chno`、显示顺序读清单行序、回看读 `catchup-*`、节目单读 `epgURLString`。Apple 端不内置清单，导入 `StreamSource/` 导出的分享包；Android TV 走仓库内置资产。三端一致性有门禁（`make gates`）。
 

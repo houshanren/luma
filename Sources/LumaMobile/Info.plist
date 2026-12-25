@@ -30,7 +30,7 @@
 	<key>CFBundlePackageType</key>
 	<string>APPL</string>
 	<key>CFBundleShortVersionString</key>
-	<string>2.4.0</string>
+	<string>2.5.0</string>
 	<key>CFBundleURLTypes</key>
 	<array>
 		<dict>
@@ -43,7 +43,7 @@
 		</dict>
 	</array>
 	<key>CFBundleVersion</key>
-	<string>6</string>
+	<string>7</string>
 	<key>LSSupportsOpeningDocumentsInPlace</key>
 	<true/>
 	<key>NSAppTransportSecurity</key>
@@ -57,6 +57,8 @@
 	</array>
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>用于发现同一局域网内的拾光主机，浏览图库与播放视频。</string>
+	<key>NSPhotoLibraryAddUsageDescription</key>
+	<string>用于把资源图集里的图片保存到相册。</string>
 	<key>NSPhotoLibraryUsageDescription</key>
 	<string>用于把本机照片和视频与 Mac 图库合并显示，点开即可查看大图。</string>
 	<key>UIBackgroundModes</key>

@@ -81,6 +81,11 @@ class ClientPrefs(context: Context) {
         get() = prefs.getBoolean("notify.deeplink", true)
         set(value) = prefs.edit().putBoolean("notify.deeplink", value).apply()
 
+    /// 电视优选源：空表示跟随主机配置，否则按本机选择的源并线排序。
+    var preferredTVSource: String
+        get() = prefs.getString("tv.preferredSource", "") ?: ""
+        set(value) = prefs.edit().putString("tv.preferredSource", value.trim()).apply()
+
     var tmdbKey: String
         get() = prefs.getString("scrape.tmdb", "") ?: ""
         set(value) = prefs.edit().putString("scrape.tmdb", value.trim()).apply()

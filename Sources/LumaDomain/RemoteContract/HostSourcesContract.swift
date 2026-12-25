@@ -51,6 +51,37 @@ package struct HostScraperConfig: Codable, Hashable {
     package var isEmpty: Bool { tmdbAPIKey.isEmpty && doubanCookie.isEmpty }
 }
 
+/// 主机源的三个范围：删除请求要说明删的是哪一份清单，避免 UUID 撞车时删错。
+package enum HostSourceKind: String, Codable, Sendable {
+    case cinema, catalog, television
+}
+
+/// `POST /v1/sources/delete`：客户端在源清单里删掉一条「主机配置的」源。
+///
+/// 只删主机那份，本机导入的源由客户端自己落盘，不走这条接口。
+package struct HostSourceDeleteRequest: Codable, Sendable {
+    package var kind: HostSourceKind
+    package var id: UUID
+
+    package init(kind: HostSourceKind, id: UUID) {
+        self.kind = kind
+        self.id = id
+    }
+}
+
+/// 删除结果：`removed == false` 表示主机上已经没有这条（重复删 / 别处已删）。
+package struct HostSourceDeleteResponse: Codable, Sendable {
+    package var removed: Bool
+    package var kind: HostSourceKind
+    package var id: UUID
+
+    package init(removed: Bool, kind: HostSourceKind, id: UUID) {
+        self.removed = removed
+        self.kind = kind
+        self.id = id
+    }
+}
+
 /// `GET /v1/sources` 响应：主机当前的源清单。
 ///
 /// `cinema` / `catalog` 直接复用客户端自己的 `CatalogSource`，两端字段一致，

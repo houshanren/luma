@@ -131,6 +131,9 @@ object TvTonight {
     /// 流式加载：每批扫几个台（第一批就是当前台 + 关注台）。
     private const val BATCH_CHANNELS = 16
 
+    /// 第一批只扫 4 个台：当前台 + 关注台立刻能看，首屏不必等 16 个台扫完。
+    private const val FIRST_BATCH_CHANNELS = 4
+
     /// 只扫今天前后这几天：EPG 偶尔带几周前的旧档，没必要都装进来。
     private const val DAY_BACK = 7L
     private const val DAY_AHEAD = 7L
@@ -192,7 +195,7 @@ object TvTonight {
         var index = 0
         var firstBatch = true
         while (index < ordered.size) {
-            val until = minOf(index + BATCH_CHANNELS, ordered.size)
+            val until = minOf(index + if (firstBatch) FIRST_BATCH_CHANNELS else BATCH_CHANNELS, ordered.size)
             for (i in index until until) {
                 collectChannel(ordered[i], epg, start, end, now, catchable, result) { lookup, classify ->
                     lookupNs += lookup

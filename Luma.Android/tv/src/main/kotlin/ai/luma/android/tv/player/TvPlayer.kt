@@ -72,6 +72,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
@@ -119,9 +120,12 @@ import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.io.File
 
@@ -150,7 +154,7 @@ data class TvPlayerSource(
 /// -12（NO_MEMORY），也不会自己恢复；而 4K 台（3840×2160）一只就吃掉整个额度。
 /// 曾经试过用闹钟把自己重新拉起来再杀进程，但这台系统会拦后台拉活：进程死了没回来，
 /// 用户直接掉到桌面。所以现在不做自杀式重启，只把话说清楚、让用户退出重开。
-private const val DECODER_EXHAUSTED_HINT = "解码器被占满了 · 请退出应用后重新打开"
+private const val DECODER_EXHAUSTED_HINT = "解码器起不来 · 可能被占用或编码不支持 · 按 OK 重试"
 
 /// TV 播放层：黑底出画面，自绘控制条。
 /// 直播：上下换台；返回先收控制条再退出。
@@ -173,13 +177,12 @@ fun TvPlayerSurface(
     onChannelDown: (() -> Unit)? = null,
     /// 长按上键 / 遥控器上的「上一频道」键：回到换台之前那一个台。
     onLastChannel: (() -> Unit)? = null,
-    onShowEPG: (() -> Unit)? = null,
-    /// 右键单击：节目指南（夜航）；按住右键：信号源。
+    /// OK：节目导航（节目指南 / 夜航，带当前台整天的排期与回看入口）。
     onShowTonight: (() -> Unit)? = null,
+    /// 右键：切换线路面板；面板里继续按右键就是快速换下一条线。
     onShowSignal: (() -> Unit)? = null,
     onShowChannels: (() -> Unit)? = null,
     onPreviousProgram: (() -> Unit)? = null,
-    onSearch: (() -> Unit)? = null,
     onOpenSettings: (() -> Unit)? = null,
     onRecord: (() -> Unit)? = null,
     onBackToLive: (() -> Unit)? = null,
@@ -262,19 +265,6 @@ fun TvPlayerSurface(
     // 当前画面分辨率：信号源面板显示用，只在尺寸变化时回调。
     var videoWidth by remember { mutableIntStateOf(0) }
     var videoHeight by remember { mutableIntStateOf(0) }
-    // 右键判定：单击 = 节目指南，按住 ≥550ms = 信号源。
-    // 不在按下时立刻动作，否则「按住」还没发生面板就已经开了。
-    var rightHoldAt by remember { mutableLongStateOf(0L) }
-    var rightHoldFired by remember { mutableStateOf(false) }
-    // 计时兜底：有的遥控长按不发重复键（只发一次 FLAG_LONG_PRESS），只靠 repeatCount 会永远判不出长按。
-    val keyScope = rememberCoroutineScope()
-    var rightHoldJob by remember { mutableStateOf<Job?>(null) }
-    fun fireSignalSource() {
-        rightHoldFired = true
-        rightHoldJob?.cancel()
-        rightHoldJob = null
-        (onShowSignal ?: onShowEPG)?.invoke() ?: onShowChannels?.invoke() ?: run { controls = true }
-    }
     // 点播 OSD：0 = 进度条（激活态），1 = 组合按钮；悬浮面板打开时 OSD 让位。
     var osdZone by remember { mutableIntStateOf(0) }
     var osdIndex by remember { mutableIntStateOf(0) }
@@ -342,7 +332,9 @@ fun TvPlayerSurface(
     var decoderRetry by remember(url) { mutableIntStateOf(0) }
     // 额度真的用完了（这是设备侧问题，不是这个台的问题）：只提示、不判台失效，
     // 用户按 OK 时重建播放器再试一次，而不是复用同一只已经拿不到解码器的播放器。
-    var decoderStuck by remember { mutableStateOf(false) }
+    // 必须跟着 url 走：以前是全局 remember，一个台撞上两次解码失败后，换台 / 换片再遇到
+    // 任何一次解码错误都会直接显示「解码器被占满」——用户看到的正是这种「没占满也提示占满」。
+    var decoderStuck by remember(url) { mutableStateOf(false) }
     var rebuildTick by remember { mutableIntStateOf(0) }
     LaunchedEffect(rebuildTick) {
         if (rebuildTick == 0) return@LaunchedEffect
@@ -354,6 +346,8 @@ fun TvPlayerSurface(
     // 放在主线程就是一次 ANR。所以统一挪到后台线程，主线程只负责换新的。
     val releaser = remember { java.util.concurrent.Executors.newSingleThreadExecutor() }
     val previousPlayer = remember { arrayOfNulls<ExoPlayer>(1) }
+    // 后台建播放器的同时用户已经退出播放层：建出来的那只没人收，直接在后台放掉。
+    val layerClosed = remember { java.util.concurrent.atomic.AtomicBoolean(false) }
     // 离开播放层（直播 → 在线影院 / 本地 / 图库）时，最后那只播放器也必须收掉：
     // 以前这里只 shutdownNow，播放器本身没人 release，切走之后直播声音还在后台继续放。
     // 先同步 pause 立刻止声，再把 release 交给后台线程（播放线程被 AudioTrack 卡死时
@@ -361,6 +355,7 @@ fun TvPlayerSurface(
     // 让刚提交的 release 任务跑完再退出。
     DisposableEffect(Unit) {
         onDispose {
+            layerClosed.set(true)
             previousPlayer[0]?.let { old ->
                 previousPlayer[0] = null
                 android.util.Log.i(
@@ -381,77 +376,118 @@ fun TvPlayerSurface(
             releaser.shutdown()
         }
     }
-    val player = remember(playerGen, soundMode, isLive, forceHLS, pictureMode) {
-        // 旧播放器必须先彻底 release，再建新的：Sony 这颗 MTK AVC 硬解只给一个实例，
-        // 以前是「先建新的、后台再释放旧的」，新实例必然拿到 -12（NO_MEMORY）起不来，
-        // 随后自动重建越试越死，只能杀进程。这里等 release 真正返回再往下走。
-        previousPlayer[0]?.let { old ->
-            previousPlayer[0] = null
-            val oldId = System.identityHashCode(old)
-            runCatching { old.pause() }
-            // 顺手把画面解绑：SurfaceView 还挂着引用时，MTK 的硬件解码器不会真正归还。
-            runCatching { old.clearVideoSurface() }
-            val startedAt = android.os.SystemClock.elapsedRealtime()
-            val released = java.util.concurrent.CountDownLatch(1)
-            releaser.execute {
-                runCatching { old.release() }
-                released.countDown()
-            }
-            // 播放线程真僵死时不能陪着一起卡，但 900ms 对这颗 MTK 太短：release() 没返回就
-            // 建新的，会变成两只 AVC 实例同时活着（额度只有 2），之后所有台都起不来。
-            // 放宽到 2.5 秒；仍没返回才记一笔日志、按最坏情况继续（下次一定提示用户退出重开）。
-            val ok = runCatching {
-                released.await(2_500, java.util.concurrent.TimeUnit.MILLISECONDS)
-            }.getOrDefault(false)
-            if (ok) {
-                // release() 返回不代表硬件已经还回去：这颗 MTK 解码器实测还要缓一拍才肯给新实例，
-                // 紧接着建会拿到 -12。留 400ms 给它收尾（只在换音效/画质时发生一次）。
-                runCatching { Thread.sleep(400) }
-            } else {
-                TvDiag.add("重连", "旧播放器 release 2.5s 没返回，可能多占一只解码器")
-            }
-            android.util.Log.i(
-                "LumaPlay",
-                "重建前释放旧播放器 id=$oldId 用时=${android.os.SystemClock.elapsedRealtime() - startedAt}ms 完成=$ok",
-            )
-        } ?: android.util.Log.i("LumaPlay", "重建前没有待释放的旧播放器")
-        val loadControl = DefaultLoadControl.Builder()
-            .setBufferDurationsMs(
-                // 直播：出画只要 200ms，起播不等缓冲；但持续缓冲留 30 秒（这些源分片 8~17 秒，
-                // 只留 12 秒会在分片边界反复「缓冲中」，就是用户看到的卡一下）。
-                // 点播：留 40 秒余量抗抖。出画门槛按 2 秒分片攒两片（3.9s）再放——relay 下首片
-                // 仍要 1.7~3.6 秒，400ms 出画必然「先出画、再卡 3 秒」（实测卡顿 3619/5592ms）。
-                // 回看（forceHLS）不吃这一条：它的分片在央视 CDN 上更慢，且用户是「点了就要看」。
-                if (isLive) 3_000 else 4_000,
-                if (isLive) 30_000 else 40_000,
-                if (isLive) 200 else if (forceHLS) 400 else 3_900,
-                if (isLive) 700 else 900,
-            )
-            .setPrioritizeTimeOverSizeThresholds(true)
-            .build()
-        ExoPlayer.Builder(context)
-            .setRenderersFactory(TvRenderersFactory(context, soundMode, pictureMode))
-            .setLoadControl(loadControl)
-            .build()
-            .also { built ->
-                // 点播按「电影」声明的音频属性走：AC3/EAC3 解码成 5.1 PCM 时
-                // 系统才会按多声道输出，而不是退成两声道上混。
-                runCatching {
-                    built.setAudioAttributes(
-                        androidx.media3.common.AudioAttributes.Builder()
-                            .setUsage(C.USAGE_MEDIA)
-                            .setContentType(C.AUDIO_CONTENT_TYPE_MOVIE)
-                            .build(),
-                        true,
+    // 重建播放器必须「先彻底释放旧的、再建新的」：Sony 这颗 MTK AVC 硬解只给一个实例，
+    // 先建新的必然拿到 -12（NO_MEMORY），随后越试越死。
+    // 但 release() 实测几十毫秒到 2.5 秒不等，以前在 remember{} 里同步等，等于每次换台 /
+    // 换音效都把主线程按住，最长接近一次 ANR。这里整段挪到后台线程：
+    // 组合线程先拿到空值、铺一层「正在准备」，建好后再继续往下渲染。
+    // Mutex 串行化：连续换台时后一次建播放器一定等前一次收尾，不会出现两只实例并存。
+    val playerGate = remember { Mutex() }
+    val playerState = produceState<ExoPlayer?>(
+        initialValue = null,
+        playerGen, soundMode, isLive, forceHLS, pictureMode,
+    ) {
+        val built = playerGate.withLock {
+            withContext(Dispatchers.IO + NonCancellable) {
+                previousPlayer[0]?.let { old ->
+                    previousPlayer[0] = null
+                    val oldId = System.identityHashCode(old)
+                    runCatching { old.pause() }
+                    // 顺手把画面解绑：SurfaceView 还挂着引用时，MTK 的硬件解码器不会真正归还。
+                    runCatching { old.clearVideoSurface() }
+                    val startedAt = android.os.SystemClock.elapsedRealtime()
+                    val released = java.util.concurrent.CountDownLatch(1)
+                    val submitted = runCatching {
+                        releaser.execute {
+                            runCatching { old.release() }
+                            released.countDown()
+                        }
+                    }.isSuccess
+                    if (!submitted) {
+                        // 退出播放层时 releaser 已经 shutdown：就在当前后台线程里收掉。
+                        runCatching { old.release() }
+                        released.countDown()
+                    }
+                    // 播放线程真僵死时不能陪着一起卡，但 900ms 对这颗 MTK 太短：release() 没返回就
+                    // 建新的，会变成两只 AVC 实例同时活着（额度只有 2），之后所有台都起不来。
+                    // 放宽到 2.5 秒；仍没返回才记一笔日志、按最坏情况继续。
+                    val ok = runCatching {
+                        released.await(2_500, java.util.concurrent.TimeUnit.MILLISECONDS)
+                    }.getOrDefault(false)
+                    if (ok) {
+                        // release() 返回不代表硬件已经还回去：这颗 MTK 解码器实测还要缓一拍才肯给新实例。
+                        runCatching { Thread.sleep(400) }
+                    } else {
+                        TvDiag.add("重连", "旧播放器 release 2.5s 没返回，可能多占一只解码器")
+                    }
+                    android.util.Log.i(
+                        "LumaPlay",
+                        "重建前释放旧播放器 id=$oldId 用时=${android.os.SystemClock.elapsedRealtime() - startedAt}ms 完成=$ok",
                     )
-                }
-                previousPlayer[0] = built
-                android.util.Log.i(
-                    "LumaPlay",
-                    "新建播放器 id=${System.identityHashCode(built)} " +
-                        "sound=${soundMode.key} live=$isLive hls=$forceHLS picture=${pictureMode.key}",
-                )
+                } ?: android.util.Log.i("LumaPlay", "重建前没有待释放的旧播放器")
+                val loadControl = DefaultLoadControl.Builder()
+                    .setBufferDurationsMs(
+                        // 直播：出画只要 200ms，起播不等缓冲；但持续缓冲留 30 秒（这些源分片 8~17 秒，
+                        // 只留 12 秒会在分片边界反复「缓冲中」，就是用户看到的卡一下）。
+                        // 点播：留 40 秒余量抗抖。出画门槛按 2 秒分片攒两片（3.9s）再放——relay 下首片
+                        // 仍要 1.7~3.6 秒，400ms 出画必然「先出画、再卡 3 秒」（实测卡顿 3619/5592ms）。
+                        // 回看（forceHLS）不吃这一条：它的分片在央视 CDN 上更慢，且用户是「点了就要看」。
+                        if (isLive) 3_000 else 4_000,
+                        if (isLive) 30_000 else 40_000,
+                        if (isLive) 200 else if (forceHLS) 400 else 3_900,
+                        if (isLive) 700 else 900,
+                    )
+                    .setPrioritizeTimeOverSizeThresholds(true)
+                    .build()
+                ExoPlayer.Builder(context)
+                    .setRenderersFactory(TvRenderersFactory(context, soundMode, pictureMode))
+                    .setLoadControl(loadControl)
+                    .build()
+                    .also { built ->
+                        // 点播按「电影」声明的音频属性走：AC3/EAC3 解码成 5.1 PCM 时
+                        // 系统才会按多声道输出，而不是退成两声道上混。
+                        runCatching {
+                            built.setAudioAttributes(
+                                androidx.media3.common.AudioAttributes.Builder()
+                                    .setUsage(C.USAGE_MEDIA)
+                                    .setContentType(C.AUDIO_CONTENT_TYPE_MOVIE)
+                                    .build(),
+                                true,
+                            )
+                        }
+                        previousPlayer[0] = built
+                        if (layerClosed.get()) {
+                            // 建好之前用户已经退场：这只播放器不会有人用，立刻收掉。
+                            previousPlayer[0] = null
+                            runCatching { built.release() }
+                            android.util.Log.i(
+                                "LumaPlay",
+                                "建好时已离开播放层，直接释放 id=${System.identityHashCode(built)}",
+                            )
+                        }
+                        android.util.Log.i(
+                            "LumaPlay",
+                            "新建播放器 id=${System.identityHashCode(built)} " +
+                                "sound=${soundMode.key} live=$isLive hls=$forceHLS picture=${pictureMode.key}",
+                        )
+                    }
             }
+        }
+        value = built
+    }
+    val player = playerState.value
+    if (player == null) {
+        // 旧播放器正在后台释放 / 新播放器还没建好：只铺一层黑底和片名，
+        // 主线程继续响应按键，不再陪着 release() 一起停住。
+        Box(Modifier.fillMaxSize().background(Color.Black)) {
+            TvProjectorLoading(
+                title = title,
+                subtitle = subtitle ?: "正在准备播放",
+                retrying = false,
+                modifier = Modifier.align(Alignment.Center),
+            )
+        }
+        return
     }
 
     // 倍速只作用于点播；直播变速会让人声发飘，也影响看门狗判断。
@@ -531,6 +567,11 @@ fun TvPlayerSurface(
     val firstFrameFlag = remember { booleanArrayOf(false) }
     // 这一台到底出没出画面：看门狗 / 换线 / 起播埋点都按它判断（换台归零）。
     var firstFrameShown by remember(url) { mutableStateOf(false) }
+    // 新画面的第一帧有没有真的上屏。只认 onRenderedFirstFrame：firstFrameShown 在 READY
+    // 就置位了（看门狗等不了那么久），可 READY 时 SurfaceView 里留着的还是上一台的最后一帧，
+    // 用它撤遮黑就会漏出旧台画面（用户描述为「换台先闪一下上一个台，像串台」）。
+    // 按「换台 / 换线」重建：同一部片换音效重建播放器时不用再遮一次黑。
+    var frameOnScreen by remember(url, lineIndex) { mutableStateOf(false) }
     // 播放层视图：抓帧（观感样本 / 进度预览）都要从这里取 SurfaceView。
     val playerViewHolder = remember { arrayOfNulls<PlayerView>(1) }
     // 卡顿监控：出画之后再进 BUFFERING 的次数与最近一次的持续时长（换台归零）。
@@ -640,6 +681,15 @@ fun TvPlayerSurface(
     LaunchedEffect(lineIndex) {
         lineRetries = 0
         frozenRescues = 0
+    }
+
+    // 遮黑的兜底：个别片源 / 老固件上 onRenderedFirstFrame 不回调（纯音频流、
+    // 解码器悄悄换输出口），READY 之后 3 秒还没等到首帧就把遮罩撤掉——
+    // 宁可偶尔闪一下，也不能让用户对着一块永远黑着的屏。
+    LaunchedEffect(url, lineIndex, firstFrameShown) {
+        if (!firstFrameShown) return@LaunchedEffect
+        delay(3_000)
+        frameOnScreen = true
     }
 
     // 稳定播放 60s 后把「同线重试」额度还回去：偶发两次错误不该把一条好线判死。
@@ -1248,6 +1298,8 @@ fun TvPlayerSurface(
             }
 
             override fun onRenderedFirstFrame() {
+                // 到这一刻新的画面才真正压住了 Surface 里上一台的残帧，遮黑可以撤了。
+                frameOnScreen = true
                 markStarted("frame")
             }
 
@@ -1291,10 +1343,15 @@ fun TvPlayerSurface(
                 // Surface 时会在首帧输出阶段报 `Codec reported err 0x80001000`，落到
                 // ERROR_CODE_DECODING_FAILED）：这三类都是设备侧问题，换线只会再拿一次坏解码器。
                 // 清掉 Surface、整只播放器重建才是解法；两次仍不行再换进程（见下）。
-                if (failure.errorCode == androidx.media3.common.PlaybackException.ERROR_CODE_DECODER_INIT_FAILED ||
-                    failure.errorCode == androidx.media3.common.PlaybackException.ERROR_CODE_DECODER_QUERY_FAILED ||
+                val decoderInitFailed =
+                    failure.errorCode == androidx.media3.common.PlaybackException.ERROR_CODE_DECODER_INIT_FAILED ||
+                        failure.errorCode == androidx.media3.common.PlaybackException.ERROR_CODE_DECODER_QUERY_FAILED
+                // 运行中解码失败（MTK 拿到坏 Surface 时报 0x80001000，落到 DECODING_FAILED）：
+                // 先重建；两次都不行更可能是这一路片源的编码 / 分片有问题，
+                // 不能当成「解码器被占满」——设备额度问题该退出重开，片源问题该换线，处理完全不同。
+                val decodingFailed =
                     failure.errorCode == androidx.media3.common.PlaybackException.ERROR_CODE_DECODING_FAILED
-                ) {
+                if (decoderInitFailed || decodingFailed) {
                     // 已经确认额度用尽：再重建也只会又报一次 -12（还白白多试两轮 1.2 秒），
                     // 停在提示上等用户按 OK（重建一次）或退出重开。
                     if (decoderStuck) {
@@ -1316,6 +1373,17 @@ fun TvPlayerSurface(
                         buffering = true
                         runCatching { player.clearVideoSurface() }
                         rebuildTick += 1
+                        return
+                    }
+                    if (decodingFailed) {
+                        // 两次重建后仍在解码阶段报错：多半是片源编码 / 分片问题，换线而不是宣告设备占满。
+                        android.util.Log.e("LumaPlay", "解码失败两次 · 换下一条线")
+                        TvDiag.add("换线", "解码失败两次，换下一条线")
+                        decoderRetry = 0
+                        error = null
+                        stalled = false
+                        autoRetrying = false
+                        advanceLine("解码失败", dead = true)
                         return
                     }
                     // 两次重建都起不来：这台设备的硬解额度已经用完（Sony 一个进程只给两只 AVC 实例，
@@ -1878,18 +1946,6 @@ fun TvPlayerSurface(
                 if (!inputEnabled) return@onPreviewKeyEvent false
                 if (showAudio) return@onPreviewKeyEvent false
                 if (showSubtitle) return@onPreviewKeyEvent false
-                // 右键松手：没按满 550ms 就当单击 → 节目指南（按住已经在 KeyDown 里先开了信号源）。
-                if (isLive && event.type == KeyEventType.KeyUp && event.key == Key.DirectionRight) {
-                    val held = if (rightHoldAt > 0L) System.currentTimeMillis() - rightHoldAt else 0L
-                    rightHoldAt = 0L
-                    rightHoldJob?.cancel()
-                    rightHoldJob = null
-                    if (!rightHoldFired && held < LONG_PRESS_MS) {
-                        (onShowTonight ?: onShowSignal ?: onShowEPG)?.invoke() ?: run { controls = true }
-                    }
-                    rightHoldFired = false
-                    return@onPreviewKeyEvent true
-                }
                 if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
                 interactionTick++
                 // 下一集倒计时：OK 立刻播、返回取消，其它键先取消倒计时再照常执行。
@@ -1916,7 +1972,13 @@ fun TvPlayerSurface(
                         Key.DirectionUp -> onChannelUp?.invoke()
                         Key.DirectionDown -> onChannelDown?.invoke()
                         Key.Back -> onBack()
-                        else -> return@onPreviewKeyEvent false
+                        // 播放失败页上按到搜索 / 语音键也不能把画面切走：这里一并吃掉。
+                        else -> {
+                            if (keymap[event.key.nativeKeyCode] == TvKeyAction.Search) {
+                                return@onPreviewKeyEvent true
+                            }
+                            return@onPreviewKeyEvent false
+                        }
                     }
                     return@onPreviewKeyEvent true
                 }
@@ -1946,7 +2008,7 @@ fun TvPlayerSurface(
                         if (isLive) {
                             android.widget.Toast.makeText(
                                 context,
-                                "直播不支持暂停 · 回看请到节目单",
+                                "直播不支持暂停 · 回看请按 OK 打开节目导航",
                                 android.widget.Toast.LENGTH_SHORT,
                             ).show()
                         } else if (native == 127) {
@@ -1980,7 +2042,7 @@ fun TvPlayerSurface(
                         true
                     }
                     TvKeyAction.Signal -> {
-                        // 信息键留给「信号源」：OK 已经独占节目单，两个键不再做同一件事。
+                        // 信息键也走「切换线路」面板：和右键同一个入口，OK 已经独占节目导航。
                         if (onShowSignal != null) onShowSignal() else controls = true
                         true
                     }
@@ -2012,11 +2074,13 @@ fun TvPlayerSurface(
                         true
                     }
                     TvKeyAction.Search -> {
-                        if (onSearch != null) {
-                            onSearch()
-                        } else {
-                            android.widget.Toast.makeText(context, "搜索稍后接入 · 先用遥控找台", android.widget.Toast.LENGTH_SHORT).show()
-                        }
+                        // 播放层不再打开搜索：这颗键常和遥控器上的语音键共用，
+                        // 一按就把正在看的画面切走，代价太大。要搜索先按返回回到片单 / 直播页。
+                        android.widget.Toast.makeText(
+                            context,
+                            "播放中不打开搜索 · 按返回后再搜",
+                            android.widget.Toast.LENGTH_SHORT,
+                        ).show()
                         true
                     }
                     null -> false
@@ -2094,8 +2158,9 @@ fun TvPlayerSurface(
                         }
 
                         Key.DirectionCenter, Key.Enter -> {
-                            // 直播的 OK 只做「看信息」：节目单 / 正在播什么，不再和 ← 抢着开频道面板。
-                            (onShowEPG ?: onShowChannels)?.invoke() ?: run { controls = true }
+                            // 直播的 OK = 节目导航：当前台整天排期 + 此刻在播 + 回看/预约都在这一层，
+                            // 独立的节目单已经合并进来，不再单独开一个只会看时间的面板。
+                            (onShowTonight ?: onShowChannels)?.invoke() ?: run { controls = true }
                             true
                         }
 
@@ -2122,23 +2187,10 @@ fun TvPlayerSurface(
                         }
 
                         Key.DirectionRight -> {
-                            // 右键：单击 = 节目指南，按住 ≥550ms = 信号源。
-                            // 三条判据取最先到的那条：系统重复键、系统的长按标记、以及自己起的计时器。
-                            val repeat = event.nativeKeyEvent.repeatCount
-                            val longFlag =
-                                event.nativeKeyEvent.flags and android.view.KeyEvent.FLAG_LONG_PRESS != 0
-                            if (repeat == 0 && !longFlag) {
-                                rightHoldAt = System.currentTimeMillis()
-                                rightHoldFired = false
-                                rightHoldJob?.cancel()
-                                rightHoldJob = keyScope.launch {
-                                    delay(LONG_PRESS_MS)
-                                    if (!rightHoldFired && rightHoldAt > 0L) fireSignalSource()
-                                }
-                            } else if (!rightHoldFired &&
-                                (longFlag || System.currentTimeMillis() - rightHoldAt >= LONG_PRESS_MS)
-                            ) {
-                                fireSignalSource()
+                            // 右键：打开切换线路面板；面板已打开时右键交给面板做「快速换下一条线」，
+                            // 这里只处理第一次按下，按住产生的重复键不再反复重开面板。
+                            if (event.nativeKeyEvent.repeatCount == 0) {
+                                (onShowSignal ?: onShowChannels)?.invoke() ?: run { controls = true }
                             }
                             true
                         }
@@ -2215,13 +2267,16 @@ fun TvPlayerSurface(
             TvNightMode.Dim -> Box(Modifier.fillMaxSize().background(Color(0x59000000)))
         }
 
-        // 直播还没出过画（换台 / 起播）：直接清成黑屏，画面上只留底部那颗「缓冲中」。
-        // 不保留上一台任何一帧，旧台台标 / 字幕条留在屏上会像串台。
-        if (isLive && !firstFrameShown) {
+        // 换台 / 换线：新流的第一帧还没上屏之前一律遮黑。
+        // SurfaceView 在 setKeepContentOnPlayerReset(true) 下会留着上一台的最后一帧，
+        // 旧台台标 / 字幕条停在屏上，用户看到的就是「串台」。
+        // frameOnScreen 是 remember(url, lineIndex) 的：换台那一帧就同步归零，
+        // 只由 onRenderedFirstFrame 撤，不用 firstFrameShown（它在 READY 就置位，太早）。
+        if (!frameOnScreen) {
             Box(Modifier.fillMaxSize().background(Color.Black))
         }
 
-        if (buffering && error == null && !stalled) {
+        if ((buffering || !frameOnScreen) && error == null && !stalled) {
             when {
                 // 已经播着的直播又缓冲：画面留着，正中间挂一颗「缓冲中」。
                 isLive -> TvBufferingPill(
@@ -2253,7 +2308,7 @@ fun TvPlayerSurface(
                     color = Color.White,
                 )
                 Text(
-                    "OK 重试 · 长按 → 信号源 · ← 频道 · ↑↓ 换台",
+                    "OK 重试 · → 切换线路 · ← 频道 · ↑↓ 换台",
                     fontSize = 11.sp,
                     color = Color(0xB3FFFFFF),
                     modifier = Modifier.padding(top = 8.dp),
@@ -2269,7 +2324,7 @@ fun TvPlayerSurface(
                 Text("播放失败", fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = Color.White)
                 Text(message, fontSize = 12.sp, color = Color(0x99FFFFFF), modifier = Modifier.padding(top = 8.dp))
                 Text(
-                    "OK 重试 · 长按 → 信号源换线路 · ↑↓ 换台",
+                    "OK 重试 · → 切换线路 · ↑↓ 换台",
                     fontSize = 11.sp,
                     color = Color(0x66FFFFFF),
                     modifier = Modifier.padding(top = 14.dp),
@@ -2428,9 +2483,6 @@ fun TvPlayerSurface(
         )
     }
 }
-
-/// 右键长按判定窗口：按住超过它算「信号源」，否则松手算「节目指南」。
-private const val LONG_PRESS_MS = 550L
 
 private tailrec fun android.content.Context.findPlayerActivity(): android.app.Activity? = when (this) {
     is android.app.Activity -> this

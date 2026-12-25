@@ -51,9 +51,11 @@ sealed interface CinemaBlock {
     }
 
     /// 榜单行：大号名次 + 海报。条目不一定在本机片库里，点进去先按片名查一次。
-    data class Rank(val chart: CinemaChart) : CinemaBlock {
+    /// `total` 是这份榜单的完整条目数（豆瓣 Top250 就是 250）：比行内展示的多时，
+    /// 行尾多一颗「查看全部」，点开进整页榜单。
+    data class Rank(val chart: CinemaChart, val total: Int = 0) : CinemaBlock {
         override val key: String get() = "rank:${chart.id}"
-        override val itemCount: Int get() = chart.items.size
+        override val itemCount: Int get() = chart.items.size + if (total > chart.items.size) 1 else 0
         override val newestAt: Long? get() = null
     }
 
@@ -139,13 +141,15 @@ internal object CinemaLayout {
         charts: List<CinemaChart>,
         /// 真实在映清单（豆瓣正在热映）。空 = 没接通，院线看板退回「最近上线」。
         boxOffice: List<BoxOfficeItem> = emptyList(),
+        /// 「查看全部」页重算用：不截断、不去重，得到这一行的完整候选。
+        fullRows: Boolean = false,
     ): List<CinemaBlock> {
         val ratings = externalRatings(charts)
         val enriched = cards.map { it.withRating(ratings) }
         val clean = enriched.filterNot { it.isNoise }
 
         if (channel == CinemaChannel.Recommend) {
-            val budget = Budget()
+            val budget = Budget(fullRows)
             val hero = home?.hero.orEmpty().map { it.withRating(ratings) }
             val out = mutableListOf<CinemaBlock>()
             if (hero.isNotEmpty()) {
@@ -180,14 +184,14 @@ internal object CinemaLayout {
                 }
             }
             rails.forEach { rail ->
-                val picked = budget.take(rail.cards.map { it.withRating(ratings) }, 12)
+                val picked = budget.take(rail.cards.map { it.withRating(ratings) }, 16)
                 if (picked.size >= 4) out += CinemaBlock.Rail(rail.kind.title, rail.subtitle, picked)
             }
             return out
         }
 
         if (enriched.isEmpty()) return emptyList()
-        val budget = Budget()
+        val budget = Budget(fullRows)
         val byScore = clean.sortedByDescending { it.shownRating ?: it.score }
         val byTime = clean.sortedByDescending { it.updatedAt ?: 0L }
 
@@ -245,26 +249,26 @@ internal object CinemaLayout {
                     )
                 }
                 rankRows(charts, budget, max = 3).forEach { out += it }
-                // 大海报墙：一屏 15 张，扫片最快。源里评分标的少，多数片子没有分，
+                // 大海报墙：一屏 24 张，扫片最快。源里评分标的少，多数片子没有分，
                 // 所以「高分墙」不够 8 部时直接用热度序铺满，不能只露出两三张。
                 val wall = rated(clean, 7.0).takeIf { it.size >= 8 } ?: byScore
-                out += CinemaBlock.Grid("佳片墙", "按口碑与热度排", budget.take(wall, 15), columns = 5)
+                out += CinemaBlock.Grid("佳片墙", "按口碑与热度排 · 密排", budget.take(wall, 24), columns = 8)
                 // 新片墙：只按时间排的第二面墙，和佳片墙互补。
-                out += CinemaBlock.Grid("新片墙", "最近上架 · 大图扫片", budget.take(byTime, 18), columns = 6)
+                out += CinemaBlock.Grid("新片墙", "最近上架 · 密排扫片", budget.take(byTime, 32), columns = 8)
                 val high = rated(clean, 7.5)
                 if (high.size >= 4) {
-                    out += CinemaBlock.Rail("高分电影", "站点评分 7.5 以上", budget.take(high, 12))
+                    out += CinemaBlock.Rail("高分电影", "站点评分 7.5 以上", budget.take(high, 16))
                 }
                 // 票根速览：一行一部，信息最全，留给「挑一部今晚看」的场景。
-                out += CinemaBlock.Stack("片单速览", "一行一部 · 评分与简介都在", budget.take(byTime, 14))
+                out += CinemaBlock.Stack("片单速览", "一行一部 · 评分与简介都在", budget.take(byTime, 18))
                 // 特征块不强补：不是多源 / 不是 4K 的片子塞进去反而算骗人。
                 val multi = clean.filter { it.sourceCount >= 2 }
                 if (multi.size >= 4) {
-                    out += CinemaBlock.Rail("多源可播", "几个站同时有", budget.take(multi, 12))
+                    out += CinemaBlock.Rail("多源可播", "几个站同时有", budget.take(multi, 16))
                 }
                 val ultra = clean.filter { "4K" in it.qualities }
                 if (ultra.size >= 4) {
-                    out += CinemaBlock.Rail("4K 专区", "源里真标了 4K", budget.take(ultra, 12))
+                    out += CinemaBlock.Rail("4K 专区", "源里真标了 4K", budget.take(ultra, 16))
                 }
                 // 老片与冷门：年份只从 remark 里认，别拿源站上传时间当年份。
                 val classic = clean.filter { card ->
@@ -272,12 +276,27 @@ internal object CinemaLayout {
                     year in 1950..2015 && (card.shownRating ?: 0.0) >= 7.0
                 }.sortedByDescending { it.shownRating ?: 0.0 }
                 if (classic.size >= 4) {
-                    out += CinemaBlock.Rail("经典老片", "2015 年前 · 值得重看", budget.take(classic, 12))
+                    out += CinemaBlock.Rail("经典老片", "2015 年前 · 值得重看", budget.take(classic, 16))
                 }
                 val hidden = clean.filter { it.sourceCount == 1 && (it.shownRating ?: 0.0) >= 7.5 }
                 if (hidden.size >= 4) {
-                    out += CinemaBlock.Rail("冷门佳片", "只有一个源 · 评分不低", budget.take(hidden, 12))
+                    out += CinemaBlock.Rail("冷门佳片", "只有一个源 · 评分不低", budget.take(hidden, 16))
                 }
+                // 按源站类型分栏（动作 / 喜剧 / 科幻 …）：换片换累了可以顺着类型翻。
+                // 只有片量够的类型才单独成行，凑不满的塞进来只会显得页面在凑数。
+                clean.asSequence()
+                    .filter { it.typeName.isNotBlank() }
+                    .groupBy { it.typeName }
+                    .entries
+                    .filter { it.value.size >= 10 }
+                    .sortedByDescending { it.value.size }
+                    .take(4)
+                    .forEach { (type, list) ->
+                        val picked = budget.take(list.sortedByDescending { it.shownRating ?: it.score }, 16)
+                        if (picked.size >= 6) {
+                            out += CinemaBlock.Rail(type, "按类型挑 · ${list.size} 部", picked)
+                        }
+                    }
             }
             CinemaChannel.Series -> {
                 // 周历：一列一天。源站没有真正的排播表，就按真实更新时间落到周几，不编。
@@ -309,7 +328,7 @@ internal object CinemaLayout {
                 out += CinemaBlock.Rail("本期上新", "按最新一期排", budget.take(byTime, 8), CinemaCardShape.Wide)
                 rankRows(charts, budget, max = 2).forEach { out += it }
                 // 切片墙：小卡密排，一期里的名场面一眼扫完。
-                out += CinemaBlock.Grid("名场面切片", "小卡密排 · 扫一眼就选", budget.take(byScore, 18), columns = 6)
+                out += CinemaBlock.Grid("名场面切片", "小卡密排 · 扫一眼就选", budget.take(byScore, 24), columns = 8)
                 val high = rated(clean, 8.0)
                 if (high.size >= 4) out += CinemaBlock.Rail("高分综艺", "站点评分 8 分以上", budget.take(high, 12))
                 val multi = clean.filter { it.sourceCount >= 2 }
@@ -425,7 +444,7 @@ internal object CinemaLayout {
             picked += item.copy(rank = picked.size + 1)
         }
         // 补不满一半就整块不摆：只剩三四条的榜看着像坏了。
-        if (picked.size < 5) null else CinemaBlock.Rank(chart.copy(items = picked))
+        if (picked.size < 5) null else CinemaBlock.Rank(chart.copy(items = picked), total = chart.items.size)
     }
 
     /// 结构锁定：块的数量、种类、顺序都以第一次完整渲染为准。
@@ -448,6 +467,56 @@ internal object CinemaLayout {
         return listOfNotNull("共 ${block.itemCount} 部", age).joinToString(" · ")
     }
 
+    /// 推荐页某一行从更大的片池里重算：首页 rails 与行尾「查看全部」共用这一套判定，
+    /// 规则只写一份，两处不会漂移（翻页补进来的片也能按同一语义接在该行后面）。
+    /// `pool` 是已经聚合过的候选片池，不再按行内展示额度截断。
+    fun recommendRailCards(
+        kind: CinemaRailKind,
+        pool: List<CinemaCard>,
+        limit: Int = SEE_ALL_LIMIT,
+    ): List<CinemaCard> {
+        val now = System.currentTimeMillis()
+        val picked = when (kind) {
+            CinemaRailKind.MultiSource -> pool.filter { it.sourceCount >= 2 }
+            CinemaRailKind.Hot -> pool.sortedByDescending { it.score }
+            CinemaRailKind.Latest ->
+                pool.filter { (it.updatedAt ?: 0L) >= now - 7 * 86_400_000L }.sortedByDescending { it.updatedAt }
+            CinemaRailKind.Rated -> pool.filter { (it.rating ?: 0.0) >= 8.0 }.sortedByDescending { it.rating }
+            CinemaRailKind.Fresh ->
+                pool.filter { (it.updatedAt ?: 0L) >= now - 3 * 86_400_000L }.sortedByDescending { it.updatedAt }
+            CinemaRailKind.Hidden ->
+                pool.filter { it.sourceCount == 1 && (it.rating ?: 0.0) >= 7.0 }.sortedByDescending { it.rating }
+            CinemaRailKind.Series -> pool.filter { card ->
+                card.kind == CinemaKind.Series ||
+                    (card.kind == CinemaKind.Unknown && (card.episodeCount ?: 0) > 1)
+            }.sortedByDescending { it.score }
+            CinemaRailKind.Ultra -> pool.filter { "4K" in it.qualities }.sortedByDescending { it.score }
+            CinemaRailKind.Finished ->
+                pool.filter { it.statusTag == "完结" && (it.episodeCount ?: 0) >= 8 }
+                    .sortedByDescending { it.episodeCount ?: 0 }
+            CinemaRailKind.LongSeries ->
+                pool.filter { (it.episodeCount ?: 0) >= 30 }.sortedByDescending { it.episodeCount ?: 0 }
+            CinemaRailKind.Classic -> pool.filter { card ->
+                // 年份从 remark 里认：updatedAt 是源站上传时间，不是上映年。
+                val year = CinemaBadges.year(card.remark, null) ?: 0
+                year in 1950..2015 && (card.rating ?: 0.0) >= 7.0
+            }.sortedByDescending { it.rating ?: 0.0 }
+            CinemaRailKind.MoviePick -> pickByChannel(pool, CinemaChannel.Movie)
+            CinemaRailKind.SeriesPick -> pickByChannel(pool, CinemaChannel.Series)
+            CinemaRailKind.VarietyPick -> pickByChannel(pool, CinemaChannel.Variety)
+            CinemaRailKind.AnimePick -> pickByChannel(pool, CinemaChannel.Anime)
+            CinemaRailKind.DocPick -> pickByChannel(pool, CinemaChannel.Documentary)
+            CinemaRailKind.ShortPick -> pickByChannel(pool, CinemaChannel.Short)
+            CinemaRailKind.KidsPick -> pickByChannel(pool, CinemaChannel.Kids)
+            CinemaRailKind.ConcertPick -> pickByChannel(pool, CinemaChannel.Concert)
+            else -> pool
+        }
+        return picked.distinctBy { it.key }.take(limit)
+    }
+
+    private fun pickByChannel(pool: List<CinemaCard>, channel: CinemaChannel): List<CinemaCard> =
+        pool.filter { channel.accepts(it.kind, it.typeName) }.sortedByDescending { it.score }
+
     private fun ageLabel(at: Long?, now: Long): String? {
         if (at == null || at <= 0L || at > now) return null
         val minutes = (now - at) / 60_000L
@@ -459,16 +528,24 @@ internal object CinemaLayout {
         }
     }
 
+    /// 「查看全部」页最多铺多少张：再多遥控器也翻不完，还会把这台机器的列表撑大。
+    private const val SEE_ALL_LIMIT = 240
+
     /// 一页之内的一次性配额：同一部片只让第一块拿走，后面的块自动跳过。
     ///
     /// 判重用「归一化片名」而不是 `card.key`：各源对同一部片的写法不同
     /// （「熊家餐馆2026」/「熊家餐馆」、带不带「第二季」），按 key 判会把它们当成两部片，
     /// 于是同一部剧在相邻两块里各出现一次——这正是用户看到的重复。
-    private class Budget {
+    private class Budget(
+        /// 「查看全部」页用：不按行内展示额度截断，也不做跨块去重——
+        /// 这一页只要把某一行（或某一面墙）能匹配到的条目尽可能铺全。
+        private val full: Boolean = false,
+    ) {
         private val used = HashSet<String>()
 
         fun take(pool: List<CinemaCard>, count: Int): List<CinemaCard> {
             if (count <= 0) return emptyList()
+            if (full) return pool.distinctBy { it.key }.take(SEE_ALL_LIMIT)
             val out = ArrayList<CinemaCard>(count)
             for (card in pool) {
                 if (out.size >= count) break

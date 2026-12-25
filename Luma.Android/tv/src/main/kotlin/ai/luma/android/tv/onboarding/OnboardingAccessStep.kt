@@ -90,10 +90,16 @@ internal fun HostStep(
     LaunchedEffect(Unit) {
         if (!link.isLinked && link.hosts.isEmpty() && !link.scanning) link.start()
     }
-    // 进页面先落在「主机」这块：接入本来就是这页最该先看的东西。
-    FocusOnEnter(hostFocus)
+    // 进页面默认停在底栏「下一步」（壳层负责），这里只留「底栏按 ↑ 回本页设置」的落点。
+    // 底栏按 ↑：回到本页设置（主机那张卡）；请求两遍，防止撞上布局落空。
+    // 记住进入这一页时的计数：在别的页按过 ↑ 不能带进来，否则一翻页就把默认落点抢走。
+    val enteredAtUp = remember { footerUp }
     LaunchedEffect(footerUp) {
-        if (footerUp > 0) runCatching { hostFocus.requestFocus() }
+        if (footerUp == enteredAtUp) return@LaunchedEffect
+        repeat(2) {
+            runCatching { hostFocus.requestFocus() }
+            kotlinx.coroutines.delay(60)
+        }
     }
 
     fun rescan() {

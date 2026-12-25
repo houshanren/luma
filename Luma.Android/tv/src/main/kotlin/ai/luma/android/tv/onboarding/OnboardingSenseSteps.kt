@@ -84,11 +84,17 @@ internal fun ViewStep(
     val nightFocus = remember { List(TvNightMode.entries.size) { FocusRequester() } }
     val subFocus = remember { List(TvSubtitleSize.entries.size) { FocusRequester() } }
     val scales = listOf(100, 97, 94)
-    // 进页面落在「当前已选的画面模式」上，从第一排开始选。
+    // 进页面默认停在底栏「下一步」（壳层负责），这里只留「底栏按 ↑ 回本页设置」的落点。
     val defaultFocus = modeFocus[pictureMode.ordinal.coerceIn(0, modeFocus.lastIndex)]
-    FocusOnEnter(defaultFocus)
+    // 底栏按 ↑：回到本页设置（当前选中的那一项）；请求两遍，防止撞上布局落空。
+    // 记住进入这一页时的计数：在别的页按过 ↑ 不能带进来，否则一翻页就把默认落点抢走。
+    val enteredAtUp = remember { footerUp }
     LaunchedEffect(footerUp) {
-        if (footerUp > 0) runCatching { defaultFocus.requestFocus() }
+        if (footerUp == enteredAtUp) return@LaunchedEffect
+        repeat(2) {
+            runCatching { defaultFocus.requestFocus() }
+            kotlinx.coroutines.delay(60)
+        }
     }
 
     Column(
@@ -464,11 +470,17 @@ internal fun ListenStep(
         delay(8_000)
         compareOff = false
     }
-    // 进页面落在「当前已选的音效」上，从第一排开始选。
+    // 进页面默认停在底栏「下一步」（壳层负责），这里只留「底栏按 ↑ 回本页设置」的落点。
     val defaultFocus = focusList[soundMode.ordinal.coerceIn(0, focusList.lastIndex)]
-    FocusOnEnter(defaultFocus)
+    // 底栏按 ↑：回到本页设置（当前选中的那一项）；请求两遍，防止撞上布局落空。
+    // 记住进入这一页时的计数：在别的页按过 ↑ 不能带进来，否则一翻页就把默认落点抢走。
+    val enteredAtUp = remember { footerUp }
     LaunchedEffect(footerUp) {
-        if (footerUp > 0) runCatching { defaultFocus.requestFocus() }
+        if (footerUp == enteredAtUp) return@LaunchedEffect
+        repeat(2) {
+            runCatching { defaultFocus.requestFocus() }
+            delay(60)
+        }
     }
 
     fun playSample() {

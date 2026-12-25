@@ -189,13 +189,15 @@ object TVGuideTaxonomy {
     )
 
     /// 地方台归到哪个省份；不是地方台或认不出来时返回 null。
+    /// 台名与分组一起匹配省份名和常见简称（`provinceKeys`），取第一个命中的省份。
     fun provinceOf(channel: TVChannelInfo): String? {
         if (TvGuideGroup.Local !in groupsOf(channel)) return null
         return provinceByText(channel)
     }
 
     private fun provinceByText(channel: TVChannelInfo): String? {
-        val text = "${channel.group} ${channel.name}".lowercase()
+        // 台名 + 分组：有的源把省份写在 group（「地方·吉林」），有的只写在台名（「吉林市台」）。
+        val text = "${channel.name} ${channel.group}".lowercase()
         return provinces.firstOrNull { province ->
             provinceKeys[province].orEmpty().any { text.contains(it.lowercase()) }
         }

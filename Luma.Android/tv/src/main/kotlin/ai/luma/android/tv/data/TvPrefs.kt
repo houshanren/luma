@@ -306,6 +306,15 @@ class TvPrefs(context: Context) {
         get() = prefs.getString("guide.group", "").orEmpty()
         set(value) = prefs.edit().putString("guide.group", value).apply()
 
+    /// 栏目内的光标（第几张 / 第几块第几张）：关机或强杀进程后重启，落回上次停的位置。
+    /// 按栏目各存一份，切栏目不会互相覆盖；值为空表示这个栏目还没记过。
+    fun cinemaCursor(name: String): String =
+        prefs.getString("cinema.cursor.$name", "").orEmpty()
+
+    fun saveCinemaCursor(name: String, value: String) {
+        prefs.edit().putString("cinema.cursor.$name", value).apply()
+    }
+
     /// 打开就进电视（并回到上次那个台），而不是落回上次用的模块。
     /// 默认关：多数人打开拾光是想看片单，不是直接开台。
     var launchToTv: Boolean
@@ -413,6 +422,24 @@ class TvPrefs(context: Context) {
     var cinemaThinRegionsRaw: String
         get() = prefs.getString("cinema.thinRegions", "").orEmpty()
         set(value) = prefs.edit().putString("cinema.thinRegions", value).apply()
+
+    /// 影院搜索最近搜过的词（换行分隔，最多 12 条，新的在前）。
+    /// 搜索页空态与键盘候选都靠它，换台 / 关机后还在。
+    var cinemaSearchRecent: String
+        get() = prefs.getString("cinema.search.recent", "").orEmpty()
+        set(value) = prefs.edit().putString("cinema.search.recent", value).apply()
+
+    fun searchRecentList(): List<String> =
+        cinemaSearchRecent.split('\n').map { it.trim() }.filter { it.isNotEmpty() }
+
+    fun rememberSearch(word: String) {
+        // 换行会把一条拆成两条，直接压成空格。
+        val clean = word.trim().replace('\n', ' ')
+        if (clean.isEmpty()) return
+        cinemaSearchRecent = (listOf(clean) + searchRecentList().filter { it != clean })
+            .take(12)
+            .joinToString("\n")
+    }
 
     /// 搜刮源：TMDB（海报、评分、简介）与豆瓣（口碑 / 榜单）。
     var tmdbKey: String

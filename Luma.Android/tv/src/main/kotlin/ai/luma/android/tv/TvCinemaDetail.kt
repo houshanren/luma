@@ -266,8 +266,9 @@ private fun BlockSlot(
     placeholder: @Composable () -> Unit,
     content: @Composable () -> Unit,
 ) {
-    // 高度写死：骨架 / 内容 / 空槽三者完全同高，字号调大也只裁这一块，不去推下面的简介。
-    Box(Modifier.fillMaxWidth().height(height).clipToBounds()) {
+    // 至少留这么高（和骨架同高），但不再写死上限：大字号下胶囊 / 第二块评分要能完整露出来，
+    // 不能再像以前那样在 110dp 处一刀裁掉半行。
+    Box(Modifier.fillMaxWidth().heightIn(min = height)) {
         when {
             // 最终确实没有内容：只留空槽，不塌、不把下面的内容顶上来。
             settled && !hasContent -> Unit
@@ -313,6 +314,8 @@ internal fun TvCinemaDetailScreen(
     onPlayerActive: (Boolean) -> Unit = {},
     /// 每 +1 把焦点抢回详情页：顶栏藏在详情页下面时，「我的」关掉后没人还焦点。
     refocusSignal: Int = 0,
+    /// 搜索里按 OK「现在就看」：落地就排好播放意图，第一份可播集数回来立刻起播。
+    autoPlay: Boolean = false,
 ) {
     val palette = LocalTvPalette.current
     val context = LocalContext.current
@@ -393,6 +396,10 @@ internal fun TvCinemaDetailScreen(
     /// 补充源（优酷 / B 站 / 爱奇艺 / AniList / TVmaze）的结果：先落状态，界面下一阶段再消费。
     var extra by remember(card.key) { mutableStateOf<TvMetaExtra?>(null) }
     var pendingPlay by remember(card.key) { mutableStateOf(false) }
+    // 从搜索「直接播放」进来：等同于点了一次「立即播放」，详情一到就起播。
+    LaunchedEffect(card.key) {
+        if (autoPlay) pendingPlay = true
+    }
     var switchNote by remember(card.key) { mutableStateOf<String?>(null) }
     var collection by remember(card.key) { mutableStateOf<List<TvTmdbPeople.Work>>(emptyList()) }
     var similar by remember(card.key) { mutableStateOf<List<TvTmdbPeople.Work>>(emptyList()) }
@@ -806,6 +813,7 @@ internal fun TvCinemaDetailScreen(
 
     // 资料卡：一进页面就各源找片，不等用户再点一次。
     // 没找到就按 20s / 1min / 3min 退避自动再试；离开页面即取消，用户点「重试找源」则立刻重来。
+    var resolvedEarly by remember(card.key) { mutableStateOf(false) }
     LaunchedEffect(card.key, sourceAttempt) {
         if (!card.metaOnly) return@LaunchedEffect
         val waits = longArrayOf(0L, 20_000L, 60_000L, 180_000L)
@@ -833,11 +841,22 @@ internal fun TvCinemaDetailScreen(
                             scanNet = scanNet + (id to FindSourceEntry(id, name, state))
                         }
                     },
+                    // 第一个命中就换成可播卡：选集 / 播放立刻可用，不用等剩下的源把超时走完。
+                    // 其余源继续在后台问，命中的会由「全站又搜到」那条 effect 并回来。
+                    onFirstHit = { early ->
+                        withContext(Dispatchers.Main.immediate) {
+                            if (!resolvedEarly) {
+                                resolvedEarly = true
+                                switchNote = "已找到可播源 · 其余来源仍在后台补"
+                                onResolved(early)
+                            }
+                        }
+                    },
                 )
             }.getOrNull()
             findingSource = false
             if (found != null) {
-                onResolved(found)
+                if (!resolvedEarly) onResolved(found)
                 return@LaunchedEffect
             }
             if (round == waits.lastIndex) {
@@ -2396,6 +2415,10 @@ private fun DetailHero(
     // 宁可整块不出现，也不要挂一个一眼就假的分。
     val tmdbScore = tmdb?.score?.takeIf { it > 0.0 }
     val doubanScore = douban?.score?.takeIf { it > 0.0 } ?: detail?.doubanScore?.takeIf { it > 0.0 }
+    // 榜单 / 资料卡本身自带外部分（豆瓣、TMDB）：外部两路还没回来时先用它顶上，
+    // 别让用户打开详情先看到一片「没分」，过两秒才冒出来。
+    val cardExternalScore = card.externalRating?.takeIf { it > 0.0 }
+    val cardExternalLabel = card.externalSource.ifBlank { "豆瓣" }
     val extraScore = extra?.score?.takeIf { it > 0.0 }
     val tmdbVotes = tmdb?.votes?.takeIf { it > 0 }
     val doubanVotes = douban?.votes?.takeIf { it > 0 }
@@ -2411,6 +2434,8 @@ private fun DetailHero(
             if (tmdbHasWeight) Triple("TMDB", Color(0xFF45B9DD), tmdbScore to tmdbVotes)
             else Triple("豆瓣", Color(0xFF4AA96A), doubanScore to doubanVotes)
         extraScore != null -> Triple(extra.source, Color(0xFFF59E0B), extraScore to null)
+        cardExternalScore != null ->
+            Triple(cardExternalLabel, Color(0xFF4AA96A), cardExternalScore to null)
         else -> null
     }
     // 两边都有分时，另一个当「副牌」并排显示：主牌大一号，副牌窄一点，各自带自己的人数。
@@ -2663,7 +2688,8 @@ private fun DetailHero(
                     // 透明 PNG 铺在横图上，比一行大字更像正式海报。
                     // 标题槽位固定 60dp：文字换标题字、标题字后到，都不改变这一行的高度。
                     val logo = tmdb?.logo?.takeIf { it.isNotBlank() }
-                    Box(Modifier.height(60.dp), contentAlignment = Alignment.CenterStart) {
+                    // 标题槽位至少 60dp：大字号下两行标题不会被裁掉半截。
+                    Box(Modifier.heightIn(min = 60.dp), contentAlignment = Alignment.CenterStart) {
                         androidx.compose.animation.AnimatedContent(
                             targetState = logo,
                             transitionSpec = {
@@ -2789,9 +2815,9 @@ private fun DetailHero(
                                         HeroFact("季 / 系列", seriesText.orEmpty(), Modifier.weight(1.2f))
                                         HeroFact("画质 · 来源", qualityText, Modifier.weight(1.1f))
                                     }
-                                    // 补充行：资料源 / 榜单 / 标签。固定 13dp，空着也占位。
+                                    // 补充行：资料源 / 榜单 / 标签。至少 13dp，字号大时跟着长，不再被裁。
                                     Box(
-                                        Modifier.padding(top = 6.dp).fillMaxWidth().height(13.dp).clipToBounds(),
+                                        Modifier.padding(top = 6.dp).fillMaxWidth().heightIn(min = 13.dp),
                                     ) {
                                         if (metaTail.isNotBlank()) {
                                             Text(
@@ -2804,13 +2830,12 @@ private fun DetailHero(
                                         }
                                     }
                                     // 胶囊：集数 / 连载状态 / 更新频率 / 短剧用强调色，类型用中性色。
-                                    // 行高固定 19dp、最多 4 颗：多了裁掉而不是换行，简介不会因此下移。
+                                    // 行高跟着字号走（至少 19dp）：以前写死 19dp + 裁剪，大字号会压掉半行。
                                     Row(
                                         Modifier
                                             .padding(top = 6.dp)
                                             .fillMaxWidth()
-                                            .height(19.dp)
-                                            .clipToBounds(),
+                                            .heightIn(min = 19.dp),
                                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                                         verticalAlignment = Alignment.CenterVertically,
                                     ) {

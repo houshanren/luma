@@ -67,6 +67,8 @@ fun TvSignalPanelHost(
     onPickLine: (String) -> Unit,
     onProbe: () -> Unit,
     onToggleBlock: (String) -> Unit = {},
+    /// 右键：换下一条线路（面板不关，接着按就是一路换下去）。
+    onNextLine: () -> Unit = {},
     onSettings: () -> Unit,
     onClose: () -> Unit,
 ) {
@@ -88,6 +90,7 @@ fun TvSignalPanelHost(
             onPickLine = onPickLine,
             onProbe = onProbe,
             onToggleBlock = onToggleBlock,
+            onNextLine = onNextLine,
             onSettings = onSettings,
             onClose = onClose,
         )
@@ -108,6 +111,7 @@ private fun TvSignalWindow(
     onPickLine: (String) -> Unit,
     onProbe: () -> Unit,
     onToggleBlock: (String) -> Unit,
+    onNextLine: () -> Unit,
     onSettings: () -> Unit,
     onClose: () -> Unit,
 ) {
@@ -136,6 +140,11 @@ private fun TvSignalWindow(
         }
         cursor = lines.indexOf(activeLine).takeIf { it >= 0 } ?: 0
         if (lines.size > 1) onProbe()
+    }
+
+    // 连按右键换线时，光标要跟着「正在用」的那条走，别停在换之前的位置上。
+    LaunchedEffect(activeLine) {
+        lines.indexOf(activeLine).takeIf { it >= 0 }?.let { cursor = it }
     }
 
     fun activate() {
@@ -208,9 +217,10 @@ private fun TvSignalWindow(
                         true
                     }
 
-                    // 右键不再直接换下一条线路：换源必须自己挪到那条线上按 OK，避免误触把正在看的台换掉。
+                    // 右键：直接换下一条线路，面板留着不关——连按就是一路快速换线。
+                    // 只认第一次按下，按住产生的重复键不再连着跳好几条。
                     Key.DirectionRight -> {
-                        onClose()
+                        if (event.nativeKeyEvent.repeatCount == 0) onNextLine()
                         true
                     }
 
@@ -251,7 +261,7 @@ private fun TvSignalWindow(
             }
         }
         Text(
-            "数字键直选 · OK 换线 · 长按 OK 标记错台 · Info 重测 · ← 收起",
+            "数字键直选 · OK 换线 · → 换下一条 · 长按 OK 标记错台 · Info 重测 · ← 收起",
             fontSize = (8.5 * fs).sp,
             color = palette.text3,
             modifier = Modifier.padding(top = 2.dp, bottom = 7.dp),

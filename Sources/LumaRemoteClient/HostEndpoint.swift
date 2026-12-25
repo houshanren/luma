@@ -48,6 +48,8 @@ public enum HostRoutes {
     public static let playback = "/v1/playback"
     /// 主机上已经配好的源清单（影院 / 资源 / 电视 / 网盘 + 刮削凭据）。
     public static let sources = "/v1/sources"
+    /// 在主机上删掉一条源（会同步删 Mac 上的那一份）。
+    public static let sourcesDelete = "/v1/sources/delete"
     /// 相册回传：单文件上传，主机按内容哈希幂等入库。
     public static let imports = "/v1/imports"
     /// 助手问答：问题发给主机，用主机配好的模型回答。

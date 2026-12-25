@@ -57,6 +57,10 @@ struct PhoneTVView: View {
     /// 左侧筛选抽屉：来源 / 分组 / 聚合方式都收在这里。
     @State private var showFilter = false
     @State private var filterIn = false
+    /// 频道健康记录的版本号：恢复一个台后自增，让抽屉与频道墙重新读一遍隐藏表。
+    @State private var healthTick = 0
+    /// 已经预热过的频道数：只在频道数量变化时再握一次手，切分组 / 搜索不重复。
+    @State private var prefetchedCount = 0
     /// 回看频道带分页：一次只铺这么多，点「更多」再往后接。
     @State private var catchupRailLimit = 40
     /// 分段横滑：拖动时整页跟着手指走，松手换页后再从另一侧滑回来。
@@ -303,11 +307,12 @@ struct PhoneTVView: View {
                     MobileCatalogBrowseView(source: source, path: $path)
                 case .detail(let source, let item):
                     MobileCatalogDetailView(source: source, item: item,
-                                            onOpenPerson: { path.append(.person($0)) })
+                                            onOpenPerson: { path.append(.person($0)) },
+                                            scope: .cinema)
                 case .person(let name):
                     MobilePersonPage(name: name, path: $path)
                 case .aggregate(let title):
-                    MobileTitleAggregatePage(title: title, path: $path)
+                    MobileTitleAggregatePage(title: title, path: $path, scope: .cinema)
                 case .resourceLatest:
                     MobileResourceLatestPage(path: $path)
                 case .cloudAccount, .cinemaSources, .resourceSites:
@@ -636,6 +641,68 @@ struct PhoneTVView: View {
                         }
                     }
 
+                    filterSection("04", "频道健康") {
+                        VStack(alignment: .leading, spacing: 8) {
+                            // healthTick 只是让恢复后重新读一遍隐藏表；隐藏表本身在单例里。
+                            let hidden = hiddenChannelRows
+                            Text(hidden.isEmpty
+                                 ? "没有隐藏的频道 · 连续起播失败 3 次会自动隐藏"
+                                 : "已隐藏 \(hidden.count) 个频道")
+                                .font(.system(size: 10.5))
+                                .foregroundStyle(theme.text4)
+                            if !hidden.isEmpty {
+                                VStack(spacing: 6) {
+                                    ForEach(hidden.prefix(20)) { row in
+                                        HStack(spacing: 8) {
+                                            VStack(alignment: .leading, spacing: 1) {
+                                                Text(row.name)
+                                                    .font(.system(size: 11.5, weight: .medium))
+                                                    .foregroundStyle(theme.text2)
+                                                    .lineLimit(1)
+                                                Text("失败 \(row.failures) 次")
+                                                    .font(.system(size: 9.5).monospacedDigit())
+                                                    .foregroundStyle(theme.text4)
+                                            }
+                                            Spacer(minLength: 0)
+                                            Button {
+                                                UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                                                MobileTVChannelHealth.shared.restore(key: row.key)
+                                                healthTick += 1
+                                                visibleCount = 80
+                                            } label: {
+                                                Text("恢复")
+                                                    .font(.system(size: 10.5, weight: .semibold))
+                                                    .foregroundStyle(theme.accent)
+                                                    .padding(.horizontal, 9)
+                                                    .frame(height: 24)
+                                                    .background(theme.accentSoft, in: Capsule())
+                                            }
+                                            .buttonStyle(.plain)
+                                        }
+                                        .padding(.horizontal, 9)
+                                        .padding(.vertical, 6)
+                                        .background(theme.surface2, in: RoundedRectangle(cornerRadius: 9))
+                                    }
+                                }
+                                Button {
+                                    UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                                    MobileTVChannelHealth.shared.restoreAll()
+                                    healthTick += 1
+                                    visibleCount = 80
+                                    toast.show("已恢复全部隐藏频道")
+                                } label: {
+                                    Text("全部恢复（\(hidden.count)）")
+                                        .font(.system(size: 11.5, weight: .semibold))
+                                        .foregroundStyle(theme.accent)
+                                        .frame(maxWidth: .infinity)
+                                        .frame(height: 32)
+                                        .background(theme.accentSoft, in: RoundedRectangle(cornerRadius: 9))
+                                }
+                                .buttonStyle(.plain)
+                            }
+                        }
+                    }
+
                     Button { showImporter = true } label: {
                         HStack(spacing: 6) {
                             Image(systemName: "plus")
@@ -674,6 +741,22 @@ struct PhoneTVView: View {
 
     private var selectedPreferredName: String {
         playlists.first { $0.id == store.preferredPlaylistID }?.name ?? "跟随画质"
+    }
+
+    /// 频道健康里已隐藏的台：键 / 展示名 / 失败次数。
+    private struct HiddenChannelRow: Identifiable {
+        var key: String
+        var name: String
+        var failures: Int
+        var id: String { key }
+    }
+
+    private var hiddenChannelRows: [HiddenChannelRow] {
+        MobileTVChannelHealth.shared.hiddenChannels().compactMap { line in
+            let parts = line.components(separatedBy: "\u{1F}")
+            guard parts.count >= 3, let failures = Int(parts[2]) else { return nil }
+            return HiddenChannelRow(key: parts[0], name: parts[1], failures: failures)
+        }
     }
 
     private func filterSection<Content: View>(_ index: String, _ title: String,
@@ -869,14 +952,15 @@ struct PhoneTVView: View {
 
     /// 分组 + 搜索后仍保持 mac 的顺序。
     /// 分组直接取缓存好的组内数组，不再逐条在 channels 里二次查找（几千条时是平方级）。
+    /// 被频道健康隐藏的台不进列表；搜索同时认中文 / 英文与拼音首字母。
     private var filteredChannels: [MobileChannel] {
-        var list = channels
+        var list = channels.filter { !MobileTVChannelHealth.shared.isHidden(channel: $0.tv) }
         if let group {
             list = list.filter { groupName(for: $0) == group }
         }
         let key = keyword.trimmingCharacters(in: .whitespaces)
         if !key.isEmpty {
-            list = list.filter { $0.name.localizedCaseInsensitiveContains(key) }
+            list = list.filter { MobilePinyin.matches($0.name, query: key) }
         }
         return list
     }
@@ -934,7 +1018,7 @@ struct PhoneTVView: View {
         } else if list.isEmpty {
             VStack(spacing: 10) {
                 PhoneEmptyState(icon: "magnifyingglass", title: "没有匹配的频道",
-                                message: "换个关键词，或切回「全部」分组。")
+                                message: "换个关键词，或切回「全部」分组；已隐藏的台可在筛选 › 频道健康里恢复。")
                 Spacer()
             }
             .padding(.top, 26)
@@ -1132,6 +1216,16 @@ struct PhoneTVView: View {
         refreshCatchupPrograms()
         // 今晚节目要按 EPG 逐台匹配：只在夜航页重算，直播 / 回看不为它白扫一遍。
         if segment == .night { rebuildTonight() }
+        prefetchChannelsIfNeeded()
+    }
+
+    /// 换台预热：频道表加载完成后（按频道数量判断只调一次）把前几条主线路提前握手。
+    /// 已隐藏的台不预热——它们本来就不会被点到。
+    private func prefetchChannelsIfNeeded() {
+        let list = channels.filter { !MobileTVChannelHealth.shared.isHidden(channel: $0.tv) }
+        guard !list.isEmpty, list.count != prefetchedCount else { return }
+        prefetchedCount = list.count
+        MobileTVChannelPrefetch.shared.warm(channels: list.map(\.tv))
     }
 
     private var nightContent: some View {
@@ -1953,6 +2047,7 @@ struct PhoneTVView: View {
     private func play(_ channel: MobileChannel) {
         recordVisit(channel)
         // 频道墙一起带进播放器：顶栏显示台号 / 台标 / 节目，并支持上一台 / 下一台。
+        // 记住的线路由 `MobilePlaybackTarget.tvLive` 统一排到首位，这里不再重复处理。
         player.play(.tvLive(channel: channel,
                             wall: channels,
                             playlists: loadTargets,
@@ -2526,11 +2621,9 @@ struct ChannelMark: View {
                 .strokeBorder(theme.line, lineWidth: 0.5)
         }
         .task(id: channel.logo ?? "") {
-            guard let logo = channel.logo, !logo.isEmpty else {
-                image = nil
-                return
-            }
-            guard let loaded = await MobileArtworkCache.shared.image(forURL: logo) else {
+            // 台标走本地仓库：按台名缓存原图，换源 / 清缓存 / 断网后仍能显示。
+            guard let loaded = await MobileLogoStore.shared.image(name: channel.name,
+                                                                 urlString: channel.logo) else {
                 image = nil
                 return
             }
@@ -2580,6 +2673,8 @@ struct TVSourcesPage: View {
     @State private var store = MobileSourceStore.shared
     @State private var showImporter = false
     @State private var showGuide = false
+    /// 左滑展开的删除块：同一时刻只留一行。
+    @State private var swipe = PhoneSwipeCoordinator()
 
     private var playlists: [TVPlaylist] { store.television }
 
@@ -2672,39 +2767,42 @@ struct TVSourcesPage: View {
     }
 
     private func row(_ playlist: TVPlaylist) -> some View {
-        Button {
-            path.append(.television(playlist))
-        } label: {
-            HStack(spacing: 11) {
-                RoundedRectangle(cornerRadius: 10)
-                    .fill(theme.surface2)
-                    .frame(width: 36, height: 36)
-                    .overlay(Image(systemName: "tv")
-                        .font(.system(size: 14))
-                        .foregroundStyle(theme.text2))
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(playlist.name)
-                        .font(.system(size: 13, weight: .medium))
-                        .foregroundStyle(theme.text)
-                        .lineLimit(1)
-                    Text("\(playlist.region.title) · \(playlist.inlinePlaylist?.isEmpty == false ? "内嵌列表" : playlist.urlString)")
-                        .font(.system(size: 10.5))
+        PhoneSwipeDelete(id: playlist.id.uuidString, coordinator: swipe) {
+            Task { toast.show(await store.remove(sourceID: playlist.id, scope: .television)) }
+        } content: {
+            Button {
+                path.append(.television(playlist))
+            } label: {
+                HStack(spacing: 11) {
+                    RoundedRectangle(cornerRadius: 10)
+                        .fill(theme.surface2)
+                        .frame(width: 36, height: 36)
+                        .overlay(Image(systemName: "tv")
+                            .font(.system(size: 14))
+                            .foregroundStyle(theme.text2))
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(playlist.name)
+                            .font(.system(size: 13, weight: .medium))
+                            .foregroundStyle(theme.text)
+                            .lineLimit(1)
+                        Text("\(playlist.region.title) · \(playlist.inlinePlaylist?.isEmpty == false ? "内嵌列表" : playlist.urlString)")
+                            .font(.system(size: 10.5))
+                            .foregroundStyle(theme.text4)
+                            .lineLimit(1)
+                    }
+                    Spacer(minLength: 6)
+                    Image(systemName: "chevron.right")
+                        .font(.system(size: 11, weight: .semibold))
                         .foregroundStyle(theme.text4)
-                        .lineLimit(1)
                 }
-                Spacer(minLength: 6)
-                Image(systemName: "chevron.right")
-                    .font(.system(size: 11, weight: .semibold))
-                    .foregroundStyle(theme.text4)
+                .padding(.vertical, 10)
+                .contentShape(Rectangle())
             }
-            .padding(.vertical, 10)
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .contextMenu {
-            Button("删除", role: .destructive) {
-                store.remove(sourceID: playlist.id, scope: .television)
-                toast.show("已删除 \(playlist.name)")
+            .buttonStyle(.plain)
+            .contextMenu {
+                Button("删除", role: .destructive) {
+                    Task { toast.show(await store.remove(sourceID: playlist.id, scope: .television)) }
+                }
             }
         }
         .overlay(alignment: .bottom) {

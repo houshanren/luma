@@ -27,8 +27,10 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -40,6 +42,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.launch
 
 enum class SourceKind(val title: String) {
     TV("直播源"),
@@ -56,6 +59,8 @@ fun SourceManagePage(app: LumaApp, kind: SourceKind, onBack: () -> Unit) {
     var url by remember { mutableStateOf("") }
     var error by remember { mutableStateOf<String?>(null) }
     var expanded by remember { mutableStateOf(false) }
+    // 影院源启停 / 删除 / 测速后自增，让列表与影院页一起重算。
+    var tick by remember { mutableIntStateOf(0) }
 
     BackHandler { onBack() }
 
@@ -160,13 +165,20 @@ fun SourceManagePage(app: LumaApp, kind: SourceKind, onBack: () -> Unit) {
                 }
             }
 
-            if (hostEntries.isNotEmpty()) {
+            if (kind == SourceKind.Cinema) {
+                item {
+                    CinemaSourceManagement(app, tick) {
+                        tick += 1
+                        app.bumpCinemaSources()
+                    }
+                }
+            } else if (hostEntries.isNotEmpty()) {
                 item { SourceGroupLabel("来自主机") }
                 items(hostEntries.size) { index ->
                     SourceRow(hostEntries[index].first, hostEntries[index].second, "主机", null)
                 }
             }
-            if (localEntries.isNotEmpty()) {
+            if (kind != SourceKind.Cinema && localEntries.isNotEmpty()) {
                 item { SourceGroupLabel("本机添加") }
                 items(localEntries.size) { index ->
                     val entry = localEntries[index]
@@ -186,7 +198,7 @@ fun SourceManagePage(app: LumaApp, kind: SourceKind, onBack: () -> Unit) {
                     }
                 }
             }
-            if (hostEntries.isEmpty() && localEntries.isEmpty()) {
+            if (kind != SourceKind.Cinema && hostEntries.isEmpty() && localEntries.isEmpty()) {
                 item {
                     PhoneEmptyState(
                         icon = when (kind) {
@@ -207,6 +219,236 @@ fun SourceManagePage(app: LumaApp, kind: SourceKind, onBack: () -> Unit) {
             }
         }
     }
+}
+
+// MARK: - 影院源管理
+
+/// 影院源管理（从 TV 端移植）：启停、删除（可恢复）、测速、健康冷却。
+/// 主机配置只读；这里记的是本机覆盖，清掉偏好就恢复默认。
+@Composable
+private fun CinemaSourceManagement(app: LumaApp, tick: Int, onChanged: () -> Unit) {
+    val tokens = Luma.tokens
+    val prefs = app.cinemaSourcePrefs
+    val scope = rememberCoroutineScope()
+    var testing by remember { mutableStateOf<String?>(null) }
+    val host = app.sources?.cinema.orEmpty()
+    val local = app.localSources.cinema
+    // tick 只用来触发重读 prefs（prefs 本身不是 Compose 状态）。
+    @Suppress("UNUSED_VARIABLE") val version = tick
+
+    if (host.isEmpty() && local.isEmpty()) {
+        PhoneEmptyState(
+            icon = Icons.Outlined.Movie,
+            title = "还没有网络影院源",
+            message = "主机上配好影院源后会自动同步；也可以在下面先加一条本机的。",
+        )
+        return
+    }
+
+    if (host.isNotEmpty()) {
+        SourceGroupLabel("来自主机")
+        Column {
+            host.forEach { source ->
+                val key = prefs.key(source.id, source.baseURL)
+                CinemaSourceRow(
+                    title = source.name,
+                    address = source.baseURL,
+                    hostTag = "主机",
+                    disabled = prefs.isDisabled(key),
+                    removed = prefs.isRemoved(key),
+                    latency = prefs.latency(key),
+                    cooldownMinutes = prefs.cooldownRemaining(key).let { (it + 59_999) / 60_000 },
+                    testing = testing == key,
+                    onToggle = {
+                        prefs.setDisabled(key, !prefs.isDisabled(key))
+                        onChanged()
+                    },
+                    onSpeed = {
+                        scope.launch {
+                            testing = key
+                            val ms = CinemaSourceProbe.measure(source.baseURL)
+                            testing = null
+                            if (ms != null) {
+                                prefs.setLatency(key, ms)
+                                app.showToast("${source.name} · $ms ms")
+                            } else {
+                                app.showToast("${source.name} · 测速失败，源没有响应")
+                            }
+                            onChanged()
+                        }
+                    },
+                    onRemove = {
+                        if (prefs.isRemoved(key)) prefs.setRemoved(key, false) else prefs.setRemoved(key, true)
+                        onChanged()
+                    },
+                    onClearCooldown = {
+                        prefs.clearCooldown(key)
+                        onChanged()
+                    },
+                )
+            }
+        }
+    }
+
+    if (local.isNotEmpty()) {
+        SourceGroupLabel("本机添加")
+        Column {
+            local.forEach { source ->
+                val key = prefs.key(source.id, source.baseURL)
+                CinemaSourceRow(
+                    title = source.name,
+                    address = source.baseURL,
+                    hostTag = "本机",
+                    disabled = prefs.isDisabled(key),
+                    removed = false,
+                    latency = prefs.latency(key),
+                    cooldownMinutes = prefs.cooldownRemaining(key).let { (it + 59_999) / 60_000 },
+                    testing = testing == key,
+                    onToggle = {
+                        prefs.setDisabled(key, !prefs.isDisabled(key))
+                        onChanged()
+                    },
+                    onSpeed = {
+                        scope.launch {
+                            testing = key
+                            val ms = CinemaSourceProbe.measure(source.baseURL)
+                            testing = null
+                            if (ms != null) {
+                                prefs.setLatency(key, ms)
+                                app.showToast("${source.name} · $ms ms")
+                            } else {
+                                app.showToast("${source.name} · 测速失败，源没有响应")
+                            }
+                            onChanged()
+                        }
+                    },
+                    onRemove = {
+                        app.removeCatalog(source.id)
+                        onChanged()
+                    },
+                    onClearCooldown = {
+                        prefs.clearCooldown(key)
+                        onChanged()
+                    },
+                )
+            }
+        }
+    }
+
+    Text(
+        "测速只发一次 HEAD，量的是「点开详情要等多久」；连续失败 2 次的源会冷却 5–30 分钟，成功一次自动恢复。",
+        fontSize = 10.sp,
+        color = tokens.text4,
+        modifier = Modifier.padding(horizontal = LumaSpace.page, vertical = 8.dp),
+    )
+}
+
+@Composable
+private fun CinemaSourceRow(
+    title: String,
+    address: String,
+    hostTag: String,
+    disabled: Boolean,
+    removed: Boolean,
+    latency: Int?,
+    cooldownMinutes: Long,
+    testing: Boolean,
+    onToggle: () -> Unit,
+    onSpeed: () -> Unit,
+    onRemove: () -> Unit,
+    onClearCooldown: () -> Unit,
+) {
+    val tokens = Luma.tokens
+    val dim = disabled || removed
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .padding(horizontal = LumaSpace.page, vertical = 9.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                title,
+                fontSize = 13.5.sp,
+                color = if (dim) tokens.text4 else tokens.text,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f, fill = false),
+            )
+            Spacer(Modifier.width(5.dp))
+            SourceTag(hostTag)
+            if (disabled) { Spacer(Modifier.width(4.dp)); SourceTag("已停用", tokens.text4) }
+            if (removed) { Spacer(Modifier.width(4.dp)); SourceTag("已删除", tokens.danger) }
+            if (cooldownMinutes > 0) {
+                Spacer(Modifier.width(4.dp))
+                SourceTag("冷却 ${cooldownMinutes} 分钟", tokens.danger)
+            }
+            if (latency != null) {
+                Text(
+                    "$latency ms",
+                    fontSize = 10.5.sp,
+                    color = if (latency <= 600) tokens.accent else tokens.text3,
+                )
+            }
+        }
+        Text(
+            address,
+            fontSize = 10.5.sp,
+            color = tokens.text4,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(top = 2.dp),
+        )
+        Row(
+            Modifier.padding(top = 7.dp),
+            horizontalArrangement = Arrangement.spacedBy(14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            SourceAction(if (disabled) "启用" else "停用", enabled = !removed, onClick = onToggle)
+            SourceAction(if (testing) "测速中…" else "测速", enabled = !testing && !removed, onClick = onSpeed)
+            if (cooldownMinutes > 0) {
+                SourceAction("解除冷却", enabled = true, onClick = onClearCooldown)
+            }
+            SourceAction(if (removed) "恢复" else "删除", danger = !removed, enabled = true, onClick = onRemove)
+        }
+    }
+    Hairline(Modifier.padding(start = LumaSpace.page))
+}
+
+@Composable
+private fun SourceTag(text: String, color: Color = Luma.tokens.text3) {
+    Text(
+        text,
+        fontSize = 9.sp,
+        fontWeight = FontWeight.SemiBold,
+        color = color,
+        modifier = Modifier
+            .clip(RoundedCornerShape(4.dp))
+            .background(Luma.tokens.surface3)
+            .padding(horizontal = 4.dp, vertical = 1.dp),
+    )
+}
+
+@Composable
+private fun SourceAction(
+    text: String,
+    enabled: Boolean = true,
+    danger: Boolean = false,
+    onClick: () -> Unit,
+) {
+    val tokens = Luma.tokens
+    Text(
+        text,
+        fontSize = 11.5.sp,
+        color = when {
+            !enabled -> tokens.text4
+            danger -> tokens.danger
+            else -> tokens.accent
+        },
+        modifier = Modifier
+            .clip(CircleShape)
+            .clickable(enabled = enabled) { onClick() }
+            .padding(horizontal = 8.dp, vertical = 3.dp),
+    )
 }
 
 @Composable

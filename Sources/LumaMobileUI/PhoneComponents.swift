@@ -1008,6 +1008,161 @@ struct RecentSearchChips: View {
     }
 }
 
+// MARK: - 左滑删除
+
+/// 同一张卡片里的多行共享一个展开状态：同一时间只允许一行露出删除块，
+/// 划第二行时第一行自动收回，免得一屏开着好几个红色块。
+@MainActor
+@Observable
+final class PhoneSwipeCoordinator {
+    fileprivate var openID: String?
+}
+
+/// 左滑露出删除：内容跟着手指走，右侧渐显一枚珊瑚到朱红的删除块。
+/// 划到 1.15 倍宽度会「上膛」——图标实心、阴影加深、一次中等震动；
+/// 这时松手直接删，没过线的松手停在标准宽度，点行内任意处收回。
+/// 只接管横向意图（|dx| > |dy|），竖向滑动照旧交给外层 ScrollView。
+struct PhoneSwipeDelete<Content: View>: View {
+    let id: String
+    var coordinator: PhoneSwipeCoordinator
+    var revealWidth: CGFloat = 82
+    var onDelete: () -> Void
+    @ViewBuilder var content: () -> Content
+
+    @Environment(\.phoneTheme) private var theme
+    @State private var offset: CGFloat = 0
+    @State private var dragging = false
+    @State private var armed = false
+    @State private var committed = false
+
+    private var isOpen: Bool { coordinator.openID == id }
+
+    private var progress: CGFloat {
+        min(1, max(0, -offset / revealWidth))
+    }
+
+    private var spring: Animation {
+        .spring(response: 0.34, dampingFraction: 0.82)
+    }
+
+    var body: some View {
+        ZStack(alignment: .trailing) {
+            deleteBackdrop
+            content()
+                .offset(x: offset)
+                .overlay {
+                    if isOpen && !dragging {
+                        Color.clear
+                            .contentShape(Rectangle())
+                            .onTapGesture { close() }
+                    }
+                }
+                .simultaneousGesture(dragGesture)
+        }
+        .clipped()
+        .simultaneousGesture(
+            // 点别的行时先把已经展开的那行收回，避免一屏开着红色块就去下一页。
+            TapGesture().onEnded {
+                guard let open = coordinator.openID, open != id else { return }
+                coordinator.openID = nil
+            }
+        )
+        .onChange(of: coordinator.openID) { _, newValue in
+            guard newValue != id, offset != 0, !dragging else { return }
+            withAnimation(spring) { offset = 0 }
+        }
+        .accessibilityAction(named: "删除") { commit() }
+    }
+
+    /// 删除块：宽度固定，靠进度淡入并轻微放大；上膛后换成实心垃圾桶。
+    private var deleteBackdrop: some View {
+        Button(action: commit) {
+            ZStack {
+                RoundedRectangle(cornerRadius: 12)
+                    .fill(LinearGradient(colors: [Color(red: 0.937, green: 0.478, blue: 0.365),
+                                                  theme.danger],
+                                         startPoint: .topLeading,
+                                         endPoint: .bottomTrailing))
+                    .shadow(color: theme.danger.opacity(armed ? 0.5 : 0.16),
+                            radius: armed ? 12 : 5, y: 2)
+                HStack(spacing: 5) {
+                    Image(systemName: armed ? "trash.fill" : "trash")
+                        .font(.system(size: 12, weight: .semibold))
+                        .scaleEffect(armed ? 1.16 : 1)
+                    Text("删除")
+                        .font(.system(size: 11, weight: .semibold))
+                }
+                .foregroundStyle(.white)
+            }
+            .frame(width: revealWidth - 8, height: 44)
+            .scaleEffect(0.86 + 0.14 * progress, anchor: .trailing)
+            .opacity(Double(min(1, progress * 1.8)))
+        }
+        .buttonStyle(.plain)
+        .padding(.trailing, 8)
+        .frame(maxHeight: .infinity)
+        .allowsHitTesting(progress > 0.05)
+        .accessibilityLabel("删除")
+    }
+
+    private var dragGesture: some Gesture {
+        DragGesture(minimumDistance: 10)
+            .onChanged { value in
+                guard !committed else { return }
+                if !dragging {
+                    // 先判方向：竖向滑动不接管，滚动列表不受影响。
+                    guard abs(value.translation.width) > abs(value.translation.height) else { return }
+                    dragging = true
+                    coordinator.openID = id
+                }
+                let base: CGFloat = isOpen ? -revealWidth : 0
+                var next = base + value.translation.width
+                // 已经收回到 0 之后继续往右：加阻尼，避免整行被拖出卡片。
+                if next > 0 { next *= 0.22 }
+                // 往左超过 1.4 倍后同样加阻尼，删除块只再撑开一点。
+                let limit = revealWidth * 1.4
+                if next < -limit { next = -limit + (next + limit) * 0.18 }
+                offset = next
+
+                let shouldArm = -next >= revealWidth * 1.15
+                if shouldArm != armed {
+                    armed = shouldArm
+                    UIImpactFeedbackGenerator(style: shouldArm ? .medium : .light).impactOccurred()
+                }
+            }
+            .onEnded { value in
+                guard dragging else { return }
+                dragging = false
+                let projected = offset + min(0, value.predictedEndTranslation.width) * 0.2
+                if !committed, armed || -projected >= revealWidth * 1.15 {
+                    commit()
+                } else if !committed, -projected >= revealWidth * 0.5 {
+                    withAnimation(spring) { offset = -revealWidth }
+                } else {
+                    withAnimation(spring) { offset = 0 }
+                    coordinator.openID = nil
+                }
+                armed = false
+            }
+    }
+
+    private func close() {
+        withAnimation(spring) { offset = 0 }
+        coordinator.openID = nil
+    }
+
+    /// 删除：先让整行滑出，再交回数据层；成功震动放在滑出同帧，手感跟得上。
+    private func commit() {
+        guard !committed else { return }
+        committed = true
+        armed = false
+        coordinator.openID = nil
+        UINotificationFeedbackGenerator().notificationOccurred(.success)
+        withAnimation(.easeIn(duration: 0.16)) { offset = -420 }
+        withAnimation(.easeOut(duration: 0.2)) { onDelete() }
+    }
+}
+
 // MARK: - Toast
 
 struct PhoneToastView: View {

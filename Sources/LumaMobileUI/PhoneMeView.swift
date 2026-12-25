@@ -208,7 +208,9 @@ struct PhoneMeView: View {
                 path.append(.catalogDetail(source, item))
             }, onOpenTV: onOpenTV)
         case .catalogDetail(let source, let item):
-            MobileCatalogDetailView(source: source, item: item, onOpenPerson: nil)
+            MobileCatalogDetailView(source: source, item: item,
+                                    onOpenPerson: nil,
+                                    scope: mobileScope(for: source))
         case .sourceHub(let kind):
             MobileSourceHubSheet(kind: kind, embedded: true)
                 .navigationTitle(kind.title)

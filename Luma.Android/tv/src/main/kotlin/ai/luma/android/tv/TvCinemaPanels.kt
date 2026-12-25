@@ -590,13 +590,16 @@ internal fun CinemaFilterPanel(
     val areaOptions = remember(areas) { listOf("全部") + areas }
     // 待生效条件：抽屉里的每次点击只改这一份，按「完成」才交给内容区。
     var pending by remember(filter) { mutableStateOf(filter) }
-    val groups = listOf(
-        Group("类型", typeOptions, pending.type ?: "全部"),
-        Group("地区", areaOptions, pending.area ?: "全部"),
-        Group("年份", yearList, pending.year?.toString() ?: "全部"),
-        Group("排序", CinemaOrder.entries.map { it.label }, pending.order.label),
-    )
-    // zone: 0..3 四类条件，4 动作
+    val groups = buildList {
+        add(Group("类型", typeOptions, pending.type ?: "全部"))
+        // 没有地区可选的栏目（推荐这种混流首页）不摆一行只有「全部」的地区：
+        // 摆出来只会让人以为筛选坏了。
+        if (areaOptions.size > 1) add(Group("地区", areaOptions, pending.area ?: "全部"))
+        add(Group("年份", yearList, pending.year?.toString() ?: "全部"))
+        add(Group("排序", CinemaOrder.entries.map { it.label }, pending.order.label))
+    }
+    // zone: 0 到 groups.lastIndex 是各类条件，groups.size 是动作行
+    val actionZone = groups.size
     var zone by remember { mutableIntStateOf(0) }
     var option by remember { mutableIntStateOf(0) }
     var actionIndex by remember { mutableIntStateOf(0) }
@@ -605,8 +608,8 @@ internal fun CinemaFilterPanel(
     val bringReqs = remember {
         List(4) { androidx.compose.foundation.relocation.BringIntoViewRequester() }
     }
-    LaunchedEffect(zone) {
-        if (zone in 0..3) runCatching { bringReqs.getOrNull(zone)?.bringIntoView() }
+    LaunchedEffect(zone, groups.size) {
+        if (zone in groups.indices) runCatching { bringReqs.getOrNull(zone)?.bringIntoView() }
     }
 
     LaunchedEffect(visible) {
@@ -663,25 +666,25 @@ internal fun CinemaFilterPanel(
                     Key.DirectionUp -> {
                         if (zone > 0) {
                             zone -= 1
-                            if (zone <= 3) option = 0
+                            if (zone < groups.size) option = 0
                         } else {
                             onExitUp()
                         }
                         true
                     }
                     Key.DirectionDown -> {
-                        if (zone < 4) {
+                        if (zone < actionZone) {
                             zone += 1
-                            if (zone <= 3) option = 0
+                            if (zone < groups.size) option = 0
                         }
                         true
                     }
                     Key.DirectionLeft -> {
                         when (zone) {
-                            in 0..3 -> {
+                            in groups.indices -> {
                                 option = (option - 1).coerceAtLeast(0)
                                 // 年份是刻度尺：左右拨一格就立刻写进待生效条件。
-                                if (zone == 2) group?.options?.getOrNull(option)?.let { choose("年份", it) }
+                                if (group?.label == "年份") group.options.getOrNull(option)?.let { choose("年份", it) }
                             }
                             else -> actionIndex = (actionIndex - 1).coerceAtLeast(0)
                         }
@@ -689,9 +692,9 @@ internal fun CinemaFilterPanel(
                     }
                     Key.DirectionRight -> {
                         when (zone) {
-                            in 0..3 -> {
+                            in groups.indices -> {
                                 option = (option + 1).coerceAtMost((group?.options?.lastIndex ?: 0))
-                                if (zone == 2) group?.options?.getOrNull(option)?.let { choose("年份", it) }
+                                if (group?.label == "年份") group.options.getOrNull(option)?.let { choose("年份", it) }
                             }
                             else -> actionIndex = (actionIndex + 1).coerceAtMost(2)
                         }
@@ -699,12 +702,12 @@ internal fun CinemaFilterPanel(
                     }
                     Key.DirectionCenter, Key.Enter -> {
                         when (zone) {
-                            in 0..3 -> {
+                            in groups.indices -> {
                                 val picked = group?.options?.getOrNull(option)
                                 if (picked != null) {
                                     choose(group.label, picked)
                                     // 这一类没筛（停在「全部」）就直接进下一类。
-                                    if (picked == "全部" && zone < 3) {
+                                    if (picked == "全部" && zone < groups.lastIndex) {
                                         zone += 1
                                         option = 0
                                     }
@@ -725,7 +728,7 @@ internal fun CinemaFilterPanel(
                     Text("  筛选台 · 只作用在 $channelLabel", fontSize = 11.sp, color = palette.text3)
                 }
                 Text(
-                    "地区 / 类型 / 年份 / 排序 · 改完按「完成」才生效",
+                    groups.joinToString(" / ") { it.label } + " · 改完按「完成」才生效",
                     fontSize = 10.sp,
                     color = palette.text3,
                     modifier = Modifier.padding(top = 4.dp),

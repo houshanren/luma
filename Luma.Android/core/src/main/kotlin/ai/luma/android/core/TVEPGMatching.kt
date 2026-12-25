@@ -207,6 +207,11 @@ class EPGIndex(
         val ids = channelIDs(channelID, channelName)
         val merged = if (ids.isEmpty()) {
             emptyList()
+        } else if (ids.size == 1) {
+            // 只命中一个 channel id（绝大多数台）：解析 / 合并时已经按开始时间排好序，
+            // 直接交出去。以前每次都再 sortedBy + 去重一遍，330 个台就多花一秒多，
+            // 节目导航首屏一直卡在这一步。
+            byChannel[ids[0]].orEmpty()
         } else {
             TVEPGMatching.dedupe(ids.flatMap { byChannel[it].orEmpty() })
         }

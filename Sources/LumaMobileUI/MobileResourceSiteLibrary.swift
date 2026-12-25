@@ -15,6 +15,8 @@ struct MobileResourceSiteLibraryPage: View {
     @State private var store = MobileSourceStore.shared
     @State private var showImporter = false
     @State private var showGuide = false
+    /// 左滑展开的删除块：同一时刻只留一行。
+    @State private var swipe = PhoneSwipeCoordinator()
 
     private var sources: [CatalogSource] { store.sources(for: .catalogResource) }
 
@@ -125,56 +127,71 @@ struct MobileResourceSiteLibraryPage: View {
     }
 
     private func row(_ source: CatalogSource) -> some View {
-        Button {
-            pick(source)
-        } label: {
-            HStack(spacing: 11) {
-                RoundedRectangle(cornerRadius: 10)
-                    .fill(theme.surface2)
-                    .frame(width: 36, height: 36)
-                    .overlay(Image(systemName: icon(for: source.kind))
-                        .font(.system(size: 14))
-                        .foregroundStyle(source.isEnabled ? MobileSourcePalette.color(for: source) : theme.text4))
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(source.name)
-                        .font(.system(size: 13, weight: .medium))
-                        .foregroundStyle(source.isEnabled ? theme.text : theme.text3)
-                        .lineLimit(1)
-                    Text("\(sectionTitle(source.kind.siteCategory)) · \(source.host)")
-                        .font(.system(size: 10.5))
-                        .foregroundStyle(theme.text4)
-                        .lineLimit(1)
-                }
-                Spacer(minLength: 6)
-                if !source.isEnabled {
-                    Text("已停用")
-                        .font(.system(size: 9))
-                        .foregroundStyle(theme.text4)
-                        .padding(.horizontal, 5)
-                        .padding(.vertical, 1)
-                        .background(theme.surface3, in: Capsule())
-                }
-                if isSelected(source) {
-                    Image(systemName: "checkmark")
-                        .font(.system(size: 11, weight: .semibold))
-                        .foregroundStyle(theme.accent)
-                }
-            }
-            .padding(.vertical, 10)
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .contextMenu {
-            Button(source.isEnabled ? "停用" : "启用") {
-                store.setEnabled(!source.isEnabled, sourceID: source.id, scope: .catalogResource)
-                toast.show(source.isEnabled ? "已停用 \(source.name)" : "已启用 \(source.name)")
-            }
-            Button("删除", role: .destructive) {
-                store.remove(sourceID: source.id, scope: .catalogResource)
-                if isSelected(source) {
+        PhoneSwipeDelete(id: source.id.uuidString, coordinator: swipe) {
+            // 删的是当前选中的站点时要先清掉选择，避免资源页指着一个已经不在的源。
+            let wasSelected = isSelected(source)
+            Task {
+                let message = await store.remove(sourceID: source.id, scope: .catalogResource)
+                if wasSelected {
                     UserDefaults.standard.removeObject(forKey: SettingsKeys.mobileResourceSource)
                 }
-                toast.show("已删除 \(source.name)")
+                toast.show(message)
+            }
+        } content: {
+            Button {
+                pick(source)
+            } label: {
+                HStack(spacing: 11) {
+                    RoundedRectangle(cornerRadius: 10)
+                        .fill(theme.surface2)
+                        .frame(width: 36, height: 36)
+                        .overlay(Image(systemName: icon(for: source.kind))
+                            .font(.system(size: 14))
+                            .foregroundStyle(source.isEnabled ? MobileSourcePalette.color(for: source) : theme.text4))
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(source.name)
+                            .font(.system(size: 13, weight: .medium))
+                            .foregroundStyle(source.isEnabled ? theme.text : theme.text3)
+                            .lineLimit(1)
+                        Text("\(sectionTitle(source.kind.siteCategory)) · \(source.host)")
+                            .font(.system(size: 10.5))
+                            .foregroundStyle(theme.text4)
+                            .lineLimit(1)
+                    }
+                    Spacer(minLength: 6)
+                    if !source.isEnabled {
+                        Text("已停用")
+                            .font(.system(size: 9))
+                            .foregroundStyle(theme.text4)
+                            .padding(.horizontal, 5)
+                            .padding(.vertical, 1)
+                            .background(theme.surface3, in: Capsule())
+                    }
+                    if isSelected(source) {
+                        Image(systemName: "checkmark")
+                            .font(.system(size: 11, weight: .semibold))
+                            .foregroundStyle(theme.accent)
+                    }
+                }
+                .padding(.vertical, 10)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .contextMenu {
+                Button(source.isEnabled ? "停用" : "启用") {
+                    store.setEnabled(!source.isEnabled, sourceID: source.id, scope: .catalogResource)
+                    toast.show(source.isEnabled ? "已停用 \(source.name)" : "已启用 \(source.name)")
+                }
+                Button("删除", role: .destructive) {
+                    let wasSelected = isSelected(source)
+                    Task {
+                        let message = await store.remove(sourceID: source.id, scope: .catalogResource)
+                        if wasSelected {
+                            UserDefaults.standard.removeObject(forKey: SettingsKeys.mobileResourceSource)
+                        }
+                        toast.show(message)
+                    }
+                }
             }
         }
         .overlay(alignment: .bottom) {

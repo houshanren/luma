@@ -12,8 +12,8 @@ android {
         applicationId = "ai.luma.android.tv"
         minSdk = 26
         targetSdk = 35
-        versionCode = 4
-        versionName = "2.4.0"
+        versionCode = 5
+        versionName = "2.5.0"
     }
 
     buildFeatures {
@@ -25,8 +25,13 @@ android {
             // TV 端冷启动敏感：R8 + 资源压缩是基础项，签名沿用 debug 便于本地真机验证。
             isMinifyEnabled = true
             isShrinkResources = true
+            // 不用 proguard-android-optimize.txt：R8 的优化阶段会把 TvPlayerSurface 这种
+            // 超大 Composable（41 个参数 + 7 组 $changed）的内联与寄存器回收推到极限，
+            // 生成的字节码在 Android 9（API 28）的旧校验器上会被拒：
+            // VerifyError: register vX has type Reference: DataSource$Factory but expected Boolean，
+            // Z9X 每次进电视形态都直接闪退。只裁剪不优化，字节码保持 Kotlin/Compose 原样。
             proguardFiles(
-                getDefaultProguardFile("proguard-android-optimize.txt"),
+                getDefaultProguardFile("proguard-android.txt"),
                 "proguard-rules.pro",
             )
             signingConfig = signingConfigs.getByName("debug")

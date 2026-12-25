@@ -587,21 +587,27 @@ class TvDouban(context: Context) {
     /// 豆瓣人物作品：`/celebrity/{id}/works`，按时间倒序、电影与剧集混排。
     /// 没配 TMDB Key 或中文片名在 TMDB 搜不到时，人物页靠它拿作品；
     /// 返回值复用 `TvTmdbPeople.Work`，上层「回站内匹配」的逻辑不用写两份。
-    suspend fun works(celebrityId: String, limit: Int = 24): List<TvTmdbPeople.Work> =
+    /// 支持翻页：先拉一页，光标滑到底再补下一页（Top 演员动辄两三百部作品）。
+    /// 实测这个接口单页最多只认 20 条（`count` 传 60 反而只回 18 条），所以固定 20 一页，
+    /// 并用响应里的 `total` 判断还剩多少 —— 光看「这一页有没有满」会把翻页提前掐断。
+    data class WorkPage(val works: List<TvTmdbPeople.Work> = emptyList(), val total: Int = 0)
+
+    suspend fun works(celebrityId: String, limit: Int = 20, start: Int = 0): WorkPage =
         withContext(Dispatchers.IO) {
-            val id = celebrityId.trim().takeIf { it.isNotEmpty() } ?: return@withContext emptyList()
-            val key = "cw:$id:$limit"
+            val id = celebrityId.trim().takeIf { it.isNotEmpty() } ?: return@withContext WorkPage()
+            val key = "cw:$id:$start:$limit"
             val cachedAt = store.getLong("cwAt:$key", 0L)
             if (cachedAt > 0 && System.currentTimeMillis() - cachedAt < FIELD_TTL_MS) {
                 store.getString(key, null)?.let { raw ->
-                    runCatching { JSONArray(raw) }.getOrNull()
-                        ?.let { array -> return@withContext parseWorks(array) }
+                    runCatching { JSONArray(raw) }.getOrNull()?.let { array ->
+                        return@withContext WorkPage(parseWorks(array), store.getInt("cwTotal:$key", 0))
+                    }
                 }
             }
             val raw = runCatching {
                 Net.text(
                     "https://m.douban.com/rexxar/api/v2/celebrity/$id/works" +
-                        "?start=0&count=$limit&sortby=time&for_mobile=1",
+                        "?start=$start&count=$limit&sortby=time&for_mobile=1",
                     mapOf(
                         "Accept" to "application/json, text/plain, */*",
                         "Referer" to "https://m.douban.com/celebrity/$id/",
@@ -609,15 +615,17 @@ class TvDouban(context: Context) {
                     ),
                     8_000,
                 )
-            }.getOrNull() ?: return@withContext emptyList()
-            val array = runCatching { JSONObject(raw).optJSONArray("works") }.getOrNull()
-                ?: return@withContext emptyList()
-            if (array.length() == 0) return@withContext emptyList()
+            }.getOrNull() ?: return@withContext WorkPage()
+            val json = runCatching { JSONObject(raw) }.getOrNull() ?: return@withContext WorkPage()
+            val total = json.optInt("total", 0)
+            val array = json.optJSONArray("works") ?: return@withContext WorkPage(total = total)
+            if (array.length() == 0) return@withContext WorkPage(total = total)
             store.edit()
                 .putString(key, array.toString())
+                .putInt("cwTotal:$key", total)
                 .putLong("cwAt:$key", System.currentTimeMillis())
                 .apply()
-            parseWorks(array)
+            WorkPage(parseWorks(array), total)
         }
 
     /// 豆瓣剧照：没有 TMDB 时用它填头图轮播与分集缩略图。

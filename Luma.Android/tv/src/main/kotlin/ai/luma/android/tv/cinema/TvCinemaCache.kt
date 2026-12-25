@@ -65,6 +65,33 @@ class TvCinemaCacheStore(context: Context) {
         map.values.toList().takeIf { it.isNotEmpty() }
     }.getOrNull()
 
+    /// 冷启动落点：上次退出时正停在详情页的那部片。
+    /// 只留一张卡（详情栈最底层那部），退回片单就清掉 —— 下次才不会莫名打开一部老片。
+    data class Spot(val section: String, val card: CinemaCard)
+
+    fun saveSpot(section: String, card: CinemaCard) {
+        prefs.edit()
+            .putString(
+                KEY_SPOT,
+                JSONObject()
+                    .put("section", section)
+                    .put("cards", cardsJson(listOf(card)))
+                    .toString(),
+            )
+            .apply()
+    }
+
+    fun loadSpot(): Spot? = runCatching {
+        val raw = prefs.getString(KEY_SPOT, null) ?: return null
+        val json = JSONObject(raw)
+        val card = readCards(json.optJSONArray("cards")).values.firstOrNull() ?: return null
+        Spot(json.optString("section"), card)
+    }.getOrNull()
+
+    fun clearSpot() {
+        prefs.edit().remove(KEY_SPOT).apply()
+    }
+
     /// 「我的 › 播放与缓存」里要显示占用与条数。
     fun sizeBytes(): Long = listOf(KEY_HOME) .plus(CinemaChannel.entries.map { keyChannel(it) })
         .sumOf { key -> prefs.getString(key, null)?.toByteArray()?.size?.toLong() ?: 0L }
@@ -76,6 +103,7 @@ class TvCinemaCacheStore(context: Context) {
         val before = sizeBytes()
         prefs.edit().apply {
             remove(KEY_HOME)
+            remove(KEY_SPOT)
             CinemaChannel.entries.forEach { remove(keyChannel(it)) }
         }.apply()
         return before
@@ -97,6 +125,9 @@ class TvCinemaCacheStore(context: Context) {
                     .put("score", card.score)
                     .put("typeName", card.typeName)
                     .put("kind", card.kind.name)
+                    .put("metaOnly", card.metaOnly)
+                    .put("externalRating", card.externalRating ?: JSONObject.NULL)
+                    .put("externalSource", card.externalSource)
                     .put(
                         "hits",
                         JSONArray().apply {
@@ -157,6 +188,10 @@ class TvCinemaCacheStore(context: Context) {
                 // 旧缓存没有 kind：按类型名补一次，不让升级后的第一次启动把电影当剧集。
                 kind = CinemaKind.entries.firstOrNull { it.name == item.optString("kind") }
                     ?: CinemaKinds.ofTypeName(typeName),
+                metaOnly = item.optBoolean("metaOnly"),
+                externalRating = item.optDouble("externalRating")
+                    .takeIf { !item.isNull("externalRating") && it > 0 },
+                externalSource = item.optString("externalSource"),
             )
         }
         return map
@@ -171,5 +206,6 @@ class TvCinemaCacheStore(context: Context) {
 
     private companion object {
         const val KEY_HOME = "cache.home"
+        const val KEY_SPOT = "cache.spot"
     }
 }

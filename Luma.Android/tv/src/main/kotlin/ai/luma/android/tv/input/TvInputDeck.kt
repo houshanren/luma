@@ -317,6 +317,8 @@ private fun TvInputDeckPanel(
         } else {
             relayUrl = url
             if (spec.qrFirst) manual = false
+            // 留一行日志：手机连不上时能直接在 logcat 里拿到地址排查。
+            android.util.Log.i("LumaInputDeck", "接力台 ${spec.key} → $url")
         }
     }
 

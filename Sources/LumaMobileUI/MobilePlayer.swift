@@ -46,6 +46,9 @@ struct MobilePlaybackTarget: Identifiable, Hashable {
     var tv: MobileTVPlaybackContext?
     /// 刮削详情：有值时播放器多一个「本集详情」按钮，不打断画面就能看简介 / 演员 / 标签。
     var episodeInfo: MobileEpisodeInfo?
+    /// 竖屏素材（短剧 / 竖拍）：进播放器直接竖屏，不再等画面宽高量出来再转，
+    /// 避免「先横一下再竖回来」。用户在播放器里手动切方向仍然有效。
+    var prefersPortrait: Bool = false
 
     var id: String { url + "|" + title }
 }
@@ -257,6 +260,8 @@ final class MobilePlayerModel {
     var duration: Double = 0
     var position: Double = 0
     var errorText: String?
+    /// 正片播完：播放器据此弹「下一集」倒计时，自动续播由界面层驱动。
+    var ended = false
     var speed: Float = 1
     var isFit = false
     /// 画面显示方式：和 Mac 共用同一套 `VideoFramingMode`，手机只开放「适应 / 填充」两档。
@@ -298,8 +303,9 @@ final class MobilePlayerModel {
     private var endObserver: NSObjectProtocol?
     /// 直播断流：AVPlayerItem 不会进 .failed，只会发这个通知；不接就永远停在最后一帧。
     private var failedEndObserver: NSObjectProtocol?
-    /// 直播看门狗：连上但不说话的死线路不会报错，只能按数据是否在动判死。
-    private var liveWatchdog: Task<Void, Never>?
+    /// 播放看门狗：连上但不说话的死线路不会报错，只能按数据是否在动判死。
+    /// 直播与点播共用，只是阈值不同。
+    private var playbackWatchdog: Task<Void, Never>?
     /// 整轮重试：全部线路试完算一轮，带退避最多再来两轮，60 秒内有效。
     private var lineRounds = 0
     private var recoverySince: Date?
@@ -313,6 +319,12 @@ final class MobilePlayerModel {
     private var currentTarget: MobilePlaybackTarget?
     /// 这个频道已经试过、播不出来的线路：自动顺延时不再重复。
     private var failedLineURLs: Set<String> = []
+    /// 点播类目标：同一条线路只重试一次，再失败才顺延到下一条。
+    private var didSameLineRetry = false
+    /// 点播类目标的自动换线节流：60 秒内最多 3 次，避免在几条坏线之间来回弹提示。
+    private var autoSwitches: [Date] = []
+    /// 频道健康：同一次播放只记一次失败，避免一次点击内每条备用线路都记一遍。
+    private var didRecordHealthFailure = false
     /// 直链带请求头播放时，资源读取器必须活到会话结束。
     private var assetLoader: CloudAssetResourceLoader?
     /// 远端 HLS 的本机中转：绕开系统代理、补齐 UA / Referer。
@@ -353,6 +365,14 @@ final class MobilePlayerModel {
             : String(format: "%02d:%02d", minutes, secs)
     }
 
+    /// 诊断日志里的地址：去掉 query / 片段，短时效票据不落盘。
+    private static func redactedURL(_ raw: String) -> String {
+        guard !raw.isEmpty, var components = URLComponents(string: raw) else { return raw }
+        components.query = nil
+        components.fragment = nil
+        return components.string ?? raw
+    }
+
     private func savedPosition(for key: String) -> Double? {
         let store = UserDefaults.standard.dictionary(forKey: Self.bookmarkStoreKey) as? [String: Double]
         return store?[key]
@@ -390,12 +410,16 @@ final class MobilePlayerModel {
                 recoverySince = nil
             }
             lastAdvanceAt = .distantPast
+            // 新的一次播放：同线重试、换线节流与健康记账都重新开始。
+            didSameLineRetry = false
+            autoSwitches.removeAll()
+            didRecordHealthFailure = false
         }
         // 同一个地址只换上下文（例如换台后线路没变 / 直播切到同一档）：
         // 顶栏信息要跟着更新，但不必重新装片。
         guard !sameURL else { return }
-        liveWatchdog?.cancel()
-        liveWatchdog = nil
+        playbackWatchdog?.cancel()
+        playbackWatchdog = nil
         networkRecovery?.stop()
         networkRecovery = nil
         // 起播就留一条足迹：历史里「点开过」不取决于看了多久，
@@ -411,9 +435,13 @@ final class MobilePlayerModel {
         bookmarkKey = target.url
         resumeHint = nil
         errorText = nil
+        ended = false
         isReady = false
         orientationKnown = false
         configureAudioSession()
+        // 起播留痕：诊断日志按时间线还原「点了什么、落到哪条地址、是什么场景」。
+        let scene = target.tv.map { $0.isCatchUp ? "回看" : "直播" } ?? "点播"
+        MobilePlaybackDiag.shared.log("起播", "\(scene) · \(target.title) · \(Self.redactedURL(target.url))")
         guard let url = URL(string: target.url) else {
             errorText = "地址无效"
             return
@@ -448,7 +476,7 @@ final class MobilePlayerModel {
         isPlaying = true
         // 起播前先转圈：片源首帧常常要等几秒，不给反馈就像点了没反应。
         isBuffering = true
-        startLiveWatchdog(for: item, target: target)
+        startWatchdog(for: item, target: target)
         startNetworkRecovery()
     }
 
@@ -463,6 +491,7 @@ final class MobilePlayerModel {
             let stuck = self.errorText != nil || self.isBuffering || !self.isReady
             guard stuck else { return }
             NSLog("[LumaTV] 网络恢复，重试当前直播线路 %@", target.title)
+            MobilePlaybackDiag.shared.log("断网恢复", target.title)
             self.retry()
         }
     }
@@ -577,8 +606,14 @@ final class MobilePlayerModel {
                 guard let self else { return }
                 switch item.status {
                 case .readyToPlay:
+                    // 自动换线路后旧 item 的 ready 回调可能晚到：只认当前装片，
+                    // 否则会把上一部片的出画记到新线路上。
+                    guard self.player.currentItem === item else { return }
                     self.isReady = true
                     self.isBuffering = false
+                    // 出画成功：诊断留痕，直播频道顺手把健康档案清零。
+                    MobilePlaybackDiag.shared.log("出画", self.currentTarget?.title ?? "-")
+                    self.recordTVHealthSuccess()
                     let seconds = item.duration.seconds
                     self.duration = seconds.isFinite && seconds > 0 ? seconds : 0
                     self.resolveOrientation(item)
@@ -615,6 +650,8 @@ final class MobilePlayerModel {
             Task { @MainActor in
                 self?.isPlaying = false
                 self?.position = self?.duration ?? 0
+                // 播完不直接退窗：界面层按队列决定是弹「下一集倒计时」还是停在结尾。
+                self?.ended = true
             }
         }
         // 直播断流不会让 status 变 failed，只会发这个通知：不接就永远转圈。
@@ -646,15 +683,54 @@ final class MobilePlayerModel {
         return true
     }
 
-    /// 一条线路播不了：自动顺延到同名频道的下一条线路；全部试完再带退避重来，
+    /// 点播类目标（影院 / 网盘 / 主机直链）：先在同一条线路上重试一次。
+    /// 起播失败常常是握手 / 分片地址过期，重装一次就能救回来，不必急着换线。
+    /// 直播保持原逻辑：直接顺延下一条，不在死线路上多等。
+    private func retrySameLineOnce() -> Bool {
+        guard let target = currentTarget, target.tv == nil, !didSameLineRetry else { return false }
+        didSameLineRetry = true
+        MobilePlaybackDiag.shared.log("同线重试", target.title)
+        resumeHint = "正在重试当前线路"
+        // 同一个地址也要重新装片：把 currentURL 清掉，否则 load 会当成「只换上下文」直接返回。
+        currentURL = nil
+        load(target, isAutoRetry: true)
+        return true
+    }
+
+    /// 点播类目标的自动换线节流：60 秒内最多 3 次，避免在几条坏线之间来回弹提示。
+    /// 直播不设这道闸——它本来就靠一轮轮试线路找回可用源，另有轮次与 60 秒总时限兜底。
+    private func canAutoSwitch(_ now: Date) -> Bool {
+        autoSwitches.removeAll { now.timeIntervalSince($0) > 60 }
+        return autoSwitches.count < 3
+    }
+
+    /// 出画成功：电视直播的频道健康档案清零；点播目标不涉及。
+    private func recordTVHealthSuccess() {
+        guard let channel = currentTarget?.tv?.channel.tv else { return }
+        MobileTVChannelHealth.shared.recordSuccess(channel: channel)
+    }
+
+    /// 播放失败且准备换线：记一次失败。同一次播放只记一次，
+    /// 否则一个频道挂 4 条线路会被一次性记 4 次失败，直接被当成死台。
+    private func recordTVHealthFailureIfNeeded() {
+        guard !didRecordHealthFailure, let channel = currentTarget?.tv?.channel.tv else { return }
+        didRecordHealthFailure = true
+        MobileTVChannelHealth.shared.recordFailure(channel: channel)
+        MobilePlaybackDiag.shared.log("健康失败", channel.name)
+    }
+
+    /// 一条线路播不了：自动顺延到下一条线路；全部试完再带退避重来，
     /// 最多 3 轮 / 60 秒，避免在死源上无限重连。
     @discardableResult
     private func advanceToNextLine(reason: String = "线路不通") -> Bool {
-        guard let target = currentTarget,
-              target.tv != nil,
-              !target.lines.isEmpty else { return false }
+        guard let target = currentTarget, !target.lines.isEmpty else { return false }
         let now = Date()
         guard now.timeIntervalSince(lastAdvanceAt) > 0.6 else { return false }
+        // 点播类目标 60 秒内最多自动换 3 次；超了就停在错误卡片，别一直弹「已切到 X」。
+        guard target.tv != nil || canAutoSwitch(now) else {
+            MobilePlaybackDiag.shared.log("换线达上限", "\(target.title) · 60 秒内已切 3 次")
+            return false
+        }
         lastAdvanceAt = now
         if recoverySince == nil { recoverySince = now }
         failedLineURLs.insert(target.url)
@@ -665,15 +741,22 @@ final class MobilePlayerModel {
         // 先换到「还没失败的源」：同一源的镜像往往一起失效，逐个试只是多等几秒。
         if let next = untried.first(where: { !failedSources.contains($0.sourceName) })
             ?? untried.first {
+            if target.tv == nil { autoSwitches.append(now) }
+            recordTVHealthFailureIfNeeded()
             var retry = target
             retry.url = next.url
             retry.headers = next.headers
             didFallbackToPlainURL = false
+            // 新线路当作新的一次起播：同线重试的额度也要恢复。
+            didSameLineRetry = false
             load(retry, isAutoRetry: true)
-            resumeHint = "\(reason)，已切到 \(next.sourceName)"
+            resumeHint = "线路异常 · 已切到 \(next.sourceName)"
+            MobilePlaybackDiag.shared.log("换线",
+                                          "\(target.title) · \(reason) · \(next.sourceName) · \(Self.redactedURL(next.url))")
             return true
         }
-        // 一轮试完：60 秒内最多再来两轮，轮间留 1.2 秒给源站恢复。
+        // 一轮试完：直播隔 1.2 秒再来一轮等源站恢复；点播已经做过同线重试，直接进错误态。
+        guard target.tv != nil else { return false }
         let elapsed = now.timeIntervalSince(recoverySince ?? now)
         guard lineRounds < 2, elapsed < 60 else { return false }
         lineRounds += 1
@@ -689,20 +772,28 @@ final class MobilePlayerModel {
             retry.url = first?.url ?? target.url
             retry.headers = first?.headers ?? target.headers
             self.didFallbackToPlainURL = false
+            self.didSameLineRetry = false
             self.resumeHint = "正在重试第 \(round) 轮"
+            MobilePlaybackDiag.shared.log("整轮重试", "\(target.title) · 第 \(round) 轮")
             self.load(retry, isAutoRetry: true)
         }
         return true
     }
 
-    /// status.failed / 断流通知 / 看门狗共用：先试裸地址，再换线，最后才亮错误卡片。
+    /// status.failed / 断流通知 / 看门狗共用：点播先同线重试，再试裸地址，再换线，最后才亮错误卡片。
     private func handleLineFailure(_ error: Error?, reason: String? = nil) {
         let text = reason ?? failureReason(error)
+        let title = currentTarget?.title ?? "-"
+        MobilePlaybackDiag.shared.log("播放失败",
+                                      "\(title) · \(text) · \(Self.redactedURL(activeURL ?? currentURL ?? ""))")
+        if retrySameLineOnce() { return }
         if retryWithoutHeadersIfNeeded() { return }
         if advanceToNextLine(reason: text) { return }
+        recordTVHealthFailureIfNeeded()
         isBuffering = false
         errorText = text
         isPlaying = false
+        MobilePlaybackDiag.shared.log("进入错误态", "\(title) · \(text)")
     }
 
     /// 错误码 → 用户能看懂的一行原因。
@@ -723,17 +814,25 @@ final class MobilePlayerModel {
         return Int(text[range].drop { !$0.isNumber })
     }
 
-    /// 直播 / 回看看门狗：3.5 秒无数据 / 24 秒未出画 / 直播出画后 8 秒不前进，都推进到换线。
-    /// 与 Mac 的 `runLiveWatchdog` 同一套账本：单次卡顿 ≥2 秒记一次，120 秒内卡满 3 次换线；
-    /// 落后实播边缘 >20 秒追帧；每 30 秒留一行诊断。
-    private func startLiveWatchdog(for item: AVPlayerItem, target: MobilePlaybackTarget) {
-        guard let tv = target.tv, !target.lines.isEmpty else { return }
-        let isCatchup = tv.isCatchUp
-        liveWatchdog = Task { @MainActor [weak self] in
+    /// 播放看门狗：所有目标都跑，阈值按「是不是直播」区分。
+    /// - 直播 / 回看（`target.tv != nil`）：3.5 秒无数据 / 24 秒未出画 / 直播出画后 8 秒不前进，
+    ///   与原先完全一致，不降低直播体验。
+    /// - 点播 / 影院 / 网盘 / 主机直链：起播 10 秒未出画、播放中 12 秒位置不前进、
+    ///   缓冲 20 秒没有新数据，都交给同线重试 / 顺延下一条。
+    /// 与 Mac 的 `runLiveWatchdog` 同一套账本（直播部分）：单次卡顿 ≥2 秒记一次，
+    /// 120 秒内卡满 3 次换线；落后实播边缘 >20 秒追帧；每 30 秒留一行诊断。
+    private func startWatchdog(for item: AVPlayerItem, target: MobilePlaybackTarget) {
+        let isLive = target.tv != nil
+        // 直播靠换线路兜底，没有可选线路就不必空转；点播即使只有一条地址也要盯着。
+        if isLive, target.lines.isEmpty { return }
+        let isCatchup = target.tv?.isCatchUp ?? false
+        playbackWatchdog = Task { @MainActor [weak self] in
             guard let self else { return }
             try? await Task.sleep(nanoseconds: 300_000_000)
             let started = Date()
             var lastDataAt = started
+            // 位置真正往前走的时间：点播据此判断「画面是不是卡死了」。
+            var lastProgressAt = started
             var lastTime = item.currentTime().seconds
             if !lastTime.isFinite { lastTime = 0 }
             var lastBuffered = Self.bufferedEnd(item)
@@ -749,6 +848,7 @@ final class MobilePlayerModel {
                 // 用户暂停：位置本来就不动，重置计时。
                 guard self.isPlaying || self.isBuffering else {
                     lastDataAt = Date()
+                    lastProgressAt = Date()
                     lastTime = item.currentTime().seconds
                     lastBuffered = Self.bufferedEnd(item)
                     stallBeganAt = nil
@@ -760,6 +860,7 @@ final class MobilePlayerModel {
                 var moving = false
                 if time.isFinite, time > lastTime + 0.01 {
                     lastTime = time
+                    lastProgressAt = now
                     moving = true
                 }
                 if buffered > lastBuffered + 0.01 {
@@ -793,28 +894,47 @@ final class MobilePlayerModel {
                     stallBeganAt = now
                 }
                 if self.isReady {
-                    if !isCatchup, now.timeIntervalSince(lastDataAt) >= 8 {
-                        self.handleLineFailure(nil, reason: "画面卡住")
-                        return
-                    }
-                    // 追帧：落后实播边缘太多就跳到边缘前一段（AVPlayer 不会自己追）。
-                    if !isCatchup,
-                       now.timeIntervalSince(lastCatchUpAt) >= LivePlaybackTuning.catchUpCooldown {
-                        let edge = Self.seekableEnd(item)
-                        let behind = edge - time
-                        if edge > 0, time.isFinite, behind > LivePlaybackTuning.behindLiveLimit {
-                            lastCatchUpAt = now
-                            NSLog("[LumaTV] %@ 落后实播 %.0fs，追到边缘前 %.0fs",
-                                  target.title, behind, LivePlaybackTuning.edgeOffset)
-                            await self.player.seek(to: CMTime(seconds: max(0, edge - LivePlaybackTuning.edgeOffset),
-                                                            preferredTimescale: 600),
-                                                 toleranceBefore: .zero, toleranceAfter: .zero)
+                    if isLive {
+                        if !isCatchup, now.timeIntervalSince(lastDataAt) >= 8 {
+                            self.handleLineFailure(nil, reason: "画面卡住")
+                            return
+                        }
+                        // 追帧：落后实播边缘太多就跳到边缘前一段（AVPlayer 不会自己追）。
+                        if !isCatchup,
+                           now.timeIntervalSince(lastCatchUpAt) >= LivePlaybackTuning.catchUpCooldown {
+                            let edge = Self.seekableEnd(item)
+                            let behind = edge - time
+                            if edge > 0, time.isFinite, behind > LivePlaybackTuning.behindLiveLimit {
+                                lastCatchUpAt = now
+                                NSLog("[LumaTV] %@ 落后实播 %.0fs，追到边缘前 %.0fs",
+                                      target.title, behind, LivePlaybackTuning.edgeOffset)
+                                await self.player.seek(to: CMTime(seconds: max(0, edge - LivePlaybackTuning.edgeOffset),
+                                                                preferredTimescale: 600),
+                                                     toleranceBefore: .zero, toleranceAfter: .zero)
+                            }
+                        }
+                    } else {
+                        // 点播：位置 12 秒不前进 = 欠载卡死；20 秒连缓冲都没长 = 这条线路已经断了。
+                        if now.timeIntervalSince(lastProgressAt) >= 12 {
+                            self.handleLineFailure(nil, reason: "播放卡住")
+                            return
+                        }
+                        if now.timeIntervalSince(lastDataAt) >= 20 {
+                            self.handleLineFailure(nil, reason: "缓冲超时")
+                            return
                         }
                     }
-                } else if !sawData, now.timeIntervalSince(started) >= (isCatchup ? 8 : 3.5) {
-                    self.handleLineFailure(nil, reason: "无响应")
-                    return
-                } else if now.timeIntervalSince(started) >= 24 {
+                } else if isLive {
+                    if !sawData, now.timeIntervalSince(started) >= (isCatchup ? 8 : 3.5) {
+                        self.handleLineFailure(nil, reason: "无响应")
+                        return
+                    }
+                    if now.timeIntervalSince(started) >= 24 {
+                        self.handleLineFailure(nil, reason: "起播超时")
+                        return
+                    }
+                } else if now.timeIntervalSince(started) >= 10 {
+                    // 点播：10 秒还没出画，先同线重试，再不济换下一条。
                     self.handleLineFailure(nil, reason: "起播超时")
                     return
                 }
@@ -931,6 +1051,8 @@ final class MobilePlayerModel {
         player.seek(to: CMTime(seconds: target, preferredTimescale: 600),
                     toleranceBefore: tolerance, toleranceAfter: tolerance)
         position = target
+        // 从结尾往回拖 = 重新看这一段：播完状态与倒计时一并取消。
+        if ended, target < max(0, duration - 1) { ended = false }
     }
 
     func skip(_ delta: Double) {
@@ -1070,8 +1192,8 @@ final class MobilePlayerModel {
         endObserver = nil
         if let failedEndObserver { NotificationCenter.default.removeObserver(failedEndObserver) }
         failedEndObserver = nil
-        liveWatchdog?.cancel()
-        liveWatchdog = nil
+        playbackWatchdog?.cancel()
+        playbackWatchdog = nil
         networkRecovery?.stop()
         networkRecovery = nil
         externalObservation = nil
@@ -1182,7 +1304,13 @@ private struct PlayerWindowRoot: View {
         .onChange(of: center.target == nil) { _, empty in
             guard empty else { return }
             // 不在自己的更新周期里拆窗口，下一帧再收。
-            Task { @MainActor in PlayerWindowPresenter.shared.hide() }
+            Task { @MainActor in
+                // 手机上回到页面时先摆正竖屏：横屏看完退出，不会先闪一帧横屏详情页。
+                if UIDevice.current.userInterfaceIdiom == .phone {
+                    PlayerOrientation.apply(.portrait)
+                }
+                PlayerWindowPresenter.shared.hide()
+            }
         }
     }
 }
@@ -1268,7 +1396,9 @@ struct MobilePlayerView: View {
     @State private var hud: HUD?
     @State private var hudTask: Task<Void, Never>?
     @State private var brightness: Double = Double(UIScreen.main.brightness)
-    @State private var landscape = true
+    /// 默认按竖屏排版：竖屏素材（短剧 / 竖拍）进来就直接是竖屏，
+/// 横屏素材量出宽高后再转过去，不会先横一下再竖回来。
+    @State private var landscape = false
     /// 用户手动切过方向后，就不再按视频比例自动纠正。
     @State private var orientationLocked = false
     /// 投屏面板正在展示：控制条先不自动隐藏，面板关掉后再重新计时。
@@ -1295,6 +1425,9 @@ struct MobilePlayerView: View {
     @State private var reminders = MobileTVReminders.shared
     /// 预约结果提示：播放器没有 toast，就地露两秒。
     @State private var guideNotice: String?
+    /// 自动下一集倒计时：正片播完且队列还有下一集时从 8 开始倒数。
+    @State private var nextCountdown: Int?
+    @State private var nextTask: Task<Void, Never>?
     @AppStorage(SettingsKeys.mobilePiP) private var pipEnabled = true
 
     /// 弹幕：轨道、字号、透明度、占屏比例、速度都记在本机。
@@ -1410,6 +1543,15 @@ struct MobilePlayerView: View {
                 errorCard(error)
             }
 
+            // 正片播完：下一集倒计时。独立于控制条显示，控制条自动隐藏也不影响。
+            if let seconds = nextCountdown, model.errorText == nil {
+                nextEpisodeCard(seconds: seconds)
+                    .padding(.bottom, 116)
+                    .frame(maxHeight: .infinity, alignment: .bottom)
+                    .transition(.opacity)
+                    .zIndex(3)
+            }
+
             if showVolumeSlider && showChrome && !locked && !showEpisodes && !showGuide && !showInfo && !showDanmaku && !showChannels {
                 volumePopover
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
@@ -1468,7 +1610,14 @@ struct MobilePlayerView: View {
         .statusBarHidden(true)
         .persistentSystemOverlays(.hidden)
         .onAppear {
+            // 播放期间不自动锁屏：看直播 / 长片时不用隔一会儿戳一下屏幕。
+            UIApplication.shared.isIdleTimerDisabled = true
             model.load(target)
+            // 竖屏素材第一帧就锁竖屏，不给系统沿用上一页横屏的机会。
+            if target.prefersPortrait {
+                landscape = false
+                PlayerOrientation.apply(.portrait)
+            }
             #if DEBUG
             // 截图用：SIMCTL_CHILD_LUMA_DEV_KEEP_CHROME=1 时不自动收控制条。
             if ProcessInfo.processInfo.environment["LUMA_DEV_KEEP_CHROME"] != "1" { scheduleHide() }
@@ -1493,15 +1642,14 @@ struct MobilePlayerView: View {
             #else
             loadDanmaku()
             #endif
-            // 方向交给画面本身：先量出宽高再决定横屏还是竖屏。
-            // 量不到（个别流要久一点）再按横屏兜底，但至少给画面 1.5 秒，
-            // 免得竖屏素材先被转去横屏、再转回来闪一下。
+            // 方向交给画面本身：量出宽高才决定横屏还是竖屏。
+            // 量不到（个别流要久一点）就保持进入时的竖屏，竖屏素材不会先横一下再转回来。
             Task { @MainActor in
                 for _ in 0..<6 {
                     if model.orientationKnown || orientationLocked { break }
                     try? await Task.sleep(nanoseconds: 250_000_000)
                 }
-                applyAutoOrientation(assumeLandscapeIfUnknown: true)
+                applyAutoOrientation()
             }
             #if DEBUG
             // 截图用：SIMCTL_CHILD_LUMA_DEV_PLAY_PANEL=episodes / guide / info / channels 直接展开对应面板
@@ -1554,12 +1702,19 @@ struct MobilePlayerView: View {
         }
         .onDisappear {
             pressBoostTask?.cancel()
+            nextTask?.cancel()
+            nextTask = nil
             model.teardown()
+            UIApplication.shared.isIdleTimerDisabled = false
             PlayerOrientation.apply(.portrait)
         }
         .onChange(of: target) { oldValue, newValue in
             // 上一集 / 下一集 / 换台：同一个播放器里直接换片，不再重建界面。
             pressBoostTask?.cancel()
+            // 换集 / 换台：上一集残留的倒计时一并作废。
+            nextTask?.cancel()
+            nextTask = nil
+            nextCountdown = nil
             if boosting {
                 model.setSpeed(boostRestore)
                 boosting = false
@@ -1596,6 +1751,16 @@ struct MobilePlayerView: View {
             landscape = false
             PlayerOrientation.apply(.portrait)
         }
+        // 播完且有下一集：起 8 秒倒计时，到期自动续播。
+        .onChange(of: model.ended) { _, ended in
+            if ended {
+                startNextCountdown()
+            } else {
+                nextTask?.cancel()
+                nextTask = nil
+                nextCountdown = nil
+            }
+        }
         .onChange(of: danmakuEnabled) { _, on in
             guard on else { return }
             loadDanmaku()
@@ -1613,16 +1778,22 @@ struct MobilePlayerView: View {
     }
 
     /// 横屏影视转横屏，竖屏素材（短剧 / 竖拍）就留在竖屏；用户手动切过则不再干预。
-    private func applyAutoOrientation(assumeLandscapeIfUnknown: Bool = false) {
+    private func applyAutoOrientation() {
         guard !orientationLocked else { return }
+        // 竖屏素材：不用等宽高，直接竖屏，进播放器第一帧就是对的。
+        if target.prefersPortrait {
+            landscape = false
+            PlayerOrientation.apply(.portrait)
+            return
+        }
         // 播放失败就别再转横屏：错误卡片留在竖屏，用户能正常读完。
         if model.errorText != nil {
             landscape = false
             PlayerOrientation.apply(.portrait)
             return
         }
-        // 宽高还没量出来就别转：此时一律按横屏处理，竖屏素材会先横一下再转回来。
-        if !model.orientationKnown && !assumeLandscapeIfUnknown { return }
+        // 宽高还没量出来就别转：保持进入时的竖屏，避免先横后竖闪一下。
+        guard model.orientationKnown else { return }
         let portrait = model.isPortraitVideo
         landscape = !portrait
         PlayerOrientation.apply(portrait ? .portrait : .landscapeRight)
@@ -3375,6 +3546,75 @@ struct MobilePlayerView: View {
         .padding(.horizontal, 20)
         .padding(.vertical, 14)
         .background(.black.opacity(0.62), in: RoundedRectangle(cornerRadius: 14))
+    }
+
+    /// 播完自动续播：队列还有下一集才起倒计时，否则停在结尾等用户自己操作。
+    private func startNextCountdown() {
+        guard let queue, queue.canNext, onNext != nil else {
+            nextCountdown = nil
+            return
+        }
+        nextTask?.cancel()
+        nextCountdown = 8
+        nextTask = Task { @MainActor in
+            while let value = nextCountdown, value > 0 {
+                try? await Task.sleep(nanoseconds: 1_000_000_000)
+                guard !Task.isCancelled else { return }
+                nextCountdown = value - 1
+            }
+            guard !Task.isCancelled, nextCountdown == 0 else { return }
+            nextCountdown = nil
+            nextTask = nil
+            onNext?()
+        }
+    }
+
+    private func cancelNextCountdown() {
+        nextTask?.cancel()
+        nextTask = nil
+        nextCountdown = nil
+    }
+
+    /// 立即播放：和倒计时自然到期走同一条路。
+    private func playNextNow() {
+        cancelNextCountdown()
+        onNext?()
+    }
+
+    /// 播完续播卡片：下一集标题 + 剩余秒数 + 两个出口。
+    private func nextEpisodeCard(seconds: Int) -> some View {
+        let title = queue.map { $0.title(at: $0.current + 1) } ?? "下一集"
+        return HStack(spacing: 10) {
+            VStack(alignment: .leading, spacing: 3) {
+                Text(seconds > 0 ? "\(seconds) 秒后播放下一集" : "正在播放下一集")
+                    .font(.system(size: 12.5, weight: .semibold).monospacedDigit())
+                    .foregroundStyle(.white)
+                Text(title)
+                    .font(.system(size: 11))
+                    .foregroundStyle(.white.opacity(0.62))
+                    .lineLimit(1)
+            }
+            Spacer(minLength: 8)
+            Button("取消") { cancelNextCountdown() }
+                .font(.system(size: 12, weight: .medium))
+                .foregroundStyle(.white.opacity(0.72))
+                .buttonStyle(.plain)
+            Button("立即播放") { playNextNow() }
+                .font(.system(size: 12, weight: .semibold))
+                .foregroundStyle(.black)
+                .padding(.horizontal, 13)
+                .padding(.vertical, 7)
+                .background(.white, in: Capsule())
+                .buttonStyle(.plain)
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 11)
+        .background(.black.opacity(0.62), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .overlay {
+            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                .strokeBorder(.white.opacity(0.12), lineWidth: 0.6)
+        }
+        .padding(.horizontal, 24)
     }
 
     private func resumePill(_ text: String) -> some View {

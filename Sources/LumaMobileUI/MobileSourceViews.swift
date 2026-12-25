@@ -28,10 +28,36 @@ enum MobileSourceRoute: Hashable {
 /// 聚合搜索用的站点集合：影院 + 资源站，同一站点只留一份。
 @MainActor
 func mobileAggregateSearchSources() -> [CatalogSource] {
+    mobileSources(for: .all)
+}
+
+/// 在线影院与在线资源彻底隔离：详情页的「来源」只能在自己的域里找，
+/// 不跨到另一条产品线去。`.all` 只留给站点管理类页面。
+enum MobileCatalogScope: Equatable {
+    case all, cinema, resource
+}
+
+@MainActor
+func mobileSources(for scope: MobileCatalogScope) -> [CatalogSource] {
+    let store = MobileSourceStore.shared
+    let all: [CatalogSource]
+    switch scope {
+    case .all:
+        all = store.cinemaSources + store.sources(for: .catalogResource)
+    case .cinema:
+        all = store.cinemaSources
+    case .resource:
+        all = store.sources(for: .catalogResource)
+    }
     var seen = Set<UUID>()
-    let all = MobileSourceStore.shared.cinemaSources
-        + MobileSourceStore.shared.sources(for: .catalogResource)
     return all.filter { $0.isEnabled && seen.insert($0.id).inserted }
+}
+
+/// 从源本身判断它属于哪个域：详情页换源、演员页与作品聚合页都靠它收口，
+/// 不需要每个入口各写一遍。
+@MainActor
+func mobileScope(for source: CatalogSource) -> MobileCatalogScope {
+    source.kind.domain == .networkCinema ? .cinema : .resource
 }
 
 // MARK: - 源清单（资源 / 影院 / 电视共用）
@@ -74,6 +100,8 @@ struct MobileSourceLibraryView: View {
     @State private var showGuide = false
     @State private var showAddMenu = false
     @State private var path: [MobileSourceRoute] = []
+    /// 左滑展开的删除块：同一时刻只留一行。
+    @State private var swipe = PhoneSwipeCoordinator()
 
     var body: some View {
         Group {
@@ -141,13 +169,19 @@ struct MobileSourceLibraryView: View {
                 MobileTVChannelsView(playlist: playlist)
             case .detail(let source, let item):
                 MobileCatalogDetailView(source: source, item: item,
-                                        onOpenPerson: { path.append(.person($0)) })
+                                        onOpenPerson: { path.append(.person($0)) },
+                                        scope: scope == .catalogResource ? .resource : .cinema)
             case .cloudAccount(let account):
                 MobileCloudBrowseView(account: account)
             case .person(let name):
-                MobilePersonPage(name: name, path: $path)
+                if scope == .catalogResource {
+                    ResourcePersonWorksPage(name: name, path: $path)
+                } else {
+                    MobilePersonPage(name: name, path: $path)
+                }
             case .aggregate(let title):
-                MobileTitleAggregatePage(title: title, path: $path)
+                MobileTitleAggregatePage(title: title, path: $path,
+                                         scope: scope == .catalogResource ? .resource : .cinema)
             case .resourceLatest:
                 MobileResourceLatestPage(path: $path)
             case .cinemaSources, .tvSources, .resourceSites:
@@ -245,57 +279,60 @@ struct MobileSourceLibraryView: View {
     private func sourceRow(_ row: Row) -> some View {
         switch row {
         case .catalog(let source):
-            Button {
-                open(source)
-            } label: {
-                HStack(spacing: 11) {
-                    RoundedRectangle(cornerRadius: 10)
-                        .fill(theme.surface2)
-                        .frame(width: 38, height: 38)
-                        .overlay(Image(systemName: icon(for: source.kind))
-                            .font(.system(size: 15))
-                            .foregroundStyle(theme.text2))
-                    VStack(alignment: .leading, spacing: 2) {
-                        HStack(spacing: 5) {
-                            Text(source.name)
-                                .font(.system(size: 13.5, weight: .medium))
-                                .foregroundStyle(theme.text)
-                                .lineLimit(1)
-                            if !source.isEnabled {
-                                Text("已停用")
-                                    .font(.system(size: 9))
-                                    .foregroundStyle(theme.text4)
-                                    .padding(.horizontal, 5).padding(.vertical, 1)
-                                    .background(theme.surface3, in: Capsule())
+            PhoneSwipeDelete(id: source.id.uuidString, coordinator: swipe) {
+                Task { toast.show(await store.remove(sourceID: source.id, scope: scope)) }
+            } content: {
+                Button {
+                    open(source)
+                } label: {
+                    HStack(spacing: 11) {
+                        RoundedRectangle(cornerRadius: 10)
+                            .fill(theme.surface2)
+                            .frame(width: 38, height: 38)
+                            .overlay(Image(systemName: icon(for: source.kind))
+                                .font(.system(size: 15))
+                                .foregroundStyle(theme.text2))
+                        VStack(alignment: .leading, spacing: 2) {
+                            HStack(spacing: 5) {
+                                Text(source.name)
+                                    .font(.system(size: 13.5, weight: .medium))
+                                    .foregroundStyle(theme.text)
+                                    .lineLimit(1)
+                                if !source.isEnabled {
+                                    Text("已停用")
+                                        .font(.system(size: 9))
+                                        .foregroundStyle(theme.text4)
+                                        .padding(.horizontal, 5).padding(.vertical, 1)
+                                        .background(theme.surface3, in: Capsule())
+                                }
                             }
+                            Text("\(source.kind.title) · \(source.host)")
+                                .font(.system(size: 10.5))
+                                .foregroundStyle(theme.text4)
+                                .lineLimit(1)
                         }
-                        Text("\(source.kind.title) · \(source.host)")
-                            .font(.system(size: 10.5))
+                        Spacer(minLength: 6)
+                        Text(source.cookieState.needsAttention ? "需登录" : "直连")
+                            .font(.system(size: 9.5, weight: .medium))
+                            .foregroundStyle(source.cookieState.needsAttention ? theme.warn : theme.ok)
+                            .padding(.horizontal, 6).padding(.vertical, 2)
+                            .background(theme.surface2, in: Capsule())
+                        Image(systemName: "chevron.right")
+                            .font(.system(size: 11, weight: .semibold))
                             .foregroundStyle(theme.text4)
-                            .lineLimit(1)
                     }
-                    Spacer(minLength: 6)
-                    Text(source.cookieState.needsAttention ? "需登录" : "直连")
-                        .font(.system(size: 9.5, weight: .medium))
-                        .foregroundStyle(source.cookieState.needsAttention ? theme.warn : theme.ok)
-                        .padding(.horizontal, 6).padding(.vertical, 2)
-                        .background(theme.surface2, in: Capsule())
-                    Image(systemName: "chevron.right")
-                        .font(.system(size: 11, weight: .semibold))
-                        .foregroundStyle(theme.text4)
+                    .padding(.vertical, 11)
+                    .contentShape(Rectangle())
                 }
-                .padding(.vertical, 11)
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .contextMenu {
-                Button(source.isEnabled ? "停用" : "启用") {
-                    store.setEnabled(!source.isEnabled, sourceID: source.id, scope: scope)
-                    toast.show(source.isEnabled ? "已停用 \(source.name)" : "已启用 \(source.name)")
-                }
-                Button("删除", role: .destructive) {
-                    store.remove(sourceID: source.id, scope: scope)
-                    toast.show("已删除 \(source.name)")
+                .buttonStyle(.plain)
+                .contextMenu {
+                    Button(source.isEnabled ? "停用" : "启用") {
+                        store.setEnabled(!source.isEnabled, sourceID: source.id, scope: scope)
+                        toast.show(source.isEnabled ? "已停用 \(source.name)" : "已启用 \(source.name)")
+                    }
+                    Button("删除", role: .destructive) {
+                        Task { toast.show(await store.remove(sourceID: source.id, scope: scope)) }
+                    }
                 }
             }
             .overlay(alignment: .bottom) {
@@ -303,39 +340,42 @@ struct MobileSourceLibraryView: View {
             }
 
         case .playlist(let playlist):
-            Button {
-                path.append(.television(playlist))
-            } label: {
-                HStack(spacing: 11) {
-                    RoundedRectangle(cornerRadius: 10)
-                        .fill(theme.surface2)
-                        .frame(width: 38, height: 38)
-                        .overlay(Image(systemName: "tv")
-                            .font(.system(size: 15))
-                            .foregroundStyle(theme.text2))
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(playlist.name)
-                            .font(.system(size: 13.5, weight: .medium))
-                            .foregroundStyle(theme.text)
-                            .lineLimit(1)
-                        Text("\(playlist.region.title) · \(playlist.inlinePlaylist?.isEmpty == false ? "内嵌列表" : playlist.urlString)")
-                            .font(.system(size: 10.5))
+            PhoneSwipeDelete(id: playlist.id.uuidString, coordinator: swipe) {
+                Task { toast.show(await store.remove(sourceID: playlist.id, scope: .television)) }
+            } content: {
+                Button {
+                    path.append(.television(playlist))
+                } label: {
+                    HStack(spacing: 11) {
+                        RoundedRectangle(cornerRadius: 10)
+                            .fill(theme.surface2)
+                            .frame(width: 38, height: 38)
+                            .overlay(Image(systemName: "tv")
+                                .font(.system(size: 15))
+                                .foregroundStyle(theme.text2))
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(playlist.name)
+                                .font(.system(size: 13.5, weight: .medium))
+                                .foregroundStyle(theme.text)
+                                .lineLimit(1)
+                            Text("\(playlist.region.title) · \(playlist.inlinePlaylist?.isEmpty == false ? "内嵌列表" : playlist.urlString)")
+                                .font(.system(size: 10.5))
+                                .foregroundStyle(theme.text4)
+                                .lineLimit(1)
+                        }
+                        Spacer(minLength: 6)
+                        Image(systemName: "chevron.right")
+                            .font(.system(size: 11, weight: .semibold))
                             .foregroundStyle(theme.text4)
-                            .lineLimit(1)
                     }
-                    Spacer(minLength: 6)
-                    Image(systemName: "chevron.right")
-                        .font(.system(size: 11, weight: .semibold))
-                        .foregroundStyle(theme.text4)
+                    .padding(.vertical, 11)
+                    .contentShape(Rectangle())
                 }
-                .padding(.vertical, 11)
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .contextMenu {
-                Button("删除", role: .destructive) {
-                    store.remove(sourceID: playlist.id, scope: .television)
-                    toast.show("已删除 \(playlist.name)")
+                .buttonStyle(.plain)
+                .contextMenu {
+                    Button("删除", role: .destructive) {
+                        Task { toast.show(await store.remove(sourceID: playlist.id, scope: .television)) }
+                    }
                 }
             }
             .overlay(alignment: .bottom) {
@@ -837,15 +877,19 @@ struct MobileCatalogDetailView: View {
     var onOpenPerson: ((String) -> Void)?
     /// 右侧详情栏：iPad 影院把详情收进 36% 宽的一列，这里强制走紧凑布局。
     var railLayout: Bool = false
+    /// 「来源」切换只在同一个域里找：影院页不串资源站，资源页不串影院源。
+    var scope: MobileCatalogScope = .all
 
     init(source: CatalogSource,
          item: CatalogItem,
          onOpenPerson: ((String) -> Void)? = nil,
-         railLayout: Bool = false) {
+         railLayout: Bool = false,
+         scope: MobileCatalogScope = .all) {
         self.originSource = source
         self.originItem = item
         self.onOpenPerson = onOpenPerson
         self.railLayout = railLayout
+        self.scope = scope
     }
 
     /// 在同一页里换源：面板里挑一个站点，整页就地刷新，不额外压一层详情页。
@@ -1126,7 +1170,15 @@ struct MobileCatalogDetailView: View {
 
     /// 头图高度：图上沿压进状态栏，标题落在下缘的渐隐里。
     /// iPad 侧栏没有状态栏这一层，别再白留一截。
-    private var heroHeight: CGFloat { 292 + (railLayout ? 0 : safeTop) }
+    private var heroHeight: CGFloat { prefersPortraitHero ? 372 + (railLayout ? 0 : safeTop)
+                                                         : 292 + (railLayout ? 0 : safeTop) }
+
+    /// 竖屏内容（短剧 / 图集 / 竖拍视频）直接用竖版海报，不先铺一条横幅再转。
+    private var prefersPortraitHero: Bool {
+        source.kind == .huangguo
+            || source.kind.isGallerySite
+            || item.isGallery(in: source)
+    }
 
     /// 头图轮播的图源：站点剧照在前，TMDB 的横版背景图补在后面。
     /// 站点常常只给竖版封面，所以横图单独从 TMDB 拉一批（见 `loadBackdrops`）。
@@ -1144,7 +1196,54 @@ struct MobileCatalogDetailView: View {
 
     /// 全幅头图：多图时自动轮播 + 右下角页码点，底部渐隐到页面底色，
     /// 标题直接压在渐隐上——信息不再「海报 + 白卡」两层叠。
+    @ViewBuilder
     private var heroCarousel: some View {
+        if prefersPortraitHero {
+            portraitHero
+        } else {
+            landscapeHero
+        }
+    }
+
+    /// 竖屏头图：一张完整的竖版海报放在中间，背后只用纯色渐层，不铺横幅大图。
+    private var portraitHero: some View {
+        ZStack(alignment: .bottomLeading) {
+            heroBlankCanvas
+            VStack(spacing: 0) {
+                if !item.coverURL.isEmpty {
+                    CatalogArtwork(source: source, urlString: item.coverURL,
+                                   aspect: max(0.6, source.posterRatio))
+                        .frame(height: 246)
+                        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                        .overlay {
+                            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                                .stroke(.white.opacity(0.16), lineWidth: 0.5)
+                        }
+                        .shadow(color: .black.opacity(0.45), radius: 18, y: 8)
+                }
+                Spacer(minLength: 0)
+            }
+            .frame(maxWidth: .infinity)
+            .padding(.top, safeTop + 26)
+            .padding(.bottom, 86)
+
+            LinearGradient(stops: [
+                .init(color: .black.opacity(0.10), location: 0),
+                .init(color: theme.bg.opacity(0.30), location: 0.58),
+                .init(color: theme.bg.opacity(0.86), location: 0.80),
+                .init(color: theme.bg, location: 1)
+            ], startPoint: .top, endPoint: .bottom)
+            .allowsHitTesting(false)
+
+            heroTitleRow
+                .padding(.horizontal, PhoneSpacing.page)
+                .padding(.bottom, 4)
+        }
+        .frame(height: heroHeight)
+        .clipped()
+    }
+
+    private var landscapeHero: some View {
         let images = heroImages
         return ZStack(alignment: .bottomLeading) {
             Group {
@@ -2944,7 +3043,8 @@ struct MobileCatalogDetailView: View {
                                                 progressItemID: playItem.id,
                                                 progressEpisode: episode.index,
                                                 progressCoverURL: playItem.coverURL,
-                                                episodeInfo: episodeInfo(for: episode)),
+                                                episodeInfo: episodeInfo(for: episode),
+                                                prefersPortrait: playSource.kind == .huangguo),
                             queue: makeQueue(from: episode))
             } catch {
                 toast.show("取不到播放地址：\(error.localizedDescription)")
@@ -2982,7 +3082,8 @@ struct MobileCatalogDetailView: View {
                                         progressItemID: playItem.id,
                                         progressEpisode: next.index,
                                         progressCoverURL: playItem.coverURL,
-                                        episodeInfo: episodeInfo(for: next))
+                                        episodeInfo: episodeInfo(for: next),
+                                        prefersPortrait: playSource.kind == .huangguo)
         }
     }
 
@@ -3087,6 +3188,16 @@ struct MobileCatalogDetailView: View {
     /// 站点只给竖版封面时，去 TMDB 要这部片的横版背景图，喂给头图轮播。
     /// 换源 / 换片后旧结果一律丢弃，别把上一部片的图铺到这一部上。
     private func loadBackdrops(for result: CatalogDetail) async {
+        // 资源页与影院完全隔离：资源详情不问 TMDB 的横版背景。
+        if scope == .resource {
+            backdropImages = []
+            return
+        }
+        // 竖屏内容不铺横幅：不为它去问 TMDB 的横版背景图。
+        if prefersPortraitHero {
+            backdropImages = []
+            return
+        }
         let key = MobileHotKey.normalize(result.item.title)
         // 同一部片换源回来：直接用上次的横图，不再问一次 TMDB。
         if let cached = Self.backdropCache[key],
@@ -3111,6 +3222,8 @@ struct MobileCatalogDetailView: View {
 
     /// 豆瓣评分：先看榜单缓存里有没有同名条目（零请求），没有再按 Cookie 去问一次。
     private func loadDoubanRating(for result: CatalogDetail) async {
+        // 豆瓣是影院侧的补全，资源详情不参与。
+        guard scope != .resource else { return }
         let key = MobileHotKey.normalize(result.item.title)
         if doubanKey != key {
             doubanKey = key
@@ -3170,7 +3283,7 @@ struct MobileCatalogDetailView: View {
         // 别的源最多问几个：手机上影院源上限 10 个，留一格给当前源，
         // 这样 10 个源都能被这条「来源」轨覆盖到。
         // 排序：实测快的先打；没量过的按原始顺序（影院源在前、资源源在后）。
-        let candidates = mobileAggregateSearchSources()
+        let candidates = mobileSources(for: scope)
             .filter { $0.id != currentID && MobileCatalogClient.isSupported($0) }
             .enumerated()
             .sorted { left, right in
@@ -3303,6 +3416,8 @@ struct MobileCatalogDetailView: View {
 
     /// TMDB 补全：失败静默（详情页照常用站点数据），结果在 Kit 里有缓存，重复进入不再请求。
     private func loadTMDBAdditions(for result: CatalogDetail) async {
+        // 资源页不碰 TMDB：评分、演员、单集资料都只按站点自己的数据展示。
+        guard scope != .resource else { return }
         guard tmdb == nil else { return }
         let year = releaseYear(from: result)
         let series = isSeries(result)

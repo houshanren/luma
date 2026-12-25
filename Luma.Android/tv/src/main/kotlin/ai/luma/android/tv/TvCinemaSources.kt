@@ -2,15 +2,6 @@ package ai.luma.android.tv
 
 import ai.luma.android.tv.cinema.CinemaManagedSource
 import ai.luma.android.tv.cinema.TvCinemaRepository
-import ai.luma.android.tv.input.TvInputAnchorState
-import ai.luma.android.tv.input.TvInputCandidate
-import ai.luma.android.tv.input.TvInputDeck
-import ai.luma.android.tv.input.TvInputKind
-import ai.luma.android.tv.input.TvInputSpec
-import ai.luma.android.tv.input.TvInputTier
-import ai.luma.android.tv.input.TvPinyin
-import ai.luma.android.tv.input.rememberTvInputAnchor
-import ai.luma.android.tv.input.tvInputAnchor
 import ai.luma.android.tv.theme.LocalTvPalette
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
@@ -60,8 +51,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.launch
 
-/// 影院源管理：一源一行卡（状态点 / 名字 / 域名 / 延迟条 / 数值），
-/// OK 在这一行下面展开动作条：测速 / 编辑 / 停用 / 置顶 / 删除。
+/// 影院源管理：一源一行卡（状态点 / 名字 / 种类 / 延迟条 / 数值），
+/// OK 在这一行下面展开动作条：测速 / 停用 / 置顶 / 删除。
 @Composable
 internal fun TvCinemaSourcesOverlay(
     repo: TvCinemaRepository,
@@ -88,13 +79,12 @@ internal fun TvCinemaSourcesOverlay(
     var menuOpen by remember { mutableStateOf(false) }
     var menuIndex by remember { mutableIntStateOf(0) }
     var reload by remember { mutableIntStateOf(0) }
-    // 编辑弹层：一次只改一条，名字与地址都存本地覆盖层。
-    // 两步走：先改名称，再改地址；两步都用统一的底部输入台，不再弹系统输入法。
-    var editing by remember { mutableStateOf<CinemaManagedSource?>(null) }
-    var editStep by remember { mutableIntStateOf(0) } // 0 名称 / 1 地址
-    var editName by remember { mutableStateOf("") }
-    var editBase by remember { mutableStateOf("") }
-    val editAnchor = rememberTvInputAnchor()
+    // 自愈改完源之后，背后的片单会重拉一次，焦点容易被甩到内容区；这里单独打一次点把焦点收回抽屉。
+    var focusPing by remember { mutableIntStateOf(0) }
+    // 自愈完成后的结果：面板上留一行，说清救回 / 换址 / 摘掉 / 首选换成了谁。
+    var healNote by remember { mutableStateOf<String?>(null) }
+    // 自愈进行中的进度：逐条重测（含停用源），让这一步看起来确实在跑。
+    var healProgress by remember { mutableStateOf<Pair<Int, Int>?>(null) }
     val rootFocus = remember { FocusRequester() }
 
     val actions = listOf(
@@ -125,15 +115,13 @@ internal fun TvCinemaSourcesOverlay(
     }
 
     val current = sources.getOrNull(cursor)
-    // 已删除的源只剩「恢复」；其余按状态给出五个动作。
+    // 已删除的源只剩「恢复」；其余按状态给出四个动作。
     val menu = buildList {
         if (current != null) {
             if (current.removed) {
                 add("恢复")
-                add("编辑")
             } else {
                 add(if (probingId == current.id) "测速中…" else "测速")
-                add("编辑")
                 add(if (current.enabled) "停用" else "启用")
                 add(if (pinnedId == current.id) "取消置顶" else "置顶")
                 add("删除")
@@ -158,10 +146,10 @@ internal fun TvCinemaSourcesOverlay(
     LaunchedEffect(cursor, zone) {
         if (zone == 1) runCatching { listState.animateScrollToItem(cursor) }
     }
-    // 列表重载 / 编辑弹层关闭后，焦点会被重组的列表甩到背后的片单上。
+    // 列表重载 / 自愈结束后，焦点会被重组的列表甩到背后的片单上。
     // 重试几次把焦点收回抽屉根节点：一次失败通常只是列表还没量好。
-    LaunchedEffect(visible, editing, reload) {
-        if (!visible || editing != null) return@LaunchedEffect
+    LaunchedEffect(visible, reload, focusPing) {
+        if (!visible) return@LaunchedEffect
         listOf(60L, 160L, 320L).forEach { wait ->
             kotlinx.coroutines.delay(wait)
             runCatching { rootFocus.requestFocus() }
@@ -180,16 +168,30 @@ internal fun TvCinemaSourcesOverlay(
             }
             1 -> {
                 if (probing || healing) return
-                // 自愈：全部重测一遍，测不通的自动停用，通了的按实测速度重新排序。
+                // 自愈：连停用中的源一起重测，通了的救回来并清掉失败冷却，
+                // 地址失效的换同站 / 已知新域名再试，一直不通的摘下去；首选源挂了就自动换最快的。
                 healing = true
+                healNote = null
+                healProgress = 0 to sources.count { !it.removed }
                 scope.launch {
-                    runCatching { repo.probeSources() }
-                    val after = runCatching { repo.managedSources() }.getOrDefault(emptyList())
-                    after.filter { it.enabled && it.latencyMs == null }
-                        .forEach { repo.setSourceEnabled(it.id, false) }
-                    sources = runCatching { repo.managedSources() }.getOrDefault(after)
+                    val report = runCatching {
+                        repo.healSources { done, total -> healProgress = done to total }
+                    }.getOrNull()
+                    sources = runCatching { repo.managedSources() }.getOrDefault(emptyList())
+                    pinnedId = repo.pinnedSourceId()
+                    healProgress = null
                     healing = false
+                    healNote = report?.let {
+                        buildString {
+                            append("自愈完成 · 检查 ${it.checked} 条")
+                            if (it.revived > 0) append(" · 救回 ${it.revived}")
+                            if (it.retargeted > 0) append(" · 换址 ${it.retargeted}")
+                            if (it.disabled > 0) append(" · 停用 ${it.disabled}")
+                            it.pinned?.let { name -> append(" · 首选 $name") }
+                        }
+                    } ?: "自愈没跑起来，稍后再试"
                     onChanged()
+                    focusPing += 1
                 }
             }
             2 -> {
@@ -199,27 +201,6 @@ internal fun TvCinemaSourcesOverlay(
             }
             else -> onClose()
         }
-    }
-
-    fun openEditor(item: CinemaManagedSource) {
-        editing = item
-        editName = item.name
-        editBase = item.baseUrl
-        editStep = 0
-        menuOpen = false
-    }
-
-    fun saveEditor() {
-        val target = editing ?: return
-        val base = editBase.trim().trimEnd('/')
-        repo.setSourceOverride(
-            id = target.id,
-            name = editName.trim().takeIf { it.isNotBlank() },
-            baseUrl = base.takeIf { it != target.baseUrl },
-        )
-        editing = null
-        onChanged()
-        reload += 1
     }
 
     fun runMenu(index: Int) {
@@ -236,7 +217,6 @@ internal fun TvCinemaSourcesOverlay(
                     onChanged()
                 }
             }
-            "编辑" -> openEditor(item)
             "停用" -> {
                 repo.setSourceEnabled(item.id, false)
                 onChanged()
@@ -274,7 +254,6 @@ internal fun TvCinemaSourcesOverlay(
 
     BackHandler(enabled = visible) {
         when {
-            editing != null -> editing = null
             menuOpen -> menuOpen = false
             else -> onClose()
         }
@@ -289,8 +268,6 @@ internal fun TvCinemaSourcesOverlay(
             .onPreviewKeyEvent { event ->
                 if (!visible) return@onPreviewKeyEvent false
                 if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
-                // 编辑弹层（输入台）自己收全部按键，这里直接放行。
-                if (editing != null) return@onPreviewKeyEvent false
                 when (event.key) {
                     Key.Back -> {
                         if (menuOpen) menuOpen = false else onClose()
@@ -340,7 +317,7 @@ internal fun TvCinemaSourcesOverlay(
                 Text("影院源", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = palette.text)
                 Spacer(Modifier.width(12.dp))
                 Text(
-                    "OK 展开动作 · 可测速 / 编辑 / 停用 / 置顶 / 删除",
+                    "OK 展开动作 · 可测速 / 停用 / 置顶 / 删除",
                     fontSize = 10.sp,
                     color = palette.text3,
                 )
@@ -351,6 +328,21 @@ internal fun TvCinemaSourcesOverlay(
                 fontSize = 10.sp,
                 color = if (fastMs != null || sources.isEmpty()) palette.text2 else palette.text3,
             )
+            // 自愈的结果 / 进度就贴在健康度下面：按钮按下去之后，这里要马上有动静。
+            healProgress?.let { (done, total) ->
+                Spacer(Modifier.height(3.dp))
+                Text(
+                    "自愈中 · 已重测 $done/$total（含停用源，失效地址会自动换址再试）",
+                    fontSize = 10.sp,
+                    color = palette.accent,
+                )
+            }
+            healNote?.let { note ->
+                if (healProgress == null) {
+                    Spacer(Modifier.height(3.dp))
+                    Text(note, fontSize = 10.sp, color = palette.text2)
+                }
+            }
             Spacer(Modifier.height(10.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 actions.forEachIndexed { index, label ->
@@ -397,7 +389,6 @@ internal fun TvCinemaSourcesOverlay(
                                 fastest = item.enabled && item.latencyMs != null &&
                                     item.latencyMs == sources.filter { it.enabled }.mapNotNull { it.latencyMs }.minOrNull(),
                                 pinned = pinnedId == item.id,
-                                anchor = if (focused) editAnchor else null,
                                 onClick = {
                                     cursor = index
                                     zone = 1
@@ -432,70 +423,6 @@ internal fun TvCinemaSourcesOverlay(
                 }
             }
         }
-
-        // 编辑弹层：底部输入台，先名称后地址，两步走完直接落盘。
-        editing?.let { target ->
-            if (editStep == 0) {
-                TvInputDeck(
-                    spec = TvInputSpec(
-                        key = "cinema.source.name",
-                        title = "源名称",
-                        hint = target.host + " · 只改这一台，主机配置不动",
-                        kind = TvInputKind.Text,
-                        tier = TvInputTier.Medium,
-                        maxLength = 24,
-                        candidates = { typed ->
-                            sources.map { it.name }
-                                .filter { TvPinyin.matches(it, typed) }
-                                .map { TvInputCandidate(it) }
-                        },
-                    ),
-                    initial = editName,
-                    anchor = editAnchor.bounds,
-                    onCancel = { editing = null },
-                    onConfirm = {
-                        editName = it.trim()
-                        editStep = 1
-                    },
-                )
-            } else {
-                TvInputDeck(
-                    spec = TvInputSpec(
-                        key = "cinema.source.base",
-                        title = "源地址",
-                        hint = "https://api.example.com",
-                        kind = TvInputKind.Address,
-                        tier = TvInputTier.Wide,
-                        maxLength = 120,
-                        presets = listOf("https://", "http://"),
-                        addressScheme = "https",
-                        addressWithPath = true,
-                        candidates = { typed ->
-                            sources.map { it.baseUrl }
-                                .filter { typed.isNotBlank() && it.contains(typed, true) }
-                                .map { TvInputCandidate(it) }
-                        },
-                        validate = { raw ->
-                            val base = raw.trim()
-                            when {
-                                base.isBlank() -> "地址不能为空"
-                                !base.startsWith("http://") && !base.startsWith("https://") ->
-                                    "地址要以 http:// 或 https:// 开头"
-                                !base.substringAfter("://").contains('.') -> "域名看着不完整，再检查一下"
-                                else -> null
-                            }
-                        },
-                    ),
-                    initial = editBase,
-                    anchor = editAnchor.bounds,
-                    onCancel = { editing = null },
-                    onConfirm = {
-                        editBase = it.trim()
-                        saveEditor()
-                    },
-                )
-            }
-        }
     }
 }
 
@@ -505,14 +432,12 @@ private fun SourceRow(
     focused: Boolean,
     fastest: Boolean,
     pinned: Boolean,
-    anchor: TvInputAnchorState? = null,
     onClick: () -> Unit,
 ) {
     val palette = LocalTvPalette.current
     Row(
         Modifier
             .fillMaxWidth()
-            .then(if (anchor != null) Modifier.tvInputAnchor(anchor) else Modifier)
             .background(if (focused) palette.accentSoft else palette.surface, RoundedCornerShape(9.dp))
             .border(if (focused) 2.dp else 1.dp, if (focused) palette.accent else palette.line, RoundedCornerShape(9.dp))
             .tapOnly(onClick)
@@ -568,7 +493,8 @@ private fun SourceRow(
                 }
             }
             Text(
-                "${item.kind} · ${item.host}",
+                // 只留种类：具体站点地址是给排查用的，客厅里不该出现一行网址。
+                item.kind,
                 fontSize = 9.sp,
                 color = palette.text3,
                 maxLines = 1,

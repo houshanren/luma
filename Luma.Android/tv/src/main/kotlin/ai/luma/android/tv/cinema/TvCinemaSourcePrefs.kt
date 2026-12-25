@@ -6,11 +6,10 @@ import android.content.Context
 /// 源 key：主机下发的才有 id，内置源只有地址，统一回落到 baseURL。
 internal val HostCatalogSource.key: String get() = id.ifBlank { baseURL }
 
-/// 源管理页的一行。
+/// 源管理页的一行。地址不下发到界面：电视上看域名对「这条源现在好不好用」没有帮助。
 data class CinemaManagedSource(
     val id: String,
     val name: String,
-    val host: String,
     val baseUrl: String,
     val kind: String,
     val enabled: Boolean,
@@ -18,7 +17,16 @@ data class CinemaManagedSource(
     val latencyMs: Long?,
 )
 
-/// 影院源的本地覆盖层：只记「哪个源被停用 / 被删掉 / 上次测速多少」，
+/// 一键自愈的结果：让源管理页能说清「查了几条、救回几条、换址几条、摘掉几条、首选换成了谁」。
+data class CinemaHealReport(
+    val checked: Int,
+    val revived: Int,
+    val disabled: Int,
+    val pinned: String?,
+    val retargeted: Int = 0,
+)
+
+/// 影院源的本地覆盖层：只记「哪个源被停用 / 被删掉 / 上次测速多少 / 自愈修好的接口地址」，
 /// 主机下发的配置一个字都不改，清掉这份偏好就等于恢复默认。
 class TvCinemaSourcePrefs(context: Context) {
 
@@ -120,8 +128,8 @@ class TvCinemaSourcePrefs(context: Context) {
         val editor = prefs.edit()
         prefs.all.keys.forEach { key ->
             if (key.startsWith(PREFIX_LATENCY) || key.startsWith(PREFIX_NAME) ||
-                key.startsWith(PREFIX_BASE) || key.startsWith(PREFIX_FAILED) ||
-                key.startsWith(PREFIX_RECENT) ||
+                key.startsWith(PREFIX_BASE) || key.startsWith(PREFIX_API) ||
+                key.startsWith(PREFIX_FAILED) || key.startsWith(PREFIX_RECENT) ||
                 key.startsWith(PREFIX_DETAIL_LATENCY) ||
                 key == KEY_DISABLED || key == KEY_REMOVED || key == KEY_PINNED
             ) {
@@ -135,6 +143,15 @@ class TvCinemaSourcePrefs(context: Context) {
     fun nameOverride(key: String): String? = prefs.getString("$PREFIX_NAME$key", null)
 
     fun baseOverride(key: String): String? = prefs.getString("$PREFIX_BASE$key", null)
+
+    /// 自愈换址：某个源在别的接口地址上测通了，把可用接口记下来，下次直接走它。
+    fun apiOverride(key: String): String? = prefs.getString("$PREFIX_API$key", null)
+
+    fun setApiOverride(key: String, apiBase: String?) {
+        val editor = prefs.edit()
+        if (apiBase.isNullOrBlank()) editor.remove("$PREFIX_API$key") else editor.putString("$PREFIX_API$key", apiBase)
+        editor.apply()
+    }
 
     fun setOverride(key: String, name: String?, baseURL: String?) {
         val editor = prefs.edit()
@@ -164,6 +181,7 @@ class TvCinemaSourcePrefs(context: Context) {
         const val PREFIX_DETAIL_LATENCY = "detailLatency."
         const val PREFIX_NAME = "name."
         const val PREFIX_BASE = "base."
+        const val PREFIX_API = "api."
         const val PREFIX_FAILED = "failed."
         const val PREFIX_RECENT = "recent."
         /// 失败率只看最近 10 次：再往前的结果对「现在这条线还稳不稳」没有参考价值。

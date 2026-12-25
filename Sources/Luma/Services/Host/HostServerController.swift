@@ -299,12 +299,16 @@ final class HostServerController {
 
         // 源清单：客户端连上主机后按「主机为主、本机为辅」展示影院 / 资源 / 电视 / 网盘，
         // 并且直接用主机配好的刮削凭据。播放仍由客户端自己直连站点。
-        let sources = HostSourceService { [weak store] in
+        let sources = HostSourceService(snapshot: { [weak store] in
             Self.onMain {
                 Self.makeSourcesSnapshot(store: store,
                                          startedAtEpoch: self.startedAtEpoch)
             }
-        }
+        }, remove: { [weak store] kind, id in
+            Self.onMain {
+                Self.deleteSource(store: store, kind: kind, id: id)
+            }
+        })
         sources.register(on: server)
         sourceService = sources
 
@@ -866,6 +870,22 @@ final class HostServerController {
     }
 
     // MARK: - 源清单
+
+    /// 客户端删源：真的删主机自己配置的那一份（并写回本地库），不是只在客户端隐藏。
+    /// 返回 false 表示主机上本来就没有这条，客户端按幂等处理。
+    private static func deleteSource(store: LibraryStore?, kind: HostSourceKind, id: UUID) -> Bool {
+        guard let store else { return false }
+        switch kind {
+        case .television:
+            guard store.tvModel.playlists.contains(where: { $0.id == id }) else { return false }
+            store.tvModel.removePlaylist(id)
+            return true
+        case .cinema, .catalog:
+            guard store.catalogModel.sources.contains(where: { $0.id == id }) else { return false }
+            store.catalogModel.remove(id)
+            return true
+        }
+    }
 
     /// 主机上已经配好的源：影院 / 资源 / 电视 / 网盘，外加刮削凭据。
     /// 分类骨架与节目单不在这里下发，客户端自己按需拉。

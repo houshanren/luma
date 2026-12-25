@@ -710,6 +710,8 @@ struct PhoneWatchTrailView: View {
             target.progressItemID = progress.itemID
             target.progressEpisode = episode.index
             target.progressCoverURL = progress.coverURL
+            // 竖屏短剧从足迹续看也要直接竖屏，不能先横一下再转回来。
+            target.prefersPortrait = source.kind == .huangguo
             playback.play(target)
         }
     }

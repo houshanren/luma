@@ -2008,7 +2008,7 @@ struct PadCinemaView: View {
                         .toolbar(.hidden, for: .navigationBar)
                         .navigationDestination(for: MobileSourceRoute.self) { route in
                             if case .aggregate(let title) = route {
-                                MobileTitleAggregatePage(title: title, path: $personPath)
+                                MobileTitleAggregatePage(title: title, path: $personPath, scope: .cinema)
                                     .toolbar(.hidden, for: .navigationBar)
                             }
                         }
@@ -2022,7 +2022,8 @@ struct PadCinemaView: View {
                                                 personPath = []
                                             }
                                         },
-                                        railLayout: true)
+                                        railLayout: true,
+                                        scope: .cinema)
             }
         }
     }

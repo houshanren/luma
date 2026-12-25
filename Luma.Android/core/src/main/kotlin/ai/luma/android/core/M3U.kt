@@ -430,7 +430,12 @@ object IPTVClient {
     private suspend fun text(playlist: HostTVPlaylist): String {
         val inline = playlist.inlinePlaylist?.trim().orEmpty()
         if (inline.isNotEmpty()) return inline
-        return Net.text(playlist.urlString, mapOf("User-Agent" to WebSupport.userAgent), timeoutMs = 25_000)
+        val url = playlist.urlString.trim()
+        // inline:// 是主机发的「分享包」，文本不在手机上：说清楚，别让它去联网白等。
+        if (url.startsWith("inline://", ignoreCase = true)) {
+            throw IllegalStateException("主机上这份播放列表没有文本，请在 Mac 上重新导入")
+        }
+        return Net.text(url, mapOf("User-Agent" to WebSupport.userAgent), timeoutMs = 25_000)
     }
 
     fun parse(text: String, playlist: HostTVPlaylist): List<TVChannelInfo> {
@@ -503,8 +508,15 @@ object IPTVClient {
     /// 两条线各源写法不一（CCTV 2 / CCTV-2 / CCTV2.cn@SD / 无 id），
     /// 所以同时用「台名归一」和「规范化 tvg-id」两把钥匙做并查集：
     /// 只要任一钥匙撞上就并成一条，保留画质最高的一条，其余地址进备用线路。
-    fun merge(lists: List<List<TVChannelInfo>>): List<TVChannelInfo> {
-        val flat = lists.flatten()
+    fun merge(
+        lists: List<List<TVChannelInfo>>,
+        preferredPlaylistID: String? = null,
+    ): List<TVChannelInfo> {
+        // 本机选了优选源时覆盖主机配置：台名 / 分组 / 排序以这份源为准。
+        val flat = lists.flatten().map { channel ->
+            if (preferredPlaylistID.isNullOrBlank()) channel
+            else channel.copy(preferred = channel.playlistID == preferredPlaylistID)
+        }
         val parent = IntArray(flat.size) { it }
         fun root(index: Int): Int {
             var i = index
@@ -719,7 +731,8 @@ object IPTVClient {
             .sortedWith(compareBy({ M3UPlaylist.groupOrder(it.first) }, { it.first }))
 
     /// 节目单：优先源声明的地址，再从 M3U 头部补。
-    suspend fun epg(playlists: List<HostTVPlaylist>): EPGData {
+    /// 传了 `context` 就把结果落盘：冷启动与断网时先用上次的节目单。
+    suspend fun epg(playlists: List<HostTVPlaylist>, context: android.content.Context? = null): EPGData {
         return kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
         val urls = mutableListOf<String>()
         playlists.forEach { playlist ->
@@ -735,20 +748,29 @@ object IPTVClient {
                 M3UPlaylist.epgURL(text.orEmpty())?.let { urls += it }
             }
         }
+        val signature = TVEPGCache.signature(urls)
+        if (context != null) {
+            // 6 小时内的节目单直接吃缓存：夜航与「正在播」不用每次冷启动都等网络。
+            TVEPGCache.load(context, signature)?.let { return@withContext it.warmIndex() }
+        }
         val feeds = mutableListOf<EPGData>()
         urls.distinct().take(2).forEach { url ->
             val text = runCatching { Net.text(url, timeoutMs = 30_000) }.getOrNull() ?: return@forEach
             feeds += XMLTVParser.parse(text)
         }
         if (feeds.isEmpty()) {
+            // 网络失败退回上次的节目单（最多一天），比一片空白有用。
+            context?.let { TVEPGCache.fallback(it, signature) }?.let { return@withContext it.warmIndex() }
             EPGData(emptyList(), emptyMap())
         } else {
-            feeds.reduce { left, right ->
+            val merged = feeds.reduce { left, right ->
                 EPGData(
                     programs = (left.programs + right.programs).distinctBy { it.id }.sortedBy { it.startMs },
                     channelNames = right.channelNames + left.channelNames,
                 )
             }
+            context?.let { TVEPGCache.save(it, signature, merged) }
+            merged
         }
         }
     }

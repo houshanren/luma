@@ -16,6 +16,12 @@ struct PhoneCachePage: View {
     @State private var confirmClearAll = false
     @State private var clearing: MobileCacheKind?
     @State private var clearingAll = false
+    /// 播放诊断：展开时把最近几十行读进内存，收起后不再刷新。
+    @State private var showDiagLog = false
+    @State private var diagLines: [String] = []
+    /// 台标仓库占用：按台名缓存的原图，清图片缓存也不会跟着消失。
+    @State private var logoBytes = 0
+    @State private var logoCount = 0
 
     private var kinds: [MobileCacheKind] { MobileCacheKind.allCases }
 
@@ -47,6 +53,12 @@ struct PhoneCachePage: View {
                                subtitle: "避免移动网络下拉封面与缩略图",
                                isOn: $wifiOnly)
 
+                sectionLabel("播放诊断")
+                diagnosticsBlock
+
+                sectionLabel("台标仓库")
+                logoBlock
+
                 clearAllBlock
                 footnote
             }
@@ -56,7 +68,10 @@ struct PhoneCachePage: View {
         .background(theme.bg)
         .navigationTitle("缓存与清理")
         .navigationBarTitleDisplayMode(.inline)
-        .task { await store.refresh() }
+        .task {
+            await store.refresh()
+            refreshLogoUsage()
+        }
     }
 
     // MARK: - 顶部总览
@@ -181,6 +196,127 @@ struct PhoneCachePage: View {
         .overlay(alignment: .bottom) {
             Rectangle().fill(theme.line).frame(height: 0.5).padding(.leading, 42)
         }
+    }
+
+    // MARK: - 播放诊断
+
+    /// 播放诊断：只在本机留痕，不上报。遇到「某个台 / 某部片放不出来」时，
+    /// 展开把最近几十行发过来，就能按时间线还原点了什么、落到哪条地址、失败在哪一步。
+    private var diagnosticsBlock: some View {
+        VStack(alignment: .leading, spacing: 9) {
+            HStack(spacing: 8) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("播放日志")
+                        .font(.system(size: 13, weight: .medium))
+                        .foregroundStyle(theme.text)
+                    Text("起播 / 失败 / 换线 / 断网恢复各留一行，只存本机")
+                        .font(.system(size: 9.5))
+                        .foregroundStyle(theme.text4)
+                }
+                Spacer(minLength: 6)
+                Button {
+                    showDiagLog.toggle()
+                    if showDiagLog { diagLines = MobilePlaybackDiag.shared.recent(60) }
+                } label: {
+                    Text(showDiagLog ? "收起" : "查看")
+                        .font(.system(size: 10.5, weight: .medium))
+                        .foregroundStyle(theme.accent)
+                        .padding(.horizontal, 7)
+                        .frame(height: 24)
+                        .background(theme.accentSoft, in: RoundedRectangle(cornerRadius: 7))
+                }
+                .buttonStyle(.plain)
+                Button {
+                    MobilePlaybackDiag.shared.clear()
+                    diagLines = []
+                    toast.show("播放日志已清空")
+                } label: {
+                    Text("清空")
+                        .font(.system(size: 10.5, weight: .medium))
+                        .foregroundStyle(theme.text3)
+                        .padding(.horizontal, 7)
+                        .frame(height: 24)
+                        .background(theme.surface2, in: RoundedRectangle(cornerRadius: 7))
+                }
+                .buttonStyle(.plain)
+            }
+
+            if showDiagLog {
+                VStack(alignment: .leading, spacing: 3) {
+                    if diagLines.isEmpty {
+                        Text("还没有记录 · 播一次就会留下起播与结果")
+                            .font(.system(size: 10))
+                            .foregroundStyle(theme.text4)
+                    } else {
+                        ForEach(Array(diagLines.enumerated()), id: \.offset) { _, line in
+                            Text(line)
+                                .font(.system(size: 9.5, design: .monospaced))
+                                .foregroundStyle(theme.text3)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                        }
+                    }
+                }
+                .padding(10)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(theme.surface2, in: RoundedRectangle(cornerRadius: 10))
+            }
+        }
+        .padding(12)
+        .background(theme.surface, in: RoundedRectangle(cornerRadius: 14))
+        .overlay(RoundedRectangle(cornerRadius: 14).stroke(theme.line, lineWidth: 0.5))
+    }
+
+    // MARK: - 台标仓库
+
+    /// 台标按台名落盘：清掉后下次进频道墙会按需重下，不影响源配置。
+    private var logoBlock: some View {
+        HStack(spacing: 10) {
+            RoundedRectangle(cornerRadius: 9)
+                .fill(MobileBrand.gold.opacity(0.12))
+                .frame(width: 32, height: 32)
+                .overlay(Image(systemName: "app.dashed")
+                    .font(.system(size: 13))
+                    .foregroundStyle(MobileBrand.gold))
+            VStack(alignment: .leading, spacing: 2) {
+                Text("本地台标")
+                    .font(.system(size: 13, weight: .medium))
+                    .foregroundStyle(theme.text)
+                Text(logoCount == 0
+                     ? "还没缓存 · 打开电视页会自动落盘"
+                     : "\(logoCount) 张 · 换源 / 断网仍显示")
+                    .font(.system(size: 9.5))
+                    .foregroundStyle(theme.text4)
+                    .lineLimit(1)
+            }
+            Spacer(minLength: 4)
+            Text(MobileCacheFormat.bytes(Int64(logoBytes)))
+                .font(.system(size: 11, weight: .medium))
+                .foregroundStyle(theme.text3)
+            Button {
+                MobileLogoStore.shared.clear()
+                refreshLogoUsage()
+                toast.show("台标已清理")
+            } label: {
+                Text(logoCount == 0 ? "空" : "清理")
+                    .font(.system(size: 10.5, weight: .medium))
+                    .foregroundStyle(logoCount == 0 ? theme.text4 : theme.accent)
+                    .padding(.horizontal, 7)
+                    .frame(height: 24)
+                    .background((logoCount == 0 ? theme.surface2 : theme.accentSoft),
+                                in: RoundedRectangle(cornerRadius: 7))
+            }
+            .buttonStyle(.plain)
+            .disabled(logoCount == 0)
+        }
+        .padding(12)
+        .background(theme.surface, in: RoundedRectangle(cornerRadius: 14))
+        .overlay(RoundedRectangle(cornerRadius: 14).stroke(theme.line, lineWidth: 0.5))
+    }
+
+    private func refreshLogoUsage() {
+        let usage = MobileLogoStore.shared.usage()
+        logoBytes = usage.bytes
+        logoCount = usage.count
     }
 
     // MARK: - 一键清空

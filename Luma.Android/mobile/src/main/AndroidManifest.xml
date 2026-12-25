@@ -4,26 +4,39 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
+    <!-- 投屏：DLNA 搜索靠 SSDP 组播，部分机型不开组播锁收不到电视回包。 -->
+    <uses-permission android:name="android.permission.CHANGE_WIFI_MULTICAST_STATE" />
     <!-- 本机相册：Android 13 起按媒体类型分权，旧版本走读存储。 -->
     <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />
     <uses-permission android:name="android.permission.READ_MEDIA_VIDEO" />
     <uses-permission
         android:name="android.permission.READ_EXTERNAL_STORAGE"
         android:maxSdkVersion="32" />
+    <!-- Android 9 及更早：编辑副本写公共 Pictures/Luma 需要写权限。 -->
+    <uses-permission
+        android:name="android.permission.WRITE_EXTERNAL_STORAGE"
+        android:maxSdkVersion="28" />
+    <!-- 电视开播提醒：Android 13 起通知要运行时权限，预约时再向用户要。 -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- 前台播放服务：退出 Activity 后继续播放，并在通知栏 / 锁屏显示媒体控制。 -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
 
     <application
+        android:name=".LumaApplication"
         android:label="拾光"
         android:icon="@mipmap/ic_launcher"
         android:roundIcon="@mipmap/ic_launcher"
         android:supportsRtl="true"
         android:usesCleartextTraffic="true"
-        android:theme="@android:style/Theme.Material.Light.NoActionBar">
+        android:theme="@style/Theme.LumaPhone">
 
         <activity
             android:name=".MainActivity"
             android:exported="true"
             android:launchMode="singleTop"
-            android:configChanges="orientation|screenSize|keyboardHidden"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden"
+            android:supportsPictureInPicture="true"
             android:windowSoftInputMode="adjustResize">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
@@ -43,6 +56,45 @@
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="luma" />
             </intent-filter>
+            <!-- 系统分享：图片 / 视频直接回传主机 -->
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="image/*" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="video/*" />
+            </intent-filter>
         </activity>
+
+        <!-- 前台播放服务：Media3 MediaSessionService 承载后台播放与系统媒体通知。 -->
+        <service
+            android:name=".LumaPlaybackService"
+            android:exported="false"
+            android:foregroundServiceType="mediaPlayback">
+            <intent-filter>
+                <action android:name="androidx.media3.session.MediaSessionService" />
+            </intent-filter>
+        </service>
+
+        <!-- 电视开播提醒：AlarmManager 到点这里发本地通知，只在应用内部使用。 -->
+        <receiver
+            android:name=".TvReminderReceiver"
+            android:exported="false" />
+
+        <!-- 拾光桌面小组件：Glance 4×2 卡片，点击走 luma:// 深链进对应页签。 -->
+        <receiver
+            android:name=".LumaWidgetReceiver"
+            android:exported="true"
+            android:label="拾光">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/luma_widget_info" />
+        </receiver>
     </application>
 </manifest>

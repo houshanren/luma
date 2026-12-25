@@ -108,6 +108,14 @@ public struct HostClient: Sendable {
         try await Self.get(endpoint: endpoint, path: HostRoutes.sources, token: token)
     }
 
+    /// 在主机上删掉一条源：主机真的从自己的源清单里移除并落盘，其它设备同步后也会消失。
+    package func deleteSource(kind: HostSourceKind, id: UUID) async throws -> HostSourceDeleteResponse {
+        try await Self.post(endpoint: endpoint,
+                            path: HostRoutes.sourcesDelete,
+                            body: HostSourceDeleteRequest(kind: kind, id: id),
+                            token: token)
+    }
+
     public func query(offset: Int, limit: Int = 60,
                       scope: String? = nil,
                       month: String? = nil) async throws -> HostQueryResponse {

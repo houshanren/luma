@@ -45,6 +45,14 @@ package enum MobileCatalogClient {
         await MobileCatalogCache.categories(key: MobileCatalogCache.categoryKey(source))
     }
 
+    /// 站点热门标签：黄果这类站点把标签单独放在首页，作为分类之外的第三级筛选。
+    package static func tags(_ source: CatalogSource) async throws -> [CatalogCategory] {
+        guard let provider = provider(for: source) else { throw SourceError.unavailable("这个站点类型还没有适配") }
+        return try await withLoginRetry(source) { src in
+            try await provider.tags(source: enriched(src))
+        }
+    }
+
     package static func home(_ source: CatalogSource, page: Int) async throws -> CatalogPage {
         guard let provider = provider(for: source) else { throw SourceError.unavailable("这个站点类型还没有适配") }
         let key = MobileCatalogCache.pageKey(source, route: "home", page: page)

@@ -85,11 +85,18 @@ internal fun LookStep(
     val fontFocus = remember { List(TvFontSize.entries.size) { FocusRequester() } }
     val layoutFocus = remember { List(TvLayout.entries.size) { FocusRequester() } }
 
-    // 进页面先把焦点放在「当前已选的主题」上：想调就从这一排开始，想跳过就按快进键。
+    // 进页面默认停在底栏「下一步」（壳层负责），这里只留「底栏按 ↑ 回本页设置」的落点。
     val defaultFocus = appearanceFocus[appearance.ordinal.coerceIn(0, appearanceFocus.lastIndex)]
-    FocusOnEnter(defaultFocus)
+    // 底栏按 ↑：把焦点收回本页第一排（当前选中的那一项）。请求两遍，
+    // 防第一次刚好撞上滚动 / 布局，焦点留在底栏上没回来。
+    // 记住进入这一页时的计数：在别的页按过 ↑ 不能带进来，否则一翻页就把默认落点抢走。
+    val enteredAtUp = remember { footerUp }
     LaunchedEffect(footerUp) {
-        if (footerUp > 0) runCatching { defaultFocus.requestFocus() }
+        if (footerUp == enteredAtUp) return@LaunchedEffect
+        repeat(2) {
+            runCatching { defaultFocus.requestFocus() }
+            kotlinx.coroutines.delay(60)
+        }
     }
 
     // 焦点：主题 → 强调色两行 → 排布 → 下一步。

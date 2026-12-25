@@ -169,15 +169,16 @@ struct PhoneResourceView: View {
                     MobileCatalogBrowseView(source: source, path: $path)
                 case .detail(let source, let item):
                     MobileCatalogDetailView(source: source, item: item,
-                                            onOpenPerson: { path.append(.person($0)) })
+                                            onOpenPerson: { path.append(.person($0)) },
+                                            scope: .resource)
                 case .cloudAccount(let account):
                     MobileCloudBrowseView(account: account)
                 case .resourceSites:
                     MobileResourceSiteLibraryPage(path: $path)
                 case .person(let name):
-                    MobilePersonPage(name: name, path: $path)
+                    ResourcePersonWorksPage(name: name, path: $path)
                 case .aggregate(let title):
-                    MobileTitleAggregatePage(title: title, path: $path)
+                    MobileTitleAggregatePage(title: title, path: $path, scope: .resource)
                 case .resourceLatest:
                     MobileResourceLatestPage(path: $path)
                 case .television, .cinemaSources, .tvSources:
@@ -186,7 +187,7 @@ struct PhoneResourceView: View {
             }
         }
         .fullScreenCover(isPresented: $showSearch) {
-            MobileGlobalSearchView(sources: searchSources, scopes: searchScopes)
+            MobileGlobalSearchView(sources: searchSources, scopes: searchScopes, scope: .resource)
                 .environment(\.phoneTheme, theme)
         }
         .onAppear { resolveEntryIfNeeded() }
@@ -363,9 +364,11 @@ struct PhoneResourceView: View {
                             toast.show(source.isEnabled ? "已停用 \(source.name)" : "已启用 \(source.name)")
                         }
                         Button("删除", role: .destructive) {
-                            store.remove(sourceID: source.id, scope: .catalogResource)
-                            if selectedIDRaw == source.id.uuidString { selectedIDRaw = "" }
-                            toast.show("已删除 \(source.name)")
+                            Task {
+                                let message = await store.remove(sourceID: source.id, scope: .catalogResource)
+                                if selectedIDRaw == source.id.uuidString { selectedIDRaw = "" }
+                                toast.show(message)
+                            }
                         }
                     }
                 }

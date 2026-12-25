@@ -8,19 +8,47 @@ import Observation
 /// - 界面默认露出前 10 个，其余折叠，可展开、可单条删除、可清空。
 @Observable
 final class MobileSearchHistory {
-    static let shared = MobileSearchHistory()
+    /// 搜索历史按域隔离：影院与资源各自一份，互不串词。
+    enum Domain: String {
+        case library
+        case cinema
+        case resource
+
+        var storageKey: String {
+            switch self {
+            case .library: return "luma.search.history.v1"
+            case .cinema: return "luma.search.history.v1.cinema"
+            case .resource: return "luma.search.history.v1.resource"
+            }
+        }
+    }
+
+    /// 图库沿用最初那份记录，升级后旧词不丢。
+    static let shared = MobileSearchHistory(domain: .library)
+
+    private static var scoped: [Domain: MobileSearchHistory] = [:]
+
+    /// 按域取一份独立历史：同一个域永远同一份。
+    static func shared(for domain: Domain) -> MobileSearchHistory {
+        if domain == .library { return shared }
+        if let hit = scoped[domain] { return hit }
+        let made = MobileSearchHistory(domain: domain)
+        scoped[domain] = made
+        return made
+    }
 
     /// 最多保留多少条。
     static let limit = 40
     /// 默认露出的条数，其余收起。
     static let collapsedCount = 10
 
-    private static let key = "luma.search.history.v1"
+    private let storageKey: String
 
     private(set) var words: [String]
 
-    private init() {
-        words = UserDefaults.standard.stringArray(forKey: Self.key) ?? []
+    private init(domain: Domain) {
+        storageKey = domain.storageKey
+        words = UserDefaults.standard.stringArray(forKey: domain.storageKey) ?? []
     }
 
     /// 记一条：去掉首尾空白、忽略空串；同一个词只留一条并提到最前。
@@ -51,7 +79,7 @@ final class MobileSearchHistory {
     }
 
     private func persist() {
-        UserDefaults.standard.set(words, forKey: Self.key)
+        UserDefaults.standard.set(words, forKey: storageKey)
     }
 }
 #endif

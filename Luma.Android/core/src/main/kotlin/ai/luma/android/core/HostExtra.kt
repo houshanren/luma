@@ -64,6 +64,8 @@ data class HostTVPlaylist(
     val epgURLString: String? = null,
     val inlinePlaylist: String? = null,
     val isPreferred: Boolean? = null,
+    /// 主机侧上一次拉取失败的原文：手机空列表时直接说原因，而不是只说「没有读到频道」。
+    val lastError: String? = null,
 )
 
 object HostSourcesCodec {

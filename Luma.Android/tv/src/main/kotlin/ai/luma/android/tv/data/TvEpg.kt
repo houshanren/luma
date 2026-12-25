@@ -9,6 +9,11 @@ import ai.luma.android.core.Net
 import ai.luma.android.core.TVChannelInfo
 import ai.luma.android.core.TVEPGMatching
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import org.xmlpull.v1.XmlPullParser
@@ -33,7 +38,7 @@ object TvEpgCache {
     /// 内置源声明 2 份（fanmingming / epg.pw），港台频道再补 2 份（FEED_HK_*），
     /// 用户自己接的源也会进这个列表：上限留 6 份，否则末尾的港台两份会被 take 掉。
     private const val MAX_FEEDS = 6
-    private const val FETCH_TIMEOUT_MS = 45_000
+    private const val FETCH_TIMEOUT_MS = 20_000
     // 节目单要能往前翻 3 天（配合回看），往后留 3 天够预约。
     private const val PAST_WINDOW_MS = 96 * 3_600_000L
     private const val FUTURE_WINDOW_MS = 72 * 3_600_000L
@@ -54,12 +59,35 @@ object TvEpgCache {
     @Volatile private var memory: EPGData? = null
     @Volatile private var memoryKey: String = ""
 
-    private fun signature(playlists: List<HostTVPlaylist>, channels: List<TVChannelInfo>): String =
-        playlists.joinToString("|") { it.id + ":" + it.urlString + ":" + it.inlinePlaylist.hashCode() } +
-            "#" + channels.size + "#" + channels.hashCode() +
-            // 归一算法升级（繁体 / 别名）时改版本号：旧已解析缓存整份失效，避免继续缺台。
-            // v3：节目单开始按频道的 tvg-shift 平移，旧缓存里的时间没有平移过，整份重算。
-            "#v3"
+    // 读缓存的互斥：预热（进电视时）与打开节目导航可能同时触发，
+    // 不加锁会把同一份 777KB 解析文件读两遍、索引建两遍（盒子上一共要三秒）。
+    private val loadLock = Mutex()
+
+    // 解析结果的落盘放到独立低优先级线程：写 777KB gzip 要几百毫秒，
+    // 不能挂在「打开节目导航」的路径上等它写完。
+    private val writer = java.util.concurrent.Executors.newSingleThreadExecutor { runnable ->
+        Thread(runnable, "luma-epg-write").apply {
+            isDaemon = true
+            priority = Thread.MIN_PRIORITY
+        }
+    }
+
+    /// 缓存签名只认「内容」，不认顺序与对象哈希。
+    /// 以前用 `channels.hashCode()`：多源合并后每次启动的频道顺序都可能不同，
+    /// 签名就天天变 → 每次冷启动都判定缓存失效 → 重新下载 + 解整份 XML（最慢几十秒），
+    /// 这正是「第一次点节目导航很慢」的主因。
+    /// 现在按「频道身份（tvg-id / 归一后的台名）排序集合」算：顺序无关，加台删台照样能感知。
+    private fun signature(playlists: List<HostTVPlaylist>, channels: List<TVChannelInfo>): String {
+        val feeds = playlists.joinToString("|") {
+            it.id + ":" + it.urlString + ":" + it.inlinePlaylist.hashCode()
+        }
+        val identities = channels.map { channel ->
+            channel.tvgID?.trim()?.takeIf { it.isNotEmpty() }?.let(TVEPGMatching::key)
+                ?: TVEPGMatching.nameKey(channel.name)
+        }.filter { it.isNotEmpty() }.distinct().sorted().joinToString(",")
+        // 归一算法升级（繁体 / 别名）时改版本号：旧已解析缓存整份失效，避免继续缺台。
+        return feeds + "#" + identities.hashCode() + "#v3"
+    }
 
     data class Status(
         val lastSync: Long = 0L,
@@ -121,8 +149,17 @@ object TvEpgCache {
                   playlists: List<HostTVPlaylist>,
                   channels: List<TVChannelInfo>): Boolean {
         val key = signature(playlists, channels)
-        return memoryKey == key || parsedFile(context, key).exists()
+        if (memoryKey == key) return true
+        if (parsedFile(context, key).exists()) return true
+        // 签名变了但目录里还有一份已解析缓存：loadCached 会用 readAnyParsed 立刻铺上，
+        // 不该判成「没有缓存」去强制联网重算 —— 那会把首次打开拖到几十秒。
+        return anyParsedExists(context)
     }
+
+    private fun anyParsedExists(context: Context): Boolean = runCatching {
+        directory(context).listFiles()
+            ?.any { it.name.startsWith("parsed_") && it.name.endsWith(".txt.gz") } == true
+    }.getOrDefault(false)
 
     fun ageMs(context: Context, url: String): Long {
         val at = meta(context).optJSONObject("feeds")?.optJSONObject(key(url))?.optLong("at", 0L) ?: 0L
@@ -136,17 +173,19 @@ object TvEpgCache {
         playlists: List<HostTVPlaylist>,
         channels: List<TVChannelInfo>,
     ): EPGData? = withContext(Dispatchers.IO) {
-        val key = signature(playlists, channels)
-        memory?.takeIf { memoryKey == key }?.let { return@withContext it }
-        val started = System.currentTimeMillis()
-        val hit = readParsed(context, key) ?: readAnyParsed(context, channels)
-        android.util.Log.i(
-            "LumaEpg",
-            "loadParsed ${System.currentTimeMillis() - started}ms hit=${hit != null} programs=${hit?.programs?.size ?: 0}",
-        )
-        hit?.also {
-            memory = it
-            memoryKey = key
+        loadLock.withLock {
+            val key = signature(playlists, channels)
+            memory?.takeIf { memoryKey == key }?.let { return@withLock it }
+            val started = System.currentTimeMillis()
+            val hit = readParsed(context, key) ?: readAnyParsed(context, channels)
+            android.util.Log.i(
+                "LumaEpg",
+                "loadParsed ${System.currentTimeMillis() - started}ms hit=${hit != null} programs=${hit?.programs?.size ?: 0}",
+            )
+            hit?.also {
+                memory = it
+                memoryKey = key
+            }
         }
     }
 
@@ -156,34 +195,44 @@ object TvEpgCache {
         playlists: List<HostTVPlaylist>,
         channels: List<TVChannelInfo>,
     ): EPGData? = withContext(Dispatchers.IO) {
-        val started = System.currentTimeMillis()
-        val key = signature(playlists, channels)
-        memory?.takeIf { memoryKey == key }?.let { return@withContext it }
-        // 先读「已解析」缓存：省掉压缩包里几 MB XML 的流式解析（实测这一步要 5~8 秒）。
-        val parsedCache = readParsed(context, key) ?: readAnyParsed(context, channels)
-        if (parsedCache != null) {
-            memory = parsedCache
-            memoryKey = key
+        loadLock.withLock {
+            val started = System.currentTimeMillis()
+            val key = signature(playlists, channels)
+            memory?.takeIf { memoryKey == key }?.let { return@withLock it }
+            // 先读「已解析」缓存：省掉压缩包里几 MB XML 的流式解析（实测这一步要 5~8 秒）。
+            val exact = readParsed(context, key)
+            val parsedCache = exact ?: readAnyParsed(context, channels)
+            if (parsedCache != null) {
+                memory = parsedCache
+                memoryKey = key
+                // 用的是「别的签名」的缓存（频道表变过）：按当前频道表过滤后存成精确签名，
+                // 下次启动直接命中，不必再整份过滤一遍（这一步要一两秒）。
+                if (exact == null) {
+                    val app = context.applicationContext
+                    writer.execute { runCatching { writeParsed(app, key, parsedCache) } }
+                }
+                android.util.Log.i(
+                    "LumaEpg",
+                    "loadCached(parsed) ${System.currentTimeMillis() - started}ms programs=${parsedCache.programs.size} " +
+                        "exact=${exact != null}",
+                )
+                return@withLock parsedCache
+            }
+            val filter = Filter.of(channels)
+            val feeds = urls(playlists, channels).mapNotNull { url -> readCached(context, url, filter) }
+            val merged = merge(feeds)?.warmIndex()
+            if (merged != null) {
+                memory = merged
+                memoryKey = key
+                writeParsed(context, key, merged)
+            }
+            // 节目单加载慢的时候，用这行日志判断是「解压 + 解析」慢还是「根本没缓存」。
             android.util.Log.i(
                 "LumaEpg",
-                "loadCached(parsed) ${System.currentTimeMillis() - started}ms programs=${parsedCache.programs.size}",
+                "loadCached ${System.currentTimeMillis() - started}ms feeds=${feeds.size} programs=${merged?.programs?.size ?: 0}",
             )
-            return@withContext parsedCache
+            merged
         }
-        val filter = Filter.of(channels)
-        val feeds = urls(playlists, channels).mapNotNull { url -> readCached(context, url, filter) }
-        val merged = merge(feeds)?.warmIndex()
-        if (merged != null) {
-            memory = merged
-            memoryKey = key
-            writeParsed(context, key, merged)
-        }
-        // 节目单加载慢的时候，用这行日志判断是「解压 + 解析」慢还是「根本没缓存」。
-        android.util.Log.i(
-            "LumaEpg",
-            "loadCached ${System.currentTimeMillis() - started}ms feeds=${feeds.size} programs=${merged?.programs?.size ?: 0}",
-        )
-        merged
     }
 
     /// 拉取：缓存还新鲜就跳过；`force = true` 时全部重拉（手动刷新）。
@@ -199,6 +248,17 @@ object TvEpgCache {
         if (targets.isEmpty()) {
             return@withContext Result(null, Status(error = "播放列表里没有节目单地址"))
         }
+        val sig = signature(playlists, channels)
+        val mem = memory?.takeIf { memoryKey == sig }
+        val young = { url: String -> ageMs(context, url) in 0 until hours * 3_600_000L }
+        // 内存里已经是这份频道表的成品、而且所有源都还新鲜：直接交回去。
+        // 既不下载，也不把磁盘上的 XML 再解一遍（单份解析就要 5~8 秒）。
+        if (!force && mem != null && targets.all(young)) {
+            return@withContext Result(
+                mem,
+                Status(lastSync(context), targets.size, mem.programs.size, fromCache = true),
+            )
+        }
         val filter = Filter.of(channels)
         val feeds = mutableListOf<EPGData>()
         var cachedOnly = true
@@ -206,18 +266,21 @@ object TvEpgCache {
         // 只把「这次真的拿到并解析成功」的源记成已同步：港台源偶发 403 / 超时时，
         // 不能因为内地那份成功就把它也标成新鲜，否则 6 小时内都不会再补拉。
         val synced = mutableListOf<String>()
-        targets.forEach { url ->
-            val age = ageMs(context, url)
-            val young = age in 0 until hours * 3_600_000L
-            val cached = if (young && !force) readCached(context, url, filter) else null
-            if (cached != null) {
-                feeds += cached
-                return@forEach
+        // 只重下拉过期的源，并且并发下载：六份源串行 × 20 秒超时，一次刷新能拖到两分钟；
+        // 下载阶段是纯 IO 等待，叠起来不占 CPU。解析仍串行，别在 2G 盒子上同时啃六份 XML。
+        val stale = targets.filter { force || !young(it) }
+        // 每批最多 3 个同时下：一次把 6 份 × 2MB 全压上去，会把正在播的直播流挤到卡。
+        val downloaded = stale.chunked(3).flatMap { batch ->
+            coroutineScope {
+                batch.map { url ->
+                    async { url to runCatching { Net.bytes(url, timeoutMs = FETCH_TIMEOUT_MS) }.getOrNull() }
+                }.awaitAll()
             }
-            val bytes = runCatching { Net.bytes(url, timeoutMs = FETCH_TIMEOUT_MS) }.getOrNull()
+        }
+        downloaded.forEach { (url, bytes) ->
             if (bytes == null || bytes.isEmpty()) {
                 error = "节目单下载失败，先看缓存"
-                readCached(context, url, filter)?.let { feeds += it }
+                if (mem == null) readCached(context, url, filter)?.let { feeds += it }
                 return@forEach
             }
             save(context, url, bytes)
@@ -234,16 +297,25 @@ object TvEpgCache {
             cachedOnly = false
             synced += url
         }
+        // 没重下的源（还新鲜）已经在内存成品里，直接并回来，不必再从磁盘解 XML。
+        if (mem != null && !force) {
+            feeds += mem
+        } else {
+            targets.filter { it !in stale }.forEach { url ->
+                readCached(context, url, filter)?.let { feeds += it }
+            }
+        }
         if (synced.isNotEmpty()) markSync(context, synced)
         val merged = merge(feeds)?.warmIndex()
         if (merged != null) {
             memory = merged
-            memoryKey = signature(playlists, channels)
+            memoryKey = sig
             writeParsed(context, memoryKey, merged)
         }
         android.util.Log.i(
             "LumaEpg",
-            "refresh ${System.currentTimeMillis() - started}ms feeds=${synced.size}/${targets.size} programs=${merged?.programs?.size ?: 0}",
+            "refresh ${System.currentTimeMillis() - started}ms feeds=${synced.size}/${targets.size} " +
+                "stale=${stale.size} programs=${merged?.programs?.size ?: 0}",
         )
         Result(
             merged,
@@ -622,26 +694,38 @@ object TvEpgCache {
     /// 这时不要傻等 6 秒重新解析 XML：先拿最近一份已解析缓存，按当前频道表过一遍，
     /// 打开节目单立刻有内容；真正的补全交给后台刷新。
     private fun readAnyParsed(context: Context, channels: List<TVChannelInfo>): EPGData? {
+        val started = System.currentTimeMillis()
         val newest = runCatching {
             directory(context).listFiles()
                 ?.filter { it.name.startsWith("parsed_") && it.name.endsWith(".txt.gz") }
                 ?.maxByOrNull { it.lastModified() }
         }.getOrNull() ?: return null
+        val readAt = System.currentTimeMillis()
         val all = readParsedFile(newest) ?: return null
-        return runCatching {
+        val readMs = System.currentTimeMillis() - readAt
+        val result = runCatching {
             val wanted = channels
                 .flatMap { all.index.channelIDs(it.tvgID, it.name) }
                 .toSet()
             val programs = if (wanted.isEmpty()) emptyList() else all.programs.filter { it.channelID in wanted }
             if (programs.isEmpty()) null else EPGData(programs, all.channelNames)
         }.getOrNull()
+        android.util.Log.i(
+            "LumaEpg",
+            "anyParsed ${System.currentTimeMillis() - started}ms read=${readMs}ms programs=${result?.programs?.size ?: 0}",
+        )
+        return result
     }
 
     private fun readParsedFile(file: File): EPGData? = runCatching {
         if (!file.exists()) return@runCatching null
+        val started = System.currentTimeMillis()
         val programs = ArrayList<EPGProgram>(16_384)
         val names = LinkedHashMap<String, List<String>>()
-        GZIPInputStream(file.inputStream().buffered()).bufferedReader().use { reader ->
+        java.io.BufferedReader(
+            java.io.InputStreamReader(GZIPInputStream(file.inputStream().buffered(1 shl 18)), Charsets.UTF_8),
+            1 shl 18,
+        ).use { reader ->
             if (reader.readLine() != "v3") return@runCatching null
             var line = reader.readLine()
             while (line != null) {
@@ -673,7 +757,16 @@ object TvEpgCache {
                 line = reader.readLine()
             }
         }
-        if (programs.isEmpty()) null else EPGData(programs, names).warmIndex()
+        if (programs.isEmpty()) {
+            null
+        } else {
+            val data = EPGData(programs, names).warmIndex()
+            android.util.Log.i(
+                "LumaEpg",
+                "readParsedFile ${System.currentTimeMillis() - started}ms programs=${programs.size}",
+            )
+            data
+        }
     }.getOrNull()
 
     private fun merge(feeds: List<EPGData>): EPGData? {

@@ -74,9 +74,10 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
-/// 直播时左右键各开一块贴在左边的面板，三者互斥；「我的」仍然在右侧。
-/// 信号源单独成块（只做换线），节目单是另一块（一条时间线看已播 / 直播 / 待播）。
-enum class LivePanel { Channels, Signal, Guide, Tonight }
+/// 直播时左右键各开一块贴在左边的面板，两者互斥；「我的」仍然在右侧。
+/// 左＝频道面板（分组 + 频道），右＝切换线路面板（只看线路，连按右键快速换线）；
+/// OK 打开「节目导航」，独立的节目单已经并进导航，不再单列。
+enum class LivePanel { Channels, Signal, Tonight }
 
 /// 台标：先读本地仓库（`files/logos`），没有才按「源里的 tvg-logo → 公共台标库」下一次并存盘。
 /// 源里一半台标是白色 / 浅色透明 PNG，固定底色必然撞色：
@@ -350,7 +351,7 @@ fun TvBookingReminder(
 @Composable
 fun TvKeyCoachBar(modifier: Modifier = Modifier) {
     Row(modifier, verticalAlignment = Alignment.CenterVertically) {
-        listOf("↑↓ 换台", "长按 ↑ 回上一个台", "← 频道", "→ 节目指南（按住 信号源）", "OK 节目单", "音效键 声音", "菜单 我的").forEachIndexed { index, text ->
+        listOf("↑↓ 换台", "长按 ↑ 回上一个台", "← 频道", "→ 线路（连按换下一条）", "OK 节目导航", "音效键 声音", "菜单 我的").forEachIndexed { index, text ->
             if (index > 0) {
                 Text("·", fontSize = 10.sp, color = Color(0x66FFFFFF), modifier = Modifier.padding(horizontal = 8.dp))
             }

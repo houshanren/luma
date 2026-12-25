@@ -76,7 +76,7 @@ internal fun TvExitCurtain(
                 modifier = Modifier.padding(top = 8.dp),
             )
             Text(
-                "正在播放的会停止；电视、影院、本地与图库的位置都会记住",
+                "正在播放的会停止；上次的台、影院哪部片与停在哪一张都会记住",
                 fontSize = 9.5.sp,
                 color = Color(0x66FFFFFF),
                 modifier = Modifier.padding(top = 6.dp),

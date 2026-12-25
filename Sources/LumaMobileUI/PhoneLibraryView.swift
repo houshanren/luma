@@ -106,7 +106,7 @@ struct PhoneLibraryView: View {
     @AppStorage(SettingsKeys.mobileLibrarySyncedBadge) private var syncedBadge = true
     @State private var searchText = ""
     /// 搜过的关键词落盘：下次进搜索页还看得见。
-    @State private var searchHistory = MobileSearchHistory.shared
+    @State private var searchHistory = MobileSearchHistory.shared(for: .library)
     @State private var searchScope: SearchScope = .all
     /// 主机相簿目录：数量与封面由主机下发，和 iPad 同一份。
     @State private var catalog = HostLibraryCatalog.shared

@@ -230,10 +230,21 @@ internal fun TvMePanel(
     // 面板里是否已经收到过按键。面板根的 onPreviewKeyEvent 只有在焦点落在面板子树里才会响，
     // 所以「收到键」就等于「焦点已经在面板内」——焦点重试到这里就停，不去抢用户已经挪走的焦点。
     var keySeen by remember { mutableStateOf(false) }
+    // 页面内容是否已经拿到焦点。以前只看 keySeen：用户不动遥控器时，重试循环会一直把焦点
+    // 拉回第一项，表现就是「深浅 / 强调色 之间来回跳几十次」。只要页面里已经有焦点，立刻停手。
+    var pageHasFocus by remember { mutableStateOf(false) }
     // 「接着看」四格各自的焦点：进首页默认落在第一张海报上，不落在上面四个空间上。
     val posterFocus = remember { List(4) { FocusRequester() } }
     val entries = TvMode.entries.filter { it != TvMode.Gallery || paired }
     val entryFocus = remember(entries.size) { List(entries.size) { FocusRequester() } }
+    // 空间切换：从外面（正文 / 顶部）进入这一组时，光标先落在「当前所在的这间」，
+    // 而不是永远最左边那一格；进了组之后左右移动不再纠正，否则会按不动。
+    var spaceGroupFocused by remember { mutableStateOf(false) }
+    LaunchedEffect(spaceGroupFocused) {
+        if (!spaceGroupFocused) return@LaunchedEffect
+        val activeIndex = entries.indexOf(mode)
+        if (activeIndex >= 0) runCatching { entryFocus[activeIndex].requestFocus() }
+    }
 
     DisposableEffect(Unit) {
         hostLink.onToast = { message ->
@@ -256,6 +267,7 @@ internal fun TvMePanel(
     LaunchedEffect(page) {
         // 换页时旧的按键状态一律作废，否则从二级页返回会误以为「已经有焦点」而一次都不重试。
         keySeen = false
+        pageHasFocus = false
         val target = if (page == TvMePage.Home) {
             // 从二级页回来落回刚才那一项；否则落到「接着看」第一张，没记录才回落到眼感。
             returnTo?.let { itemFocus[it] }
@@ -265,7 +277,8 @@ internal fun TvMePanel(
         }
         repeat(48) {
             androidx.compose.runtime.withFrameNanos { }
-            if (keySeen) return@LaunchedEffect
+            // 页面里已经有焦点（不管落在哪一项）就不再抢：否则焦点会被反复拉回首项。
+            if (keySeen || pageHasFocus) return@LaunchedEffect
             runCatching { target.requestFocus() }
             kotlinx.coroutines.delay(50)
         }
@@ -392,19 +405,35 @@ internal fun TvMePanel(
                             maxLines = 1,
                         )
                     }
-                    Spacer(Modifier.width(10.dp))
-                    Row(
-                        Modifier.width(322.dp),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    ) {
-                        entries.forEachIndexed { index, item ->
-                            MeSpaceChip(
-                                palette = palette,
-                                mode = item,
-                                active = mode == item,
-                                modifier = Modifier.weight(1f),
-                                focus = entryFocus[index],
-                            ) { onMode(item) }
+                    Spacer(Modifier.width(12.dp))
+                    // 空间切换固定钉在右上角：一行胶囊、四段并列，当前这间填强调色。
+                    // 「‹ 切换空间 ›」是给遥控器的提示——这排能按，而且左右换。
+                    Column(horizontalAlignment = Alignment.End) {
+                        Text(
+                            "‹ 切换空间 ›",
+                            fontSize = (8.5 * fs).sp,
+                            color = palette.text3,
+                            maxLines = 1,
+                        )
+                        Spacer(Modifier.height(4.dp))
+                        Row(
+                            Modifier
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(palette.surface)
+                                .border(1.dp, palette.line, RoundedCornerShape(12.dp))
+                                .onFocusChanged { spaceGroupFocused = it.hasFocus }
+                                .padding(3.dp),
+                            horizontalArrangement = Arrangement.spacedBy(3.dp),
+                        ) {
+                            entries.forEachIndexed { index, item ->
+                                MeSpaceChip(
+                                    palette = palette,
+                                    mode = item,
+                                    active = mode == item,
+                                    modifier = Modifier,
+                                    focus = entryFocus[index],
+                                ) { onMode(item) }
+                            }
                         }
                     }
                 }
@@ -435,6 +464,15 @@ internal fun TvMePanel(
             Spacer(Modifier.height(16.dp))
 
             // 页面切换不做转场：这台机器一帧一百多毫秒，转场只会看起来更慢。
+            // 外面包一层只为「页面里有没有焦点」这个信号：它让上面的重试循环一有落点就停。
+            // 必须按 page 换一个 key：否则换页那一帧里，还没被移除的旧页面会把 hasFocus 报给同一个 Box，
+            // 重试循环以为「已经有焦点」提前收手，旧页面一销毁焦点就掉到返回箭头上。
+            androidx.compose.runtime.key(page) {
+                Box(
+                    Modifier
+                        .fillMaxSize()
+                        .onFocusChanged { if (it.hasFocus) pageHasFocus = true },
+                ) {
             when (page) {
                     TvMePage.Home -> MeHome(
                         palette = palette,
@@ -536,6 +574,8 @@ internal fun TvMePanel(
                         paired = paired,
                         hostName = session.hostName,
                     )
+            }
+            }
             }
         }
     }
@@ -726,7 +766,9 @@ private fun MeHome(
     }
 }
 
-/// 一个空间：32dp 的微缩场景 + 名字。当前那个恢复真彩色并加一圈强调色，其余褪成灰。
+/// 一个空间：微缩场景 + 名字，横着排进右上角的胶囊。
+/// 当前这间整块填强调色（字反白），其余保持胶囊本底色；光标过来时描一圈亮边——
+/// 「哪间是我现在待的」「还能换去哪」两件事一眼分开。
 @Composable
 private fun MeSpaceChip(
     palette: TvPalette,
@@ -738,31 +780,52 @@ private fun MeSpaceChip(
 ) {
     val fs = LocalTvFontScale.current
     var focused by remember { mutableStateOf(false) }
-    Column(
+    val shape = RoundedCornerShape(9.dp)
+    Row(
         modifier
-            .clip(RoundedCornerShape(10.dp))
-            .background(if (focused) palette.accentSoft else Color.Transparent)
-            // 选中提示只画框（双层），场景块和文字一个像素都不动。
-            .meFocusFrame(focused, palette, RoundedCornerShape(10.dp), gap = 1.dp, innerWidth = 1.5.dp)
+            .clip(shape)
+            .background(
+                when {
+                    active -> palette.accent
+                    focused -> palette.accentSoft
+                    else -> Color.Transparent
+                },
+            )
+            .border(
+                width = if (focused) 2.dp else 1.dp,
+                color = when {
+                    // 当前这间本来就是强调色底，光标框用亮色才看得见。
+                    focused && active -> palette.text
+                    focused -> palette.accent
+                    active -> palette.accent
+                    else -> Color.Transparent
+                },
+                shape = shape,
+            )
             .then(if (focus != null) Modifier.focusRequester(focus) else Modifier)
             .onFocusChanged { focused = it.isFocused }
             .meClickable(onClick = onClick)
-            .padding(2.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
+            .padding(horizontal = 7.dp, vertical = 5.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
         TvSpaceScene(
             mode = mode,
             palette = palette,
             active = active,
-            modifier = Modifier.fillMaxWidth().height(32.dp),
+            modifier = Modifier.width(20.dp).height(15.dp),
         )
-        Spacer(Modifier.height(4.dp))
+        Spacer(Modifier.width(5.dp))
         Text(
             mode.label,
             fontSize = (9.5 * fs).sp,
             fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
-            color = if (active || focused) palette.text else palette.text2,
+            color = when {
+                active -> palette.bg
+                focused -> palette.text
+                else -> palette.text2
+            },
             maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
         )
     }
 }

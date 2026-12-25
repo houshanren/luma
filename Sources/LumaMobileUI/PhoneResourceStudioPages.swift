@@ -1,6 +1,7 @@
 #if os(iOS)
 import SwiftUI
 import UIKit
+import Photos
 import LumaDomain
 import LumaMobileKit
 
@@ -25,7 +26,19 @@ enum ResourceTaxonomy {
         "4k超清": "4K",
         "写真集": "写真",
         "精选合集": "合集",
-        "素人系列": "素人"
+        "合辑": "合集",
+        "素人系列": "素人",
+        // 频道词的站点变体：各站很少用完全一样的栏目名，先归一到同一口径再匹配。
+        "福利": "福利姬",
+        "flj": "福利姬",
+        "网黄": "福利姬",
+        "偷拍": "探花",
+        "国产偷拍": "探花",
+        "大赛": "每日大赛",
+        "每日大賽": "每日大赛",
+        "吃瓜爆料": "今日吃瓜",
+        "黑料": "今日吃瓜",
+        "爆料": "今日吃瓜"
     ]
 
     /// 只处理分类标题里真正常见的繁体字，不引入额外依赖。
@@ -52,6 +65,28 @@ enum ResourceTaxonomy {
         if let mapped = synonyms[key] { return mapped }
         if let mapped = synonyms[text] { return mapped }
         return text
+    }
+
+    /// 频道词在各站分类 / 标签里的常见别名：同一个栏目，站点叫法不一样。
+    /// 只参与「找分类」的匹配，不改写分类本身的展示名。
+    static let channelAliases: [String: [String]] = [
+        "福利姬": ["福利", "网黄", "外围"],
+        "探花": ["偷拍", "自拍", "真实自拍"],
+        "每日大赛": ["大赛", "挑战", "比赛"],
+        "今日吃瓜": ["吃瓜", "爆料", "黑料"],
+        "明星AI": ["明星", "AI换脸", "AI"]
+    ]
+
+    /// 一个频道词对应的全部匹配键（自身 + 别名，已归一化）。
+    static func matchKeys(for keyword: String) -> [String] {
+        let key = normalizedTag(keyword)
+        var keys = [key]
+        for alias in channelAliases[key] ?? [] {
+            let normalized = normalizedTag(alias)
+            guard !normalized.isEmpty, !keys.contains(normalized) else { continue }
+            keys.append(normalized)
+        }
+        return keys
     }
 
     /// 首字母：中文走拼音，英文取首字符，其它归到 #。
@@ -200,6 +235,14 @@ struct ResourceGalleryViewer: View {
     @State private var loading = true
     @State private var failed = false
     @State private var chromeVisible = true
+    @State private var saving = false
+    @State private var savingAll = false
+    @State private var saveAllProgress = 0
+    @State private var saved = false
+    @State private var saveFailed = false
+    @State private var toastText: String?
+    @State private var shareImage: UIImage?
+    @State private var showShare = false
 
     var body: some View {
         ZStack {
@@ -230,8 +273,7 @@ struct ResourceGalleryViewer: View {
             } else {
                 TabView(selection: $index) {
                     ForEach(Array(images.enumerated()), id: \.offset) { offset, url in
-                        CatalogArtwork(source: source, urlString: url, aspect: 3.0 / 4.0)
-                            .padding(.horizontal, 8)
+                        GalleryImagePage(source: source, urlString: url)
                             .tag(offset)
                     }
                 }
@@ -240,6 +282,7 @@ struct ResourceGalleryViewer: View {
                 .onTapGesture {
                     withAnimation(.easeOut(duration: 0.18)) { chromeVisible.toggle() }
                 }
+                .task(id: index) { await preloadNeighbors() }
             }
 
             if chromeVisible {
@@ -250,9 +293,30 @@ struct ResourceGalleryViewer: View {
                 }
                 .transition(.opacity)
             }
+
+            if let toastText {
+                Text(toastText)
+                    .font(.system(size: 11.5, weight: .medium))
+                    .foregroundStyle(.white)
+                    .padding(.horizontal, 12)
+                    .frame(height: 30)
+                    .background(.black.opacity(0.62), in: Capsule())
+                    .overlay(Capsule().stroke(.white.opacity(0.12), lineWidth: 0.5))
+                    .frame(maxHeight: .infinity, alignment: .bottom)
+                    .padding(.bottom, 88)
+                    .transition(.opacity)
+            }
         }
         .statusBarHidden(true)
+        .onAppear {
+            // 图集是竖屏内容：从横屏播放器回到资源页时，先把窗口摆正，
+            // 不让查看器以横屏的一帧出现再转回来。
+            Self.lockPortrait()
+        }
         .task { await load() }
+        .sheet(isPresented: $showShare) {
+            ActivitySheet(items: [shareImage].compactMap { $0 })
+        }
     }
 
     private var topBar: some View {
@@ -279,6 +343,52 @@ struct ResourceGalleryViewer: View {
             }
             Spacer(minLength: 0)
             if !images.isEmpty {
+                Button { Task { await prepareShare() } } label: {
+                    Image(systemName: "square.and.arrow.up")
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(.white)
+                        .frame(width: 30, height: 30)
+                        .background(Circle().fill(.white.opacity(0.16)))
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("分享")
+
+                Button { Task { await saveCurrent() } } label: {
+                    Group {
+                        if saving {
+                            ProgressView().controlSize(.mini).tint(.white)
+                        } else {
+                            Image(systemName: saved ? "checkmark" : "arrow.down.to.line")
+                                .font(.system(size: 12, weight: .semibold))
+                                .foregroundStyle(saved ? MobileTokens.Color.gold : .white)
+                        }
+                    }
+                    .frame(width: 30, height: 30)
+                    .background(Circle().fill(.white.opacity(0.16)))
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("保存到相册")
+
+                if images.count > 1 {
+                    Button { Task { await saveAll() } } label: {
+                        Group {
+                            if savingAll {
+                                Text("\(saveAllProgress)/\(images.count)")
+                                    .font(.system(size: 8.5, weight: .bold).monospacedDigit())
+                                    .foregroundStyle(.white)
+                            } else {
+                                Image(systemName: "square.and.arrow.down.on.square")
+                                    .font(.system(size: 12, weight: .semibold))
+                                    .foregroundStyle(.white)
+                            }
+                        }
+                        .frame(width: 30, height: 30)
+                        .background(Circle().fill(.white.opacity(0.16)))
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("保存全部")
+                }
+
                 Text("\(index + 1) / \(images.count)")
                     .font(.system(size: 11, weight: .semibold))
                     .foregroundStyle(.white)
@@ -315,6 +425,12 @@ struct ResourceGalleryViewer: View {
                 }
                 .padding(.horizontal, 14)
             }
+            // 大图左右滑到下一张时，缩略图条跟着走，不会停在上一张。
+            .onChange(of: index) { _, fresh in
+                withAnimation(.easeOut(duration: 0.18)) {
+                    proxy.scrollTo(fresh, anchor: .center)
+                }
+            }
         }
         .padding(.bottom, 18)
     }
@@ -335,6 +451,192 @@ struct ResourceGalleryViewer: View {
         images = list
         failed = images.isEmpty
     }
+
+    // MARK: 保存 / 分享
+
+    private func currentImage() async -> UIImage? {
+        guard images.indices.contains(index) else { return nil }
+        return await MobileArtworkCache.shared.image(for: source, urlString: images[index])
+    }
+
+    private func saveCurrent() async {
+        guard !saving, !savingAll else { return }
+        saving = true
+        saved = false
+        saveFailed = false
+        defer { saving = false }
+        guard let image = await currentImage() else {
+            saveFailed = true
+            toastText = "保存失败，检查相册权限"
+            dismissToastSoon()
+            return
+        }
+        let status = await PHPhotoLibrary.requestAuthorization(for: .addOnly)
+        guard status == .authorized || status == .limited else {
+            saveFailed = true
+            toastText = "保存失败，检查相册权限"
+            dismissToastSoon()
+            return
+        }
+        do {
+            try await PHPhotoLibrary.shared().performChanges {
+                PHAssetChangeRequest.creationRequestForAsset(from: image)
+            }
+            saved = true
+            toastText = "已存到相册"
+            UINotificationFeedbackGenerator().notificationOccurred(.success)
+            dismissToastSoon()
+        } catch {
+            saveFailed = true
+            toastText = "保存失败，检查相册权限"
+            dismissToastSoon()
+        }
+    }
+
+    /// 保存整套图：逐张写入相册，顶部按钮显示进度。
+    private func saveAll() async {
+        guard !saving, !savingAll, !images.isEmpty else { return }
+        savingAll = true
+        saveAllProgress = 0
+        saved = false
+        saveFailed = false
+        toastText = "正在保存 0/\(images.count)"
+        defer {
+            savingAll = false
+            dismissToastSoon()
+        }
+        let status = await PHPhotoLibrary.requestAuthorization(for: .addOnly)
+        guard status == .authorized || status == .limited else {
+            saveFailed = true
+            toastText = "保存失败，检查相册权限"
+            return
+        }
+        var done = 0
+        for url in images {
+            guard let image = await MobileArtworkCache.shared.image(for: source, urlString: url) else { continue }
+            do {
+                try await PHPhotoLibrary.shared().performChanges {
+                    PHAssetChangeRequest.creationRequestForAsset(from: image)
+                }
+                done += 1
+                saveAllProgress = done
+                toastText = "正在保存 \(done)/\(images.count)"
+            } catch {
+                saveFailed = true
+                toastText = "保存中断：已存 \(done) 张"
+                return
+            }
+        }
+        saved = true
+        toastText = "已保存全部 \(done) 张"
+        UINotificationFeedbackGenerator().notificationOccurred(.success)
+    }
+
+    private func prepareShare() async {
+        guard let image = await currentImage() else { return }
+        shareImage = image
+        showShare = true
+    }
+
+    /// 相邻几张提前解一次码，翻页第一帧就是清楚的图。
+    /// 并行预取前后各 3 张：横滑时不会等上一张解完才开始下一张。
+    private func preloadNeighbors() async {
+        guard !images.isEmpty else { return }
+        let targets = [-3, -2, -1, 1, 2, 3]
+            .map { index + $0 }
+            .filter { images.indices.contains($0) }
+        guard !targets.isEmpty else { return }
+        let urls = targets.map { images[$0] }
+        await withTaskGroup(of: Void.self) { group in
+            for url in urls {
+                group.addTask {
+                    _ = await MobileArtworkCache.shared.image(for: source, urlString: url)
+                }
+            }
+        }
+    }
+
+    /// 图集查看器固定竖屏：进来就是竖屏，退出也不把横屏状态带回资源页。
+    /// iPad 允许横屏看大图，这里只收口 iPhone。
+    private static func lockPortrait() {
+        guard UIDevice.current.userInterfaceIdiom == .phone else { return }
+        guard let scene = UIApplication.shared.connectedScenes
+            .compactMap({ $0 as? UIWindowScene })
+            .first(where: { $0.activationState == .foregroundActive }) else { return }
+        scene.requestGeometryUpdate(.iOS(interfaceOrientations: .portrait)) { _ in }
+    }
+
+    private func dismissToastSoon() {
+        Task {
+            try? await Task.sleep(nanoseconds: 1_600_000_000)
+            withAnimation(.easeOut(duration: 0.2)) {
+                saved = false
+                saveFailed = false
+                toastText = nil
+            }
+        }
+    }
+}
+
+/// 原比例看图：竖图直接竖着显示，横图就是横的，不再先套一个 3:4 再换。
+private struct GalleryImagePage: View {
+    let source: CatalogSource
+    let urlString: String
+
+    @State private var image: UIImage?
+    @State private var scale: CGFloat = 1
+    @State private var baseScale: CGFloat = 1
+
+    var body: some View {
+        GeometryReader { _ in
+            ZStack {
+                Color.black
+                if let image {
+                    Image(uiImage: image)
+                        .resizable()
+                        .scaledToFit()
+                        .scaleEffect(scale)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        .animation(.interactiveSpring(response: 0.26, dampingFraction: 0.88), value: scale)
+                        .gesture(
+                            MagnificationGesture()
+                                .onChanged { value in
+                                    scale = min(4, max(1, baseScale * value))
+                                }
+                                .onEnded { _ in
+                                    baseScale = scale
+                                    if scale < 1.02 {
+                                        scale = 1
+                                        baseScale = 1
+                                    }
+                                }
+                        )
+                        .onTapGesture(count: 2) {
+                            withAnimation(.spring(response: 0.3, dampingFraction: 0.86)) {
+                                scale = scale > 1.5 ? 1 : 2.5
+                                baseScale = scale
+                            }
+                        }
+                } else {
+                    ProgressView().tint(.white)
+                }
+            }
+        }
+        .task(id: urlString) {
+            image = await MobileArtworkCache.shared.image(for: source, urlString: urlString)
+        }
+    }
+}
+
+/// 系统分享面板：把当前这张图交给「存储图像 / 存储到文件 / 发给别人」。
+private struct ActivitySheet: UIViewControllerRepresentable {
+    let items: [Any]
+
+    func makeUIViewController(context: Context) -> UIActivityViewController {
+        UIActivityViewController(activityItems: items, applicationActivities: nil)
+    }
+
+    func updateUIViewController(_ controller: UIActivityViewController, context: Context) {}
 }
 
 // MARK: - 06 厂商 / 工作室页
@@ -907,11 +1209,12 @@ struct ResourceCategoryGridSheet: View {
                     switch route {
                     case .detail(let site, let item):
                         MobileCatalogDetailView(source: site, item: item,
-                                                onOpenPerson: { path.append(.person($0)) })
+                                                onOpenPerson: { path.append(.person($0)) },
+                                                scope: .resource)
                     case .person(let name):
-                        MobilePersonPage(name: name, path: $path)
+                        ResourcePersonWorksPage(name: name, path: $path)
                     case .aggregate(let title):
-                        MobileTitleAggregatePage(title: title, path: $path)
+                        MobileTitleAggregatePage(title: title, path: $path, scope: .resource)
                     default:
                         EmptyView()
                     }

@@ -37,14 +37,17 @@ package final class MobileSourceStore {
 
     /// 展示用的源清单：主机在前，本机同名源让位给主机。
     package var catalogSources: [CatalogSource] { merge(local: localCatalogSources,
-                                                host: hostSnapshot?.catalog ?? []) }
+                                                host: hostSnapshot?.catalog ?? [],
+                                                scope: .catalogResource) }
     package var cinemaSources: [CatalogSource] { merge(local: localCinemaSources,
-                                               host: hostSnapshot?.cinema ?? []) }
+                                               host: hostSnapshot?.cinema ?? [],
+                                               scope: .networkCinema) }
     package var television: [TVPlaylist] {
-        let host = hostSnapshot?.television ?? []
         // 主机下发的源只带地址：分享包那种「文本内嵌在本机」的源，主机上往往只有
         // `inline://…` 这样的占位地址。直接让主机那份盖住本机那份，手机会拿到一个
         // 没有播放列表文本的源，拉取时报 unsupported URL。同址时把本机的内嵌文本补回来。
+        let allHost = hostSnapshot?.television ?? []
+        let host = allHost.filter { !isHiddenHost($0.id, .television) }
         var merged: [TVPlaylist] = []
         for var item in host {
             if item.inlinePlaylist?.isEmpty ?? true,
@@ -69,14 +72,49 @@ package final class MobileSourceStore {
             || hostSnapshot.television.contains { $0.id == id }
     }
 
+    /// 按范围判断这条源是否来自主机快照：删除时要决定是删本机文件还是调主机接口。
+    private func hostContains(_ id: UUID, _ scope: SourceTransferScope) -> Bool {
+        guard let snapshot = hostSnapshot else { return false }
+        switch scope {
+        case .catalogResource: return snapshot.catalog.contains { $0.id == id }
+        case .networkCinema: return snapshot.cinema.contains { $0.id == id }
+        case .television: return snapshot.television.contains { $0.id == id }
+        }
+    }
+
+    private func hostKind(_ scope: SourceTransferScope) -> HostSourceKind {
+        switch scope {
+        case .catalogResource: return .catalog
+        case .networkCinema: return .cinema
+        case .television: return .television
+        }
+    }
+
+    /// toast 里的名字：本机副本优先，其次主机快照（要在移除数组之前取）。
+    private func displayName(_ id: UUID, _ scope: SourceTransferScope) -> String? {
+        switch scope {
+        case .catalogResource:
+            return localCatalogSources.first { $0.id == id }?.name
+                ?? hostSnapshot?.catalog.first { $0.id == id }?.name
+        case .networkCinema:
+            return localCinemaSources.first { $0.id == id }?.name
+                ?? hostSnapshot?.cinema.first { $0.id == id }?.name
+        case .television:
+            return localTelevision.first { $0.id == id }?.name
+                ?? hostSnapshot?.television.first { $0.id == id }?.name
+        }
+    }
+
     /// 主机在线时同步一份源清单；离线（或未配对）传 nil，界面立刻只剩本机源。
     package func applyHostSnapshot(_ snapshot: HostSourcesResponse?) {
         hostSnapshot = snapshot
     }
 
-    private func merge(local: [CatalogSource], host: [CatalogSource]) -> [CatalogSource] {
-        let hostKeys = Set(host.map { "\($0.host)|\($0.name)" })
-        let merged = host + local.filter { !hostKeys.contains("\($0.host)|\($0.name)") }
+    private func merge(local: [CatalogSource], host: [CatalogSource],
+                       scope: SourceTransferScope) -> [CatalogSource] {
+        let visibleHost = host.filter { !isHiddenHost($0.id, scope) }
+        let hostKeys = Set(visibleHost.map { "\($0.host)|\($0.name)" })
+        let merged = visibleHost + local.filter { !hostKeys.contains("\($0.host)|\($0.name)") }
         guard !refreshedCookies.isEmpty else { return merged }
         return merged.map { source in
             guard let fresh = refreshedCookies[source.id] else { return source }
@@ -87,7 +125,25 @@ package final class MobileSourceStore {
         }
     }
 
+    private func hiddenKey(_ id: UUID, _ scope: SourceTransferScope) -> String {
+        "\(scope.rawValue):\(id.uuidString)"
+    }
+
+    private func isHiddenHost(_ id: UUID, _ scope: SourceTransferScope) -> Bool {
+        hiddenHostKeys.contains(hiddenKey(id, scope))
+    }
+
+    private func hideHostSource(_ id: UUID, _ scope: SourceTransferScope) {
+        hiddenHostKeys.insert(hiddenKey(id, scope))
+        UserDefaults.standard.set(Array(hiddenHostKeys).sorted(), forKey: Self.hiddenHostKey)
+    }
+
     private var loaded = false
+
+    /// 「主机上还在、但本机不想再看到」的源：主机离线或版本太旧时删不掉主机那份，
+    /// 先在本机记一条墓碑，重连 / 重启后也不会又冒出来。格式「scope:uuid」。
+    private static let hiddenHostKey = "luma.mobile.hiddenHostSources.v1"
+    private var hiddenHostKeys: Set<String> = []
 
     private var archiveURL: URL {
         let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
@@ -100,6 +156,7 @@ package final class MobileSourceStore {
     }
 
     init() {
+        hiddenHostKeys = Set(UserDefaults.standard.stringArray(forKey: Self.hiddenHostKey) ?? [])
         reload()
     }
 
@@ -336,14 +393,31 @@ package final class MobileSourceStore {
         persist()
     }
 
-    package func remove(sourceID: UUID, scope: SourceTransferScope) {
-        switch scope {
-        case .catalogResource: localCatalogSources.removeAll { $0.id == sourceID }
-        case .networkCinema: localCinemaSources.removeAll { $0.id == sourceID }
-        case .television: localTelevision.removeAll { $0.id == sourceID }
+    /// 删除一条源：本机导入的直接落盘；主机下发的先真调主机接口删掉（Mac 同步消失）。
+    /// 主机离线或版本太旧删不动主机那份时，退回「本机隐藏」并如实说明没有同步。
+    /// 返回给界面 toast 的一句话。
+    @discardableResult
+    package func remove(sourceID: UUID, scope: SourceTransferScope) async -> String {
+        let name = displayName(sourceID, scope) ?? "\(scope.title)源"
+        let livesOnHost = hostContains(sourceID, scope)
+        localCatalogSources.removeAll { $0.id == sourceID }
+        localCinemaSources.removeAll { $0.id == sourceID }
+        localTelevision.removeAll { $0.id == sourceID }
+
+        var message = "已删除 \(name)"
+        if livesOnHost {
+            do {
+                guard let host = MobileHostModel.active else { throw CancellationError() }
+                try await host.deleteHostSource(kind: hostKind(scope), id: sourceID)
+                message = "已删除 \(name) · Mac 上的源同步移除"
+            } catch {
+                hideHostSource(sourceID, scope)
+                message = "已从本机移除 \(name) · Mac 未同步"
+            }
         }
-        lastMessage = "已删除 \(scope.title) 源"
+        lastMessage = message
         persist()
+        return message
     }
 
     package func setEnabled(_ enabled: Bool, playlistID: UUID) {

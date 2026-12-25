@@ -1,10 +1,13 @@
 package ai.luma.android.mobile
 
 import android.content.Context
+import android.net.Uri
 import android.os.Build
+import android.provider.OpenableColumns
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.glance.appwidget.updateAll
 import ai.luma.android.core.CloudAccount
 import ai.luma.android.core.CloudStore
 import ai.luma.android.core.ClientPrefs
@@ -19,14 +22,19 @@ import ai.luma.android.core.HostTVPlaylist
 import ai.luma.android.core.LocalAsset
 import ai.luma.android.core.LocalGallery
 import ai.luma.android.core.LocalSourceStore
+import ai.luma.android.core.LocalVision
 import ai.luma.android.core.SkillCodeClient
 import ai.luma.android.core.SkillCodeException
 import ai.luma.android.core.SkillHistoryEntry
 import ai.luma.android.core.TrailEntry
 import ai.luma.android.core.TrailEpisode
 import ai.luma.android.core.TrailStore
+import ai.luma.android.core.TrashStore
 import ai.luma.android.core.UploadStore
 import ai.luma.android.core.Uploader
+import ai.luma.android.core.VisionSnapshot
+import ai.luma.android.core.WidgetSnapshot
+import ai.luma.android.core.WidgetSnapshotStore
 import ai.luma.android.core.installSkill
 import ai.luma.contract.HostAssetSummary
 import ai.luma.contract.HostInfoResponse
@@ -104,6 +112,8 @@ class LumaApp(context: Context) {
     val session = HostSession(this.context, DeviceKind.AndroidPhone,
         (Build.MODEL ?: "Android").ifBlank { "Android 手机" })
     val gallery = LocalGallery(this.context)
+    /// 端侧识别：人脸数量 / 地点 / 关键词，全部在这台手机上算，结果落在 SharedPreferences。
+    val vision = LocalVision(this.context)
     val prefs = AppearancePrefs(this.context)
     val clientPrefs = ClientPrefs(this.context)
     val discovery = HostDiscovery(this.context)
@@ -112,6 +122,12 @@ class LumaApp(context: Context) {
     private val trailStore = TrailStore(this.context)
     private val uploadStore = UploadStore(this.context)
     private val cloudStore = CloudStore(this.context)
+    private val widgetStore = WidgetSnapshotStore(this.context)
+    /// 小组件只读这份轻量快照：主机名、图库数量、最近在看。
+    var widgetSnapshot by mutableStateOf(widgetStore.read())
+        private set
+    /// 应用内回收站：删除本机照片只在这里记一笔，系统相册里的原文件保持不动。
+    private val trashStore = TrashStore(this.context)
     var localSources by mutableStateOf(localSourceStore.payload)
         private set
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
@@ -133,15 +149,68 @@ class LumaApp(context: Context) {
         private set
     var sources by mutableStateOf<HostSourcesPayload?>(null)
         private set
+    /// 影院源本地覆盖（启停 / 删除 / 测速 / 冷却）与变更计数：
+    /// 管理页改完 `bumpCinemaSources()`，影院页的列表随之重算。
+    val cinemaSourcePrefs = CinemaSourcePrefs(this.context)
+    var cinemaSourceVersion by mutableStateOf(0)
+        private set
+    var globalSearchOpen by mutableStateOf(false)
+    /// 全局搜索交给别的页签继续展示：影院 / 图库消费一次后清空。
+    var pendingCinemaQuery by mutableStateOf<String?>(null)
+    var pendingLibraryQuery by mutableStateOf<String?>(null)
     var localAssets by mutableStateOf<List<LocalAsset>>(emptyList())
         private set
     var localReady by mutableStateOf(false)
+        private set
+    /// 最近删除里的条目：界面读这一份，恢复 / 清空后立刻刷新。
+    var trashItems by mutableStateOf(trashStore.all())
         private set
 
     var toastMessage by mutableStateOf<String?>(null)
         private set
 
     var showPairing by mutableStateOf(false)
+
+    // MARK: - 图库：收藏、已回传、AI 助手
+
+    /// 收藏：与 iOS 一样先只存在本机；主机条目的 `isFavorite` 作为初始值一起显示。
+    var favorites by mutableStateOf(prefs.favorites)
+        private set
+
+    /// 已回传的本机资产 id：网格左下角画云勾，和 iOS 的「已回传云勾」对齐。
+    var syncedLocalIDs by mutableStateOf(uploadStore.ledger().keys)
+        private set
+
+    var assistantOpen by mutableStateOf(false)
+        private set
+    var assistantSeed by mutableStateOf<String?>(null)
+        private set
+    var assistantContext by mutableStateOf("图库")
+        private set
+
+    fun openAssistant(context: String = assistantContext, seed: String? = null) {
+        assistantContext = context
+        assistantSeed = seed
+        assistantOpen = true
+    }
+
+    fun closeAssistant() {
+        assistantOpen = false
+        assistantSeed = null
+    }
+
+    fun isFavorite(key: String): Boolean = key in favorites
+
+    fun toggleFavorite(key: String) {
+        favorites = if (key in favorites) favorites - key else favorites + key
+        prefs.favorites = favorites
+    }
+
+    fun isSynced(localID: Long): Boolean = localID.toString() in syncedLocalIDs
+
+    private fun refreshSyncedIDs() {
+        syncedLocalIDs = uploadStore.ledger().keys
+    }
 
     /// 全屏查看 / 播放时把底部栏藏起来：iOS 用 fullScreenCover 盖住根视图，
     /// Compose 这边由页面主动置位，根视图据此收掉胶囊栏与渐隐。
@@ -165,7 +234,40 @@ class LumaApp(context: Context) {
     private var lastSyncedAt = 0L
 
     fun start() {
+        // 启动时清掉过期记录；只丢回收站里的记录，不碰系统相册。
+        trashStore.prune()
+        trashItems = trashStore.all()
+        widgetSnapshot = widgetStore.read()
         if (session.isPaired) refresh() else stage = HostStage.Unpaired
+        refreshSyncedIDs()
+    }
+
+    private var widgetSyncedAt = 0L
+
+    /// 小组件刷新：失败静默；播放进度每 2 秒落一次，这里做 15 秒节流。
+    private fun syncWidget(force: Boolean = false) {
+        val now = System.currentTimeMillis()
+        if (!force && now - widgetSyncedAt < 15_000) return
+        widgetSyncedAt = now
+        scope.launch { runCatching { LumaWidget().updateAll(context) } }
+    }
+
+    private var autoUploadTried = false
+
+    /// 与 iOS `autoStart` 对齐：连上主机、开着自动回传、且在 Wi-Fi（若仅 Wi-Fi）时，
+    /// 进图库后静默开始回传；失败不打断首屏，结果只写进「我的 › 相册回传」。
+    fun maybeAutoUpload() {
+        if (autoUploadTried || !session.isPaired || !clientPrefs.autoUpload) return
+        if (clientPrefs.wifiOnlyUpload && !Uploader.isWiFi(context)) return
+        autoUploadTried = true
+        scope.launch {
+            if (!localReady) {
+                localAssets = loadVisibleLocal()
+                localReady = true
+            }
+            if (uploadStore.pendingAssets(localAssets).isEmpty()) return@launch
+            startUpload()
+        }
     }
 
     fun changeAppearance(mode: AppearanceMode) {
@@ -225,6 +327,8 @@ class LumaApp(context: Context) {
                     if (page != null) {
                         assets = page.items
                         total = page.total
+                        widgetSnapshot = widgetStore.updateLibrary(fresh?.hostName, page.total)
+                        syncWidget(force = true)
                     }
                     online = true
                     stage = HostStage.Ready
@@ -279,13 +383,122 @@ class LumaApp(context: Context) {
     /// 本机相册：授权后读 MediaStore；没授权就先把空列表亮出来，不阻塞首屏。
     fun loadLocal() {
         scope.launch {
-            localAssets = gallery.load()
+            localAssets = loadVisibleLocal()
             localReady = true
         }
     }
 
     fun requestLocalReload() {
-        scope.launch { localAssets = gallery.load() }
+        scope.launch { localAssets = loadVisibleLocal() }
+    }
+
+    /// 读本机相册并剔除回收站里的条目：上传队列、回传扫描与端侧索引都只看还在图库里的照片。
+    private suspend fun loadVisibleLocal(): List<LocalAsset> {
+        val hidden = trashStore.all().map { it.id }.toSet()
+        return gallery.load().filterNot { it.id in hidden }
+    }
+
+    /// 删除本机照片：从拾光图库移到应用内回收站，系统相册里的原文件保持不动。
+    fun moveToTrash(asset: LocalAsset) {
+        trashStore.add(asset)
+        localAssets = localAssets.filterNot { it.id == asset.id }
+        trashItems = trashStore.all()
+        showToast("已移入最近删除 · 可在图库菜单恢复")
+    }
+
+    /// 从回收站恢复：删掉记录后重新读一遍本机相册，条目立刻回到图库。
+    fun restoreFromTrash(id: Long) {
+        trashStore.restore(id)
+        trashItems = trashStore.all()
+        requestLocalReload()
+        showToast("已恢复到图库")
+    }
+
+    fun clearTrash() {
+        trashStore.clear()
+        trashItems = trashStore.all()
+        showToast("回收站已清空")
+    }
+
+    // MARK: - 端侧识别：人物 / 地点 / 关键词
+
+    /// 最近一次索引的结果：精选集的分类磁贴、聚合导轨与识别页都读这一份。
+    var visionSnapshot by mutableStateOf<VisionSnapshot?>(null)
+        private set
+
+    /// 索引是否在跑：界面据此显示「本机识别 x/y」与细进度条，也用来避免重复开跑。
+    var visionWorking by mutableStateOf(false)
+        private set
+
+    /// 实时进度 (已分析, 总数)：索引从 IO 线程回调，专门留给进度行用。
+    var visionProgress by mutableStateOf(0 to 0)
+        private set
+
+    /// 进精选集时调用：后台把没分析过的图片过一遍；已经在跑就直接忽略。
+    fun refreshVision() {
+        if (visionWorking) return
+        visionWorking = true
+        scope.launch {
+            try {
+                if (localAssets.isEmpty() && !localReady) {
+                    // 等同 loadLocal，但这里要等照片读出来再开始索引。
+                    localAssets = loadVisibleLocal()
+                    localReady = true
+                }
+                visionSnapshot = vision.indexOnce(localAssets) { done, total ->
+                    visionProgress = done to total
+                }
+            } catch (error: kotlinx.coroutines.CancellationException) {
+                // 协程取消原样抛出，缓存里已经算过的部分下次直接复用。
+                throw error
+            } catch (error: Exception) {
+                // 读图失败就保留上一份快照，界面继续显示旧数字。
+            } finally {
+                visionWorking = false
+            }
+        }
+    }
+
+    /// 系统分享入库：与 iOS 的 Share Extension 对齐，收到图片 / 视频后直接回传主机。
+    fun importShared(uri: Uri) {
+        val endpoint = session.endpoint
+        val token = session.token
+        if (endpoint == null || token == null) {
+            showToast("先连接主机 · 分享的内容需要回传到 Mac")
+            return
+        }
+        scope.launch {
+            val resolver = context.contentResolver
+            val type = runCatching { resolver.getType(uri) }.getOrNull().orEmpty()
+            val isVideo = type.startsWith("video")
+            val name = runCatching {
+                resolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
+                    if (cursor.moveToFirst()) cursor.getString(0) else null
+                }
+            }.getOrNull() ?: "分享的${if (isVideo) "视频" else "照片"}"
+            val asset = LocalAsset(
+                id = 0,
+                uri = uri,
+                name = name,
+                capturedAtMs = System.currentTimeMillis(),
+                isVideo = isVideo,
+                durationMs = 0,
+                width = 0,
+                height = 0,
+                bucketID = -1,
+                bucketName = "分享",
+            )
+            showToast("正在回传 · $name")
+            try {
+                val result = kotlinx.coroutines.withContext(Dispatchers.IO) {
+                    Uploader.import(context, endpoint, token, asset)
+                }
+                showToast(if (result.duplicate) "已在主机图库中" else "已加入主机图库")
+                refresh()
+            } catch (error: Exception) {
+                showToast("分享入库失败 · ${error.message ?: "网络中断"}")
+            }
+        }
     }
 
     fun hostThumbURL(id: String, pixel: Int = 320): String? = session.thumbURL(id, pixel)
@@ -298,7 +511,33 @@ class LumaApp(context: Context) {
         get() = sources?.television.orEmpty() + localSources.television
 
     val cinemaSources: List<ai.luma.android.core.HostCatalogSource>
+        get() {
+            // 读一次版本号：管理页启停 / 删除 / 冷却变化后，影院页能立刻重算。
+            @Suppress("UNUSED_VARIABLE") val version = cinemaSourceVersion
+            return allCinemaSources.filter { source ->
+                val key = cinemaSourcePrefs.key(source.id, source.baseURL)
+                source.isEnabled &&
+                    !cinemaSourcePrefs.isDisabled(key) &&
+                    !cinemaSourcePrefs.isRemoved(key) &&
+                    !cinemaSourcePrefs.isCoolingDown(key)
+            }
+        }
+
+    /// 未经启停 / 冷却过滤的影院源全集：空态要能分清「一个源都没有」和「源都在冷却」。
+    val allCinemaSources: List<ai.luma.android.core.HostCatalogSource>
         get() = sources?.cinema.orEmpty() + localSources.cinema
+
+    fun bumpCinemaSources() {
+        cinemaSourceVersion += 1
+    }
+
+    fun openGlobalSearch() {
+        globalSearchOpen = true
+    }
+
+    fun closeGlobalSearch() {
+        globalSearchOpen = false
+    }
 
     val catalogSources: List<ai.luma.android.core.HostCatalogSource>
         get() = sources?.catalog.orEmpty() + localSources.catalog
@@ -543,6 +782,18 @@ class LumaApp(context: Context) {
 
     fun recordTrail(request: PlayRequest, positionMs: Long, durationMs: Long) {
         val episode = request.currentEpisode
+        val percent = if (durationMs > 0) {
+            ((positionMs.coerceAtLeast(0) * 100) / durationMs).toInt().coerceIn(0, 100)
+        } else {
+            0
+        }
+        widgetSnapshot = widgetStore.updateTrail(
+            title = request.title,
+            subtitle = request.channelName ?: episode?.title ?: request.subtitle,
+            progress = percent,
+            kind = request.kind,
+        )
+        syncWidget()
         trailStore.record(
             TrailEntry(
                 key = request.progressKey ?: request.url,
@@ -608,7 +859,7 @@ class LumaApp(context: Context) {
     fun scanUploads() {
         scope.launch {
             if (!localReady) {
-                localAssets = gallery.load()
+                localAssets = loadVisibleLocal()
                 localReady = true
             }
             uploadItems = uploadStore.pendingAssets(localAssets).map { UploadItem(it) }
@@ -633,7 +884,7 @@ class LumaApp(context: Context) {
         uploadMessage = null
         uploadJob = scope.launch {
             if (!localReady) {
-                localAssets = gallery.load()
+                localAssets = loadVisibleLocal()
                 localReady = true
             }
             val pending = uploadStore.pendingAssets(localAssets)
@@ -654,6 +905,7 @@ class LumaApp(context: Context) {
                         Uploader.import(context, endpoint, token, item)
                     }
                     uploadStore.mark(item.id.toString(), result.assetID)
+                    refreshSyncedIDs()
                     uploadItems = uploadItems.map {
                         if (it.asset.id == item.id) {
                             it.copy(phase = if (result.duplicate) "duplicate" else "done")
@@ -730,4 +982,36 @@ class AppearancePrefs(context: Context) {
     var showAssistantOrb: Boolean
         get() = prefs.getBoolean("assistant.orb", false)
         set(value) = prefs.edit().putBoolean("assistant.orb", value).apply()
+
+    /// 图库收藏（端上）：key 为 `host:<id>` / `local:<id>`。
+    var favorites: Set<String>
+        get() = prefs.getStringSet("library.favorites", emptySet()) ?: emptySet()
+        set(value) = prefs.edit().putStringSet("library.favorites", value).apply()
+
+    /// 搜索历史：按行拼在一条字符串里，保留顺序。
+    fun searchHistory(): List<String> =
+        (prefs.getString("library.searchHistory", "") ?: "")
+            .split("\n")
+            .map { it.trim() }
+            .filter { it.isNotEmpty() }
+
+    fun recordSearch(term: String) {
+        val text = term.trim()
+        if (text.isEmpty()) return
+        val next = (listOf(text) + searchHistory().filterNot { it.equals(text, ignoreCase = true) })
+            .take(20)
+        prefs.edit().putString("library.searchHistory", next.joinToString("\n")).apply()
+    }
+
+    fun clearSearchHistory() {
+        prefs.edit().remove("library.searchHistory").apply()
+    }
+
+    var orbDX: Float
+        get() = prefs.getFloat("assistant.orb.dx", 0f)
+        set(value) = prefs.edit().putFloat("assistant.orb.dx", value).apply()
+
+    var orbDY: Float
+        get() = prefs.getFloat("assistant.orb.dy", 0f)
+        set(value) = prefs.edit().putFloat("assistant.orb.dy", value).apply()
 }

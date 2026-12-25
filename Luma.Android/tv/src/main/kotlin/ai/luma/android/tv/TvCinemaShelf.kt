@@ -153,6 +153,9 @@ internal fun TvCinemaShelf(
     topInset: androidx.compose.ui.unit.Dp = 0.dp,
     /// 每 +1 让详情页把焦点抢回去：详情页上关掉「我的」后顶栏（头像）不在屏上，无处还焦点。
     detailRefocus: Int = 0,
+    /// 详情退到空栈时问一句：是不是从搜索点进来的（要回搜索页）。
+    /// 回搜索时内容区不能再抢焦点，否则会和搜索页同时要焦点。
+    onDetailClosed: () -> Boolean = { false },
 ) {
     val palette = LocalTvPalette.current
     val context = LocalContext.current
@@ -253,8 +256,17 @@ internal fun TvCinemaShelf(
     var chartsSettled by remember(channel) { mutableStateOf(charts.isNotEmpty()) }
     /// 结构锁：第一次完整渲染时的块清单。之后只允许同 key 的块换内容，不再增删改序。
     var lockedBlocks by remember(channel) { mutableStateOf(TvCinemaMemory.blocks(channel)) }
-    /// 行尾「查看全部」：为 true 时把这个栏目从杂志页切回整页海报栅格（可翻页）。
-    var browseAll by remember(channel) { mutableStateOf(false) }
+    /// 行尾「查看全部」：非空时盖住杂志页，整页铺这一行能匹配到的完整条目，返回键退出。
+    /// 数据先用手上已有的片池铺满（不闪骨架、不再整站重抓），滚动到底再顺带补下一页。
+    var seeAllRow by remember(channel) { mutableStateOf<CinemaSeeAllRow?>(null) }
+    var seeAllCards by remember(channel) { mutableStateOf<List<CinemaCard>>(emptyList()) }
+    val seeAllCursor = remember(channel) { CinemaGridCursor() }
+    /// 「查看全部」翻页：推荐页的行来自源站首页首屏，只有继续翻源站首页才会真的变长。
+    /// 翻到的片单独放一份，不并进栏目的 `cards`——否则顶栏角标会跟着被撑大。
+    var seeAllExtra by remember(channel) { mutableStateOf<List<CinemaCard>>(emptyList()) }
+    var seeAllPage by remember(channel) { mutableIntStateOf(1) }
+    var seeAllLoading by remember(channel) { mutableStateOf(false) }
+    var seeAllEnd by remember(channel) { mutableStateOf(false) }
     var loading by remember(channel) { mutableStateOf(home == null && cards.isEmpty()) }
     /// 骨架屏晚 250ms 再出现：磁盘缓存 / 首条源常常在这之前就回来了，
     /// 先闪一下全屏骨架 + 胶片轮再换成海报，是最难看的那种「假加载」。
@@ -296,6 +308,94 @@ internal fun TvCinemaShelf(
     // 光标要是只记在内容区内部，返回后就会掉回第一张。按栏目各记一份。
     val mosaicCursor = remember(channel) { CinemaMosaicCursor() }
     val gridCursor = remember(channel) { CinemaGridCursor() }
+    /// 整页榜单（榜单行尾「查看全部」）：非空时盖住杂志页，返回键退出。
+    var chartOpen by remember(channel) { mutableStateOf<CinemaChart?>(null) }
+    val chartCursor = remember(channel) { CinemaGridCursor() }
+
+    // 冷启动落点：上次退出时正停在某部片的详情页，重启后直接回到这一页。
+    // 只恢复一次；spotReady 之前不许写回 —— 首次组合的 routes 还是空栈，
+    // 先写回就会把「上次在看的那部片」擦掉。
+    var spotReady by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        if (!spotReady) {
+            val spot = cacheStore.loadSpot()
+            when {
+                spot == null -> Unit
+                // 栏目对不上（换过形态 / 手动改过栏目）：这条落点已经不作数，清掉。
+                spot.section != section.name -> cacheStore.clearSpot()
+                else -> routes = listOf(TvCinemaRoute.Detail(spot.card))
+            }
+            spotReady = true
+        }
+    }
+    // 详情栈一变就落盘：栈底那部片就是「上次在看的那部」；退回片单（栈空）就清掉，
+    // 下次才真的落回片单与那张海报，而不是又打开一部老片。
+    LaunchedEffect(routes, spotReady, section) {
+        if (!spotReady) return@LaunchedEffect
+        val root = routes.filterIsInstance<TvCinemaRoute.Detail>().firstOrNull()?.card
+        if (root == null) {
+            cacheStore.clearSpot()
+        } else {
+            cacheStore.saveSpot(section.name, root)
+            // 栏目也随手落一次：原来只靠 ON_STOP 写，「确定退出」会在 300ms 后杀进程，可能漏。
+            prefs.cinemaSection = section.name
+        }
+    }
+
+    // 栏目光标落盘：关机 / 强杀后重启，落回上次停的那一张，而不是第一张。
+    // 栅格存「序号|卡片 key」：片单刷新后 key 还在就按 key 定位，片没了才退回序号。
+    var gridSpotApplied by remember(channel) { mutableStateOf(false) }
+    LaunchedEffect(channel, cards.size) {
+        if (gridSpotApplied || cards.isEmpty()) return@LaunchedEffect
+        val saved = prefs.cinemaCursor("grid.${channel.name}")
+        if (saved.isNotBlank()) {
+            val index = saved.substringBefore('|').toIntOrNull() ?: 0
+            val key = saved.substringAfter('|', "")
+            val byKey = if (key.isBlank()) -1 else cards.indexOfFirst { it.key == key }
+            gridCursor.indexState.intValue =
+                (if (byKey >= 0) byKey else index).coerceIn(0, cards.lastIndex)
+        }
+        gridSpotApplied = true
+    }
+    // 光标停稳 500ms 再写：方向键连按时不逐格写盘，也不让首帧的空片单覆盖已存记录。
+    LaunchedEffect(channel, gridCursor.indexState.intValue, cards.size, gridSpotApplied) {
+        if (!gridSpotApplied || cards.isEmpty()) return@LaunchedEffect
+        delay(500)
+        val index = gridCursor.indexState.intValue.coerceIn(0, cards.lastIndex)
+        prefs.saveCinemaCursor("grid.${channel.name}", "$index|${cards.getOrNull(index)?.key.orEmpty()}")
+    }
+    // 杂志页光标：串存「块|块内序号|周历第几天|主推轮换序号」，各栏目一份。
+    LaunchedEffect(channel) {
+        val saved = prefs.cinemaCursor("mosaic.${channel.name}")
+        if (saved.isNotBlank()) {
+            val parts = saved.split(',')
+            parts.getOrNull(0)?.toIntOrNull()?.let { mosaicCursor.rowState.intValue = it.coerceAtLeast(0) }
+            parts.getOrNull(1)?.toIntOrNull()?.let { mosaicCursor.colState.intValue = it.coerceAtLeast(0) }
+            parts.getOrNull(2)?.toIntOrNull()?.let { mosaicCursor.dayState.intValue = it.coerceAtLeast(0) }
+            parts.getOrNull(3)?.toIntOrNull()?.let { mosaicCursor.turnState.intValue = it.coerceAtLeast(0) }
+        }
+    }
+    LaunchedEffect(
+        channel,
+        home != null,
+        mosaicCursor.rowState.intValue,
+        mosaicCursor.colState.intValue,
+        mosaicCursor.dayState.intValue,
+        mosaicCursor.turnState.intValue,
+    ) {
+        if (home == null) return@LaunchedEffect
+        delay(500)
+        prefs.saveCinemaCursor(
+            "mosaic.${channel.name}",
+            listOf(
+                mosaicCursor.rowState.intValue,
+                mosaicCursor.colState.intValue,
+                mosaicCursor.dayState.intValue,
+                mosaicCursor.turnState.intValue,
+            ).joinToString(","),
+        )
+    }
+
     var reload by remember { mutableIntStateOf(0) }
     // 每个栏目各自记住自己的筛选；「套用到全部」只同步地区 / 年份 / 排序。
     // 落盘：关掉 App 再回来，筛选还在（混存的一部分）。
@@ -325,8 +425,8 @@ internal fun TvCinemaShelf(
     var filterProbed by remember(channel, filter) { mutableStateOf(false) }
 
     /// 带筛选的补齐：筛选结果天生薄（电影单页命中只有 3–7%），首屏十来部是常态。
-    /// 按页往后推，只并进当前屏幕，不写内存 / 磁盘缓存——那份缓存是「整栏未筛选」的，
-    /// 写进去下次进这一栏就会把别的地区混回来。
+    /// 按页往后推，补回来的页并进当前屏幕、同时记进「这一份筛选」的内存缓存
+    /// （键里带筛选，不会把别的地区混进整栏片单）。
     fun fillFiltered(target: CinemaChannel, filter: CinemaFilter) {
         if (target == CinemaChannel.Recommend) return
         val key = "flt:${target.name}:${filter.hashCode()}"
@@ -347,7 +447,11 @@ internal fun TvCinemaShelf(
                         if (dry >= 2) break
                     } else {
                         dry = 0
-                        if (activeChannel.value == target) cards = mergeCards(more, cards)
+                        if (activeChannel.value == target) {
+                            cards = mergeCards(more, cards)
+                            // 补齐补回来的页也写进这份筛选的缓存：下次切回来不用再重拉。
+                            TvCinemaMemory.putFiltered(filterKeyOf(target, filter), cards)
+                        }
                     }
                     if (activeChannel.value == target && cards.size >= FILTER_FILL_ENOUGH) break
                     at++
@@ -432,34 +536,37 @@ internal fun TvCinemaShelf(
         // 不让它停在「只拉了一半源」的半截状态。
         var settled = false
         try {
+        // 这份筛选（含「全部」）的缓存键：切回来先铺它，再后台静默换新。
+        val filterKey = filterKeyOf(channel, filter)
+        val userReload = reload > lastReloadSeen
         // 筛选变了：片单是「筛选结果」，不能和上一次的结果做并集，
         // 否则换了地区之后旧地区的内容还留在各栏里。
         var filterChanged = false
         if (filter != lastFilterSeen) {
             filterChanged = true
             lastFilterSeen = filter
-            if (cards.isNotEmpty()) cards = emptyList()
             if (lockedBlocks.isNotEmpty()) lockedBlocks = emptyList()
             TvCinemaMemory.putBlocks(channel, emptyList())
             TvCinemaMemory.resetFill("ch:${channel.name}")
         }
-        // 进来就带着筛选（上次留下的）：内存 / 磁盘那份是「整栏未筛选」的片单，
-        // 铺出来会把别的地区混进周历与各栏，先清掉只留这次的筛选结果。
-        if (!filter.isDefault && !filterChanged) {
-            lastFilterSeen = filter
-            if (cards.isNotEmpty()) cards = emptyList()
-            if (lockedBlocks.isNotEmpty()) {
-                lockedBlocks = emptyList()
-                TvCinemaMemory.putBlocks(channel, emptyList())
-            }
-        }
-        // 新鲜度闸门：刚拉过的栏目直接复用内存里的片单，不再每次切回来都重新全量撞源。
-        // 显式重拉（reload）、站点分类、非默认筛选才强制走网络。
-        val forced = reload > lastReloadSeen || siteType != null || !filter.isDefault
-        if (reload > lastReloadSeen) {
+        if (userReload) {
             lastReloadSeen = reload
             // 用户明确点了「重试」：补齐进度清零，重新从第 2 页补一遍。
             TvCinemaMemory.resetFill("ch:${channel.name}")
+        }
+        // 缓存优先：这份筛选上次拉过就把那份片单直接铺上。
+        // 以前带筛选进来会先把 cards 清空，于是每次切栏目都变成「第一次」，
+        // 白等一轮网络、再闪一次骨架屏。
+        val cachedFiltered = if (channel == CinemaChannel.Recommend) {
+            emptyList()
+        } else {
+            TvCinemaMemory.filtered(filterKey)
+        }
+        if (channel != CinemaChannel.Recommend && !filter.isDefault) {
+            // 这份筛选有缓存就铺它；没有（第一次切到这个筛选组合）就先留着内存里这一栏的片单，
+            // 等网络回来整批替换——比先清空、再对着骨架等一轮丝滑得多。
+            // 只有用户当场改了筛选才清空：那是另一批片，铺旧的会指错。
+            if (cachedFiltered.isNotEmpty() || filterChanged) cards = cachedFiltered
         }
         val type = siteType
         if (type != null) {
@@ -492,7 +599,15 @@ internal fun TvCinemaShelf(
             settled = true
             return@LaunchedEffect
         }
-        if (!forced && TvCinemaMemory.isFresh(channel) && (home != null || cards.isNotEmpty())) {
+        // 带筛选：这份筛选刚拉过、缓存还在，就直接复用，不再撞一轮源。
+        if (!userReload && !filter.isDefault && cachedFiltered.isNotEmpty() &&
+            TvCinemaMemory.isFilteredFresh(filterKey)
+        ) {
+            loading = false
+            return@LaunchedEffect
+        }
+        // 新鲜度闸门（未筛选的整栏）：刚拉过的栏目直接复用内存里的片单。
+        if (!userReload && filter.isDefault && TvCinemaMemory.isFresh(channel) && (home != null || cards.isNotEmpty())) {
             loading = false
             return@LaunchedEffect
         }
@@ -555,6 +670,10 @@ internal fun TvCinemaShelf(
         // 只有网络这一轮成功才记新鲜度；失败保留旧时间，下次切回来会重试。
         if (result.isSuccess) {
             TvCinemaMemory.markFetched(channel)
+            // 这份筛选的结果留一份：下次切回同一栏目同一筛选先铺它，不再等网络。
+            if (!filter.isDefault && channel != CinemaChannel.Recommend && cards.isNotEmpty()) {
+                TvCinemaMemory.putFiltered(filterKey, cards)
+            }
             // 首屏铺好后在后台把这一栏补齐：协程不随切 tab 取消，慢慢拉完。
             // 带筛选也要补：冷门地区首屏只有个位数，不补就真的到底了。
             if (siteType == null) {
@@ -567,6 +686,43 @@ internal fun TvCinemaShelf(
             // 被取消（切走 / 重拉）才需要接手；正常结束的补齐已经在上面启动了。
             if (!settled && siteType == null) {
                 if (filter.isDefault) fillChannel(channel) else fillFiltered(channel, filter)
+            }
+        }
+    }
+
+    // 相邻栏目预取：这一栏铺好之后，顺手把右边下一个栏目（「推荐 → 电影 → 电视剧 …」）
+    // 的首屏拉进内存。用户按 → 切过去时第一帧就有海报，不用等一轮网络。
+    // 只铺内存、不记新鲜度：真切过去仍然会静默刷新，拿到的还是新内容。
+    LaunchedEffect(channel, loading, cards.isNotEmpty(), siteType, tabs) {
+        if (loading || cards.isEmpty() || siteType != null) return@LaunchedEffect
+        val order = tabs.map { it.toCinemaChannel() }.distinct()
+        val at = order.indexOf(channel)
+        val next = order.getOrNull(at + 1) ?: return@LaunchedEffect
+        if (next == CinemaChannel.Recommend || next == channel) return@LaunchedEffect
+        // 必须用「那一栏自己的筛选」预取（规则和 `filter` 的初始化完全一致）。
+        // 用不带筛选的片单，切过去会先摆一屏别的地区的内容，等网络回来再整屏换掉——那才是最刺眼的割裂。
+        val nextFilter = channelFilters[next] ?: globalFilter.copy(type = null).let { base ->
+            if (next.regionCapable && base.area == null) base.copy(area = DEFAULT_REGION) else base
+        }
+        val key = filterKeyOf(next, nextFilter)
+        if (nextFilter.isDefault) {
+            if (TvCinemaMemory.cards(next).isNotEmpty() || TvCinemaMemory.isFresh(next)) return@LaunchedEffect
+        } else if (TvCinemaMemory.filtered(key).isNotEmpty()) {
+            return@LaunchedEffect
+        }
+        fillScope.launch {
+            val warm = runCatching {
+                repo.channelPage(next, 1, nextFilter, background = true)
+            }.getOrDefault(emptyList())
+            if (warm.isEmpty()) return@launch
+            if (nextFilter.isDefault) {
+                if (TvCinemaMemory.cards(next).isEmpty()) {
+                    TvCinemaMemory.putCards(next, warm)
+                    TvCinemaCounts.put(next, warm.size)
+                }
+            } else if (TvCinemaMemory.filtered(key).isEmpty()) {
+                // 写进「这一份筛选」的缓存并带上时间：切过去直接复用同一批片，不再被替换。
+                TvCinemaMemory.putFiltered(key, warm)
             }
         }
     }
@@ -584,9 +740,15 @@ internal fun TvCinemaShelf(
             cards
         }
         if (seed.isEmpty()) return@LaunchedEffect
-        // 兜底：最多等 1.5 秒。拉不到也要把结构锁定下来，不能让页面对着「还没来的榜位」一直等。
-        withTimeoutOrNull(1_500) {
-            charts = runCatching { chartSource.charts(channel, seed) }.getOrDefault(emptyList())
+        // 结构锁定最多等 1.5 秒；榜单本身允许在后台慢慢拉完
+        // （Top250 要翻 5 页，硬砍在 1.5 秒就只剩第一页，「查看全部」也就没东西可看）。
+        launch {
+            delay(1_500)
+            chartsSettled = true
+        }
+        val fetched = runCatching { chartSource.charts(channel, seed) }.getOrDefault(emptyList())
+        if (fetched.isNotEmpty()) {
+            charts = fetched
             TvCinemaMemory.putCharts(channel, charts)
         }
         chartsSettled = true
@@ -628,13 +790,132 @@ internal fun TvCinemaShelf(
         fillChannel(channel)
     }
 
-    // 「查看全部」：这个栏目之前只铺了首页那几十部，切到栅格时才去拿整页片单。
-    LaunchedEffect(browseAll, channel) {
-        if (!browseAll || cards.isNotEmpty()) return@LaunchedEffect
-        loading = true
-        page = 1
-        cards = runCatching { repo.channelPage(channel, 1, CinemaFilter()) }.getOrDefault(emptyList())
-        loading = false
+    fun loadMore() {
+        val type = siteType
+        // 推荐栏目没有「下一页」：它的片单来自各源首页的聚合结果。
+        if ((type == null && channel == CinemaChannel.Recommend) || loadingMore) return
+        if (cards.isEmpty()) return
+        loadingMore = true
+        scope.launch {
+            val next = page + 1
+            val more = runCatching {
+                if (type != null) repo.typePage(type, next, filter) else repo.channelPage(channel, next, filter)
+            }.getOrDefault(emptyList())
+            if (more.isEmpty()) {
+                // 到底了：用页码标记住，别再重复请求。
+                page = Int.MAX_VALUE / 2
+            } else {
+                page = next
+                val seen = cards.map { it.key }.toMutableSet()
+                cards = cards + more.filter { seen.add(it.key) }
+                // 翻页补进来的也要进这份筛选的缓存：下次切回来是整份多页片单，
+                // 而不是「第一页 + 再从第 2 页重拉一遍」。
+                if (siteType == null && !filter.isDefault) {
+                    TvCinemaMemory.putFiltered(filterKeyOf(channel, filter), cards)
+                }
+            }
+            loadingMore = false
+        }
+    }
+
+    /// 某一行的完整条目：「查看全部」页用。推荐页的行按首页同一套 rail 判定从更大的片池重算，
+    /// 其他栏目按杂志页同一套排版规则重算（不截断、不跨块去重）。
+    /// 计算放到 IO/Default 线程：几百张卡在 Z9X 主线程上排一遍会卡掉一帧。
+    fun fullRowCards(
+        row: CinemaSeeAllRow,
+        pool: List<CinemaCard>,
+        homeNow: CinemaHome?,
+        extras: List<CinemaCard>,
+        chartList: List<CinemaChart>,
+        boxList: List<BoxOfficeItem>,
+        type: String?,
+    ): List<CinemaCard> {
+        row.kind?.let { kind ->
+            val all = (homeNow?.hero.orEmpty() + homeNow?.rails.orEmpty().flatMap { it.cards } + pool + extras)
+                .distinctBy { it.key }
+            return CinemaLayout.recommendRailCards(kind, all)
+        }
+        if (type != null) return emptyList()
+        val all = CinemaLayout.blocks(row.channel, homeNow, pool, chartList, boxList, fullRows = true)
+        val block = all.firstOrNull {
+            when (it) {
+                is CinemaBlock.Rail -> it.title == row.title
+                is CinemaBlock.Grid -> it.title == row.title
+                else -> false
+            }
+        } ?: return emptyList()
+        return when (block) {
+            is CinemaBlock.Rail -> block.cards
+            is CinemaBlock.Grid -> block.cards
+            else -> emptyList()
+        }
+    }
+
+    /// 行尾「查看全部」：先用手上已有的卡铺满整页（零等待），再在后台把这一行的候选算全。
+    fun openSeeAll(block: CinemaBlock.Rail) {
+        // 推荐页的行都来自 home.rails：记下 kind 才能在翻页后按同一语义接长。
+        val kind = home?.rails?.firstOrNull { it.kind.title == block.title }?.kind
+        seeAllCards = block.cards
+        seeAllRow = CinemaSeeAllRow(channel, block.title, block.cards, kind)
+        seeAllExtra = emptyList()
+        seeAllPage = 1
+        seeAllLoading = false
+        seeAllEnd = false
+        // 每行从头看：沿用上一行的光标会让人以为「这行只有后面几部」。
+        seeAllCursor.indexState.intValue = 0
+        focusPending = true
+    }
+
+    /// 「查看全部」触底：推荐页的行继续翻源站首页并重算；其他栏目交给 loadMore 补当前栏目。
+    /// 推荐页的行首屏只有 12 部左右，不翻页这一页就是「把横排摊成竖排」，确实是假的。
+    fun seeAllNearEnd() {
+        val open = seeAllRow ?: return
+        if (seeAllLoading || seeAllEnd) return
+        if (open.kind == null) {
+            // 榜单 / 分类这类页的片池已经完整，不重复请求。
+            if (open.channel == CinemaChannel.Recommend) seeAllEnd = true else loadMore()
+            return
+        }
+        if (seeAllPage >= SEE_ALL_RECOMMEND_MAX_PAGE) {
+            seeAllEnd = true
+            return
+        }
+        seeAllLoading = true
+        scope.launch {
+            val next = seeAllPage + 1
+            val more = runCatching {
+                // 后台闸门：用户可能只是路过这一页，别和当前栏目的首屏抢并发名额。
+                repo.channelPage(CinemaChannel.Recommend, next, CinemaFilter(), background = true)
+            }.getOrDefault(emptyList())
+            if (more.isEmpty()) {
+                seeAllEnd = true
+            } else {
+                seeAllPage = next
+                val known = (home?.hero.orEmpty() + home?.rails.orEmpty().flatMap { it.cards } + cards)
+                    .mapTo(HashSet()) { it.key }
+                val seen = seeAllExtra.mapTo(HashSet()) { it.key }
+                seeAllExtra = seeAllExtra + more.filter { it.key !in known && seen.add(it.key) }
+                // 这一页一条新的都没有：再翻也只会更旧，直接收手。
+                if (seeAllExtra.isEmpty()) seeAllEnd = true
+            }
+            seeAllLoading = false
+        }
+    }
+
+    // 片池变大（后台补齐 / 翻页）时按同一行规则重算一次，列表随之变长，
+    // 光标与滚动位置不动，不会闪骨架也不会把焦点甩出去。
+    LaunchedEffect(seeAllRow, cards, home, charts, boxOffice, seeAllExtra) {
+        val open = seeAllRow ?: return@LaunchedEffect
+        val pool = cards
+        val homeNow = home
+        val extras = seeAllExtra
+        val chartList = charts
+        val boxList = boxOffice
+        val type = siteType
+        val full = withContext(Dispatchers.Default) {
+            fullRowCards(open, pool, homeNow, extras, chartList, boxList, type)
+        }
+        if (full.isNotEmpty()) seeAllCards = full
     }
 
     // 离开这个栏目时把结果留在内存里：再切回来是瞬时的，不用等网络。
@@ -684,30 +965,10 @@ internal fun TvCinemaShelf(
     LaunchedEffect(openSignal) {
         TvCinemaDeepLink.pending?.let { pending ->
             TvCinemaDeepLink.pending = null
-            routes = listOf(TvCinemaRoute.Detail(pending))
-        }
-    }
-
-    fun loadMore() {
-        val type = siteType
-        // 推荐栏目平时的片单在 home 里，没有「下一页」；只有切到「查看全部」栅格才会走到这里。
-        if (type == null && channel == CinemaChannel.Recommend && !browseAll || loadingMore) return
-        if (cards.isEmpty()) return
-        loadingMore = true
-        scope.launch {
-            val next = page + 1
-            val more = runCatching {
-                if (type != null) repo.typePage(type, next, filter) else repo.channelPage(channel, next, filter)
-            }.getOrDefault(emptyList())
-            if (more.isEmpty()) {
-                // 到底了：用页码标记住，别再重复请求。
-                page = Int.MAX_VALUE / 2
-            } else {
-                page = next
-                val seen = cards.map { it.key }.toMutableSet()
-                cards = cards + more.filter { seen.add(it.key) }
-            }
-            loadingMore = false
+            // 秒播标记跟着这一次深链走：读完就清，免得下次普通进详情也自动播起来。
+            val autoPlay = TvCinemaDeepLink.pendingAutoPlay
+            TvCinemaDeepLink.pendingAutoPlay = false
+            routes = listOf(TvCinemaRoute.Detail(pending, autoPlay))
         }
     }
 
@@ -847,17 +1108,19 @@ internal fun TvCinemaShelf(
         is TvCinemaRoute.Detail -> {
             // 用卡片 key 包一层：从人物作品页点进另一部片时，详情页状态完整重建。
             // 带上 metaOnly：资料卡在后台找到源后整页重建，hits / 详情竞速才会用新卡片重跑。
-            key(route.card.key, route.card.metaOnly) {
+            key(route.card.key, route.card.metaOnly, route.autoPlay) {
                 TvCinemaDetailScreen(
                     card = route.card,
                     repo = repo,
                     firstFocus = firstFocus,
                     refocusSignal = detailRefocus,
+                    autoPlay = route.autoPlay,
                     onBack = {
                         val next = routes.dropLast(1)
                         routes = next
                         progressTick += 1
-                        if (next.isEmpty()) focusPending = true
+                        // 从搜索点进来的：退到空栈就回搜索页，焦点交给它，内容区别抢。
+                        if (next.isEmpty() && !onDetailClosed()) focusPending = true
                     },
                     // 收藏 / 进度变化只影响本页与「我的」，不重拉整栏片单（那会把栅格光标打回第一张）。
                     onChanged = { },
@@ -943,6 +1206,14 @@ internal fun TvCinemaShelf(
         }
     }
 
+    // 「查看全部」/ 整页榜单是盖在杂志页上的一「页」：焦点停在栅格还是顶栏 tab，
+    // 返回键都先把这一页收掉，而不是直接走到 App 层的退出页。
+    BackHandler(enabled = seeAllRow != null || chartOpen != null) {
+        seeAllRow = null
+        chartOpen = null
+        focusPending = true
+    }
+
     var compactRows by remember { mutableStateOf(prefs.cinemaCompact) }
     var columns by remember { mutableIntStateOf(prefs.cinemaColumns) }
     var showChannels by remember { mutableStateOf(false) }
@@ -1017,7 +1288,85 @@ internal fun TvCinemaShelf(
     Box(Modifier.fillMaxSize().padding(top = topInset)) {
         CinemaAmbient()
         when {
+        // 整页榜单：完整条目（Top250 就是 250 部）铺 8 列密栅格，返回键回杂志页。
+        chartOpen != null -> {
+            val open = chartOpen!!
+            // 行内那份是被截过的，完整榜单在 charts 里。
+            val full = charts.firstOrNull { it.id == open.id } ?: open
+            val items = full.items
+            val rankCards = remember(full) {
+                items.map { item ->
+                    metaCard(
+                        title = item.title,
+                        year = null,
+                        cover = item.cover,
+                        rating = item.rating,
+                        source = item.badge.ifBlank { full.source },
+                        remark = item.meta,
+                        isTV = item.isTV,
+                    )
+                }
+            }
+            val byKey = remember(full) {
+                items.associateBy { TvCinemaRepository.mergeKey(it.title) }
+            }
+            CinemaGridScreen(
+                channel = channel,
+                cards = rankCards,
+                filter = CinemaFilter(),
+                columns = maxOf(columns, 8),
+                compact = true,
+                ranks = items.map { it.rank },
+                header = "${full.title} · ${items.size} 部",
+                watched = emptyMap(),
+                cursorState = chartCursor,
+                focus = firstFocus,
+                autoFocus = true,
+                onClearFilter = {},
+                onOpen = { card -> byKey[card.key]?.let { openChartItem(it) } },
+                onNearEnd = {},
+                // 上：回顶栏 tab（页还留着）；返回：关掉整页榜单。
+                onUpToTabs = onUpToTabs,
+                onBack = { chartOpen = null; focusPending = true },
+            )
+        }
+        // 行尾「查看全部」：这一行自己的完整条目，先用手上已有的卡铺满（不闪骨架、不重新整站抓取）。
+        seeAllRow != null -> {
+            val open = seeAllRow!!
+            val list = seeAllCards.ifEmpty { open.initial }
+            // 页头把「正在补齐 / 已到末尾」写出来：这一页是不是真的全部，一眼能看见。
+            // 普通栏目走 loadMore（loadingMore / page 到底），推荐页的行走自己的翻页状态。
+            val busy = seeAllLoading || (open.kind == null && loadingMore)
+            val reachedEnd = seeAllEnd || (open.kind == null && page == Int.MAX_VALUE / 2)
+            val header = buildString {
+                append(open.title).append(" · ").append(list.size).append(" 部")
+                if (busy) append(" · 正在补齐下一页…")
+                else if (reachedEnd) append(" · 已到源站末尾")
+            }
+            CinemaGridScreen(
+                channel = open.channel,
+                title = open.title,
+                cards = list,
+                filter = filter,
+                columns = maxOf(columns, 8),
+                compact = true,
+                header = header,
+                watched = watched,
+                cursorState = seeAllCursor,
+                focus = firstFocus,
+                autoFocus = true,
+                onClearFilter = {},
+                onOpen = { card -> routes = listOf(TvCinemaRoute.Detail(card)) },
+                onPreview = previewDetail,
+                // 滚动到底：继续翻页。推荐页的行翻源站首页，其他栏目补当前栏目的下一页。
+                onNearEnd = { seeAllNearEnd() },
+                // 上：回顶栏 tab（页还留着）；返回：收起这一页。
+                onUpToTabs = onUpToTabs,
+                onBack = { seeAllRow = null; focusPending = true },
+            )
+        }
         // 还没有任何内容、且 250ms 内也没等到缓存/首条源时才铺骨架屏。
+        // 骨架和真页同构：宁可空一下，也不要先摆一屏别的栏目再整屏换掉（那才是割裂）。
         skeletonShown && home == null && cards.isEmpty() -> CinemaMagazineSkeleton(channel = channel)
         error != null && home == null && cards.isEmpty() -> CinemaNotice(
             title = "影院源没拉到内容",
@@ -1025,7 +1374,7 @@ internal fun TvCinemaShelf(
             action = "重试",
             onAction = { reload += 1 },
         )
-        siteType == null && !browseAll -> {
+        siteType == null -> {
             // 杂志页：主推大图 + 竖版精选入口 + 榜单行 + 各栏目专属横排。
             val computed = remember(channel, home, cards, charts, updateCards, boxOffice) {
                 val base = CinemaLayout.blocks(channel, home, cards, charts, boxOffice)
@@ -1064,7 +1413,8 @@ internal fun TvCinemaShelf(
                     onOpen = { routes = listOf(TvCinemaRoute.Detail(it)) },
                     onPreview = previewDetail,
                     onOpenChartItem = { openChartItem(it) },
-                    onSeeAll = { browseAll = true },
+                    onSeeAllChart = { chartOpen = it; focusPending = true },
+                    onSeeAll = { block -> openSeeAll(block) },
                     onUpToTabs = onUpToTabs,
                 )
                 skeletonShown -> CinemaMagazineSkeleton(channel = channel)
@@ -1082,11 +1432,15 @@ internal fun TvCinemaShelf(
         }
         else -> CinemaGridScreen(
             channel = channel,
-            title = siteType ?: "${channel.label} · 全部",
+            title = siteType ?: channel.label,
             cards = cards,
             filter = filter,
-            columns = columns,
+            // 密栅格栏目默认 8 列（用户调得更宽就听用户的）：一屏三行二十四张，
+            // 竖版海报约 226×339，遥控器扫片够大，也不至于像缩略图。
+            columns = if (siteType == null && channel.denseWall) maxOf(columns, 8) else columns,
             compact = compactRows,
+            // 空片单前提下仍在拉：铺同构栅格骨架，而不是「还没有片」。
+            skeleton = skeletonShown || filling,
             watched = watched,
             cursorState = gridCursor,
             focus = firstFocus,
@@ -1094,8 +1448,7 @@ internal fun TvCinemaShelf(
             onOpen = { routes = listOf(TvCinemaRoute.Detail(it)) },
             onPreview = previewDetail,
             onNearEnd = { loadMore() },
-            // 「查看全部」进来的栅格：返回回到杂志页，而不是直接回顶栏。
-            onUpToTabs = if (siteType == null) ({ browseAll = false }) else onUpToTabs,
+            onUpToTabs = onUpToTabs,
         )
     }
 
@@ -1119,7 +1472,7 @@ internal fun TvCinemaShelf(
             },
             onPick = { tab ->
                 siteType = null
-                browseAll = false
+                seeAllRow = null
                 onPickSection(tab)
                 // 用户是「选内容」而不是「关面板」：焦点进新栏目的片单。
                 suppressFocusReturn = true
@@ -1128,7 +1481,7 @@ internal fun TvCinemaShelf(
             },
             onPickSiteType = { type ->
                 siteType = type
-                browseAll = false
+                seeAllRow = null
                 setFilter(defaultFilter())
                 suppressFocusReturn = true
                 focusPending = true
@@ -1178,9 +1531,28 @@ internal fun TvSection.toCinemaChannel(): CinemaChannel = when (this) {
     TvSection.Television, TvSection.Photos -> CinemaChannel.Recommend
 }
 
+/// 一份筛选（含「全部」）的缓存键：栏目 + 类型 / 地区 / 年份 / 排序。
+/// 切回同一栏目同一筛选时按这个键把上次的片单先铺上。
+internal fun filterKeyOf(channel: CinemaChannel, filter: CinemaFilter): String =
+    "${channel.name}|${filter.type}|${filter.area}|${filter.year}|${filter.order.api}"
+
+/// 片量最大的几个栏目：「查看全部」那一页铺整页密栅格（8 列 · 只留封面与角标）。
+/// 首屏仍是杂志页（榜单 / 院线 / 周历这些栏目一个不少），只是墙更密、横排更小。
+internal val CinemaChannel.denseWall: Boolean
+    get() = when (this) {
+        CinemaChannel.Movie, CinemaChannel.Series, CinemaChannel.Variety,
+        CinemaChannel.Documentary, CinemaChannel.Anime,
+        -> true
+        else -> false
+    }
+
 /// 后台补齐最多拉到第几页：够铺满几屏，又不至于把这台 2G 机器的内存撑爆。
 /// 每页在源站是 3 个同步页 × 十个源，3 页已经是首屏的三倍内容，再多收益很低。
 private const val FILL_MAX_PAGE = 3
+
+/// 「查看全部」在推荐页最多再翻几页源站首页：一页就是 3 个同步页 × 十个源，
+/// 翻到第 4 页足够把「多源精选 / 热播 / 4K」这类行接长好几倍，再翻只是在同一批源里重复。
+private const val SEE_ALL_RECOMMEND_MAX_PAGE = 4
 
 /// 带筛选的补齐：页数上限（比常规补齐深，因为每页命中只有 3–7%）。
 private const val FILTER_FILL_MAX_PAGE = 8
@@ -1269,6 +1641,20 @@ internal object TvCinemaMemory {
     fun putHome(channel: CinemaChannel, value: CinemaHome) { homes[channel] = value }
     fun putCards(channel: CinemaChannel, value: List<CinemaCard>) { pages[channel] = value }
     fun putTypeCards(type: String, value: List<CinemaCard>) { typePages[type] = value }
+
+    /// 带筛选的片单：键是 `栏目|类型|地区|年份|排序`。
+    /// 切回同一栏目同一筛选时先把这份铺上，再后台静默换新——不用每次都从头等网络。
+    private val filteredPages = java.util.concurrent.ConcurrentHashMap<String, List<CinemaCard>>()
+    private val filteredAt = java.util.concurrent.ConcurrentHashMap<String, Long>()
+
+    fun filtered(key: String): List<CinemaCard> = filteredPages[key].orEmpty()
+    fun putFiltered(key: String, value: List<CinemaCard>) {
+        filteredPages[key] = value
+        filteredAt[key] = System.currentTimeMillis()
+    }
+    /// 同一份筛选刚拉过就不要再拉：来回切 tab 时直接复用。
+    fun isFilteredFresh(key: String, maxAgeMs: Long = 120_000L): Boolean =
+        System.currentTimeMillis() - (filteredAt[key] ?: 0L) < maxAgeMs
 
     /// 榜单 / 院线 / 结构锁：切栏目会重建状态，这三份必须按栏目留住。
     /// 否则回来先少几行、等榜单到了再插回去，整页跟着往下跳。
@@ -1360,12 +1746,17 @@ internal fun warmCinemaChannel(context: Context, sectionName: String) {
 internal object TvCinemaDeepLink {
     @Volatile
     var pending: CinemaCard? = null
+
+    /// 搜索里按 OK = 现在就看：详情页一拿到集数就起播，不用再按一次「立即播放」。
+    @Volatile
+    var pendingAutoPlay: Boolean = false
 }
 
 /// 影院的页面栈：详情 ↔ 人物作品可以互相叠，返回逐层退。
 internal sealed interface TvCinemaRoute {
     /// 详情页两种入口共用：可播卡（有源）与资料卡（`metaOnly = true`，先铺资料再后台找源）。
-    data class Detail(val card: CinemaCard) : TvCinemaRoute
+    /// `autoPlay`：从搜索「直接播放」进来的，落地即起播。
+    data class Detail(val card: CinemaCard, val autoPlay: Boolean = false) : TvCinemaRoute
 
     data class Person(
         val name: String,
@@ -1377,6 +1768,16 @@ internal sealed interface TvCinemaRoute {
 }
 
 // MARK: 分类页栅格
+
+/// 行尾「查看全部」：这一行是从哪个栏目、哪一块进来的，以及打开时已经在手上的卡。
+/// 片池补齐后按同一行标题重算，所以这里只用它做首屏兜底与返回标题。
+private data class CinemaSeeAllRow(
+    val channel: CinemaChannel,
+    val title: String,
+    val initial: List<CinemaCard>,
+    /// 推荐页这一行对应的 rail 类型：非空时「查看全部」可以继续翻源站首页，按同一语义接长。
+    val kind: CinemaRailKind? = null,
+)
 
 /// 分类栅格的光标与滚动位置：由 `TvCinemaShelf` 按栏目持有。
 /// 详情页打开时栅格整段卸载，光标留在这一层，返回后落回原来那张。
@@ -1390,22 +1791,33 @@ internal class CinemaGridCursor {
 @Composable
 private fun CinemaGridScreen(
     channel: CinemaChannel,
-    /// 标题：普通栏目用 channel.label，站点分类时用分类名。
+    /// 标题：普通栏目用 channel.label，站点分类时用分类名（「短剧」分类要切竖版）。
     title: String = channel.label,
     cards: List<CinemaCard>,
     filter: CinemaFilter,
     columns: Int,
     compact: Boolean,
+    /// 片单还是空的、但仍在拉：铺栅格骨架。
+    skeleton: Boolean = false,
+    /// 整页榜单：每张海报右下角标名次（1–3 用强调色）。
+    ranks: List<Int>? = null,
+    /// 页头一行标题（榜单页用）：`豆瓣电影 Top250 · 250 部`。
+    header: String? = null,
     watched: Map<String, Float>,
     /// 光标与滚动位置由上层持有：详情页返回后按原位复原。
     cursorState: CinemaGridCursor,
     focus: FocusRequester,
+    /// 打开这一页时把焦点抢到栅格上（整页榜单 / 查看全部）：慢机器首次组合要一两秒，
+    /// 只在外面按固定延时催一次会落空，方向键就跑到顶栏去了。
+    autoFocus: Boolean = false,
     onClearFilter: () -> Unit,
     onOpen: (CinemaCard) -> Unit,
     /// 光标停留预热：停住 300ms 就提前抓详情。
     onPreview: (CinemaCard) -> Unit = {},
     onNearEnd: () -> Unit,
     onUpToTabs: () -> Unit,
+    /// 返回键：整页榜单 / 查看全部是「页」，返回关闭它们；普通分类栅格与向上出页同一动作。
+    onBack: () -> Unit = onUpToTabs,
 ) {
     val palette = LocalTvPalette.current
     // 短剧封面是 9:16：整栅格统一切成竖版，否则每张都被裁掉上下半截。
@@ -1419,8 +1831,32 @@ private fun CinemaGridScreen(
     // 滚动位置随光标一起放在上层：切栏目后不能沿用上一栏的滚动位置。
     val rowState = cursorState.rowState
     val rows = (cards.size + columns - 1) / columns
+    // 用户已经按过键：说明焦点要么已经落好、要么是他自己挪走的，别再抢回来。
+    var keySeen by remember { mutableStateOf(false) }
+    // 连按 / 长按加速：四个方向各一份，单点按仍是 1 格。
+    val repeatUp = remember { CinemaKeyRepeat() }
+    val repeatDown = remember { CinemaKeyRepeat() }
+    val repeatLeft = remember { CinemaKeyRepeat() }
+    val repeatRight = remember { CinemaKeyRepeat() }
+    // 打开整页榜单 / 查看全部时自己把焦点抢过来：慢机器上组合与测量要一两秒，
+    // 外层那次 320ms 的定时请求常常落在尚未挂上的节点上，焦点就掉到顶栏「搜索」。
+    LaunchedEffect(autoFocus) {
+        if (!autoFocus) return@LaunchedEffect
+        repeat(40) {
+            if (hasFocus || keySeen) return@LaunchedEffect
+            runCatching { focus.requestFocus() }
+            kotlinx.coroutines.delay(60)
+        }
+    }
     // 切栏目时焦点若还在内容区：交回顶栏，别在别人的片单里按 OK。
-    LaunchedEffect(channel) { if (hasFocus) onUpToTabs() }
+    // 必须是「真的换了栏目」才退：整页榜单 / 查看全部首次组合就会把焦点抢到栅格上，
+    // 以前这里会把它误判成换栏目，刚打开就被 onUpToTabs 关回去（看起来像点了个寂寞）。
+    var lastChannel by remember { mutableStateOf(channel) }
+    LaunchedEffect(channel) {
+        if (channel == lastChannel) return@LaunchedEffect
+        lastChannel = channel
+        if (hasFocus) onUpToTabs()
+    }
 
     // 列表变短时把光标收回有效范围。
     LaunchedEffect(cards.size, columns) {
@@ -1441,6 +1877,19 @@ private fun CinemaGridScreen(
         onPreview(card)
     }
 
+    // 快览浮层：光标在某一格停住 400ms 才浮出来，一动就收。
+    // 电视上没法悬停，这一块就是「不进详情也能判断要不要看」的那一眼。
+    var peek by remember { mutableStateOf<CinemaCard?>(null) }
+    LaunchedEffect(cursor, hasFocus, cards.size) {
+        if (!hasFocus) {
+            peek = null
+            return@LaunchedEffect
+        }
+        delay(400)
+        peek = cards.getOrNull(cursor)
+    }
+    val peekAlpha by animateFloatAsState(if (peek != null && hasFocus) 1f else 0f, tween(160), label = "peekAlpha")
+
     Column(
         Modifier
             .fillMaxSize()
@@ -1449,22 +1898,28 @@ private fun CinemaGridScreen(
             .focusable()
             .onPreviewKeyEvent { event ->
                 if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+                keySeen = true
                 when (event.key) {
                     Key.DirectionLeft -> {
-                        if (cursor > 0) cursor -= 1
+                        val step = repeatLeft.step()
+                        if (cursor > 0) cursor = (cursor - step).coerceAtLeast(0)
                         true
                     }
                     Key.DirectionRight -> {
-                        if (cursor < cards.lastIndex) cursor += 1
+                        val step = repeatRight.step()
+                        if (cursor < cards.lastIndex) cursor = (cursor + step).coerceAtMost(cards.lastIndex)
                         true
                     }
                     Key.DirectionUp -> {
-                        // 空态：上回到顶栏，不要困在空页里。
-                        if (cards.isEmpty() || cursor - columns < 0) onUpToTabs() else cursor -= columns
+                        // 连按 / 长按：一次退好几行，退过顶就直接回顶栏，不用一行一行磨。
+                        val step = repeatUp.step()
+                        if (cards.isEmpty() || cursor - columns * step < 0) onUpToTabs()
+                        else cursor -= columns * step
                         true
                     }
                     Key.DirectionDown -> {
-                        if (cursor + columns <= cards.lastIndex) cursor += columns
+                        val step = repeatDown.step()
+                        if (cursor + columns * step <= cards.lastIndex) cursor += columns * step
                         true
                     }
                     Key.DirectionCenter, Key.Enter -> {
@@ -1476,53 +1931,156 @@ private fun CinemaGridScreen(
                         }
                         true
                     }
-                    Key.Back -> { onUpToTabs(); true }
+                    Key.Back -> { onBack(); true }
                     else -> false
                 }
             },
     ) {
         // 筛选状态改由顶栏那颗按钮承载（小圆点 + 聚焦展开条件），这里不再占一行。
+        if (header != null) {
+            Row(
+                Modifier.fillMaxWidth().padding(start = 16.dp, top = 10.dp, end = 16.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    header,
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = palette.text,
+                )
+                Spacer(Modifier.weight(1f))
+                Text(
+                    if (ranks != null) "按名次排 · 按返回退出" else "滚到底继续补 · 按返回退出",
+                    fontSize = 9.sp,
+                    color = palette.text3,
+                )
+            }
+        }
         if (cards.isEmpty()) {
-            CinemaNotice(
-                title = "${title}还没有片",
-                body = if (filter.isDefault) {
-                    "源里这个分类没解析到内容，换个分类看看。"
-                } else {
-                    "这个筛选组合下没有结果，换个地区、类型或年份试试。"
-                },
-                action = if (!filter.isDefault) "清空筛选" else null,
-                onAction = onClearFilter,
-            )
+            // 空态不再弹「XX 还没有片」：切栏目时那句提示闪一下反而像出错。
+            // 还在拉就铺同构骨架，拉完了就留空（顶栏筛选可以自己改）。
+            if (skeleton) CinemaGridSkeleton(columns = columns, compact = compact)
             return@Column
         }
 
-        LazyColumn(
-            state = rowState,
-            modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 16.dp, bottom = 24.dp),
-            verticalArrangement = Arrangement.spacedBy(if (compact) 6.dp else 12.dp),
-        ) {
-            items(rows) { rowIndex ->
-                Row(horizontalArrangement = Arrangement.spacedBy(if (compact) 6.dp else 10.dp)) {
-                    for (column in 0 until columns) {
-                        val index = rowIndex * columns + column
-                        val card = cards.getOrNull(index)
-                        if (card == null) {
-                            Spacer(Modifier.weight(1f).aspectRatio(cardRatio))
-                        } else {
-                            Box(Modifier.weight(1f)) {
-                                PosterCard(
-                                    card,
-                                    selected = hasFocus && index == cursor,
-                                    watchedPercent = watched[card.key],
-                                    onClick = { onOpen(card) },
-                                    modifier = Modifier.fillMaxWidth(),
-                                    ratio = cardRatio,
-                                )
+        Box(Modifier.fillMaxSize()) {
+            LazyColumn(
+                state = rowState,
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 16.dp, bottom = 24.dp),
+                verticalArrangement = Arrangement.spacedBy(if (compact) 6.dp else 12.dp),
+            ) {
+                items(rows) { rowIndex ->
+                    Row(horizontalArrangement = Arrangement.spacedBy(if (compact) 6.dp else 10.dp)) {
+                        for (column in 0 until columns) {
+                            val index = rowIndex * columns + column
+                            val card = cards.getOrNull(index)
+                            if (card == null) {
+                                Spacer(Modifier.weight(1f).aspectRatio(cardRatio))
+                            } else {
+                                Box(Modifier.weight(1f)) {
+                                    PosterCard(
+                                        card,
+                                        selected = hasFocus && index == cursor,
+                                        watchedPercent = watched[card.key],
+                                        onClick = { onOpen(card) },
+                                        modifier = Modifier.fillMaxWidth(),
+                                        ratio = cardRatio,
+                                    )
+                                    // 榜单页：名次贴在右下角（左上角是画质 / 多源角标，右上角是评分）。
+                                    ranks?.getOrNull(index)?.let { rank ->
+                                        Text(
+                                            rank.toString(),
+                                            fontSize = if (rank <= 3) 13.sp else 10.sp,
+                                            fontWeight = FontWeight.Black,
+                                            color = if (rank <= 3) palette.accent else Color.White.copy(alpha = 0.92f),
+                                            modifier = Modifier
+                                                .align(Alignment.BottomEnd)
+                                                .padding(end = 8.dp, bottom = 7.dp)
+                                                .background(Color.Black.copy(alpha = 0.55f), RoundedCornerShape(6.dp))
+                                                .padding(horizontal = 5.dp, vertical = 1.dp),
+                                        )
+                                    }
+                                }
                             }
                         }
                     }
                 }
+            }
+            // 悬停快览：贴右下角浮一块，不改变栅格版式，也不抢焦点。
+            val peekCard = peek
+            if (peekCard != null) {
+                CinemaPeekPanel(
+                    card = peekCard,
+                    watchedPercent = watched[peekCard.key],
+                    modifier = Modifier
+                        .align(Alignment.BottomEnd)
+                        .padding(end = 18.dp, bottom = 16.dp)
+                        .graphicsLayer { alpha = peekAlpha },
+                )
+            }
+        }
+    }
+}
+
+/// 海报墙上的悬停快览：一张缩略 + 评分 / 集数 / 源数 / 一句备注。
+/// 只为「要不要点进去」服务，所以不放大、不弹层，就是右下角一小块。
+@Composable
+private fun CinemaPeekPanel(card: CinemaCard, watchedPercent: Float?, modifier: Modifier = Modifier) {
+    val palette = LocalTvPalette.current
+    val context = LocalContext.current
+    Row(
+        modifier
+            .width(420.dp)
+            .clip(RoundedCornerShape(12.dp))
+            .background(palette.surface.copy(alpha = 0.96f))
+            .border(1.dp, palette.line, RoundedCornerShape(12.dp))
+            .padding(10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            Modifier
+                .width(54.dp)
+                .height(81.dp)
+                .clip(RoundedCornerShape(8.dp))
+                .background(palette.surface2),
+        ) {
+            if (card.cover.isNotBlank()) {
+                AsyncImage(
+                    model = posterRequest(context, card.cover),
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
+        }
+        Column(Modifier.padding(start = 10.dp)) {
+            Text(
+                card.title,
+                fontSize = 14.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = palette.text,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            val meta = listOfNotNull(
+                card.shownRating?.let { String.format(java.util.Locale.US, "★ %.1f", it) },
+                card.episodeCount?.takeIf { it > 1 }?.let { "$it 集" },
+                if (card.sourceCount > 1) "${card.sourceCount} 源" else null,
+                watchedPercent?.let { "看到 ${(it * 100).toInt()}%" },
+            ).joinToString(" · ")
+            if (meta.isNotBlank()) {
+                Text(meta, fontSize = 10.sp, color = palette.accent, modifier = Modifier.padding(top = 3.dp))
+            }
+            if (card.remark.isNotBlank()) {
+                Text(
+                    card.remark,
+                    fontSize = 9.sp,
+                    color = palette.text3,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(top = 2.dp),
+                )
             }
         }
     }
@@ -1824,38 +2382,38 @@ private fun CinemaMagazineSkeleton(channel: CinemaChannel) {
         item {
             when (CinemaLayout.spotlightStyle(channel)) {
                 SpotlightStyle.Billboard -> CinemaSkeletonBlock(
-                    Modifier.padding(horizontal = 12.dp).fillMaxWidth().height(340.dp),
+                    Modifier.padding(horizontal = 12.dp).fillMaxWidth().height(250.dp),
                     shimmer,
                 )
                 SpotlightStyle.Marquee -> Row(
-                    Modifier.padding(horizontal = 12.dp).height(360.dp),
+                    Modifier.padding(horizontal = 12.dp).height(268.dp),
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    CinemaSkeletonBlock(Modifier.width(150.dp).height(286.dp), shimmer)
-                    CinemaSkeletonBlock(Modifier.weight(1f).height(330.dp), shimmer)
-                    CinemaSkeletonBlock(Modifier.width(150.dp).height(286.dp), shimmer)
+                    CinemaSkeletonBlock(Modifier.width(126.dp).height(214.dp), shimmer)
+                    CinemaSkeletonBlock(Modifier.weight(1f).height(244.dp), shimmer)
+                    CinemaSkeletonBlock(Modifier.width(126.dp).height(214.dp), shimmer)
                 }
                 SpotlightStyle.Picks -> Row(
-                    Modifier.padding(horizontal = 12.dp).height(300.dp),
-                    horizontalArrangement = Arrangement.spacedBy(16.dp),
+                    Modifier.padding(horizontal = 12.dp).height(238.dp),
+                    horizontalArrangement = Arrangement.spacedBy(14.dp),
                 ) {
                     CinemaSkeletonBlock(Modifier.weight(1f).fillMaxHeight(), shimmer)
                     Column(
-                        Modifier.width(296.dp).fillMaxHeight(),
-                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                        Modifier.width(272.dp).fillMaxHeight(),
+                        verticalArrangement = Arrangement.spacedBy(9.dp),
                     ) {
                         repeat(3) { CinemaSkeletonBlock(Modifier.fillMaxWidth().weight(1f), shimmer) }
                     }
                 }
                 SpotlightStyle.Duo -> Row(
-                    Modifier.padding(horizontal = 12.dp).height(315.dp),
-                    horizontalArrangement = Arrangement.spacedBy(16.dp),
+                    Modifier.padding(horizontal = 12.dp).height(242.dp),
+                    horizontalArrangement = Arrangement.spacedBy(14.dp),
                 ) {
                     CinemaSkeletonBlock(Modifier.weight(1f).fillMaxHeight(), shimmer)
                     Column(
-                        Modifier.width(308.dp).fillMaxHeight(),
-                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                        Modifier.width(284.dp).fillMaxHeight(),
+                        verticalArrangement = Arrangement.spacedBy(9.dp),
                     ) {
                         repeat(3) { CinemaSkeletonBlock(Modifier.fillMaxWidth().weight(1f), shimmer) }
                     }
@@ -1937,6 +2495,27 @@ private fun SkeletonWideRail(shimmer: CinemaShimmer) {
     ) {
         repeat(4) {
             SkeletonBox(Modifier.width(300.dp).aspectRatio(16f / 9f), shimmer)
+        }
+    }
+}
+
+/// 分类页整页栅格骨架：行高 / 列数 / 比例都跟真页一致，
+/// 数据回来是「原位填充」，不会先看到杂志页的假骨架再整屏换一次。
+@Composable
+private fun CinemaGridSkeleton(columns: Int, compact: Boolean = false) {
+    val shimmer = cinemaShimmer()
+    Column(
+        Modifier.fillMaxSize().padding(start = 12.dp, end = 12.dp, top = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(if (compact) 6.dp else 12.dp),
+    ) {
+        repeat(4) {
+            Row(horizontalArrangement = Arrangement.spacedBy(if (compact) 6.dp else 10.dp)) {
+                repeat(columns) {
+                    Box(Modifier.weight(1f)) {
+                        SkeletonBox(Modifier.fillMaxWidth().aspectRatio(2f / 3f), shimmer)
+                    }
+                }
+            }
         }
     }
 }

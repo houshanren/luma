@@ -12,8 +12,8 @@ android {
         applicationId = "ai.luma.android.mobile"
         minSdk = 26
         targetSdk = 35
-        versionCode = 4
-        versionName = "2.4.0"
+        versionCode = 5
+        versionName = "2.5.0"
     }
 
     buildFeatures {
@@ -58,5 +58,13 @@ dependencies {
     implementation("androidx.media3:media3-exoplayer-hls:1.5.1")
     implementation("androidx.media3:media3-ui:1.5.1")
     implementation("androidx.media3:media3-datasource:1.5.1")
+    // 画质档：GL 调色走 media3-effect，只作用于播放画面，不改源。
+    implementation("androidx.media3:media3-effect:1.5.1")
+    // 前台播放服务：MediaSessionService 负责后台继续播放与系统媒体通知 / 锁屏控制。
+    implementation("androidx.media3:media3-session:1.5.1")
+    // 锁屏与媒体通知：会话与系统通知已改由 media3-session 提供，此依赖暂时保留兼容。
+    implementation("androidx.media:media:1.7.0")
+    // 桌面小组件：Glance 用 Compose 语法生成 RemoteViews，对应 iOS 的 WidgetKit 入口。
+    implementation("androidx.glance:glance-appwidget:1.1.1")
     debugImplementation("androidx.compose.ui:ui-tooling")
 }

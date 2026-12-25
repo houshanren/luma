@@ -109,6 +109,17 @@ internal fun LookPage(
     focus: FocusRequester,
 ) {
     MePageScroll(focus) {
+        // 进页先把焦点钉在「当前已选的主题」上：面板层的重试只会落到第一项（浅色），
+        // 在深浅 / 强调色之间来回抢；这里自己指定落点，也顺手把面板的重试叫停。
+        // 先让面板那一轮落位（约一帧），再稳稳落到当前选中项。
+        val entryFocus = remember { FocusRequester() }
+        LaunchedEffect(Unit) {
+            kotlinx.coroutines.delay(80)
+            repeat(20) {
+                if (runCatching { entryFocus.requestFocus() }.isSuccess) return@LaunchedEffect
+                kotlinx.coroutines.delay(60)
+            }
+        }
         MeSection(palette, "深浅", "实时预览整块界面") {
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 TvAppearance.entries.forEach { item ->
@@ -117,6 +128,7 @@ internal fun LookPage(
                         item = item,
                         selected = appearance == item,
                         modifier = Modifier.weight(1f),
+                        focus = if (item == appearance) entryFocus else null,
                         onClick = { onAppearance(item) },
                     )
                 }
@@ -164,6 +176,7 @@ internal fun AppearancePreview(
     item: TvAppearance,
     selected: Boolean,
     modifier: Modifier,
+    focus: FocusRequester? = null,
     onClick: () -> Unit,
 ) {
     val previewBg = when (item) {
@@ -171,7 +184,12 @@ internal fun AppearancePreview(
         TvAppearance.Dark -> Color(0xFF12141A)
         TvAppearance.System -> Color(0xFF8E939C)
     }
-    MeSelectable(palette, selected, modifier, onClick) {
+    MeSelectable(
+        palette,
+        selected,
+        modifier.then(if (focus != null) Modifier.focusRequester(focus) else Modifier),
+        onClick,
+    ) {
         Column(Modifier.padding(10.dp)) {
             Box(
                 Modifier

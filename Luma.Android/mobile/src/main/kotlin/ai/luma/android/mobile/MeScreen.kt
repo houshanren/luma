@@ -42,6 +42,7 @@ import androidx.compose.material.icons.outlined.Cached
 import androidx.compose.material.icons.outlined.Cast
 import androidx.compose.material.icons.outlined.Cloud
 import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material.icons.outlined.DirectionsWalk
 import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material.icons.outlined.Image
@@ -57,6 +58,7 @@ import androidx.compose.material.icons.outlined.PictureInPictureAlt
 import androidx.compose.material.icons.outlined.PlayCircle
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Speed
+import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Subtitles
 import androidx.compose.material.icons.outlined.Timer
 import androidx.compose.material.icons.outlined.Tune
@@ -250,6 +252,9 @@ private fun MeHome(app: LumaApp, push: (MeRoute) -> Unit) {
         }
 
         MeCard {
+            MeRow(Icons.Outlined.Search, Pastel.Gold, "全局搜索",
+                "频道 · 影院 · 图库一次搜完") { app.openGlobalSearch() }
+            Hairline(Modifier.padding(start = LumaSpace.page + 42.dp))
             MeRow(Icons.Outlined.PlayCircle, Pastel.Blue, "播放与投屏",
                 "字幕、音轨、画中画、横屏与投屏") { push(MeRoute.Playback) }
             Hairline(Modifier.padding(start = LumaSpace.page + 42.dp))
@@ -1860,11 +1865,25 @@ private fun MePlaybackPage(app: LumaApp, onBack: () -> Unit) {
 
         MeSectionHeader("投屏")
         MeCard {
-            MeValueRow(Icons.Outlined.Cast, "无线投屏",
-                "播放器右上角的投屏按钮，附近电视直接选")
+            val lastCast = remember { CastStore.last(app.context) }
+            MeRow(
+                Icons.Outlined.Cast, Pastel.Blue, "无线投屏",
+                "系统屏幕镜像 · 在系统页面里选电视",
+            ) {
+                openSystemMirror(app.context)
+                app.showToast("在系统页面里选电视 / 无线显示")
+            }
             Hairline(Modifier.padding(start = LumaSpace.page + 42.dp))
-            MeRow(Icons.Outlined.Tv, Pastel.Green, "客厅电视", "拾光 TV · 同一局域网") {
-                app.showToast("还没有发现电视设备")
+            MeRow(
+                Icons.Outlined.Tv, Pastel.Green,
+                lastCast?.name ?: "上次投屏",
+                if (lastCast != null) "上次投过的电视 · 播放器里一键再投"
+                else "还没投过 · 播放时点右上角「投屏」",
+            ) {
+                app.showToast(
+                    if (lastCast != null) "播放时点右上角「投屏」选 ${lastCast.name}"
+                    else "播放时点右上角「投屏」选电视",
+                )
             }
             Hairline(Modifier.padding(start = LumaSpace.page + 42.dp))
             MeRow(Icons.Outlined.Tv, Pastel.Gray, "电视遥控器", "方向键、键盘、语音、投屏") {
@@ -2151,21 +2170,44 @@ private fun MeCachePage(app: LumaApp, onBack: () -> Unit) {
     val tokens = Luma.tokens
     val context = LocalContext.current
     var imageBytes by remember { mutableStateOf(0L) }
+    var relayBytes by remember { mutableStateOf(0L) }
+    var logBytes by remember { mutableStateOf(0L) }
+    /// 频道表缓存与台标仓库：从 TV 端移植后也占本机空间，这里一起统计。
+    var channelBytes by remember { mutableStateOf(0L) }
+    var logoBytes by remember { mutableStateOf(0L) }
+    var cinemaBytes by remember { mutableStateOf(0L) }
+    var epgBytes by remember { mutableStateOf(0L) }
     var message by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
 
-    LaunchedEffect(Unit) {
-        imageBytes = withContext(Dispatchers.IO) { cacheSize(context.cacheDir) }
+    fun reloadSizes() {
+        // 图片缓存已经挪到 noBackupFilesDir，不再跟着系统「清理缓存」消失。
+        imageBytes = cacheSize(java.io.File(context.noBackupFilesDir, "image_cache"))
+        relayBytes = cacheSize(java.io.File(context.cacheDir, "relay"))
+        logBytes = java.io.File(context.filesDir, "playback.log").takeIf { it.exists() }?.length() ?: 0L
+        channelBytes = ai.luma.android.core.TVChannelCache.sizeBytes(context)
+        logoBytes = ai.luma.android.core.TVLogoStore.usage(context).first
+        cinemaBytes = CinemaHomeCache.sizeBytes(context)
+        epgBytes = ai.luma.android.core.TVEPGCache.sizeBytes(context)
     }
+    LaunchedEffect(Unit) { withContext(Dispatchers.IO) { reloadSizes() } }
     BackHandler { onBack() }
     Column(Modifier.fillMaxSize().background(tokens.bg)) {
         PageHeader("缓存与清理", onBack)
         MeCard {
             MeValueRow(Icons.Outlined.Image, "图片缓存", "缩略图与站点封面", formatBytes(imageBytes))
             Hairline(Modifier.padding(start = LumaSpace.page + 42.dp))
-            MeValueRow(Icons.Outlined.PlayCircle, "播放缓存", "ExoPlayer 缓冲", "—")
+            MeValueRow(Icons.Outlined.PlayCircle, "播放预取缓存", "HLS 分片 relay", formatBytes(relayBytes))
             Hairline(Modifier.padding(start = LumaSpace.page + 42.dp))
-            MeValueRow(Icons.Outlined.LiveTv, "节目单", "最近 12 小时", "—", last = true)
+            MeValueRow(Icons.Outlined.Description, "播放诊断日志", "起播 / 卡顿 / 换线", formatBytes(logBytes))
+            Hairline(Modifier.padding(start = LumaSpace.page + 42.dp))
+            MeValueRow(Icons.Outlined.LiveTv, "频道表缓存", "M3U 解析结果", formatBytes(channelBytes))
+            Hairline(Modifier.padding(start = LumaSpace.page + 42.dp))
+            MeValueRow(Icons.Outlined.PhotoLibrary, "台标仓库", "一张只下一次", formatBytes(logoBytes))
+            Hairline(Modifier.padding(start = LumaSpace.page + 42.dp))
+            MeValueRow(Icons.Outlined.Movie, "影院首页缓存", "各源首页片单", formatBytes(cinemaBytes))
+            Hairline(Modifier.padding(start = LumaSpace.page + 42.dp))
+            MeValueRow(Icons.Outlined.LiveTv, "节目单", "XMLTV 排期", formatBytes(epgBytes), last = true)
         }
         Box(
             Modifier
@@ -2180,13 +2222,61 @@ private fun MeCachePage(app: LumaApp, onBack: () -> Unit) {
                             Coil.imageLoader(context).memoryCache?.clear()
                             Coil.imageLoader(context).diskCache?.clear()
                         }
-                        imageBytes = withContext(Dispatchers.IO) { cacheSize(context.cacheDir) }
+                        withContext(Dispatchers.IO) { reloadSizes() }
                         message = "已清理图片缓存"
                     }
                 },
             contentAlignment = Alignment.Center,
         ) {
             Text("清理图片缓存", fontSize = 13.sp, color = tokens.danger)
+        }
+        Box(
+            Modifier
+                .padding(horizontal = LumaSpace.page)
+                .fillMaxWidth()
+                .height(42.dp)
+                .clip(CircleShape)
+                .background(tokens.surface2)
+                .clickable {
+                    scope.launch {
+                        withContext(Dispatchers.IO) {
+                            // 预取分片与诊断日志都可以直接清，不影响任何原片。
+                            java.io.File(context.cacheDir, "relay").deleteRecursively()
+                            java.io.File(context.filesDir, "playback.log").delete()
+                            PlaybackDiag.clear()
+                        }
+                        withContext(Dispatchers.IO) { reloadSizes() }
+                        message = "已清理播放缓存与诊断日志"
+                    }
+                },
+            contentAlignment = Alignment.Center,
+        ) {
+            Text("清理播放缓存与诊断日志", fontSize = 13.sp, color = tokens.danger)
+        }
+        Box(
+            Modifier
+                .padding(horizontal = LumaSpace.page)
+                .padding(top = 10.dp)
+                .fillMaxWidth()
+                .height(42.dp)
+                .clip(CircleShape)
+                .background(tokens.surface2)
+                .clickable {
+                    scope.launch {
+                        withContext(Dispatchers.IO) {
+                            // 频道表与台标都会在下次进电视页 / 加载台标时重下，清掉不影响源配置。
+                            ai.luma.android.core.TVChannelCache.clear(context)
+                            ai.luma.android.core.TVLogoStore.clear(context)
+                            ai.luma.android.core.TVEPGCache.clear(context)
+                            CinemaHomeCache.clear(context)
+                        }
+                        withContext(Dispatchers.IO) { reloadSizes() }
+                        message = "已清理频道表、台标、节目单与影院首页"
+                    }
+                },
+            contentAlignment = Alignment.Center,
+        ) {
+            Text("清理电视与影院缓存", fontSize = 13.sp, color = tokens.danger)
         }
         message?.let {
             Text(it, fontSize = 11.sp, color = tokens.text3,

@@ -20,8 +20,8 @@ targets:
       path: ../Sources/LumaMobile/Info.plist
       properties:
         CFBundleDisplayName: 拾光
-        CFBundleShortVersionString: "2.4.0"
-        CFBundleVersion: "6"
+        CFBundleShortVersionString: "2.5.0"
+        CFBundleVersion: "7"
         # 系统开屏与自制「拾光」开屏同色，避免启动瞬间闪一下白。
         UILaunchScreen:
           UIColorName: LaunchBackground
@@ -35,6 +35,8 @@ targets:
           - _luma._tcp
         # 本机相册：与主机条目合并显示、点开看大图。
         NSPhotoLibraryUsageDescription: 用于把本机照片和视频与 Mac 图库合并显示，点开即可查看大图。
+        # 资源图集「保存到相册」：只新增，不读取用户已有照片。
+        NSPhotoLibraryAddUsageDescription: 用于把资源图集里的图片保存到相册。
         # 源站多为 http / 自签证书，播放与抓取都要求放开 ATS。
         NSAppTransportSecurity:
           NSAllowsArbitraryLoads: true
@@ -84,8 +86,8 @@ targets:
       path: ../Sources/LumaPad/Info.plist
       properties:
         CFBundleDisplayName: 拾光
-        CFBundleShortVersionString: "2.4.0"
-        CFBundleVersion: "6"
+        CFBundleShortVersionString: "2.5.0"
+        CFBundleVersion: "7"
         UILaunchScreen: {}
         UISupportedInterfaceOrientations~ipad:
           - UIInterfaceOrientationPortrait
@@ -97,6 +99,7 @@ targets:
           - _luma._tcp
         # 本机相册：与主机条目合并显示、点开看大图（与 iPhone 一致）。
         NSPhotoLibraryUsageDescription: 用于把本机照片和视频与 Mac 图库合并显示，点开即可查看大图。
+        NSPhotoLibraryAddUsageDescription: 用于把资源图集里的图片保存到相册。
         NSAppTransportSecurity:
           NSAllowsArbitraryLoads: true
         UIBackgroundModes:
@@ -146,8 +149,8 @@ targets:
       path: ../Sources/LumaWidgetIOS/Info-Mobile.plist
       properties:
         CFBundleDisplayName: 拾光
-        CFBundleShortVersionString: "2.4.0"
-        CFBundleVersion: "6"
+        CFBundleShortVersionString: "2.5.0"
+        CFBundleVersion: "7"
         NSExtension:
           NSExtensionPointIdentifier: com.apple.widgetkit-extension
     settings:
@@ -177,8 +180,8 @@ targets:
       path: ../Sources/LumaWidgetIOS/Info-Pad.plist
       properties:
         CFBundleDisplayName: 拾光
-        CFBundleShortVersionString: "2.4.0"
-        CFBundleVersion: "6"
+        CFBundleShortVersionString: "2.5.0"
+        CFBundleVersion: "7"
         NSExtension:
           NSExtensionPointIdentifier: com.apple.widgetkit-extension
     settings:

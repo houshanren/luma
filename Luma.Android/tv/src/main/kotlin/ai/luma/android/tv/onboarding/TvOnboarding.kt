@@ -88,11 +88,16 @@ internal fun rememberArmed(delayMs: Long = 280): Boolean {
 
 /// 步骤刚挂载时 `LaunchedEffect(Unit)` 里立刻 requestFocus 常常拿不到节点
 /// （AnimatedContent 还没完成挂载），统一延后一帧再要焦点。
+/// 冷启动第一次进来时一帧都不止 140ms：只试一次会落空，焦点就默认停在底栏「下一步」上。
+/// 所以这里重试到真的把焦点要过来为止（节点没挂载时 requestFocus 会抛，正好当哨兵）。
 @Composable
 internal fun FocusOnEnter(requester: FocusRequester, delayMs: Long = 140) {
     LaunchedEffect(Unit) {
         delay(delayMs)
-        runCatching { requester.requestFocus() }
+        repeat(30) {
+            if (runCatching { requester.requestFocus() }.isSuccess) return@LaunchedEffect
+            delay(60)
+        }
     }
 }
 
@@ -158,6 +163,16 @@ fun TvWelcome(
     val nextFocus = remember { FocusRequester() }
     // 底栏按 ↑ 时各步把焦点收回自己第一排：用信号而不是共享 requester，避免跨组件抢焦点。
     var footerUp by remember { mutableStateOf(0) }
+    // 每翻一页默认就停在「下一步」上：先能一路看下去，想调这一页的设置再按 ↑ 回去。
+    // 冷启动第一次进来时页面要一两帧才挂得上，所以这里重试到真的拿到焦点。
+    LaunchedEffect(step) {
+        if (step >= STEP_TITLES.lastIndex) return@LaunchedEffect
+        repeat(24) {
+            androidx.compose.runtime.withFrameNanos { }
+            if (runCatching { nextFocus.requestFocus() }.isSuccess) return@LaunchedEffect
+            delay(60)
+        }
+    }
     // 快进键长按判定：不用 State，避免每一下按键都重组整页。
     val ffAt = remember { longArrayOf(0L) }
     val ffJumped = remember { booleanArrayOf(false) }
@@ -281,17 +296,21 @@ fun TvWelcome(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    if (step > 0) {
-                        GhostButton(
-                            label = "← 上一步",
-                            palette = palette,
-                            focusRequester = prevFocus,
-                            onLeft = { },
-                            onRight = { runCatching { nextFocus.requestFocus() } },
-                            onUp = { footerUp += 1 },
-                            onDown = { },
-                            onClick = { advance(step - 1) },
-                        )
+                    // 「上一步」用 key 固定占一格：否则第一页没有它、翻页时它插到前面，
+                    // 「下一步」的位置跟着挪，整个按钮会被当成新节点重建，焦点当场丢掉。
+                    androidx.compose.runtime.key("footerPrev") {
+                        if (step > 0) {
+                            GhostButton(
+                                label = "← 上一步",
+                                palette = palette,
+                                focusRequester = prevFocus,
+                                onLeft = { },
+                                onRight = { runCatching { nextFocus.requestFocus() } },
+                                onUp = { footerUp += 1 },
+                                onDown = { },
+                                onClick = { advance(step - 1) },
+                            )
+                        }
                     }
                     PrimaryButton(
                         label = "下一步 →",

@@ -530,30 +530,13 @@ private fun TvShell(
     val activity = context.findActivity()
     val prefs = remember { TvPrefs(context) }
 
+    // 遥控器「搜索 / 语音」键：跟随「我的 → 遥控器快捷键」的改键，默认 84（同义 219 / 231）。
+    val searchKeyCodes = remember(TvKeymap.revision) { TvKeymap.codesOf(context, TvKeyAction.Search) }
+
     var route by remember { mutableStateOf(TvRoute.Main) }
-    // 影院栏目也记在本地：上次停在「动漫」，这次冷启动就落回动漫。
-    var section by remember {
-        val saved = if (mode == TvMode.Cinema) {
-            TvSection.entries.firstOrNull { it.name == prefs.cinemaSection }
-        } else {
-            null
-        }
-        mutableStateOf(saved ?: defaultSection(mode))
-    }
-    // 影院栏目只在离场时记一次：顶栏「聚焦即切」会顺着方向键路过一串栏目，
-    // 若每次切换都写盘，下次冷启动就落在「顺手划过的那一栏」上，而不是真正停下的那一栏。
-    run {
-        val lifecycleOwner = androidx.compose.ui.platform.LocalLifecycleOwner.current
-        DisposableEffect(lifecycleOwner, mode) {
-            val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
-                if (event == androidx.lifecycle.Lifecycle.Event.ON_STOP && mode == TvMode.Cinema) {
-                    prefs.cinemaSection = section.name
-                }
-            }
-            lifecycleOwner.lifecycle.addObserver(observer)
-            onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
-        }
-    }
+    // 每次进在线影院都从「推荐」起步：上次停在别的栏目，不代表这次还想从那儿看。
+    // 顶栏那颗「推荐」同时就是选中态，一进来内容与顶栏是一致的。
+    var section by remember { mutableStateOf(defaultSection(mode)) }
     var meOpen by remember { mutableStateOf(false) }
     // 面板还要不要留在树上：关闭后多留 260ms，等焦点先落回头像再卸载。
     // 关闭的这 260ms 里顶栏必须继续把它当「面板开着」看，否则栏目 tab 会先亮一下再灭。
@@ -579,6 +562,10 @@ private fun TvShell(
     var enterSignal by remember { mutableIntStateOf(0) }
     // 全局搜索：一份索引同时服务电视 / 图库 / 本地 / 影院，页面挂在主壳上。
     var searchOpen by remember { mutableStateOf(false) }
+    // 搜索页的会话：点进详情时页面会被卸载，关键词 / 结果 / 光标留在这里，退回来原样铺回去。
+    val cinemaSearchSession = remember { CinemaSearchSession() }
+    // 这次详情是从搜索点进来的：退到列表时把搜索页放回来，而不是回片单。
+    var searchReturn by remember { mutableStateOf(false) }
     // 本地影院的四个入口：源 / 栏目 / 筛选 / 搜索。与在线影院同一套顶栏位置。
     var localSourcesSignal by remember { mutableIntStateOf(0) }
     var localChannelsSignal by remember { mutableIntStateOf(0) }
@@ -639,6 +626,8 @@ private fun TvShell(
         // 四个面板互斥：开搜索时把源管理关掉，并让内容区收掉频道 / 筛选两个抽屉。
         cinemaSourcesOpen = false
         cinemaDismissSignal += 1
+        // 主动开的搜索：上一轮「从搜索进详情」的回退标记作废。
+        searchReturn = false
         searchOpen = true
     }
 
@@ -946,14 +935,19 @@ private fun TvShell(
     }
 
     // 只有「真的换了形态」才重置栏目。首次组合不能重置：
-    // section 的初始值已经从 prefs 还原成上次退出那一栏了，这里再写一次就又回到「推荐」。
+    // section 的初始值已经是这个形态的默认栏目了。
     var lastMode by remember { mutableStateOf(mode) }
     LaunchedEffect(mode) {
         if (mode != lastMode) {
+            // 换回影院也落「推荐」：和冷启动同一条规矩，不让上一轮的栏目影响这一轮。
             section = defaultSection(mode)
             lastMode = mode
         }
         tvOpen = mode == TvMode.Tv
+        // 换形态时把搜索收掉：影院那套整页搜索在电视 / 本地形态下没有意义，
+        // 留着会出现「人已经在电视形态、屏上却还挂着影院搜索页」的错位。
+        searchOpen = false
+        searchReturn = false
     }
     LaunchedEffect(Unit) { load() }
     // 图库也给全局搜索一份索引：搜索页只读，不反向依赖图库页面。
@@ -964,6 +958,9 @@ private fun TvShell(
     fun performExit() {
         // 真退出前把该收的收掉：试听音频、上次频道。
         ai.luma.android.tv.player.TvSoundPreview.stop()
+        // 「确定退出」300ms 后会杀进程，ON_STOP 不保证跑得到：形态与栏目在这里显式落一次，
+        // 否则「上次在直播 / 上次在电影」会退回上一个保存点，等于记错。
+        prefs.mode = if (tvOpen) TvMode.Tv else mode
         if (!rememberOnExit) {
             prefs.lastChannelId = ""
             prefs.lastChannelName = ""
@@ -1025,7 +1022,7 @@ private fun TvShell(
         val clock = if (last <= 0L) "" else java.time.Instant.ofEpochMilli(last)
             .atZone(java.time.ZoneId.systemDefault())
             .format(java.time.format.DateTimeFormatter.ofPattern("HH:mm"))
-        if (last <= 0L) "还没有缓存 · 打开节目单会自动拉取"
+        if (last <= 0L) "还没有缓存 · 按 OK 打开节目导航会自动拉取"
         else "每 ${prefs.epgRefreshHours} 小时自动更新 · 上次 $clock"
     }
 
@@ -1163,7 +1160,12 @@ private fun TvShell(
         searchOpen = false
         exitArmed = false
         when (entry) {
-            TvEntry.Live -> tvOpen = true
+            // 直播也算「换了形态」：不写 mode 的话，冷启动会落回上一次的影院，
+            // 而不是刚才看的那一台。
+            TvEntry.Live -> {
+                tvOpen = true
+                onMode(TvMode.Tv)
+            }
             TvEntry.Cinema -> {
                 tvOpen = false
                 onMode(TvMode.Cinema)
@@ -1208,6 +1210,11 @@ private fun TvShell(
                 .onPreviewKeyEvent { event ->
                     // 四宫格开着时：返回 / 取消 才收；菜单键不再当开关。
                     if (quickKey(event)) return@onPreviewKeyEvent true
+                    // 搜索 / 语音键：电视形态也走同一颗键，不用先退回片单再找入口。
+                    if (event.type == KeyEventType.KeyDown && event.key.nativeKeyCode in searchKeyCodes) {
+                        openSearch()
+                        return@onPreviewKeyEvent true
+                    }
                     // 搜索抽屉 / 我的面板开着时，菜单键交给它们自己（我的二级页要用 Menu 删条）。
                     if (event.key == Key.Menu && !searchOpen && !meOpen) {
                         onMenuKey(event.type)
@@ -1250,14 +1257,19 @@ private fun TvShell(
                     TvCinemaSearchOverlay(
                         repo = cinemaRepo,
                         sources = cinemaSearchSources,
-                        onOpen = { card ->
+                        session = cinemaSearchSession,
+                        onOpen = { card, autoPlay ->
                             searchOpen = false
+                            // 从搜索点进详情：退回来要回到刚才那一屏搜索结果。
+                            searchReturn = true
                             TvCinemaDeepLink.pending = card
+                            TvCinemaDeepLink.pendingAutoPlay = autoPlay
                             cinemaOpenSignal += 1
                         },
                         onOpenMeta = { item ->
                             // 只有资料的条目：直接进详情，先铺资料，后台各源找片。
                             searchOpen = false
+                            searchReturn = true
                             TvCinemaDeepLink.pending = ai.luma.android.tv.cinema.metaCard(
                                 title = item.title,
                                 year = item.meta.take(4).toIntOrNull(),
@@ -1417,6 +1429,21 @@ private fun TvShell(
                     },
                     onPickSection = { goSection(it) },
                     detailRefocus = detailRefocus,
+                    // 从搜索点进来的详情退到空栈：把搜索页原样放回来（会话里留着关键词与结果）。
+                    // 隔一拍再放：详情那一下「返回」还没走完，同一帧就把搜索页铺上来，
+                    // 这次按键会被新页面的返回处理再收一次，搜索页一出现就自己关掉。
+                    onDetailClosed = {
+                        if (searchReturn) {
+                            searchReturn = false
+                            scope.launch {
+                                delay(220)
+                                searchOpen = true
+                            }
+                            true
+                        } else {
+                            false
+                        }
+                    },
                 )
             }
         }
@@ -1439,8 +1466,8 @@ private fun TvShell(
                     return@onPreviewKeyEvent true
                 }
                 if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
-                // 语音键 / 搜索键：统一进全屏搜索；AI 助手的入口也在那一页。
-                if (event.key.nativeKeyCode in intArrayOf(84, 219, 231)) {
+                // 搜索 / 语音键：统一进搜索页；AI 助手的入口也在那一页。
+                if (event.key.nativeKeyCode in searchKeyCodes) {
                     if (mode == TvMode.Local) localSearchSignal += 1 else openSearch()
                     return@onPreviewKeyEvent true
                 }
@@ -1724,37 +1751,80 @@ private fun TvShell(
             )
         }
 
-        TvSideDrawer(
-            width = TvPanelWidth,
-            topInset = TvTopBarHeight,
-            visible = searchOpen,
-            onClose = { searchOpen = false },
-            onHidden = {
-                if (!overlayBusy()) focusHub.restore(TvBarId.Entry(3), openerExists = !detailOpen)
-            },
-        ) {
-            TvGlobalSearchPage(
-                onPickChannel = { id ->
+        // 影院搜索是一整页（左输入台 / 右结果墙），不走抽屉：
+        // 抽屉只有 420dp 宽，左边的键盘和右边的结果墙根本铺不开，搜索在影院里等于没有。
+        // 其它形态（电视 / 图库）仍然是原来那份跨频道 / 节目的全局搜索抽屉。
+        if (mode == TvMode.Cinema && searchOpen) {
+            TvCinemaSearchOverlay(
+                repo = cinemaRepo,
+                sources = cinemaSearchSources,
+                session = cinemaSearchSession,
+                onOpen = { card, autoPlay ->
                     searchOpen = false
-                    tvOpen = true
-                    TvSearchIndex.requestChannel(id)
+                    // 从搜索点进详情：退回来要回到刚才那一屏搜索结果。
+                    searchReturn = true
+                    TvCinemaDeepLink.pending = card
+                    // OK 是「现在就看」：详情页拿这个标记秒播，不再让用户按第二次。
+                    TvCinemaDeepLink.pendingAutoPlay = autoPlay
+                    cinemaOpenSignal += 1
                 },
-                onPickProgram = { id, program ->
+                onOpenMeta = { item ->
+                    // 只有资料的条目：直接进详情，先铺资料，后台各源找片。
                     searchOpen = false
-                    tvOpen = true
-                    TvSearchIndex.requestChannel(id, program)
+                    searchReturn = true
+                    TvCinemaDeepLink.pending = ai.luma.android.tv.cinema.metaCard(
+                        title = item.title,
+                        year = item.meta.take(4).toIntOrNull(),
+                        cover = item.cover,
+                        rating = item.rating,
+                        source = item.badge,
+                        remark = item.meta,
+                        isTV = item.isTV,
+                    )
+                    cinemaOpenSignal += 1
                 },
-                onOpenPhotos = {
-                    // 同上：切到图库形态，否则顶栏高亮与内容对不上。
+                onClose = {
                     searchOpen = false
-                    tvOpen = false
-                    onMode(TvMode.Gallery)
+                    // 整页卸载后再把焦点还给顶栏的搜索入口，不然焦点会悬空。
+                    scope.launch {
+                        delay(120)
+                        if (!overlayBusy()) focusHub.restore(TvBarId.Entry(3), openerExists = !detailOpen)
+                    }
                 },
-                onClose = { searchOpen = false },
-                // 还焦点统一由抽屉卸载回调负责，这里不再重复请求。
-                onExitUp = { searchOpen = false },
-                compact = true,
             )
+        } else {
+            TvSideDrawer(
+                width = TvPanelWidth,
+                topInset = TvTopBarHeight,
+                visible = searchOpen,
+                onClose = { searchOpen = false },
+                onHidden = {
+                    if (!overlayBusy()) focusHub.restore(TvBarId.Entry(3), openerExists = !detailOpen)
+                },
+            ) {
+                TvGlobalSearchPage(
+                    onPickChannel = { id ->
+                        searchOpen = false
+                        tvOpen = true
+                        TvSearchIndex.requestChannel(id)
+                    },
+                    onPickProgram = { id, program ->
+                        searchOpen = false
+                        tvOpen = true
+                        TvSearchIndex.requestChannel(id, program)
+                    },
+                    onOpenPhotos = {
+                        // 同上：切到图库形态，否则顶栏高亮与内容对不上。
+                        searchOpen = false
+                        tvOpen = false
+                        onMode(TvMode.Gallery)
+                    },
+                    onClose = { searchOpen = false },
+                    // 还焦点统一由抽屉卸载回调负责，这里不再重复请求。
+                    onExitUp = { searchOpen = false },
+                    compact = true,
+                )
+            }
         }
 
         if (exitArmed) {

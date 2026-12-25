@@ -92,7 +92,7 @@ struct PhoneCinemaView: View {
     /// 首页热播 / 豆瓣 / TMDB 的榜单缓存。
     @State private var hotStore = MobileHotStore.shared
     /// 本机搜索历史：热搜栏与猜你喜欢都要用。
-    @State private var searchHistory = MobileSearchHistory.shared
+    @State private var searchHistory = MobileSearchHistory.shared(for: .cinema)
     /// 续看：取本机最近 6 条，导轨里找不到的会跳过。
     @State private var resumeItems: [CatalogProgress] = []
     /// 当前轮播到哪一张；手指按住时暂停自动轮播。
@@ -422,7 +422,8 @@ struct PhoneCinemaView: View {
                     MobileCatalogBrowseView(source: source, path: $path)
                 case .detail(let source, let item):
                     MobileCatalogDetailView(source: source, item: item,
-                                            onOpenPerson: { path.append(.person($0)) })
+                                            onOpenPerson: { path.append(.person($0)) },
+                                            scope: .cinema)
                 case .cloudAccount(let account):
                     MobileCloudBrowseView(account: account)
                 case .cinemaSources:
@@ -430,7 +431,7 @@ struct PhoneCinemaView: View {
                 case .person(let name):
                     MobilePersonPage(name: name, path: $path)
                 case .aggregate(let title):
-                    MobileTitleAggregatePage(title: title, path: $path)
+                    MobileTitleAggregatePage(title: title, path: $path, scope: .cinema)
                 case .resourceLatest:
                     MobileResourceLatestPage(path: $path)
                 case .television, .tvSources, .resourceSites:
@@ -449,7 +450,8 @@ struct PhoneCinemaView: View {
         .fullScreenCover(isPresented: $showSearch) {
             MobileGlobalSearchView(sources: enabledSources,
                                    scopes: searchScopes,
-                                   initialKeyword: searchSeed)
+                                   initialKeyword: searchSeed,
+                                   scope: .cinema)
                 .environment(\.phoneTheme, theme)
         }
         // 分类轨跟着源走：源增减时补拉一次站点分类，不必每次切分类都请求。
@@ -3899,6 +3901,8 @@ struct CinemaSourcesPage: View {
     @State private var showAddCloud = false
     @State private var showImporter = false
     @State private var showGuide = false
+    /// 左滑展开的删除块：同一时刻只留一行。
+    @State private var swipe = PhoneSwipeCoordinator()
 
     private var sources: [CatalogSource] { store.sources(for: .networkCinema) }
 
@@ -3953,26 +3957,29 @@ struct CinemaSourcesPage: View {
                         }
                     } else {
                         ForEach(sources) { source in
-                            row(icon: icon(for: source.kind),
-                                iconTint: theme.text2,
-                                title: source.name,
-                                subtitle: "\(source.kind.title) · \(source.host)",
-                                enabled: source.isEnabled) {
-                                guard source.isEnabled else {
-                                    toast.show("这条源已停用，长按可启用")
-                                    return
-                                }
-                                path.append(.catalog(source))
-                            } menu: {
-                                Button(source.isEnabled ? "停用" : "启用") {
-                                    store.setEnabled(!source.isEnabled,
-                                                     sourceID: source.id,
-                                                     scope: .networkCinema)
-                                    toast.show(source.isEnabled ? "已停用" : "已启用")
-                                }
-                                Button("删除", role: .destructive) {
-                                    store.remove(sourceID: source.id, scope: .networkCinema)
-                                    toast.show("已删除 \(source.name)")
+                            PhoneSwipeDelete(id: source.id.uuidString, coordinator: swipe) {
+                                Task { toast.show(await store.remove(sourceID: source.id, scope: .networkCinema)) }
+                            } content: {
+                                row(icon: icon(for: source.kind),
+                                    iconTint: theme.text2,
+                                    title: source.name,
+                                    subtitle: "\(source.kind.title) · \(source.host)",
+                                    enabled: source.isEnabled) {
+                                    guard source.isEnabled else {
+                                        toast.show("这条源已停用，长按可启用")
+                                        return
+                                    }
+                                    path.append(.catalog(source))
+                                } menu: {
+                                    Button(source.isEnabled ? "停用" : "启用") {
+                                        store.setEnabled(!source.isEnabled,
+                                                         sourceID: source.id,
+                                                         scope: .networkCinema)
+                                        toast.show(source.isEnabled ? "已停用" : "已启用")
+                                    }
+                                    Button("删除", role: .destructive) {
+                                        Task { toast.show(await store.remove(sourceID: source.id, scope: .networkCinema)) }
+                                    }
                                 }
                             }
                         }

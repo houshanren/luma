@@ -622,6 +622,9 @@ public enum HostProtocolRules {
     public static let unpairPath = "/v1/pair/revoke"
     public static let devicesPath = "/v1/devices"
     public static let queryPath = "/v1/query"
+    /// 主机源清单：读快照 / 删一条（删除会把 Mac 上的源一起删掉）。
+    public static let sourcesPath = "/v1/sources"
+    public static let sourcesDeletePath = "/v1/sources/delete"
     public static let thumbPath = "/v1/thumb"
     /// 侧栏分类计数：媒体形态、更多项目、微信来源。
     public static let libraryCountsPath = "/v1/library/counts"

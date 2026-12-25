@@ -182,13 +182,19 @@ class TvCinemaRepository(
             .filter { !sourcePrefs.isRemoved(it.key) }
             .map { it.copy(isEnabled = it.isEnabled && !sourcePrefs.isDisabled(it.key)) }
             .filter { it.isEnabled }
-            // 改名 / 改址只落在本地覆盖层；地址换了但 key 仍按原地址算，偏好不会失联。
+            // 改名 / 改址 / 换接口只落在本地覆盖层；地址换了但 key 仍按原地址算，偏好不会失联。
             .map { wire ->
                 val name = sourcePrefs.nameOverride(wire.key)
                 val base = sourcePrefs.baseOverride(wire.key)
-                if (name == null && base == null) wire
+                val api = sourcePrefs.apiOverride(wire.key)
+                if (name == null && base == null && api == null) wire
                 // id 钉回原 key：改址后偏好仍按老 key 查得到。
-                else wire.copy(id = wire.key, name = name ?: wire.name, baseURL = base ?: wire.baseURL)
+                else wire.copy(
+                    id = wire.key,
+                    name = name ?: wire.name,
+                    baseURL = base ?: wire.baseURL,
+                    apiBase = api ?: wire.apiBase,
+                )
             }
             // 置顶源排在最前；最近失败的源排到最后；其余按实测延迟从快到慢。
             .let { orderSources(it) }
@@ -227,7 +233,6 @@ class TvCinemaRepository(
                     id = key,
                     name = sourcePrefs.nameOverride(key)
                         ?: wire.name.ifBlank { runCatching { java.net.URI(base).host }.getOrDefault(base) },
-                    host = runCatching { java.net.URI(base).host }.getOrDefault(base),
                     baseUrl = base,
                     kind = wire.kind.ifBlank { "maccms" },
                     enabled = wire.isEnabled && !sourcePrefs.isDisabled(key) && !sourcePrefs.isRemoved(key),
@@ -259,6 +264,14 @@ class TvCinemaRepository(
         invalidate()
     }
 
+    /// 自愈换址：把测通的接口写进本地覆盖层，之后的拉片单、详情、起播都直接走新地址。
+    /// 只写真正变了的字段，另一个保持原来的覆盖 / 下发值。
+    private fun retargetSource(id: String, baseUrl: String?, apiBase: String?) {
+        if (baseUrl != null) sourcePrefs.setOverride(id, sourcePrefs.nameOverride(id), baseUrl)
+        if (apiBase != null) sourcePrefs.setApiOverride(id, apiBase)
+        invalidate()
+    }
+
     fun setSourcePinned(id: String?) {
         sourcePrefs.setPinned(id)
         invalidate()
@@ -279,10 +292,11 @@ class TvCinemaRepository(
         val provider = providerOf(wire) ?: return@withContext null
         val ms = limited {
             val started = System.currentTimeMillis()
-            val ok = runCatching {
+            val page = runCatching {
                 withTimeoutOrNull(10_000) { provider.home(catalogSource(wire), 1) }
-            }.getOrNull() != null
-            if (ok) System.currentTimeMillis() - started else null
+            }.getOrNull()
+            // 只有真的拿到片单才算通：站点挂个空壳页（或接口返回空 list）不算可用。
+            if (page != null && page.items.isNotEmpty()) System.currentTimeMillis() - started else null
         }
         sourcePrefs.setLatency(id, ms)
         ms
@@ -297,15 +311,194 @@ class TvCinemaRepository(
                 val provider = providerOf(wire) ?: return@async
                 val ms = limited {
                     val started = System.currentTimeMillis()
-                    val ok = runCatching {
+                    val page = runCatching {
                         withTimeoutOrNull(10_000) { provider.home(catalogSource(wire), 1) }
-                    }.getOrNull() != null
-                    if (ok) System.currentTimeMillis() - started else null
+                    }.getOrNull()
+                    if (page != null && page.items.isNotEmpty()) System.currentTimeMillis() - started else null
                 }
                 sourcePrefs.setLatency(managed.id, ms)
                 onResult(managed.id, ms)
             }
         }.awaitAll()
+    }
+
+    /// 一键自愈：不是「测不通就停用」，而是把源真正修回可用状态。
+    ///
+    /// 只测「已启用」的源等于什么都没做——死掉的源永远救不回来。这里连停用中的源一起测，
+    /// 每条失败会换几个候选地址再试（站点自带接口 / 已知换域名 / http 备用），然后：
+    /// - 通了：恢复启用、清掉失败冷却、写回新的延迟；换了地址的把可用地址记进本地覆盖层；
+    /// - 不通：停用（仍留在列表里，随时能手动开回来）；
+    /// - 首选源挂了：自动换成当前最快的一条，别让排程一直等一条死线。
+    ///
+    /// 判断「通」要求真的拿到一页片单：接口返回空列表、或站点只剩一个空壳页，
+    /// 都不算治好——那种源看起来有延迟，实际什么都播不出来。
+    ///
+    /// 已删除的源不碰：那是用户明确的意图。
+    suspend fun healSources(onProgress: (done: Int, total: Int) -> Unit = { _, _ -> }): CinemaHealReport =
+        withContext(Dispatchers.IO) {
+            val candidates = managedSources().filter { !it.removed }
+            // 必须用「不过滤启用状态」的清单去测：`sources()` 会把停用的源整条过滤掉，
+            // 拿它按 id 去找停用中的源永远找不到 —— 那样自愈只会「停用」，一次都救不回来。
+            val wires = managedWires().associateBy { it.key }
+            val total = candidates.size
+            val finished = java.util.concurrent.atomic.AtomicInteger(0)
+            val probed = coroutineScope {
+                candidates.map { item ->
+                    async {
+                        val wire = wires[item.id]
+                        val healed = healProbe(wire)
+                        onProgress(finished.incrementAndGet(), total)
+                        item to (wire to healed)
+                    }
+                }.awaitAll()
+            }
+
+            var revived = 0
+            var disabledCount = 0
+            var retargeted = 0
+            val working = mutableListOf<Pair<String, Long>>()
+            probed.forEach { (item, pair) ->
+                val (wire, healed) = pair
+                val ms = healed?.latencyMs
+                if (ms != null) {
+                    working += item.id to ms
+                    sourcePrefs.setLatency(item.id, ms)
+                    // 通了就把失败冷却一起清掉：否则排序还把它压到最后，等于没治好。
+                    sourcePrefs.clearHomeFailure(item.id)
+                    sourcePrefs.clearFailure(item.id)
+                    if (!item.enabled) {
+                        setSourceEnabled(item.id, true)
+                        revived += 1
+                    }
+                    // 换过地址才落盘：地址没变就一个字不写，恢复默认仍然干净。
+                    val baseChanged = wire != null && !healed.endpoint.baseURL.trimEnd('/')
+                        .equals(wire.baseURL.trimEnd('/'), ignoreCase = true)
+                    val apiChanged = wire != null && !healed.endpoint.apiBase.orEmpty().trimEnd('/')
+                        .equals(wire.apiBase.orEmpty().trimEnd('/'), ignoreCase = true)
+                    if (baseChanged || apiChanged) {
+                        retargetSource(
+                            item.id,
+                            baseUrl = healed.endpoint.baseURL.takeIf { baseChanged },
+                            apiBase = healed.endpoint.apiBase.takeIf { apiChanged },
+                        )
+                        retargeted += 1
+                    }
+                } else if (item.enabled) {
+                    setSourceEnabled(item.id, false)
+                    sourcePrefs.setLatency(item.id, null)
+                    // 记一次失败：排程和详情竞速会把它排到最后，不再白等一条死线。
+                    sourcePrefs.markHomeFailure(item.id)
+                    disabledCount += 1
+                }
+            }
+
+            val currentPin = sourcePrefs.pinned()
+            val pinned = if (currentPin != null && working.any { it.first == currentPin }) {
+                currentPin
+            } else {
+                val best = working.minByOrNull { it.second }?.first
+                sourcePrefs.setPinned(best)
+                best
+            }
+            invalidate()
+            CinemaHealReport(
+                checked = candidates.size,
+                revived = revived,
+                disabled = disabledCount,
+                pinned = pinned?.let { id -> candidates.firstOrNull { it.id == id }?.name },
+                retargeted = retargeted,
+            )
+        }
+
+    private data class HealEndpoint(val baseURL: String, val apiBase: String?)
+
+    private data class HealResult(val latencyMs: Long, val endpoint: HealEndpoint)
+
+    /// 自愈探测：先原地址，再试同站 / 已知迁移地址。任何一条抓到真实片单就算修好。
+    private suspend fun healProbe(wire: HostCatalogSource?): HealResult? {
+        val target = wire ?: return null
+        healEndpoints(target).forEachIndexed { index, endpoint ->
+            // 原地址给两次机会（一次抖动不判死刑），换址候选只试一次，别让一次自愈等太久。
+            val ms = probeEndpoint(endpoint, attempts = if (index == 0) 2 else 1)
+            if (ms != null) return HealResult(ms, HealEndpoint(endpoint.baseURL, endpoint.apiBase))
+        }
+        return null
+    }
+
+    /// 自愈候选顺序：原地址 → 站点自带接口 → 已知换域名 → 协议互换。
+    /// 只生成同站或配置里已知的迁移地址，不猜陌生域名——猜错等于把源指向别人的站。
+    private fun healEndpoints(wire: HostCatalogSource): List<HostCatalogSource> {
+        val base = wire.baseURL.trimEnd('/')
+        val api = wire.apiBase?.trim()?.takeIf { it.isNotBlank() }?.trimEnd('/')
+        val host = runCatching { java.net.URI(base).host.orEmpty().lowercase(Locale.ROOT) }.getOrDefault("")
+        val out = mutableListOf<HostCatalogSource>()
+        fun add(b: String, a: String?) {
+            if (out.size >= 4) return
+            val same = out.any {
+                it.baseURL.trimEnd('/').equals(b, true) &&
+                    it.apiBase.orEmpty().trimEnd('/').equals(a.orEmpty().trimEnd('/'), true)
+            }
+            if (!same) out += wire.copy(baseURL = b, apiBase = a)
+        }
+        add(base, api)
+        // 苹果 CMS：站点根目录自带标准接口；apiBase 指向旧域名时，这条就是真正的修复。
+        if (wire.kind == "maccms") add(base, "$base/api.php/provide/vod/")
+        // 换域名：与 Mac 端已知的迁移保持一致。
+        if (wire.kind == "iyf" && host.endsWith("iyf.tv")) add("https://www.kubb.tv", null)
+        if (wire.kind == "maccms" && host.contains("lziapi.com")) {
+            add("https://www.lzzy.tv", "https://www.lzzy.tv/api.php/provide/vod/")
+        }
+        // 部分老电视的证书链校验不到站点的新证书，同一站点的 http 反而能通。
+        swapScheme(base)?.let { add(it, api?.let { old -> swapScheme(old) }) }
+        return out
+    }
+
+    private fun swapScheme(value: String): String? = when {
+        value.startsWith("https://", true) -> "http://" + value.substring(8)
+        value.startsWith("http://", true) -> "https://" + value.substring(7)
+        else -> null
+    }
+
+    /// 单地址测速：必须真的解析出片单才算通（空列表 / 空壳页不算）。
+    private suspend fun probeEndpoint(wire: HostCatalogSource, attempts: Int): Long? {
+        val provider = providerOf(wire) ?: return null
+        repeat(attempts) { attempt ->
+            val ms = limited {
+                val started = System.currentTimeMillis()
+                val page = runCatching {
+                    withTimeoutOrNull(8_000) { provider.home(catalogSource(wire), 1) }
+                }.getOrNull()
+                if (page != null && page.items.isNotEmpty()) System.currentTimeMillis() - started else null
+            }
+            if (ms != null) return ms
+            if (attempt + 1 < attempts) delay(400)
+        }
+        return null
+    }
+
+    /// 与 `sources()` 同一套合并与本地覆盖，但**不按启用状态过滤**：
+    /// 停用 / 冷却中的源也要能被重新测到，否则自愈永远救不回它们。
+    private suspend fun managedWires(): List<HostCatalogSource> = withContext(Dispatchers.IO) {
+        val remote = runCatching {
+            withTimeoutOrNull(4_000) { session?.sources() }?.cinema.orEmpty()
+        }.getOrDefault(emptyList())
+        val mine = runCatching { local.payload.cinema }.getOrDefault(emptyList())
+        (remote + mine + bundled)
+            .distinctBy { it.baseURL.trimEnd('/').lowercase(Locale.ROOT) }
+            .filter { it.baseURL.isNotBlank() }
+            .filter { !sourcePrefs.isRemoved(it.key) }
+            .map { wire ->
+                val name = sourcePrefs.nameOverride(wire.key)
+                val base = sourcePrefs.baseOverride(wire.key)
+                val api = sourcePrefs.apiOverride(wire.key)
+                if (name == null && base == null && api == null) wire
+                else wire.copy(
+                    id = wire.key,
+                    name = name ?: wire.name,
+                    baseURL = base ?: wire.baseURL,
+                    apiBase = api ?: wire.apiBase,
+                )
+            }
     }
 
     private fun invalidate() {
@@ -458,44 +651,24 @@ class TvCinemaRepository(
 
         // 「继续观看 / 我的收藏」不再出现在推荐页：它们统一收进「我的」，
         // 推荐页只负责发现新片，首屏也不会再因为读这两份本地数据多一次抖动。
-        rail(CinemaRailKind.MultiSource, "几个站同时有", cards.filter { it.sourceCount >= 2 })
-        rail(CinemaRailKind.Hot, "按全网热度", cards.sortedByDescending { it.score })
-        val weekAgo = System.currentTimeMillis() - 7 * 86_400_000L
-        rail(
-            CinemaRailKind.Latest,
-            "近 7 天更新",
-            cards.filter { (it.updatedAt ?: 0L) >= weekAgo }.sortedByDescending { it.updatedAt },
-        )
-        rail(CinemaRailKind.Rated, "站点评分 8 分以上", cards.filter { (it.rating ?: 0.0) >= 8.0 }.sortedByDescending { it.rating })
+        // 行内挑选规则收在 `CinemaLayout.recommendRailCards`：首页与「查看全部」共用一份，
+        // 翻页补进来的片能按同一语义接在行后面。
+        rail(CinemaRailKind.MultiSource, "几个站同时有", CinemaLayout.recommendRailCards(CinemaRailKind.MultiSource, cards))
+        rail(CinemaRailKind.Hot, "按全网热度", CinemaLayout.recommendRailCards(CinemaRailKind.Hot, cards))
+        rail(CinemaRailKind.Latest, "近 7 天更新", CinemaLayout.recommendRailCards(CinemaRailKind.Latest, cards))
+        rail(CinemaRailKind.Rated, "站点评分 8 分以上", CinemaLayout.recommendRailCards(CinemaRailKind.Rated, cards))
 
         // 首页再补两栏：新上架的、以及「只有一个源但口碑不错」的冷门片。
         // 这两栏不需要额外请求，全部从已经拿到的聚合结果里挑，冷启动不会再慢。
-        val freshCutoff = System.currentTimeMillis() - 3 * 86_400_000L
-        rail(
-            CinemaRailKind.Fresh,
-            "三天内刚上",
-            cards.filter { (it.updatedAt ?: 0L) >= freshCutoff }.sortedByDescending { it.updatedAt },
-        )
+        rail(CinemaRailKind.Fresh, "三天内刚上", CinemaLayout.recommendRailCards(CinemaRailKind.Fresh, cards))
         rail(
             CinemaRailKind.Hidden,
             "单源高分，容易被错过",
-            cards.filter { it.sourceCount == 1 && (it.rating ?: 0.0) >= 7.0 }.sortedByDescending { it.rating },
+            CinemaLayout.recommendRailCards(CinemaRailKind.Hidden, cards),
         )
-        rail(
-            CinemaRailKind.Series,
-            "多集连看",
-            // 分类树标成剧集的直接进；类型不明时才看集数。
-            cards.filter { card ->
-                card.kind == CinemaKind.Series ||
-                    (card.kind == CinemaKind.Unknown && (card.episodeCount ?: 0) > 1)
-            }.sortedByDescending { it.score },
-        )
+        rail(CinemaRailKind.Series, "多集连看", CinemaLayout.recommendRailCards(CinemaRailKind.Series, cards))
         // 特色片单：4K 只认 remark 里真写了 4K/2160P 的，不拿高分片冒充。
-        rail(
-            CinemaRailKind.Ultra,
-            "带 4K 标记的片",
-            cards.filter { "4K" in it.qualities }.sortedByDescending { it.score },
-        )
+        rail(CinemaRailKind.Ultra, "带 4K 标记的片", CinemaLayout.recommendRailCards(CinemaRailKind.Ultra, cards))
 
         // 类型精选：用源站 type_name 直接分栏，全部来自同一份聚合结果，零额外请求。
         // 旧缓存没有 typeName 时这些栏会自动隐藏，刷新一次后补齐。
@@ -512,29 +685,25 @@ class TvCinemaRepository(
             rail(
                 kind,
                 channel.label,
-                cards.filter { channel.accepts(it.kind, it.typeName) }.sortedByDescending { it.score },
+                CinemaLayout.recommendRailCards(kind, cards),
             )
         }
         // 已完结 / 长篇 / 经典：同样只从已有聚合结果里挑，不额外发请求。
         rail(
             CinemaRailKind.Finished,
             "已完结 · 可以一口气看完",
-            cards.filter { it.statusTag == "完结" && (it.episodeCount ?: 0) >= 8 }
-                .sortedByDescending { it.episodeCount ?: 0 },
+            CinemaLayout.recommendRailCards(CinemaRailKind.Finished, cards),
         )
         rail(
             CinemaRailKind.LongSeries,
             "30 集以上",
-            cards.filter { (it.episodeCount ?: 0) >= 30 }.sortedByDescending { it.episodeCount ?: 0 },
+            CinemaLayout.recommendRailCards(CinemaRailKind.LongSeries, cards),
         )
         // 经典老片：年份从 remark 里认，不能用 updatedAt（那是源站上传时间）。
         rail(
             CinemaRailKind.Classic,
             "2015 年前的老片",
-            cards.filter { card ->
-                val year = CinemaBadges.year(card.remark, null) ?: 0
-                year in 1950..2015 && (card.rating ?: 0.0) >= 7.0
-            }.sortedByDescending { it.rating ?: 0.0 },
+            CinemaLayout.recommendRailCards(CinemaRailKind.Classic, cards),
         )
 
         return CinemaHome(hero, rails, failed)
@@ -560,7 +729,7 @@ class TvCinemaRepository(
                     // 单源总预算：3 页首页 + 逐个子分类，最坏能拖到 20s 以上。
                     // 一个慢源不该让整屏停在「3/10 个源」不动，到点就交已有结果。
                     val deadline = System.currentTimeMillis() + 8_000L
-                    val region = filter.area?.takeIf { it.isNotBlank() && channel.regionCapable }
+                    val region = filter.area?.takeIf { it.isNotBlank() && channel != CinemaChannel.Recommend }
                     // 默认视图（不筛类型/地区/年份）：直接翻源站的混合首页，按类型分流。
                     // 苹果 CMS 的分组节点 `t=组id` 在多数站只返回 1 条（实测），逐个问子分类又太慢；
                     // 首页一页 20 条、三页就有 60 条，够铺满一屏，而且是最新的。
@@ -987,8 +1156,9 @@ class TvCinemaRepository(
     /// 点进去靠 `area` 字段过滤——总比整栏不给筛选要好。
     suspend fun filters(channel: CinemaChannel): CinemaFilters = withContext(Dispatchers.IO) {
         if (channel.keywords.isEmpty()) return@withContext CinemaFilters()
-        // 不开放地区筛选的栏目：只给类型与年份，不产出地区选项。
-        val regionCapable = channel.regionCapable
+        // 推荐是混流首页，没有自己的分类树，地区筛不进去；其余栏目都能按地区筛
+        // （有地区节点就用节点，没有就多分类拉取 + 条目地区字段二次校验）。
+        val regionCapable = channel != CinemaChannel.Recommend
         val types = LinkedHashSet<String>()
         val areas = LinkedHashSet<String>()
         sources().forEach { wire ->
@@ -1007,10 +1177,11 @@ class TvCinemaRepository(
                         .forEach { areas += it }
                 }
             }
-            if (regionCapable && areas.isEmpty() && capability.itemField) {
-                areas += RegionMatcher.canonicalOrder
-            }
         }
+        // 兜底：一个地区词都没认出来（源没给地区节点、或分类树还没缓存下来）时，
+        // 也把常用地区摆出来。空着比筛错更难理解——
+        // 用户看到的是一整行「地区」只有「全部」，以为筛选坏了。
+        if (regionCapable && areas.isEmpty()) areas += RegionMatcher.canonicalOrder
         val thisYear = java.time.LocalDate.now().year
         CinemaFilters(
             types = types.sorted(),
@@ -1171,7 +1342,7 @@ class TvCinemaRepository(
 
     // MARK: 搜索
 
-    suspend fun search(keyword: String): List<CinemaCard> = coroutineScope {
+    suspend fun search(keyword: String, page: Int = 1): List<CinemaCard> = coroutineScope {
         if (keyword.isBlank()) return@coroutineScope emptyList()
         val enabled = sources()
             .filter { it.searchable }
@@ -1179,10 +1350,10 @@ class TvCinemaRepository(
         val entries = enabled.map { (wire, provider) ->
             async(Dispatchers.IO) {
                 limited {
-                    val page = runCatching {
-                        withTimeoutOrNull(8_000) { provider.search(catalogSource(wire), keyword, 1) }
+                    val result = runCatching {
+                        withTimeoutOrNull(8_000) { provider.search(catalogSource(wire), keyword, page) }
                     }.getOrNull() ?: return@limited emptyList()
-                    page.items.mapIndexed { index, item -> Triple(wire, item, index) }
+                    result.items.mapIndexed { index, item -> Triple(wire, item, index) }
                 }
             }
         }.awaitAll().flatten()
@@ -1214,6 +1385,9 @@ class TvCinemaRepository(
         /// 从 IO 线程回调，调用方自己切主线程。
         onSource: suspend (String, String, FindSourceState) -> Unit = { _, _, _ -> },
         onProgress: (Int, Int) -> Unit = { _, _ -> },
+        /// 第一个命中就回调一次：详情页拿到它立刻换成可播卡，不用等其余源把话说完。
+        /// 之后的扫描仍会继续，命中的源会补进同一部片（同一 key，页面状态不丢）。
+        onFirstHit: suspend (CinemaCard) -> Unit = {},
     ): CinemaCard? {
         val key = mergeKey(title)
         if (key.isEmpty()) return null
@@ -1310,7 +1484,11 @@ class TvCinemaRepository(
                 onProgress(asked, total)
                 if (hit != null && found.none { it.first.key == hit.first.key }) {
                     found += hit
-                    if (firstHitAt < 0) firstHitAt = System.currentTimeMillis() - startedAt
+                    if (firstHitAt < 0) {
+                        firstHitAt = System.currentTimeMillis() - startedAt
+                        // 一命中就把可播卡交出去：用户不用等剩下的源把「无片 / 超时」都走完。
+                        aggregate(found).firstOrNull()?.let { onFirstHit(it) }
+                    }
                 }
             }
             jobs.forEach { it.cancel() }
